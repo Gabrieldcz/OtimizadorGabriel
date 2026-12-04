@@ -129,7 +129,7 @@ int main(int argc, char** argv) {
     g_targetPid.store(pid);
     fprintf(stderr, "[REI_FrameCap] Attached ETW target %s (PID %lu).\n", procName.c_str(), (unsigned long)pid);
 
-    // Start real-time ETW session
+    // Inicia a sessão ETW em tempo real
     const wchar_t* sessName = L"REI_FRAMECAP_ETW";
     size_t propSize = sizeof(EVENT_TRACE_PROPERTIES) + 256;
     auto* props = (EVENT_TRACE_PROPERTIES*)calloc(1, propSize);
@@ -191,7 +191,7 @@ int main(int argc, char** argv) {
     }
 
     if (!g_stopFlag.load()) {
-        // Re-check PID in case launcher spawned child
+        // Confere o PID de novo, caso o launcher tenha aberto um processo filho
         DWORD curPid = find_pid_by_name(wProc);
         if (curPid) g_targetPid.store(curPid);
         fprintf(stderr, "[REI_FrameCap] Recording %s (PID %lu) for %ds...\n", procName.c_str(), (unsigned long)g_targetPid.load(), durationSec);
@@ -210,7 +210,7 @@ int main(int argc, char** argv) {
         g_recEndQpc.store(qpc_now());
     }
 
-    // Flush and cleanly close ETW session while still accepting buffered events within [Start, End] QPC window!
+    // Esvazia e fecha a sessão ETW sem perder os eventos em buffer dentro da janela QPC [Início, Fim]
     ControlTraceW(hSess, sessName, props, EVENT_TRACE_CONTROL_FLUSH);
     Sleep(300);
     ControlTraceW(hSess, sessName, props, EVENT_TRACE_CONTROL_STOP);
@@ -281,7 +281,7 @@ int main(int argc, char** argv) {
     double p999  = sorted[std::min(n - 1, (size_t)(n * 0.999))];
     double maxFt = sorted.back();
 
-    // Standard 1% Low and 0.1% Low = average of slowest 1% / 0.1% frames
+    // 1% Low e 0,1% Low padrão = média dos 1% / 0,1% quadros mais lentos
     size_t c1  = std::max<size_t>(1, (size_t)std::ceil(n * 0.01));
     size_t c01 = std::max<size_t>(1, (size_t)std::ceil(n * 0.001));
     double s1 = 0.0;  for (size_t i = n - c1;  i < n; ++i) s1  += sorted[i];
