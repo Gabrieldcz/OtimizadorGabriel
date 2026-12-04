@@ -1,0 +1,73 @@
+// REI_NvDrs — le/garante valores do perfil GLOBAL do driver NVIDIA (DRS) via nvapi64.dll (sem SDK).
+// Uso: REI_NvDrs.exe get 0x007BA09E 0x00AC8497 ...
+//      REI_NvDrs.exe ensure 0x007BA09E=1 0x00AC8497=0xFFFFFFFF ...   (so grava o que estiver diferente)
+// Saida por linha: ID=valor_atual [OK|CORRIGIDO|PADRAO_DO_DRIVER|ERRO]. Exit 0 = tudo ok/corrigido.
+#include <windows.h>
+#include <cstdio>
+#include <cstdint>
+#include <cstring>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+typedef void* (__cdecl* QI_t)(uint32_t);
+typedef int (__cdecl* Init_t)();
+typedef int (__cdecl* Sess_t)(void**);
+typedef int (__cdecl* SessH_t)(void*);
+typedef int (__cdecl* Base_t)(void*, void**);
+typedef int (__cdecl* Get_t)(void*, void*, uint32_t, void*);
+typedef int (__cdecl* Set_t)(void*, void*, void*);
+
+#pragma pack(push, 8)
+struct NvSetting {
+    uint32_t version;
+    uint16_t settingName[2048];
+    uint32_t settingId;
+    uint32_t settingType;        // 0 = DWORD
+    uint32_t settingLocation;
+    uint32_t isCurrentPredefined;
+    uint32_t isPredefinedValid;
+    union { uint32_t u32; uint8_t bin[4100]; } predefined;
+    union { uint32_t u32; uint8_t bin[4100]; } current;
+};
+#pragma pack(pop)
+static_assert(sizeof(NvSetting) == 12320, "layout NVDRS_SETTING_V1");
+static const uint32_t SETTING_VER = (uint32_t)sizeof(NvSetting) | (1u << 16);
+static const int NVAPI_SETTING_NOT_FOUND = -160;
+
+int main(int argc, char** argv) {
+    if (argc < 3) { fprintf(stderr, "uso: REI_NvDrs.exe get|ensure ID[=valor] ...\n"); return 2; }
+    bool ensure = strcmp(argv[1], "ensure") == 0;
+    HMODULE h = LoadLibraryW(L"nvapi64.dll");
+    if (!h) { printf("ERRO nvapi64.dll ausente\n"); return 3; }
+    auto qi = (QI_t)GetProcAddress(h, "nvapi_QueryInterface");
+    if (!qi) { printf("ERRO nvapi_QueryInterface\n"); return 3; }
+    auto Init = (Init_t)qi(0x0150E828); auto Create = (Sess_t)qi(0x0694D52E); auto Destroy = (SessH_t)qi(0xDAD9CFF8);
+    auto Load = (SessH_t)qi(0x375DBD6B); auto Save = (SessH_t)qi(0xFCBC7E14); auto GetBase = (Base_t)qi(0xDA8466A0);
+    auto Get = (Get_t)qi(0x73BF8338); auto Set = (Set_t)qi(0x577DD202);
+    if (!Init || !Create || !Destroy || !Load || !Save || !GetBase || !Get || !Set) { printf("ERRO funcoes NVAPI\n"); return 3; }
+    int r = Init(); if (r) { printf("ERRO NvAPI_Initialize=%d\n", r); return 4; }
+    void* s = nullptr; if ((r = Create(&s))) { printf("ERRO CreateSession=%d\n", r); return 4; }
+    if ((r = Load(s))) { printf("ERRO LoadSettings=%d\n", r); Destroy(s); return 4; }
+    void* prof = nullptr; if ((r = GetBase(s, &prof))) { printf("ERRO GetBaseProfile=%d\n", r); Destroy(s); return 4; }
+    int bad = 0; bool changed = false;
+    for (int i = 2; i < argc; ++i) {
+        std::string a = argv[i]; size_t eq = a.find('=');
+        uint32_t id = (uint32_t)strtoul(a.substr(0, eq).c_str(), nullptr, 0);
+        bool hasWant = eq != std::string::npos; uint32_t want = hasWant ? (uint32_t)strtoul(a.substr(eq + 1).c_str(), nullptr, 0) : 0;
+        NvSetting st; memset(&st, 0, sizeof(st)); st.version = SETTING_VER;
+        r = Get(s, prof, id, &st);
+        bool found = (r == 0);
+        if (r != 0 && r != NVAPI_SETTING_NOT_FOUND) { printf("0x%08X=? ERRO_GET(%d)\n", id, r); bad++; continue; }
+        uint32_t cur = found ? st.current.u32 : 0;
+        if (!ensure || !hasWant) { if (found) printf("0x%08X=0x%X (%u)%s\n", id, cur, cur, st.isCurrentPredefined ? " [predefinido]" : ""); else printf("0x%08X=PADRAO_DO_DRIVER\n", id); continue; }
+        if (found && cur == want) { printf("0x%08X=0x%X OK\n", id, cur); continue; }
+        NvSetting w; memset(&w, 0, sizeof(w)); w.version = SETTING_VER; w.settingId = id; w.settingType = 0; w.current.u32 = want;
+        r = Set(s, prof, &w);
+        if (r) { printf("0x%08X ERRO_SET(%d) (estava %s)\n", id, r, found ? "definido" : "padrao"); bad++; continue; }
+        printf("0x%08X=0x%X CORRIGIDO (estava %s0x%X)\n", id, want, found ? "" : "padrao/", cur); changed = true;
+    }
+    if (changed && (r = Save(s))) { printf("ERRO SaveSettings=%d\n", r); bad++; }
+    Destroy(s);
+    return bad ? 5 : 0;
+}

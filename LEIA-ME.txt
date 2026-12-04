@@ -1,0 +1,94 @@
+==================  OTIMIZADOR GABRIEL  ==================
+Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
+Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
+
+35 otimizações agrupadas em categorias: Energia & CPU, GPU & Jogos, Rede,
+Periféricos (mouse, teclado, áudio, microfone, USB), Interface e Sistema.
+3 perfis no topo: Recomendado (padrão), Máximo (liga tudo) e Só jogos.
+
+Destaques:
+- Jogos: detecta e otimiza CS2, GTA V, Valorant, Minecraft, Fortnite, LoL,
+  Apex, R6, Dota 2, PUBG, Overwatch, Rocket League, Elden Ring, Deadlock
+  (prioridade alta, fora do núcleo da GPU, e QoS de rede nos competitivos);
+  modo tela cheia otimizado e foco total em jogo (sem pop-ups).
+- Periféricos: mouse e teclado pró-gamer (resposta rápida), áudio/microfone
+  sem "ducking", USB sempre acordado.
+- Rede: anti-lag (Nagle off) + QoS.
+- Limpeza: apaga temporários, cache do Windows Update, lixeira, cache de
+  miniaturas, prefetch e cache de DNS — libera vários GB. ATENÇÃO: limpeza
+  APAGA arquivos de verdade e NÃO volta no "Desfazer tudo" (só mexe em lixo
+  seguro, nunca em documentos/downloads).
+- SysMain/Superfetch: item próprio. Marcado em SSD (ajuda); em HD fica
+  desmarcado de propósito (nele o Superfetch ajuda, desligar atrapalha).
+- CS2: se o PC tiver o jogo, aplica a config competitiva (autoexec) do Gabriel
+  — latência, rede e áudio (NÃO mexe em mira, sensibilidade nem resolução).
+  O original é guardado e volta no "Desfazer tudo". Se não carregar sozinho,
+  adicione  +exec autoexec  nas opções de inicialização do CS2 na Steam.
+
+Reinício: o app NUNCA reinicia sozinho. Quando algo precisar de reinício, ele
+pergunta "Reiniciar agora?" — escolha "Não" e reinicie quando quiser (o teste
+final abre sozinho no próximo boot).
+
+Em PC FRACO (pouca RAM, sem SSD, poucos núcleos ou vídeo integrado) o app
+detecta sozinho e já marca as mais agressivas (efeitos visuais no máximo,
+indexação e hibernação desligadas). Num PC forte essas vêm desmarcadas.
+Nada de mito perigoso: não mexe em pagefile nem desliga Superfetch em HD,
+não desliga o Defender nem a Segurança do Windows.
+
+--------------------------------------------------------------
+COMO USAR (no seu PC ou no de um amigo)
+--------------------------------------------------------------
+1) (uma vez só, em cada PC) Dê 2 cliques em
+      "Confiar no Otimizador Gabriel.cmd"
+   e aceite o aviso do Windows (UAC). Isso faz o Windows reconhecer o app
+   como assinado por "Gabriel" (some o aviso de "editor desconhecido").
+   >> Deixe o arquivo OtimizadorGabriel.cer na MESMA pasta desse .cmd.
+
+2) Dê 2 cliques em "OtimizadorGabriel.exe" (ele pede administrador).
+
+3) O app analisa o PC sozinho. Escolha o teste:
+   - "Só teste automático do sistema" (padrão): não precisa fazer nada.
+   - "Jogo/app": escolha o .exe do jogo. No teste, abra o jogo, vá até a
+     MESMA cena (de preferência o benchmark do jogo) e aperte F10. Ele grava
+     60 s, toca um bip, e você aperta F10 de novo pra 2ª rodada.
+
+4) Clique em OTIMIZAR AGORA. Daí é automático:
+   mede ANTES -> ponto de restauração + backup -> aplica -> reinicia sozinho
+   (30 s, dá pra cancelar) -> ao voltar, faz o teste final e mostra o ganho.
+
+5) Pra voltar tudo como era: abra o app e clique em "Desfazer tudo".
+
+--------------------------------------------------------------
+O QUE É CADA ARQUIVO
+--------------------------------------------------------------
+OtimizadorGabriel.exe .... o app (assinado).
+OtimizadorGabriel.cer .... certificado público (só pra confiar; pode distribuir).
+Confiar no Otimizador Gabriel.cmd .. faz o Windows confiar no app (rode 1x por PC).
+LEIA-ME.txt .............. este arquivo.
+
+--------------------------------------------------------------
+ANTIVÍRUS / DEFENDER
+--------------------------------------------------------------
+O app é assinado por "Gabriel". Depois de rodar o .cmd de confiança, o Windows
+para de avisar "editor desconhecido". Se a Proteção contra Adulteração do
+Defender estiver ligada, a liberação automática não funciona (o Windows não
+deixa, de propósito). Nesse caso, se o Defender implicar, adicione a exclusão
+manualmente: Segurança do Windows > Proteção contra vírus e ameaças >
+Gerenciar configurações > Exclusões > Adicionar > Pasta > a pasta do app.
+Isso é opcional.
+
+OBS.: NÃO distribua o OtimizadorGabriel.pfx — ele tem a chave privada da
+assinatura e fica guardado só com o Gabriel, pra reassinar novas versões.
+
+--------------------------------------------------------------
+O QUE O APP NÃO FAZ
+--------------------------------------------------------------
+Não mexe na BIOS. Ele DETECTA e avisa quando o maior ganho está lá
+(XMP/EXPO da RAM desligado, Resizable BAR desligado), mas quem muda é você.
+Ele pula sozinho o que não se aplica: desligar VBS se houver WSL2/Docker/
+Hyper-V/Sandbox; ajustes de rede se for só Wi-Fi; Power Throttling em notebook;
+SysMain se o disco não for SSD; Spooler se houver impressora; itens NVIDIA se
+a placa não for NVIDIA. O login do Xbox nunca é desligado (Forza precisa).
+
+Backup e log ficam em  C:\ProgramData\OtimizadorGabriel
+Linha de comando: --simular (mostra tudo que faria, sem alterar nada)
