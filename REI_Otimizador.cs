@@ -1320,6 +1320,7 @@ $r -join ','", 30000).Trim();
 
         public static void Guardiao()
         {
+            if (Core.Simular) { Core.Log("guardião: em simulação não reaplica nada"); return; }
             Core.CarregarBackup();
             int fix = 0;
             foreach (var m in Core.Backup)
