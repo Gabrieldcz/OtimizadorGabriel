@@ -113,6 +113,16 @@ namespace REIOtimizador
 
         public static string Tool(string name) { return Path.Combine(Bin, name); }
 
+        static string Hash(Stream st) { using (var h = System.Security.Cryptography.SHA1.Create()) return Convert.ToBase64String(h.ComputeHash(st)); }
+
+        // a ferramenta existe? (o antivírus de outro PC pode ter apagado/quarentenado)
+        public static bool TemTool(string name)
+        {
+            if (File.Exists(Tool(name))) return true;
+            Log("aviso: a ferramenta " + name + " não está em " + Bin + " (o antivírus pode ter bloqueado). Essa parte foi pulada.");
+            return false;
+        }
+
         public static void ExtrairFerramentas()
         {
             Directory.CreateDirectory(Bin);
@@ -121,16 +131,29 @@ namespace REIOtimizador
             {
                 if (!res.EndsWith(".exe")) continue;
                 string dst = Path.Combine(Bin, res);
-                using (var s = asm.GetManifestResourceStream(res))
+                try
                 {
-                    if (File.Exists(dst) && new FileInfo(dst).Length == s.Length) continue;
-                    try { using (var f = File.Create(dst)) s.CopyTo(f); } catch (Exception ex) { Log("aviso: não extraiu " + res + ": " + ex.Message); }
+                    using (var s = asm.GetManifestResourceStream(res))
+                    {
+                        // compara o conteúdo (não só o tamanho): uma versão nova da ferramenta sempre substitui a antiga
+                        if (File.Exists(dst))
+                        {
+                            string h1 = Hash(s), h2; s.Position = 0;
+                            using (var f = File.OpenRead(dst)) h2 = Hash(f);
+                            if (h1 == h2) continue;
+                            // a antiga pode estar rodando (GameTuner/Timer): fecha antes de trocar
+                            foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(res)))
+                                try { if (p.MainModule.FileName.Equals(dst, StringComparison.OrdinalIgnoreCase)) { p.Kill(); p.WaitForExit(3000); } } catch { }
+                        }
+                        using (var f = File.Create(dst)) s.CopyTo(f);
+                    }
                 }
+                catch (Exception ex) { Log("aviso: não extraiu " + res + ": " + ex.Message); }
             }
             // o próprio app fica num lugar fixo para as tarefas agendadas
             string me = Application.ExecutablePath, fixo = Path.Combine(Base, "OtimizadorGabriel.exe");
             if (!string.Equals(me, fixo, StringComparison.OrdinalIgnoreCase))
-                try { File.Copy(me, fixo, true); } catch { }
+                try { File.Copy(me, fixo, true); } catch (Exception ex) { Log("aviso: não atualizou a cópia fixa do app (" + ex.Message + ")"); }
         }
 
         // ---------------- registro
@@ -443,18 +466,22 @@ $o | ConvertTo-Json -Depth 4 -Compress
         {
             var r = new Dictionary<string, double>();
             etapa("Teste do sistema: latência de CPU/memória, timer e GPU");
-            string o = Core.Run(Core.Tool("REI_Bench.exe"), "", 300000);
+            string o = Core.TemTool("REI_Bench.exe") ? Core.Run(Core.Tool("REI_Bench.exe"), "", 300000) : "";
             int i0 = o.IndexOf('{'), i1 = o.LastIndexOf('}');
             if (i0 >= 0 && i1 > i0)
             {
-                var d = Core.Json.Deserialize<Dictionary<string, object>>(o.Substring(i0, i1 - i0 + 1));
-                foreach (var k in new[] { "l3_latency_ns", "dram_latency_ns", "dram_read_bw_gbs", "timer_1ms_avg_ms", "timer_1ms_max_ms", "timer_1ms_sd_ms", "gddr7_stream_bw_gbs", "gpu_fp32_tflops" })
-                { double v = Core.D(d, k); if (!double.IsNaN(v)) r[k] = v; }
+                try
+                {
+                    var d = Core.Json.Deserialize<Dictionary<string, object>>(o.Substring(i0, i1 - i0 + 1));
+                    foreach (var k in new[] { "l3_latency_ns", "dram_latency_ns", "dram_read_bw_gbs", "timer_1ms_avg_ms", "timer_1ms_max_ms", "timer_1ms_sd_ms", "gddr7_stream_bw_gbs", "gpu_fp32_tflops" })
+                    { double v = Core.D(d, k); if (!double.IsNaN(v)) r[k] = v; }
+                }
+                catch (Exception ex) { Core.Log("aviso: resultado do teste do sistema ilegível (" + ex.Message + ")"); }
             }
-            else Core.Log("aviso: REI_Bench sem resultado: " + o);
+            else if (o.Length > 0) Core.Log("aviso: REI_Bench sem resultado: " + o.Trim());
             etapa("Teste do sistema: interrupções de drivers (DPC/ISR, 10 s)...");
             string jf = Path.Combine(Core.Base, "dpc_" + DateTime.Now.ToString("HHmmss") + ".json");
-            Core.Run(Core.Tool("REI_DpcIsr.exe"), "--duration 10 --json \"" + jf + "\"", 60000);
+            if (Core.TemTool("REI_DpcIsr.exe")) Core.Run(Core.Tool("REI_DpcIsr.exe"), "--duration 10 --json \"" + jf + "\"", 60000);
             if (File.Exists(jf))
             {
                 // leitura tolerante: num PC com JSON de forma diferente, nada aqui pode derrubar o teste inteiro
@@ -493,6 +520,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
         {
             var acc = new Dictionary<string, List<double>>();
             string exe = Path.GetFileName(exePath);
+            if (!Core.TemTool("REI_FrameCap.exe")) return new Dictionary<string, double>();
             for (int rod = 1; rod <= 2; rod++)
             {
                 aviso(string.Format("TESTE DO JOGO ({0}) - rodada {1} de 2: abra {2}, vá até a MESMA cena/benchmark e aperte F10. Grava 60 s e toca um bip; aí aperte F10 de novo para a rodada 2.", fase, rod, exe));
@@ -501,7 +529,9 @@ $o | ConvertTo-Json -Depth 4 -Compress
                 if (File.Exists(jf)) File.Delete(jf);
                 Core.Run(Core.Tool("REI_FrameCap.exe"), "--process " + exe + " --hotkey --duration 60 --wait 1800 --json \"" + jf + "\"", 2400000);
                 if (!File.Exists(jf)) { Core.Log("rodada " + rod + " sem frames (jogo fechado?)"); continue; }
-                var d = Core.Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(jf));
+                Dictionary<string, object> d;
+                try { d = Core.Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(jf)); }
+                catch (Exception ex) { Core.Log("rodada " + rod + ": resultado ilegível (" + ex.Message + ")"); continue; }
                 foreach (var k in new[] { "avg_fps", "one_pct_low_fps", "point_one_pct_low_fps", "p99_frametime_ms", "max_frametime_ms" })
                 {
                     double v = Core.D(d, k); if (double.IsNaN(v)) continue;
@@ -693,6 +723,7 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
         static readonly string[][] DRS = { new[] { "0x007BA09E", "0x1" }, new[] { "0x00AC8497", "0xFFFFFFFF" } };
         public static void Nvidia(string id)
         {
+            if (!Core.TemTool("REI_NvDrs.exe")) return;
             string o = Core.Run(Core.Tool("REI_NvDrs.exe"), "get " + string.Join(" ", DRS.Select(x => x[0])), 20000);
             foreach (var x in DRS)
             {
@@ -814,6 +845,7 @@ $r -join ','", 30000).Trim();
         // ===== GPU =====
         public static void NvidiaMax(string id)
         {
+            if (!Core.TemTool("REI_NvDrs.exe")) return;
             string antes = Regex.Match(Core.Run(Core.Tool("REI_NvDrs.exe"), "get 0x1057EB71", 20000), @"0x1057EB71=(\S+)").Groups[1].Value;
             Core.Registrar(new Mudanca { Item = id, Tipo = "drs", Alvo = "global", Nome = "0x1057EB71", Antes = antes, Depois = "0x1" });
             if (Core.Simular) { Core.Log("   [simulação] NVIDIA energia -> Preferir Desempenho Máximo"); return; }
