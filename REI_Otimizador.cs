@@ -31,6 +31,7 @@ namespace REIOtimizador
     {
         public string Item, Tipo, Alvo, Nome, Kind, Antes, Depois;
         public bool Existia, Reboot;
+        public List<string> Tambem; // outros itens que mexem no mesmo valor (só volta ao original quando nenhum deles está ativo)
     }
 
     public class Estado
@@ -43,6 +44,8 @@ namespace REIOtimizador
         public Dictionary<string, double> JogoDepois = new Dictionary<string, double>();
         public List<string> Aplicados = new List<string>();
         public List<string> Pulados = new List<string>();
+        public List<string> Ativos = new List<string>();                              // ids das otimizações ligadas
+        public Dictionary<string, string> Resumo = new Dictionary<string, string>();  // última info por item (ex.: MB liberados)
         public int GpuIrqCpu = -1;
     }
 
@@ -204,7 +207,13 @@ namespace REIOtimizador
 
         public static void Registrar(Mudanca m)
         {
-            if (Find(m.Tipo, m.Alvo, m.Nome) == null) Backup.Add(m); // guarda só o valor ORIGINAL
+            var ja = Find(m.Tipo, m.Alvo, m.Nome);
+            if (ja == null) Backup.Add(m); // guarda só o valor ORIGINAL
+            else if (ja.Item != m.Item)
+            {
+                if (ja.Tambem == null) ja.Tambem = new List<string>();
+                if (!ja.Tambem.Contains(m.Item)) ja.Tambem.Add(m.Item);
+            }
             SalvarBackup();
         }
 
@@ -958,6 +967,60 @@ $r -join ','", 30000).Trim();
     // ===================================================================== desfazer e guardião
     public static class Reverter
     {
+        // volta UMA mudança ao valor original
+        public static void Desfazer(Mudanca m)
+        {
+            switch (m.Tipo)
+            {
+                case "reg":
+                    string h = m.Alvo.Substring(0, 4), p = m.Alvo.Substring(5);
+                    if (m.Existia) Core.RegSetRaw(h, p, m.Nome, m.Kind, m.Antes); else Core.RegDelete(h, p, m.Nome);
+                    break;
+                case "power_ativo": if (!string.IsNullOrEmpty(m.Antes)) Core.Run("powercfg.exe", "-setactive " + m.Antes, 10000); break;
+                case "power_criado":
+                    // o Windows não exclui o plano ativo: reativa o plano original antes
+                    var pa = Core.Backup.FirstOrDefault(x => x.Tipo == "power_ativo");
+                    if (pa != null && !string.IsNullOrEmpty(pa.Antes)) Core.Run("powercfg.exe", "-setactive " + pa.Antes, 10000);
+                    Core.Run("powercfg.exe", "-delete " + m.Alvo, 10000);
+                    break;
+                case "bcd": Core.Run("bcdedit.exe", m.Existia ? "/set {current} " + m.Nome + " " + m.Antes : "/deletevalue {current} " + m.Nome, 15000); break;
+                case "nic": Core.PS("Get-NetAdapterAdvancedProperty -Name '" + m.Alvo + "' -AllProperties | Where-Object { $_.RegistryKeyword -eq '" + m.Nome + "' } | Set-NetAdapterAdvancedProperty -RegistryValue '" + m.Antes + "'", 60000); break;
+                case "tcp": Core.Run("netsh.exe", "int tcp set global " + m.Nome + "=" + m.Antes, 15000); break;
+                case "mmagent": if (m.Antes == "True") Core.PS("Enable-MMAgent -" + m.Nome, 30000); break;
+                case "drs": if (m.Antes != null && m.Antes.StartsWith("0x") && File.Exists(Core.Tool("REI_NvDrs.exe"))) Core.Run(Core.Tool("REI_NvDrs.exe"), "ensure " + m.Nome + "=" + m.Antes, 20000); break;
+                case "qos": Core.PS("Remove-NetQosPolicy -Name '" + m.Alvo + "' -Confirm:$false", 30000); break;
+                case "comando": if (!string.IsNullOrEmpty(m.Antes)) Core.Run(m.Alvo, m.Antes, 20000); break;
+                case "schtask_off": Core.Run("schtasks.exe", "/Change /TN \"" + m.Alvo + "\" /ENABLE", 10000); break;
+                case "arquivo":
+                    if (m.Nome == "discord") { foreach (var pr in Process.GetProcessesByName("Discord")) try { pr.Kill(); } catch { } Thread.Sleep(2000); }
+                    if (!string.IsNullOrEmpty(m.Antes) && File.Exists(m.Antes)) File.Copy(m.Antes, m.Alvo, true);
+                    else if (!m.Existia) { try { File.Delete(m.Alvo); } catch { } } // não havia original: remove o que criamos
+                    break;
+                case "tarefa":
+                    Core.Run("schtasks.exe", "/End /TN \"" + m.Alvo + "\"", 10000);
+                    Core.Run("schtasks.exe", "/Delete /F /TN \"" + m.Alvo + "\"", 10000);
+                    break;
+            }
+        }
+
+        // desfaz SÓ uma otimização. Valor dividido com outra otimização ainda ativa fica como está (passa a ser dela).
+        public static int Item(string id)
+        {
+            Core.CarregarBackup();
+            int n = 0;
+            for (int i = Core.Backup.Count - 1; i >= 0; i--)
+            {
+                var m = Core.Backup[i];
+                if (m.Item != id) { if (m.Tambem != null) m.Tambem.Remove(id); continue; }
+                if (m.Tambem != null && m.Tambem.Count > 0) { m.Item = m.Tambem[0]; m.Tambem.RemoveAt(0); continue; }
+                try { if (!Core.Simular) Desfazer(m); Core.Log("   desfeito: " + m.Nome); n++; }
+                catch (Exception e) { Core.Log("   ERRO ao desfazer " + m.Nome + ": " + e.Message); }
+                Core.Backup.RemoveAt(i);
+            }
+            Core.SalvarBackup();
+            return n;
+        }
+
         public static void Tudo()
         {
             Core.CarregarBackup();
@@ -965,48 +1028,14 @@ $r -join ','", 30000).Trim();
             for (int i = Core.Backup.Count - 1; i >= 0; i--)
             {
                 var m = Core.Backup[i];
-                try
-                {
-                    switch (m.Tipo)
-                    {
-                        case "reg":
-                            string h = m.Alvo.Substring(0, 4), p = m.Alvo.Substring(5);
-                            if (m.Existia) Core.RegSetRaw(h, p, m.Nome, m.Kind, m.Antes); else Core.RegDelete(h, p, m.Nome);
-                            break;
-                        case "power_ativo": if (!string.IsNullOrEmpty(m.Antes)) Core.Run("powercfg.exe", "-setactive " + m.Antes, 10000); break;
-                        case "power_criado":
-                            // o Windows não exclui o plano ativo: reativa o plano original antes
-                            var pa = Core.Backup.FirstOrDefault(x => x.Tipo == "power_ativo");
-                            if (pa != null && !string.IsNullOrEmpty(pa.Antes)) Core.Run("powercfg.exe", "-setactive " + pa.Antes, 10000);
-                            Core.Run("powercfg.exe", "-delete " + m.Alvo, 10000);
-                            break;
-                        case "bcd": Core.Run("bcdedit.exe", m.Existia ? "/set {current} " + m.Nome + " " + m.Antes : "/deletevalue {current} " + m.Nome, 15000); break;
-                        case "nic": Core.PS("Get-NetAdapterAdvancedProperty -Name '" + m.Alvo + "' -AllProperties | Where-Object { $_.RegistryKeyword -eq '" + m.Nome + "' } | Set-NetAdapterAdvancedProperty -RegistryValue '" + m.Antes + "'", 60000); break;
-                        case "tcp": Core.Run("netsh.exe", "int tcp set global " + m.Nome + "=" + m.Antes, 15000); break;
-                        case "mmagent": if (m.Antes == "True") Core.PS("Enable-MMAgent -" + m.Nome, 30000); break;
-                        case "drs": if (m.Antes.StartsWith("0x")) Core.Run(Core.Tool("REI_NvDrs.exe"), "ensure " + m.Nome + "=" + m.Antes, 20000); break;
-                        case "qos": Core.PS("Remove-NetQosPolicy -Name '" + m.Alvo + "' -Confirm:$false", 30000); break;
-                        case "comando": if (!string.IsNullOrEmpty(m.Antes)) Core.Run(m.Alvo, m.Antes, 20000); break;
-                        case "schtask_off": Core.Run("schtasks.exe", "/Change /TN \"" + m.Alvo + "\" /ENABLE", 10000); break;
-                        case "arquivo":
-                            if (m.Nome == "discord") { foreach (var pr in Process.GetProcessesByName("Discord")) try { pr.Kill(); } catch { } Thread.Sleep(2000); }
-                            if (!string.IsNullOrEmpty(m.Antes) && File.Exists(m.Antes)) File.Copy(m.Antes, m.Alvo, true);
-                            else if (!m.Existia) { try { File.Delete(m.Alvo); } catch { } } // não havia original: remove o que criamos
-                            break;
-                        case "tarefa":
-                            Core.Run("schtasks.exe", "/End /TN \"" + m.Alvo + "\"", 10000);
-                            Core.Run("schtasks.exe", "/Delete /F /TN \"" + m.Alvo + "\"", 10000);
-                            break;
-                    }
-                    Core.Log("   desfeito: " + m.Tipo + " " + m.Nome);
-                }
+                try { Desfazer(m); Core.Log("   desfeito: " + m.Tipo + " " + m.Nome); }
                 catch (Exception e) { Core.Log("   ERRO ao desfazer " + m.Tipo + " " + m.Nome + ": " + e.Message); }
             }
             foreach (var n in new[] { "REI_GameTuner", "REI_Timer05" }) foreach (var pr in Process.GetProcessesByName(n)) try { if (pr.MainModule.FileName.StartsWith(Core.Bin, StringComparison.OrdinalIgnoreCase)) pr.Kill(); } catch { }
             string bf = Path.Combine(Core.Base, "backup.json");
             if (File.Exists(bf)) File.Move(bf, Path.Combine(Core.Base, "backup_desfeito_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".json"));
             Core.Backup = new List<Mudanca>();
-            var est = Core.CarregarEstado(); est.Fase = "inicio"; Core.SalvarEstado(est);
+            var est = Core.CarregarEstado(); est.Fase = "inicio"; est.Ativos.Clear(); Core.SalvarEstado(est);
             Core.Log("=== Tudo desfeito. Reinicie o PC para concluir. ===");
         }
 
