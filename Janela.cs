@@ -290,7 +290,8 @@ namespace REIOtimizador
                 var p = paginas[cat];
                 foreach (var it in itens.Where(i => i.Categoria == cat))
                 {
-                    var c = new CartaoOtim(it);
+                    var c = new CartaoOtim(it) { Icone = Paginas.First(pg => pg[0] == cat)[2] };
+                    c.Ativo = est != null && est.Ativos.Contains(it.Id); c.Fixar();
                     c.Acionar += CartaoClicado;
                     cartoes.Add(c); p.Controls.Add(c);
                 }
@@ -305,7 +306,7 @@ namespace REIOtimizador
             if (cs.Count == 0) return;
             int w = p.ClientSize.Width - p.Padding.Horizontal, gap = Tema.P(14);
             int cols = Math.Max(1, Math.Min(3, (w + gap) / (Tema.P(270) + gap)));
-            int cw = (w - gap * (cols - 1)) / cols, ch = Tema.P(124);
+            int cw = (w - gap * (cols - 1)) / cols, ch = Tema.P(134);
             int linhas = (cs.Count + cols - 1) / cols;
             // sem barra de rolagem quando cabe; ela só aparece em tela muito pequena
             p.AutoScroll = linhas * (ch + gap) - gap + p.Padding.Vertical > p.ClientSize.Height;
@@ -679,7 +680,7 @@ namespace REIOtimizador
                         if (continuar) Rodar("Teste final depois do reinício…", () => TesteFinal(true), false, true);
                         else Status("Falta o teste DEPOIS para medir o ganho: clique em Medir DEPOIS.", -2);
                     }
-                    else Status("Pronto. Clique no botão de cada otimização para ativar na hora, ou use a otimização com 1 clique.", -2);
+                    else Status("Pronto. Ligue cada otimização no interruptor dela (vale na hora) ou use a otimização com 1 clique no Início.", -2);
                     if (captura != null) new Thread(Capturar) { IsBackground = true }.Start();
                 });
             }

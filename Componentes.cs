@@ -1,5 +1,6 @@
 // Componentes visuais da interface: tudo desenhado à mão no tema escuro com laranja.
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
@@ -78,27 +79,76 @@ namespace REIOtimizador
         {
             return Color.FromArgb((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
         }
+
+        // interruptor liga/desliga no estilo do Windows 11: pos 0 = desligado, 1 = ligado (valores no meio = animando)
+        public static void Interruptor(Graphics g, Rectangle r, float pos, float hv, bool habilitado)
+        {
+            float p = pos * pos * (3 - 2 * pos);
+            var rr = new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1, r.Height - 1);
+            Color trilho = habilitado ? Misturar(Misturar(Trilho, Linha, hv * 0.7f), Misturar(Destaque, DestaqueHover, hv), p) : Misturar(Trilho, Accent2, p * 0.6f);
+            Color borda = habilitado ? Misturar(Misturar(Linha, Suave, 0.35f + hv * 0.4f), Misturar(Destaque, DestaqueHover, hv), p) : Linha;
+            using (var path = Arredondado(rr, rr.Height / 2f))
+            {
+                using (var b = new SolidBrush(trilho)) g.FillPath(b, path);
+                using (var pen = new Pen(borda)) g.DrawPath(pen, path);
+            }
+            float folga = Math.Max(3f, r.Height * 0.18f), d = r.Height - 2 * folga + hv * 1.5f;
+            float x = r.X + folga + p * (r.Width - 2 * folga - d), y = r.Y + (r.Height - d) / 2f;
+            Color bola = !habilitado ? Suave : Misturar(Misturar(Suave, Texto, hv), Color.FromArgb(24, 16, 8), p);
+            using (var b = new SolidBrush(bola)) g.FillEllipse(b, x, y, d, d);
+        }
     }
 
-    // base de todo controle desenhado à mão: sem piscar, fundo igual ao do pai
+    // base de todo controle desenhado à mão: sem piscar, fundo igual ao do pai e transições suaves
     public class Desenhado : Control
     {
         protected bool hover, apertado;
+        protected float hv; // brilho do hover, animado de 0 a 1
+        static readonly List<Desenhado> animando = new List<Desenhado>();
+        static Timer relogio;
+
         public Desenhado()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
             BackColor = Color.Transparent;
         }
-        protected override void OnMouseEnter(EventArgs e) { hover = true; Invalidate(); base.OnMouseEnter(e); }
-        protected override void OnMouseLeave(EventArgs e) { hover = false; apertado = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseEnter(EventArgs e) { hover = true; Animar(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; apertado = false; Animar(); base.OnMouseLeave(e); }
         protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { apertado = true; Invalidate(); } base.OnMouseDown(e); }
         protected override void OnMouseUp(MouseEventArgs e) { apertado = false; Invalidate(); base.OnMouseUp(e); }
-        protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
+        protected override void OnEnabledChanged(EventArgs e) { Animar(); Invalidate(); base.OnEnabledChanged(e); }
         protected Graphics Preparar(PaintEventArgs e)
         {
             var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.PixelOffsetMode = PixelOffsetMode.HighQuality;
             return g;
         }
+
+        // um relógio só (60 quadros/s) para todos os controles que estão mudando de cor ou posição
+        protected void Animar()
+        {
+            if (!animando.Contains(this)) animando.Add(this);
+            if (relogio == null) { relogio = new Timer { Interval = 15 }; relogio.Tick += Passo; }
+            relogio.Enabled = true;
+        }
+        static void Passo(object s, EventArgs e)
+        {
+            for (int i = animando.Count - 1; i >= 0; i--)
+            {
+                var d = animando[i];
+                bool segue = !d.IsDisposed && d.Animacao();
+                if (!d.IsDisposed) d.Invalidate();
+                if (!segue) animando.RemoveAt(i);
+            }
+            if (animando.Count == 0) relogio.Enabled = false;
+        }
+        // um passo da animação; devolve true enquanto ainda não chegou
+        protected virtual bool Animacao() { return Rumo(ref hv, hover && Enabled ? 1f : 0f, 0.14f); }
+        protected static bool Rumo(ref float v, float alvo, float passo)
+        {
+            if (Math.Abs(alvo - v) <= passo) { v = alvo; return false; }
+            v += alvo > v ? passo : -passo; return true;
+        }
+        protected static float Suave(float t) { return t * t * (3 - 2 * t); }
     }
 
     public enum EstiloBotao { Primario, Secundario, Perigo, Fantasma }
@@ -121,16 +171,18 @@ namespace REIOtimizador
             Color fundo, borda, txt;
             switch (Estilo)
             {
-                case EstiloBotao.Primario: fundo = apertado ? Tema.Destaque : hover ? Tema.DestaqueHover : Tema.Destaque; borda = fundo; txt = Color.Black; break;
-                case EstiloBotao.Perigo: fundo = hover ? Color.FromArgb(60, 30, 32) : Tema.Painel; borda = Tema.Vermelho; txt = Tema.Vermelho; break;
-                case EstiloBotao.Fantasma: fundo = hover ? Tema.PainelHover : Color.Transparent; borda = fundo; txt = Tema.Texto; break;
-                default: fundo = apertado ? Tema.Linha : hover ? Tema.Misturar(Tema.Trilho, Tema.Linha, 0.8f) : Tema.Trilho; borda = hover ? Tema.Destaque : Tema.Linha; txt = Tema.Texto; break;
+                case EstiloBotao.Primario: fundo = apertado ? Tema.Destaque : Tema.Misturar(Tema.Destaque, Tema.DestaqueHover, hv); borda = fundo; txt = Color.Black; break;
+                case EstiloBotao.Perigo: fundo = Tema.Misturar(Tema.Painel, Color.FromArgb(60, 30, 32), hv); borda = Tema.Vermelho; txt = Tema.Vermelho; break;
+                case EstiloBotao.Fantasma: fundo = Color.FromArgb((int)(255 * hv), Tema.PainelHover); borda = fundo; txt = Tema.Texto; break;
+                default:
+                    fundo = apertado ? Tema.Linha : Tema.Misturar(Tema.Trilho, Tema.Misturar(Tema.Trilho, Tema.Linha, 0.8f), hv);
+                    borda = Tema.Misturar(Tema.Linha, Tema.Destaque, hv); txt = Tema.Texto; break;
             }
             if (!Enabled) { fundo = Tema.Trilho; borda = Tema.Linha; txt = Tema.Suave; }
             using (var p = Tema.Arredondado(r, Tema.P(6)))
             {
                 if (fundo.A > 0) using (var b = new SolidBrush(fundo)) g.FillPath(b, p);
-                using (var pen = new Pen(borda)) g.DrawPath(pen, p);
+                if (borda.A > 0) using (var pen = new Pen(borda)) g.DrawPath(pen, p);
             }
             var rt = ClientRectangle;
             if (!string.IsNullOrEmpty(Icone) && Tema.TemIcones)
@@ -156,12 +208,17 @@ namespace REIOtimizador
         {
             var g = Preparar(e);
             var r = new RectangleF(Tema.P(10), 2, Width - Tema.P(20), Height - 4);
-            if (sel || hover) using (var p = Tema.Arredondado(r, Tema.P(6))) using (var b = new SolidBrush(sel ? Tema.Painel : Tema.Misturar(Tema.Lateral, Tema.Painel, 0.6f))) g.FillPath(b, p);
+            if (sel || hv > 0)
+            {
+                Color f = sel ? Tema.Painel : Color.FromArgb((int)(255 * hv), Tema.Misturar(Tema.Lateral, Tema.Painel, 0.6f));
+                using (var p = Tema.Arredondado(r, Tema.P(6))) using (var b = new SolidBrush(f)) g.FillPath(b, p);
+            }
             if (sel) using (var b = new SolidBrush(Tema.Destaque)) using (var p = Tema.Arredondado(new RectangleF(Tema.P(10), Height / 2f - Tema.P(9), Tema.P(3), Tema.P(18)), 1.5f)) g.FillPath(b, p);
             int x = Tema.P(24);
+            Color corIcone = sel ? Tema.Destaque : Tema.Misturar(Tema.Suave, Tema.Texto, hv * 0.6f);
             if (Tema.TemIcones && !string.IsNullOrEmpty(Icone))
             {
-                TextRenderer.DrawText(g, Icone, Tema.Icone, new Rectangle(x, 0, Tema.P(24), Height), sel ? Tema.Destaque : Tema.Suave, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+                TextRenderer.DrawText(g, Icone, Tema.Icone, new Rectangle(x, 0, Tema.P(24), Height), corIcone, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
                 x += Tema.P(32);
             }
             int wc = 0;
@@ -172,46 +229,64 @@ namespace REIOtimizador
                 using (var p = Tema.Arredondado(rc, Tema.P(10))) using (var b = new SolidBrush(sel ? Tema.Accent2 : Tema.Trilho)) g.FillPath(b, p);
                 TextRenderer.DrawText(g, Contador, Tema.PequenaB, Rectangle.Round(rc), sel ? Tema.Texto : Tema.Suave, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
             }
-            TextRenderer.DrawText(g, Text, sel ? Tema.Botao : Tema.Corpo, new Rectangle(x, 0, Width - x - wc - Tema.P(22), Height), sel ? Tema.Texto : Tema.Misturar(Tema.Suave, Tema.Texto, 0.5f), TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+            Color corTxt = sel ? Tema.Texto : Tema.Misturar(Tema.Misturar(Tema.Suave, Tema.Texto, 0.5f), Tema.Texto, hv);
+            TextRenderer.DrawText(g, Text, sel ? Tema.Botao : Tema.Corpo, new Rectangle(x, 0, Width - x - wc - Tema.P(22), Height), corTxt, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
         }
     }
 
-    // cartão de uma otimização: título, o que faz, situação e o botão que aplica na hora
+    // cartão de uma otimização: ícone, título, quando vale, o que faz, situação e o interruptor que aplica na hora
     public class CartaoOtim : Desenhado
     {
         public Item It;
-        public bool Ativo, Trabalhando;
-        public string Info; // linha extra (ex.: "Liberou 320 MB", jogo escolhido)
+        public string Icone; // glifo da categoria
+        public string Info;  // linha extra (ex.: "Liberou 320 MB", jogo escolhido)
         public event Action<CartaoOtim> Acionar;
+        bool ativo, trabalhando, hoverBotao;
+        float pos, hb, giro; // posição do interruptor, hover do controle, girador de "aplicando"
         Rectangle rBotao;
-        bool hoverBotao;
 
-        public CartaoOtim(Item it) { It = it; Size = new Size(Tema.P(290), Tema.P(122)); }
+        public CartaoOtim(Item it) { It = it; Size = new Size(Tema.P(290), Tema.P(134)); }
+
+        public bool Ativo { get { return ativo; } set { if (ativo != value) { ativo = value; Animar(); } } }
+        public bool Trabalhando { get { return trabalhando; } set { if (trabalhando != value) { trabalhando = value; Animar(); } } }
+        // primeira exibição: interruptor já na posição certa, sem animar
+        public void Fixar() { pos = ativo ? 1 : 0; Invalidate(); }
 
         bool Indisponivel { get { return It.Motivo != null; } }
+        // ações únicas (limpeza) e "escolher jogo" usam botão; o resto liga e desliga num interruptor
+        bool UsaInterruptor { get { return !It.Acao && !(It.Id == "jogo" && !ativo); } }
 
         public string TextoBotao
         {
             get
             {
-                if (Trabalhando) return "Aplicando…";
-                if (Indisponivel) return "Indisponível";
-                if (It.Acao) return "Limpar agora";
-                if (It.Id == "jogo" && !Ativo) return "Escolher jogo…";
-                return Ativo ? "Desfazer" : "Ativar";
+                if (It.Acao) return trabalhando ? "Limpando…" : "Limpar agora";
+                if (It.Id == "jogo" && !ativo) return "Escolher jogo…";
+                return ativo ? "Desligar" : "Ligar";
             }
+        }
+
+        protected override bool Animacao()
+        {
+            bool a = base.Animacao();
+            bool b = Rumo(ref hb, hoverBotao && Enabled && !Indisponivel && !trabalhando ? 1f : 0f, 0.14f);
+            bool c = Rumo(ref pos, ativo ? 1f : 0f, 0.09f);
+            if (trabalhando) { giro = (giro + 0.025f) % 1f; return true; }
+            return a || b || c;
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
-            bool h = rBotao.Contains(e.Location);
-            if (h != hoverBotao) { hoverBotao = h; Cursor = h && !Indisponivel ? Cursors.Hand : Cursors.Default; Invalidate(); }
+            var alvo = rBotao; alvo.Inflate(Tema.P(6), Tema.P(6));
+            bool h = alvo.Contains(e.Location);
+            if (h != hoverBotao) { hoverBotao = h; Cursor = h && !Indisponivel ? Cursors.Hand : Cursors.Default; Animar(); }
             base.OnMouseMove(e);
         }
         protected override void OnMouseLeave(EventArgs e) { hoverBotao = false; base.OnMouseLeave(e); }
         protected override void OnMouseClick(MouseEventArgs e)
         {
-            if (e.Button == MouseButtons.Left && rBotao.Contains(e.Location) && !Indisponivel && !Trabalhando && Enabled && Acionar != null) Acionar(this);
+            var alvo = rBotao; alvo.Inflate(Tema.P(6), Tema.P(6));
+            if (e.Button == MouseButtons.Left && alvo.Contains(e.Location) && !Indisponivel && !trabalhando && Enabled && Acionar != null) Acionar(this);
             base.OnMouseClick(e);
         }
 
@@ -219,50 +294,74 @@ namespace REIOtimizador
         {
             var g = Preparar(e);
             int pad = Tema.P(14);
+            float pe = Suave(pos);
             var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
-            Color borda = Ativo ? Tema.Misturar(Tema.Linha, Tema.Verde, 0.45f) : hover ? Tema.Misturar(Tema.Linha, Tema.Destaque, 0.5f) : Tema.Linha;
-            using (var p = Tema.Arredondado(r, Tema.P(8)))
+            Color bordaBase = Tema.Misturar(Tema.Linha, Tema.Misturar(Tema.Linha, Tema.Verde, 0.45f), It.Acao || Indisponivel ? 0 : pe);
+            Color borda = Tema.Misturar(bordaBase, Tema.Misturar(Tema.Linha, Tema.Destaque, 0.6f), hv);
+            using (var p = Tema.Arredondado(r, Tema.P(10)))
             {
-                using (var b = new SolidBrush(hover ? Tema.PainelHover : Tema.Painel)) g.FillPath(b, p);
+                using (var b = new SolidBrush(Tema.Misturar(Tema.Painel, Tema.PainelHover, hv))) g.FillPath(b, p);
                 using (var pen = new Pen(borda)) g.DrawPath(pen, p);
             }
-            // título (+ selo de reinício)
-            var corTit = Indisponivel ? Tema.Suave : Tema.Texto;
-            int wTit = Width - 2 * pad;
-            if (It.Reboot && !Indisponivel)
+
+            // ícone da categoria num quadrado que esquenta quando a otimização está ligada
+            var ri = new RectangleF(pad, pad, Tema.P(36), Tema.P(36));
+            Color fi = Indisponivel ? Tema.Trilho : Tema.Misturar(Tema.Trilho, Color.FromArgb(66, 40, 18), It.Acao ? 0.5f : pe);
+            using (var p = Tema.Arredondado(ri, Tema.P(8))) using (var b = new SolidBrush(fi)) g.FillPath(b, p);
+            if (Tema.TemIcones && !string.IsNullOrEmpty(Icone))
+                TextRenderer.DrawText(g, Icone, Tema.Icone, Rectangle.Round(ri), Indisponivel ? Tema.Suave : Tema.Destaque, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+
+            // título e quando vale
+            int xt = pad + Tema.P(48), wt = Width - xt - pad;
+            Tema.Texto1(g, It.Titulo, Tema.CorpoB, new Rectangle(xt, pad - Tema.P(1), wt, Tema.P(21)), Indisponivel ? Tema.Suave : Tema.Texto);
+            string sub = Indisponivel ? "Não se aplica a este PC" : It.Acao ? "Ação única, sem desfazer" : It.Reboot ? "Vale depois de reiniciar" : "Vale na hora";
+            Color csub = It.Reboot && !Indisponivel && !It.Acao ? Tema.Misturar(Tema.Suave, Tema.Destaque, 0.6f) : Tema.Suave;
+            Tema.Texto1(g, sub, Tema.Pequena, new Rectangle(xt, pad + Tema.P(19), wt, Tema.P(17)), csub);
+
+            // o que faz (até 2 linhas)
+            string desc = Indisponivel ? char.ToUpper(It.Motivo[0]) + It.Motivo.Substring(1) + "." : It.Descricao ?? "";
+            TextRenderer.DrawText(g, desc, Tema.Pequena, new Rectangle(pad, pad + Tema.P(46), Width - 2 * pad, Tema.P(32)), Tema.Misturar(Tema.Suave, Tema.Texto, 0.15f),
+                TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+
+            // rodapé: situação à esquerda, interruptor (ou botão) à direita
+            int yc = Height - pad - Tema.P(12);
+            if (UsaInterruptor) rBotao = new Rectangle(Width - pad - Tema.P(44), yc - Tema.P(11), Tema.P(44), Tema.P(22));
+            else
             {
-                string selo = "REINÍCIO"; int ws = TextRenderer.MeasureText(selo, Tema.PequenaB).Width + Tema.P(10);
-                var rs = new RectangleF(Width - pad - ws, pad - 1, ws, Tema.P(17));
-                using (var p = Tema.Arredondado(rs, Tema.P(4))) using (var pen = new Pen(Tema.Linha)) g.DrawPath(pen, p);
-                TextRenderer.DrawText(g, selo, Tema.PequenaB, Rectangle.Round(rs), Tema.Suave, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
-                wTit -= ws + Tema.P(8);
+                int wb = Math.Max(Tema.P(104), TextRenderer.MeasureText(TextoBotao, Tema.Botao).Width + Tema.P(24)), hbt = Tema.P(28);
+                rBotao = new Rectangle(Width - pad - wb, yc - hbt / 2, wb, hbt);
             }
-            Tema.Texto1(g, It.Titulo, Tema.CorpoB, new Rectangle(pad, pad - Tema.P(2), wTit, Tema.P(22)), corTit);
-            // descrição (até 2 linhas)
-            TextRenderer.DrawText(g, Indisponivel ? "Não se aplica: " + It.Motivo + "." : It.Descricao ?? "", Tema.Pequena,
-                new Rectangle(pad, pad + Tema.P(22), Width - 2 * pad, Tema.P(36)), Tema.Suave, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
-            // rodapé: situação à esquerda, botão à direita
-            int hb = Tema.P(30), wb = Math.Max(Tema.P(104), TextRenderer.MeasureText(TextoBotao, Tema.Botao).Width + Tema.P(26));
-            rBotao = new Rectangle(Width - pad - wb, Height - pad - hb, wb, hb);
             string sit; Color corSit;
-            if (Indisponivel) { sit = "NÃO SE APLICA"; corSit = Tema.Suave; }
-            else if (It.Acao) { sit = string.IsNullOrEmpty(Info) ? "SEM DESFAZER" : Info; corSit = string.IsNullOrEmpty(Info) ? Tema.Suave : Tema.Verde; }
-            else if (Ativo) { sit = string.IsNullOrEmpty(Info) ? "ATIVO" : "ATIVO  •  " + Info; corSit = Tema.Verde; }
-            else { sit = "DESLIGADO"; corSit = Tema.Suave; }
-            int yb = rBotao.Y + hb / 2;
-            using (var b = new SolidBrush(corSit)) g.FillEllipse(b, pad, yb - Tema.P(4), Tema.P(8), Tema.P(8));
-            Tema.Texto1(g, sit, Tema.PequenaB, new Rectangle(pad + Tema.P(14), yb - Tema.P(9), rBotao.X - pad - Tema.P(22), Tema.P(18)), corSit, TextFormatFlags.VerticalCenter);
-            // botão
-            Color fb, bb, tb;
-            if (Indisponivel || Trabalhando || !Enabled) { fb = Tema.Trilho; bb = Tema.Linha; tb = Tema.Suave; }
-            else if (Ativo && !It.Acao) { fb = hoverBotao ? Color.FromArgb(60, 30, 32) : Tema.Painel; bb = hoverBotao ? Tema.Vermelho : Tema.Linha; tb = hoverBotao ? Tema.Vermelho : Tema.Texto; }
-            else { fb = hoverBotao ? Tema.DestaqueHover : Tema.Destaque; bb = fb; tb = Color.Black; }
-            using (var p = Tema.Arredondado(new RectangleF(rBotao.X + 0.5f, rBotao.Y + 0.5f, rBotao.Width - 1, rBotao.Height - 1), Tema.P(6)))
+            if (Indisponivel) { sit = "Indisponível"; corSit = Tema.Suave; }
+            else if (trabalhando) { sit = It.Acao ? "Limpando…" : ativo ? "Desfazendo…" : "Aplicando…"; corSit = Tema.Destaque; }
+            else if (It.Acao) { sit = string.IsNullOrEmpty(Info) ? "Pronto para limpar" : Info; corSit = string.IsNullOrEmpty(Info) ? Tema.Suave : Tema.Verde; }
+            else if (ativo) { sit = string.IsNullOrEmpty(Info) ? "Ativo" : "Ativo  •  " + Info; corSit = Tema.Verde; }
+            else { sit = "Desligado"; corSit = Tema.Suave; }
+            int xs = pad;
+            if (trabalhando)
             {
-                using (var b = new SolidBrush(fb)) g.FillPath(b, p);
-                using (var pen = new Pen(bb)) g.DrawPath(pen, p);
+                using (var pen = new Pen(Tema.Destaque, Math.Max(2f, Tema.P(2)))) g.DrawArc(pen, pad, yc - Tema.P(6), Tema.P(12), Tema.P(12), giro * 360f, 270f);
+                xs += Tema.P(20);
             }
-            TextRenderer.DrawText(g, TextoBotao, Tema.Botao, rBotao, tb, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+            else
+            {
+                using (var b = new SolidBrush(corSit)) g.FillEllipse(b, pad, yc - Tema.P(4), Tema.P(8), Tema.P(8));
+                xs += Tema.P(15);
+            }
+            Tema.Texto1(g, sit, Tema.PequenaB, new Rectangle(xs, yc - Tema.P(9), rBotao.X - xs - Tema.P(8), Tema.P(18)), corSit, TextFormatFlags.VerticalCenter);
+
+            bool hab = !Indisponivel && Enabled && !trabalhando;
+            if (UsaInterruptor) Tema.Interruptor(g, rBotao, pos, hb, hab);
+            else
+            {
+                Color fb = hab ? Tema.Misturar(Tema.Destaque, Tema.DestaqueHover, hb) : Tema.Trilho, bb = hab ? fb : Tema.Linha, tb = hab ? Color.Black : Tema.Suave;
+                using (var p = Tema.Arredondado(new RectangleF(rBotao.X + 0.5f, rBotao.Y + 0.5f, rBotao.Width - 1, rBotao.Height - 1), Tema.P(6)))
+                {
+                    using (var b = new SolidBrush(fb)) g.FillPath(b, p);
+                    using (var pen = new Pen(bb)) g.DrawPath(pen, p);
+                }
+                TextRenderer.DrawText(g, TextoBotao, Tema.Botao, rBotao, tb, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+            }
         }
     }
 
@@ -280,8 +379,8 @@ namespace REIOtimizador
         {
             var g = Preparar(e);
             var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
-            Color fundo = Principal ? (Enabled ? (hover ? Tema.DestaqueHover : Tema.Destaque) : Tema.Trilho) : (hover && Enabled ? Tema.PainelHover : Tema.Painel);
-            Color borda = Principal ? fundo : (hover && Enabled ? Tema.Destaque : Tema.Linha);
+            Color fundo = Principal ? (Enabled ? Tema.Misturar(Tema.Destaque, Tema.DestaqueHover, hv) : Tema.Trilho) : Tema.Misturar(Tema.Painel, Tema.PainelHover, hv);
+            Color borda = Principal ? fundo : Tema.Misturar(Tema.Linha, Tema.Destaque, hv);
             Color tit = Principal && Enabled ? Color.Black : Enabled ? Tema.Texto : Tema.Suave;
             Color sub = Principal && Enabled ? Color.FromArgb(70, 35, 5) : Tema.Suave;
             using (var p = Tema.Arredondado(r, Tema.P(10)))
@@ -292,10 +391,16 @@ namespace REIOtimizador
             int pad = Tema.P(16), x = pad;
             if (Tema.TemIcones && !string.IsNullOrEmpty(Icone))
             {
-                TextRenderer.DrawText(g, Icone, Tema.IconeG, new Rectangle(pad, pad, Tema.P(34), Tema.P(34)), Principal && Enabled ? Color.Black : Tema.Destaque, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+                TextRenderer.DrawText(g, Icone, Tema.IconeG, new Rectangle(pad, pad, Tema.P(34), Tema.P(34)), Principal && Enabled ? Color.Black : Enabled ? Tema.Destaque : Tema.Suave, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
                 x += Tema.P(44);
             }
-            Tema.Texto1(g, Text, Tema.CorpoB, new Rectangle(x, pad, Width - x - pad, Tema.P(24)), tit);
+            // seta que aparece no hover, como nos atalhos de apps profissionais
+            if (Tema.TemIcones && hv > 0 && Enabled)
+            {
+                Color seta = Tema.Misturar(fundo, Principal ? Color.Black : Tema.Destaque, hv); // o texto do GDI não tem transparência: a cor é misturada com o fundo
+                TextRenderer.DrawText(g, "", Tema.Icone, new Rectangle(Width - pad - Tema.P(16) + (int)(Tema.P(4) * hv), pad, Tema.P(20), Tema.P(22)), seta, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+            }
+            Tema.Texto1(g, Text, Tema.CorpoB, new Rectangle(x, pad, Width - x - pad - Tema.P(22), Tema.P(24)), tit);
             TextRenderer.DrawText(g, Descricao ?? "", Tema.Pequena, new Rectangle(x, pad + Tema.P(26), Width - x - pad, Height - pad * 2 - Tema.P(26)), sub, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
         }
     }
