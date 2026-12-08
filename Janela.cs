@@ -25,6 +25,7 @@ namespace REIOtimizador
         Panel lateral, principal, cabecalho, faixa, rodape, corpo;
         Label lblTitulo, lblSub, lblStatus, lblFaixa, lblVersao;
         BarraProgresso barra;
+        Notificacao aviso;
         Botao btnAcaoA, btnAcaoB, btnReiniciar;
         readonly Dictionary<string, ItemMenu> menu = new Dictionary<string, ItemMenu>();
         readonly Dictionary<string, Panel> paginas = new Dictionary<string, Panel>();
@@ -135,6 +136,8 @@ namespace REIOtimizador
             faixa = new Panel { Dock = DockStyle.Top, Height = Tema.P(48), BackColor = Tema.Fundo, Visible = false };
             cabecalho = new Panel { Dock = DockStyle.Top, Height = Tema.P(84), BackColor = Tema.Fundo };
             principal.Controls.Add(corpo); principal.Controls.Add(rodape); principal.Controls.Add(faixa); principal.Controls.Add(cabecalho);
+            aviso = new Notificacao(); principal.Controls.Add(aviso);
+            principal.Resize += (s, e) => PosicionarAviso();
 
             lblTitulo = Rotulo("", Tema.Titulo, Tema.Texto); lblTitulo.Location = new Point(Tema.P(28), Tema.P(18));
             lblSub = Rotulo("", Tema.Subtitulo, Tema.Suave); lblSub.Location = new Point(Tema.P(30), Tema.P(52));
@@ -179,6 +182,24 @@ namespace REIOtimizador
                 paginas[pg[0]] = p; corpo.Controls.Add(p);
                 if (Catalogo.Ordem.Contains(pg[0])) { var cat = pg[0]; p.Resize += (s, e) => LayoutCartoes(cat); }
             }
+        }
+
+        void PosicionarAviso()
+        {
+            aviso.PosFinalX = principal.ClientSize.Width - aviso.Width - Tema.P(24);
+            aviso.Top = principal.ClientSize.Height - rodape.Height - aviso.Height - Tema.P(16);
+            if (aviso.Visible) aviso.BringToFront();
+        }
+
+        // aviso no canto com o resultado de cada ação (cor e ícone conforme deu certo ou não)
+        void Notificar(string msg)
+        {
+            if (string.IsNullOrEmpty(msg)) return;
+            bool erro = msg.StartsWith("Erro") || msg.StartsWith("Não deu") || msg.StartsWith("Parte de") || msg.Contains("não voltaram");
+            bool neutro = msg.StartsWith("Teste cancelado") || msg.StartsWith("Nada ativo") || msg.Contains("já está ativo");
+            string titulo = erro ? "Atenção" : neutro ? "Aviso" : "Concluído";
+            PosicionarAviso();
+            aviso.Mostrar(titulo, msg, erro ? Tema.Vermelho : neutro ? Tema.Suave : Tema.Verde, erro ? "" : neutro ? "" : "");
         }
 
         void PosicionarCabecalho()
@@ -835,7 +856,7 @@ namespace REIOtimizador
                 finally
                 {
                     if (Testes.Cancelado) fim = "Teste cancelado. Nada do que foi medido nesta rodada foi salvo.";
-                    UI(() => { ocupado = false; btnCancelar.Visible = false; AtualizarTela(); Status(fim ?? "Pronto.", -2); });
+                    UI(() => { ocupado = false; btnCancelar.Visible = false; AtualizarTela(); Status(fim ?? "Pronto.", -2); Notificar(fim); });
                 }
             }) { IsBackground = true }.Start();
         }
@@ -931,6 +952,15 @@ namespace REIOtimizador
                     rel.AppendLine("ativas=" + est.Ativos.Count + " de " + lig.Count(i => !i.Acao) + " | backup=" + Core.Backup.Count + " | regras=" + Otim.TotalRegras);
                     Invoke(new Action(AtualizarTela));
                 }
+                // alguns segundos para o monitor ao vivo ter gráfico, e um aviso de exemplo na primeira página
+                Thread.Sleep(6000);
+                Invoke(new Action(() => Notificar("Ativado: Plano de energia máximo.")));
+                Thread.Sleep(1500);
+                Invoke(new Action(() =>
+                {   // o DrawToBitmap da janela não respeita a ordem dos controles sobrepostos: o aviso é salvo à parte
+                    File.WriteAllText(Path.Combine(captura, "aviso.txt"), "visivel=" + aviso.Visible + " bounds=" + aviso.Bounds + " area=" + principal.ClientSize + " indice=" + principal.Controls.GetChildIndex(aviso));
+                    using (var b = new Bitmap(aviso.Width, aviso.Height)) { aviso.DrawToBitmap(b, new Rectangle(0, 0, aviso.Width, aviso.Height)); b.Save(Path.Combine(captura, "aviso.png")); }
+                }));
                 foreach (var pg in Paginas)
                 {
                     string id = pg[0];

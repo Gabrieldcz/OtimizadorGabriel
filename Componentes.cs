@@ -399,9 +399,9 @@ namespace REIOtimizador
             if (Tema.TemIcones && hv > 0 && Enabled)
             {
                 Color seta = Tema.Misturar(fundo, Principal ? Color.Black : Tema.Destaque, hv); // o texto do GDI não tem transparência: a cor é misturada com o fundo
-                TextRenderer.DrawText(g, "", Tema.Icone, new Rectangle(Width - pad - Tema.P(16) + (int)(Tema.P(4) * hv), pad, Tema.P(20), Tema.P(22)), seta, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+                TextRenderer.DrawText(g, "", Tema.Icone, new Rectangle(Width - pad - Tema.P(16) + (int)(Tema.P(4) * hv), Height - pad - Tema.P(18), Tema.P(20), Tema.P(22)), seta, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
             }
-            Tema.Texto1(g, Text, Tema.CorpoB, new Rectangle(x, pad, Width - x - pad - Tema.P(22), Tema.P(24)), tit);
+            Tema.Texto1(g, Text, Tema.CorpoB, new Rectangle(x, pad, Width - x - pad, Tema.P(24)), tit);
             TextRenderer.DrawText(g, Descricao ?? "", Tema.Pequena, new Rectangle(x, pad + Tema.P(26), Width - x - pad, Height - pad * 2 - Tema.P(26)), sub, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
         }
     }
@@ -556,6 +556,55 @@ namespace REIOtimizador
             using (var pen = new Pen(Tema.Destaque, Math.Max(1.5f, Tema.E * 1.6f)) { LineJoin = LineJoin.Round }) g.DrawLines(pen, pts.ToArray());
             var ult = pts[pts.Count - 1];
             using (var b = new SolidBrush(Tema.DestaqueHover)) g.FillEllipse(b, ult.X - Tema.P(3), ult.Y - Tema.P(3), Tema.P(6), Tema.P(6));
+        }
+    }
+
+    // aviso que desliza no canto de baixo ao terminar uma ação e some sozinho (parado com o mouse em cima)
+    public class Notificacao : Desenhado
+    {
+        public string Titulo = "", Texto = "", Icone = "";
+        public Color Cor = Tema.Verde;
+        public int PosFinalX; // onde ele para quando está todo à mostra
+        float entrada; bool saindo; DateTime ate;
+        public Notificacao() { Size = new Size(Tema.P(360), Tema.P(76)); Visible = false; Cursor = Cursors.Hand; }
+        public void Mostrar(string titulo, string texto, Color cor, string icone)
+        {
+            Titulo = titulo; Texto = texto; Cor = cor; Icone = icone;
+            saindo = false; ate = DateTime.Now.AddSeconds(5);
+            if (!Visible) entrada = 0;
+            Visible = true; BringToFront(); Posicionar(); Animar();
+        }
+        void Posicionar() { float t = Suave(entrada); Left = PosFinalX + (int)((1 - t) * (Width + Tema.P(40))); }
+        protected override void OnClick(EventArgs e) { saindo = true; Animar(); base.OnClick(e); }
+        protected override bool Animacao()
+        {
+            base.Animacao();
+            if (!Visible) return false;
+            if (!saindo && !hover && DateTime.Now >= ate) saindo = true;
+            if (hover) ate = DateTime.Now.AddSeconds(2);
+            Rumo(ref entrada, saindo ? 0f : 1f, 0.07f);
+            Posicionar();
+            if (saindo && entrada <= 0) { Visible = false; return false; }
+            return true; // continua contando o tempo
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = Preparar(e);
+            var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+            using (var p = Tema.Arredondado(r, Tema.P(10)))
+            {
+                using (var b = new SolidBrush(Tema.Misturar(Tema.PainelHover, Tema.Linha, 0.4f))) g.FillPath(b, p);
+                using (var pen = new Pen(Tema.Misturar(Tema.Linha, Cor, 0.5f))) g.DrawPath(pen, p);
+            }
+            using (var b = new SolidBrush(Cor)) using (var p = Tema.Arredondado(new RectangleF(Tema.P(8), Tema.P(12), Tema.P(3), Height - Tema.P(24)), 1.5f)) g.FillPath(b, p);
+            int x = Tema.P(22);
+            if (Tema.TemIcones && !string.IsNullOrEmpty(Icone))
+            {
+                TextRenderer.DrawText(g, Icone, Tema.Icone, new Rectangle(x, Tema.P(14), Tema.P(22), Tema.P(22)), Cor, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+                x += Tema.P(30);
+            }
+            Tema.Texto1(g, Titulo, Tema.CorpoB, new Rectangle(x, Tema.P(13), Width - x - Tema.P(14), Tema.P(22)), Tema.Texto);
+            TextRenderer.DrawText(g, Texto, Tema.Pequena, new Rectangle(x, Tema.P(36), Width - x - Tema.P(14), Height - Tema.P(42)), Tema.Suave, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
         }
     }
 }
