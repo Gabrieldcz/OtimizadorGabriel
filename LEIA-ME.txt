@@ -2,9 +2,12 @@
 Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
 Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
-35 otimizações agrupadas em categorias: Energia & CPU, GPU & Jogos, Rede,
-Periféricos (mouse, teclado, áudio, microfone, USB), Interface e Sistema.
-3 perfis no topo: Recomendado (padrão), Máximo (liga tudo) e Só jogos.
+Versão 4.0: interface nova. Cada otimização é um botão: clicou em "Ativar",
+aplica na hora; clicou em "Desfazer", volta só aquela. 38 otimizações em
+7 categorias no menu da esquerda: Energia & CPU, GPU & Jogos, Rede,
+Periféricos (mouse, teclado, áudio, USB), Interface, Sistema e Limpeza.
+Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
+Máximo e Completa com teste (mede antes, aplica e mede depois).
 
 Destaques:
 - Jogos: detecta e otimiza CS2, GTA V, Valorant, Minecraft, Fortnite, LoL,
@@ -25,13 +28,14 @@ Destaques:
   O original é guardado e volta no "Desfazer tudo". Se não carregar sozinho,
   adicione  +exec autoexec  nas opções de inicialização do CS2 na Steam.
 
-Reinício: o app NUNCA reinicia sozinho. Quando algo precisar de reinício, ele
-pergunta "Reiniciar agora?" — escolha "Não" e reinicie quando quiser (o teste
-final abre sozinho no próximo boot).
+Reinício: o app NUNCA reinicia sozinho. As otimizações que só valem depois de
+reiniciar têm o selo REINÍCIO; quando você ativa uma delas, aparece uma faixa
+no topo com o botão "Reiniciar agora" — reinicie quando quiser.
 
 Em PC FRACO (pouca RAM, sem SSD, poucos núcleos ou vídeo integrado) o app
-detecta sozinho e já marca as mais agressivas (efeitos visuais no máximo,
-indexação e hibernação desligadas). Num PC forte essas vêm desmarcadas.
+detecta sozinho e coloca no Recomendado as mais agressivas (efeitos visuais
+no máximo, indexação e hibernação desligadas). Num PC forte elas ficam de fora
+do Recomendado, mas dá para ativar cada uma no botão dela.
 Nada de mito perigoso: não mexe em pagefile nem desliga Superfetch em HD,
 não desliga o Defender nem a Segurança do Windows.
 
@@ -46,17 +50,23 @@ COMO USAR (no seu PC ou no de um amigo)
 
 2) Dê 2 cliques em "OtimizadorGabriel.exe" (ele pede administrador).
 
-3) O app analisa o PC sozinho. Escolha o teste:
-   - "Só teste automático do sistema" (padrão): não precisa fazer nada.
-   - "Jogo/app": escolha o .exe do jogo. No teste, abra o jogo, vá até a
-     MESMA cena (de preferência o benchmark do jogo) e aperte F10. Ele grava
-     60 s, toca um bip, e você aperta F10 de novo pra 2ª rodada.
+3) O app analisa o PC sozinho (uns 20 segundos) e mostra a ficha dele.
 
-4) Clique em OTIMIZAR AGORA. Daí é automático:
-   mede ANTES -> ponto de restauração + backup -> aplica -> reinicia sozinho
-   (30 s, dá pra cancelar) -> ao voltar, faz o teste final e mostra o ganho.
+4) Escolha como otimizar:
+   - Tela Início > "Recomendado": liga de uma vez tudo que é seguro para o PC.
+   - Ou entre numa categoria do menu e clique em "Ativar" só no que quiser.
+   Antes da primeira mudança o app cria um ponto de restauração do Windows.
 
-5) Pra voltar tudo como era: abra o app e clique em "Desfazer tudo".
+5) Quer ver o ganho? Página "Teste de desempenho":
+   Medir ANTES -> otimize (e reinicie se pedir) -> Medir DEPOIS.
+   Opcional: escolha o .exe de um jogo. No teste, abra o jogo, vá até a
+   MESMA cena (de preferência o benchmark do jogo) e aperte F10. Ele grava
+   60 s, toca um bip, e você aperta F10 de novo pra 2ª rodada.
+   Ou use "Completa com teste" no Início, que faz tudo isso sozinho (se
+   precisar reiniciar, o teste DEPOIS abre sozinho quando o PC voltar).
+
+6) Pra voltar: clique em "Desfazer" no cartão da otimização, ou em
+   "Desfazer todas" na categoria, ou em Backup e registro > "Desfazer tudo".
 
 --------------------------------------------------------------
 O QUE É CADA ARQUIVO
@@ -91,4 +101,5 @@ SysMain se o disco não for SSD; Spooler se houver impressora; itens NVIDIA se
 a placa não for NVIDIA. O login do Xbox nunca é desligado (Forza precisa).
 
 Backup e log ficam em  C:\ProgramData\OtimizadorGabriel
-Linha de comando: --simular (mostra tudo que faria, sem alterar nada)
+Linha de comando: --simular (mostra tudo que faria, sem alterar nada; usa a
+pasta C:\ProgramData\OtimizadorGabriel\simulacao)
