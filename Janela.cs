@@ -32,7 +32,8 @@ namespace REIOtimizador
         string atual;
 
         // início
-        Ficha fichaPc; Cartao cPc, cSit, cBios; Label lblAtivas, lblAtivasSub, lblSitInfo, lblBios, lblUmClique;
+        Ficha fichaPc; Cartao cPc, cSit, cBios; Label lblAtivas, lblSitInfo, lblBios, lblUmClique, lblAoVivo;
+        Medidor medidor; Grafico gCpu, gRam, gGpu;
         Bloco bRecomendado, bJogos, bMaximo, bCompleta;
         // teste
         Cartao cComo, cRes; TextBox txtJogo; Botao btnEscolher, btnLimparJogo, btnAntes, btnDepois, btnCancelar; Label lblComo, lblJogo, lblAviso; ListView lvRes;
@@ -76,7 +77,7 @@ namespace REIOtimizador
             Ir("inicio");
 
             Core.OnLog = s => { try { BeginInvoke(new Action(() => { if (txtLog.TextLength > 400000) txtLog.Clear(); txtLog.AppendText(s + "\r\n"); })); } catch { } };
-            Shown += (s, e) => new Thread(Preparar) { IsBackground = true }.Start();
+            Shown += (s, e) => { new Thread(Preparar) { IsBackground = true }.Start(); new Thread(LoopSensores) { IsBackground = true }.Start(); };
         }
 
         [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
@@ -208,17 +209,23 @@ namespace REIOtimizador
         void MontarInicio()
         {
             var p = paginas["inicio"];
+            p.AutoScroll = true;
             cPc = new Cartao("Seu PC");
             fichaPc = new Ficha { Location = new Point(Tema.P(16), Tema.P(38)), LarguraChave = 70 };
             fichaPc.Linhas = new[] { new[] { "", "Analisando as peças e configurações do PC…" } };
             cPc.Controls.Add(fichaPc);
 
-            cSit = new Cartao("Situação");
-            lblAtivas = Rotulo("–", Tema.Grande, Tema.Destaque); lblAtivas.Location = new Point(Tema.P(14), Tema.P(34));
-            lblAtivasSub = Rotulo("otimizações ativas", Tema.Corpo, Tema.Suave);
-            lblSitInfo = Rotulo("", Tema.Pequena, Tema.Suave, false); lblSitInfo.AutoEllipsis = false;
-            cSit.Controls.AddRange(new Control[] { lblAtivas, lblAtivasSub, lblSitInfo });
-            cSit.Paint += (s, e) => PintarBarraAtivas(e.Graphics);
+            cSit = new Cartao("Nível de otimização");
+            medidor = new Medidor { Rotulo = "otimizado" };
+            lblAtivas = Rotulo("–", Tema.CorpoB, Tema.Texto, false); lblAtivas.TextAlign = ContentAlignment.MiddleCenter;
+            lblSitInfo = Rotulo("", Tema.Pequena, Tema.Suave, false); lblSitInfo.AutoEllipsis = false; lblSitInfo.TextAlign = ContentAlignment.TopCenter;
+            cSit.Controls.AddRange(new Control[] { medidor, lblAtivas, lblSitInfo });
+
+            // monitor ao vivo (atualiza a cada segundo)
+            lblAoVivo = Rotulo("DESEMPENHO AO VIVO", Tema.PequenaB, Tema.Suave);
+            gCpu = new Grafico("Processador", "") { Detalhe = Environment.ProcessorCount + " threads" };
+            gRam = new Grafico("Memória RAM", "");
+            gGpu = new Grafico("Placa de vídeo", "");
 
             lblUmClique = Rotulo("OTIMIZAR COM 1 CLIQUE", Tema.PequenaB, Tema.Suave);
             bRecomendado = new Bloco("Recomendado", "Liga tudo que é seguro e faz sentido para este PC.", "", true);
@@ -239,24 +246,33 @@ namespace REIOtimizador
             lblBios = Rotulo("", Tema.Corpo, Tema.Destaque, false); lblBios.Location = new Point(Tema.P(16), Tema.P(36));
             cBios.Controls.Add(lblBios);
 
-            p.Controls.AddRange(new Control[] { cPc, cSit, lblUmClique, bRecomendado, bJogos, bMaximo, bCompleta, cBios });
+            p.Controls.AddRange(new Control[] { cSit, cPc, lblAoVivo, gCpu, gRam, gGpu, lblUmClique, bRecomendado, bJogos, bMaximo, bCompleta, cBios });
             p.Resize += (s, e) => LayoutInicio();
         }
 
         void LayoutInicio()
         {
             var p = paginas["inicio"];
-            p.AutoScroll = false;
-            int x0 = p.Padding.Left, w = p.ClientSize.Width - p.Padding.Horizontal, gap = Tema.P(16), y = p.Padding.Top;
+            int x0 = p.Padding.Left, w = p.ClientSize.Width - p.Padding.Horizontal, gap = Tema.P(16);
             if (w < 100) return;
-            int hTopo = Tema.P(262);
-            int wSit = Math.Max(Tema.P(250), w * 32 / 100);
-            cPc.SetBounds(x0, y, w - wSit - gap, hTopo);
+            int oy = p.AutoScrollPosition.Y, y = p.Padding.Top + oy;
+            int hTopo = Tema.P(276);
+            int wSit = Math.Max(Tema.P(250), w * 30 / 100);
+            cSit.SetBounds(x0, y, wSit, hTopo);
+            int lado = Tema.P(150);
+            medidor.SetBounds((wSit - lado) / 2, Tema.P(34), lado, lado);
+            lblAtivas.SetBounds(Tema.P(12), medidor.Bottom - Tema.P(14), wSit - Tema.P(24), Tema.P(22));
+            lblSitInfo.SetBounds(Tema.P(16), lblAtivas.Bottom + Tema.P(6), wSit - Tema.P(32), hTopo - lblAtivas.Bottom - Tema.P(12));
+            cPc.SetBounds(x0 + wSit + gap, y, w - wSit - gap, hTopo);
             fichaPc.Size = new Size(cPc.Width - Tema.P(32), cPc.Height - Tema.P(46));
-            cSit.SetBounds(x0 + w - wSit, y, wSit, hTopo);
-            lblAtivasSub.Location = new Point(lblAtivas.Right + Tema.P(4), lblAtivas.Bottom - lblAtivasSub.Height - Tema.P(10));
-            lblSitInfo.SetBounds(Tema.P(16), Tema.P(126), cSit.Width - Tema.P(32), cSit.Height - Tema.P(136));
-            y += hTopo + Tema.P(24);
+            y += hTopo + Tema.P(22);
+
+            lblAoVivo.Location = new Point(x0, y); y += Tema.P(24);
+            var gs = new[] { gCpu, gRam, gGpu };
+            int gw = (w - gap * 2) / 3, gh = Tema.P(116);
+            for (int i = 0; i < 3; i++) gs[i].SetBounds(x0 + i * (gw + gap), y, gw, gh);
+            y += gh + Tema.P(22);
+
             lblUmClique.Location = new Point(x0, y); y += Tema.P(24);
             var bs = new[] { bRecomendado, bJogos, bMaximo, bCompleta };
             int bw = (w - gap * 3) / 4, bh = Tema.P(104);
@@ -266,18 +282,29 @@ namespace REIOtimizador
             {
                 lblBios.MaximumSize = new Size(w - Tema.P(32), 0); lblBios.AutoSize = true;
                 cBios.SetBounds(x0, y, w, lblBios.Height + Tema.P(52));
+                y += cBios.Height + Tema.P(20);
             }
+            // a barra de rolagem só aparece quando a janela é pequena demais para tudo
+            p.AutoScrollMinSize = new Size(0, y - oy + p.Padding.Bottom - Tema.P(20));
         }
 
-        void PintarBarraAtivas(Graphics g)
+        // lê CPU, RAM e GPU uma vez por segundo enquanto a janela existe
+        void LoopSensores()
         {
-            int total = itens.Count(i => !i.Acao && i.Motivo == null), ativas = itens.Count(i => !i.Acao && i.Motivo == null && est != null && est.Ativos.Contains(i.Id));
-            if (total == 0) return;
-            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            var r = new RectangleF(Tema.P(16), Tema.P(102), cSit.Width - Tema.P(32), Tema.P(8));
-            using (var p = Tema.Arredondado(r, Tema.P(4))) using (var b = new SolidBrush(Tema.Trilho)) g.FillPath(b, p);
-            float wf = r.Width * ativas / total;
-            if (wf >= Tema.P(8)) using (var p = Tema.Arredondado(new RectangleF(r.X, r.Y, wf, r.Height), Tema.P(4))) using (var b = new SolidBrush(Tema.Destaque)) g.FillPath(b, p);
+            var s = new Sensores();
+            while (!IsDisposed)
+            {
+                try { s.Ler(); } catch { }
+                UI(() =>
+                {
+                    gCpu.Adicionar(s.Cpu); gCpu.Valor = Math.Round(s.Cpu) + "%";
+                    gRam.Adicionar(s.Ram); gRam.Valor = Math.Round(s.Ram) + "%";
+                    gRam.Detalhe = s.RamUsadaGB.ToString("F1") + " de " + s.RamTotalGB.ToString("F1") + " GB em uso";
+                    if (s.Gpu < 0) gGpu.SemDados = true; else { gGpu.Adicionar(s.Gpu); gGpu.Valor = Math.Round(s.Gpu) + "%"; }
+                    gGpu.Invalidate();
+                });
+                Thread.Sleep(1000);
+            }
         }
 
         // ============================================================ páginas de categoria (cartões)
@@ -705,6 +732,7 @@ namespace REIOtimizador
             else if (an.Vbs == 0) l.Add(new[] { "VBS", "desligado" });
             if (an.Fraco) l.Add(new[] { "Perfil", "PC mais fraco: as otimizações mais leves de interface já vêm no Recomendado", "!" });
             fichaPc.Linhas = l.ToArray(); fichaPc.Invalidate();
+            gGpu.Detalhe = v(an.GpuNome); gCpu.Detalhe = an.Nucleos > 0 ? an.Nucleos + " núcleos / " + an.Threads + " threads" : gCpu.Detalhe;
             cBios.Visible = an.Recomendacoes.Any(r => !r.StartsWith("PC detectado"));
             lblBios.Text = string.Join("\n", an.Recomendacoes.Where(r => !r.StartsWith("PC detectado")).Select(r => "•  " + r));
             LayoutInicio();
@@ -735,8 +763,8 @@ namespace REIOtimizador
                 menu[cat].Invalidate();
             }
             int total = itens.Count(i => !i.Acao && i.Motivo == null), ativas = itens.Count(i => !i.Acao && i.Motivo == null && est.Ativos.Contains(i.Id));
-            lblAtivas.Text = ativas + "/" + total;
-            lblAtivasSub.Location = new Point(lblAtivas.Right + Tema.P(4), lblAtivas.Bottom - lblAtivasSub.Height - Tema.P(10));
+            lblAtivas.Text = ativas + " de " + total + " otimizações ativas";
+            medidor.Valor = total == 0 ? 0 : (float)ativas / total;
             var info2 = new List<string>();
             if (ativas == 0) info2.Add("Nada otimizado ainda. Use um dos botões abaixo ou entre nas categorias do menu.");
             else if (ativas == total) info2.Add("Tudo que se aplica a este PC está ativo.");

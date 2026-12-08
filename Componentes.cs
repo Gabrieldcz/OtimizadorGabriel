@@ -20,7 +20,7 @@ namespace REIOtimizador
         public static float E = 1f; // fator de escala do monitor (1 = 96 DPI)
         public static int P(int v) { return (int)Math.Round(v * E); }
 
-        public static Font Titulo, Subtitulo, Corpo, CorpoB, Pequena, PequenaB, Botao, Grande, Mono, Icone, IconeG;
+        public static Font Titulo, Subtitulo, Corpo, CorpoB, Pequena, PequenaB, Botao, Grande, Valor, Mono, Icone, IconeG;
         public static bool TemIcones;
 
         public static void Iniciar(float dpi)
@@ -34,6 +34,7 @@ namespace REIOtimizador
             PequenaB = new Font("Segoe UI Semibold", 8f);
             Botao = new Font("Segoe UI Semibold", 9.5f);
             Grande = new Font("Segoe UI Semibold", 26f);
+            Valor = new Font("Segoe UI Semibold", 15f);
             Mono = new Font("Consolas", 8.75f);
             // ícones do próprio Windows 10/11 (Segoe MDL2 Assets); sem a fonte, a interface segue sem ícones
             using (var fs = new InstalledFontCollection())
@@ -466,5 +467,95 @@ namespace REIOtimizador
             }
         }
         protected override void Dispose(bool d) { if (d) tm.Dispose(); base.Dispose(d); }
+    }
+
+    // medidor circular (270°) do nível de otimização, com o número no meio; o arco anda até o valor
+    public class Medidor : Desenhado
+    {
+        float alvo, atual;
+        public string Rotulo = "otimizado";
+        public float Valor { get { return alvo; } set { alvo = Math.Max(0, Math.Min(1, value)); Animar(); } }
+        protected override bool Animacao()
+        {
+            bool a = base.Animacao();
+            bool b = Rumo(ref atual, alvo, Math.Max(0.004f, Math.Abs(alvo - atual) * 0.12f));
+            return a || b;
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = Preparar(e);
+            float lado = Math.Min(Width, Height), esp = Tema.P(12);
+            var r = new RectangleF((Width - lado) / 2f + esp / 2 + 1, (Height - lado) / 2f + esp / 2 + 1, lado - esp - 2, lado - esp - 2);
+            using (var pen = new Pen(Tema.Trilho, esp) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawArc(pen, r, 135, 270);
+            if (atual > 0.002f)
+            {
+                Color fim = atual >= 0.999f ? Tema.Verde : Tema.DestaqueHover;
+                using (var br = new LinearGradientBrush(new RectangleF(r.X - esp, r.Y - esp, r.Width + 2 * esp, r.Height + 2 * esp), Tema.Destaque, fim, 0f))
+                using (var pen = new Pen(br, esp) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                    g.DrawArc(pen, r, 135, 270 * atual);
+            }
+            string num = ((int)Math.Round(atual * 100)) + "%";
+            var tam = TextRenderer.MeasureText(num, Tema.Grande);
+            int yc = Height / 2 - Tema.P(6);
+            TextRenderer.DrawText(g, num, Tema.Grande, new Rectangle(0, yc - tam.Height / 2, Width, tam.Height), Tema.Texto, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, Rotulo, Tema.Pequena, new Rectangle(0, yc + tam.Height / 2, Width, Tema.P(18)), Tema.Suave, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+        }
+    }
+
+    // bloco do monitor ao vivo: nome, valor atual e o gráfico dos últimos 60 segundos
+    public class Grafico : Desenhado
+    {
+        public string Titulo, Icone, Valor = "–", Detalhe = "";
+        public bool SemDados;
+        readonly float[] hist = new float[60];
+        int n;
+        public Grafico(string titulo, string icone) { Titulo = titulo; Icone = icone; }
+        public void Adicionar(float v)
+        {
+            Array.Copy(hist, 1, hist, 0, hist.Length - 1);
+            hist[hist.Length - 1] = Math.Max(0, Math.Min(100, v));
+            if (n < hist.Length) n++;
+            Invalidate();
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = Preparar(e);
+            int pad = Tema.P(14);
+            var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+            using (var p = Tema.Arredondado(r, Tema.P(10)))
+            {
+                using (var b = new SolidBrush(Tema.Painel)) g.FillPath(b, p);
+                using (var pen = new Pen(Tema.Linha)) g.DrawPath(pen, p);
+            }
+            int x = pad;
+            if (Tema.TemIcones && !string.IsNullOrEmpty(Icone))
+            {
+                TextRenderer.DrawText(g, Icone, Tema.Icone, new Rectangle(x, pad - Tema.P(1), Tema.P(20), Tema.P(20)), Tema.Destaque, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+                x += Tema.P(26);
+            }
+            Tema.Texto1(g, Titulo, Tema.PequenaB, new Rectangle(x, pad + Tema.P(1), Width - x - pad - Tema.P(80), Tema.P(18)), Tema.Suave);
+            TextRenderer.DrawText(g, SemDados ? "–" : Valor, Tema.Valor, new Rectangle(Width - pad - Tema.P(120), pad - Tema.P(6), Tema.P(120), Tema.P(32)), Tema.Texto, TextFormatFlags.Right | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+            Tema.Texto1(g, Detalhe, Tema.Pequena, new Rectangle(pad, pad + Tema.P(24), Width - 2 * pad, Tema.P(17)), Tema.Suave);
+
+            // área do gráfico
+            var ra = new RectangleF(pad, pad + Tema.P(46), Width - 2 * pad, Height - pad * 2 - Tema.P(46));
+            if (ra.Height < 6) return;
+            using (var pen = new Pen(Color.FromArgb(38, 38, 48)) { DashStyle = DashStyle.Dot })
+                g.DrawLine(pen, ra.Left, ra.Top + ra.Height / 2, ra.Right, ra.Top + ra.Height / 2);
+            if (SemDados || n < 2)
+            {
+                if (SemDados) TextRenderer.DrawText(g, "o Windows não informa este dado", Tema.Pequena, Rectangle.Round(ra), Tema.Suave, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+                return;
+            }
+            var pts = new List<PointF>();
+            float passo = ra.Width / (hist.Length - 1);
+            for (int i = hist.Length - n; i < hist.Length; i++) pts.Add(new PointF(ra.Left + i * passo, ra.Bottom - ra.Height * hist[i] / 100f));
+            var area = new List<PointF>(pts) { new PointF(pts[pts.Count - 1].X, ra.Bottom), new PointF(pts[0].X, ra.Bottom) };
+            using (var br = new LinearGradientBrush(new RectangleF(ra.X, ra.Y - 1, ra.Width, ra.Height + 2), Color.FromArgb(120, Tema.Destaque), Color.FromArgb(0, Tema.Destaque), 90f))
+                g.FillPolygon(br, area.ToArray());
+            using (var pen = new Pen(Tema.Destaque, Math.Max(1.5f, Tema.E * 1.6f)) { LineJoin = LineJoin.Round }) g.DrawLines(pen, pts.ToArray());
+            var ult = pts[pts.Count - 1];
+            using (var b = new SolidBrush(Tema.DestaqueHover)) g.FillEllipse(b, ult.X - Tema.P(3), ult.Y - Tema.P(3), Tema.P(6), Tema.P(6));
+        }
     }
 }
