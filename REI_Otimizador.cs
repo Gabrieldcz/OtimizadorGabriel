@@ -1600,14 +1600,30 @@ $r -join ','", 30000).Trim();
 
     static class Program
     {
+        static bool EhAdmin()
+        {
+            try { return new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator); } catch { return false; }
+        }
+
         [STAThread]
         static int Main(string[] args)
         {
-            Directory.CreateDirectory(Core.Base);
+            try { Directory.CreateDirectory(Core.Base); } catch { }
             Core.Simular = args.Contains("--simular");
+            // nenhum erro inesperado vira a janela de exceção do .NET: vai para o log e o app segue
+            AppDomain.CurrentDomain.UnhandledException += (s, e) => Core.Log("ERRO inesperado: " + e.ExceptionObject);
             if (args.Contains("--guardiao")) { try { Core.ExtrairFerramentas(); Reverter.Guardiao(); } catch (Exception e) { Core.Log("guardião: " + e.Message); } return 0; }
+            Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+            Application.ThreadException += (s, e) => Core.Log("ERRO na interface (ignorado): " + e.Exception.Message + " | " + e.Exception.StackTrace);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            if (!EhAdmin())
+            {
+                // aberto sem permissão de administrador (ex.: pelo atalho errado): pede elevação e sai
+                try { Process.Start(new ProcessStartInfo(Application.ExecutablePath, string.Join(" ", args)) { UseShellExecute = true, Verb = "runas" }); }
+                catch { MessageBox.Show("O Otimizador Gabriel precisa ser aberto como administrador.\n\nClique com o botão direito no programa e escolha \"Executar como administrador\".", "Otimizador Gabriel", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+                return 1;
+            }
             Application.Run(new MainForm(args));
             return 0;
         }
