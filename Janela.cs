@@ -1,0 +1,835 @@
+// Janela principal: menu lateral, uma página por categoria e um botão por otimização que aplica na hora.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace REIOtimizador
+{
+    public class Janela : Form
+    {
+        public const string Versao = "4.0";
+
+        Analise an; Estado est; List<Item> itens = new List<Item>();
+        bool continuar, ocupado, pontoFeito;
+        readonly string captura; // modo de conferência visual: salva cada página em PNG e fecha (só com --simular)
+
+        // estrutura
+        Panel lateral, principal, cabecalho, faixa, rodape, corpo;
+        Label lblTitulo, lblSub, lblStatus, lblFaixa, lblVersao;
+        BarraProgresso barra;
+        Botao btnAcaoA, btnAcaoB, btnReiniciar;
+        readonly Dictionary<string, ItemMenu> menu = new Dictionary<string, ItemMenu>();
+        readonly Dictionary<string, Panel> paginas = new Dictionary<string, Panel>();
+        readonly List<CartaoOtim> cartoes = new List<CartaoOtim>();
+        string atual;
+
+        // início
+        Ficha fichaPc; Cartao cPc, cSit, cBios; Label lblAtivas, lblAtivasSub, lblSitInfo, lblBios, lblUmClique;
+        Bloco bRecomendado, bJogos, bMaximo, bCompleta;
+        // teste
+        Cartao cComo, cRes; TextBox txtJogo; Botao btnEscolher, btnLimparJogo, btnAntes, btnDepois; Label lblComo, lblJogo, lblAviso; ListView lvRes;
+        // backup e registro
+        Cartao cBackup; Label lblBackup; Botao btnDesfazerTudo, btnPasta, btnPonto, btnRelatorio; TextBox txtLog;
+
+        static readonly string[][] Paginas = {
+            new[] { "inicio", "Início", "", "Visão geral do PC e otimização com 1 clique." },
+            new[] { Catalogo.ENE, Catalogo.ENE, "", "Plano de energia, timer e prioridade de CPU." },
+            new[] { Catalogo.GPU, Catalogo.GPU, "", "Placa de vídeo, tela cheia e jogos." },
+            new[] { Catalogo.RED, Catalogo.RED, "", "Menos atraso no jogo online." },
+            new[] { Catalogo.PER, Catalogo.PER, "", "Mouse, teclado, áudio e USB." },
+            new[] { Catalogo.INT, Catalogo.INT, "", "Animações e efeitos do Windows." },
+            new[] { Catalogo.SIS, Catalogo.SIS, "", "Serviços, telemetria e recursos que pesam." },
+            new[] { Catalogo.LIMP, Catalogo.LIMP, "", "Apaga arquivos inúteis. Não tem desfazer." },
+            new[] { "teste", "Teste de desempenho", "", "Mede antes e depois para mostrar o ganho real." },
+            new[] { "registro", "Backup e registro", "", "Desfazer tudo, ponto de restauração e o que o app fez." } };
+
+        public Janela(string[] args)
+        {
+            continuar = args.Contains("--continuar");
+            var cap = args.FirstOrDefault(a => a.StartsWith("--captura="));
+            if (cap != null && Core.Simular) captura = cap.Substring(10).Trim('"');
+            using (var g = CreateGraphics()) Tema.Iniciar(g.DpiX);
+
+            Text = "Otimizador Gabriel " + Versao + (Core.Simular ? "  —  MODO SIMULAÇÃO (nada é alterado)" : "");
+            BackColor = Tema.Fundo; ForeColor = Tema.Texto; Font = Tema.Corpo; DoubleBuffered = true;
+            StartPosition = FormStartPosition.CenterScreen;
+            var area = Screen.FromPoint(Cursor.Position).WorkingArea;
+            Size = new Size(Math.Min(Tema.P(1200), area.Width), Math.Min(Tema.P(780), area.Height));
+            MinimumSize = new Size(Math.Min(Tema.P(980), area.Width), Math.Min(Tema.P(620), area.Height));
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+
+            MontarEstrutura();
+            MontarInicio();
+            MontarTeste();
+            MontarRegistro();
+            Ir("inicio");
+
+            Core.OnLog = s => { try { BeginInvoke(new Action(() => { if (txtLog.TextLength > 400000) txtLog.Clear(); txtLog.AppendText(s + "\r\n"); })); } catch { } };
+            Shown += (s, e) => new Thread(Preparar) { IsBackground = true }.Start();
+        }
+
+        [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
+        static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int val, int size);
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            int on = 1; // barra de título escura (Win10 1809+ e Win11)
+            try { DwmSetWindowAttribute(Handle, 20, ref on, 4); } catch { }
+            try { DwmSetWindowAttribute(Handle, 19, ref on, 4); } catch { }
+        }
+
+        void UI(Action a) { try { if (IsHandleCreated) BeginInvoke(a); } catch { } }
+
+        Label Rotulo(string t, Font f, Color c, bool auto = true)
+        {
+            return new Label { Text = t, Font = f, ForeColor = c, BackColor = Color.Transparent, AutoSize = auto, UseMnemonic = false };
+        }
+
+        // ============================================================ estrutura (menu, cabeçalho, rodapé)
+        void MontarEstrutura()
+        {
+            principal = new Panel { Dock = DockStyle.Fill, BackColor = Tema.Fundo };
+            lateral = new Panel { Dock = DockStyle.Left, Width = Tema.P(236), BackColor = Tema.Lateral };
+            Controls.Add(principal); Controls.Add(lateral);
+
+            // marca no topo do menu
+            var logo = new PictureBox { Size = new Size(Tema.P(40), Tema.P(40)), Location = new Point(Tema.P(20), Tema.P(20)), SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.Transparent };
+            try { using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("logo.png")) logo.Image = Image.FromStream(s); }
+            catch { try { logo.Image = Icon.ExtractAssociatedIcon(Application.ExecutablePath).ToBitmap(); } catch { } }
+            var nome = Rotulo("Otimizador Gabriel", Tema.CorpoB, Tema.Texto); nome.Location = new Point(Tema.P(68), Tema.P(20));
+            lblVersao = Rotulo("versão " + Versao, Tema.Pequena, Tema.Suave); lblVersao.Location = new Point(Tema.P(69), Tema.P(42));
+            lateral.Controls.AddRange(new Control[] { logo, nome, lblVersao });
+            lateral.Paint += (s, e) => { using (var p = new Pen(Tema.Linha)) e.Graphics.DrawLine(p, lateral.Width - 1, 0, lateral.Width - 1, lateral.Height); };
+
+            int y = Tema.P(84);
+            foreach (var pg in Paginas)
+            {
+                if (pg[0] == "teste") { y += Tema.P(10); var sep = new Panel { BackColor = Tema.Linha, Location = new Point(Tema.P(22), y), Size = new Size(lateral.Width - Tema.P(44), 1) }; lateral.Controls.Add(sep); y += Tema.P(11); }
+                var mi = new ItemMenu(pg[1], pg[2]) { Location = new Point(0, y), Width = lateral.Width - 1 };
+                string id = pg[0]; mi.Click += (s, e) => Ir(id);
+                menu[id] = mi; lateral.Controls.Add(mi); y += mi.Height;
+            }
+            if (Core.Simular)
+            {
+                var sim = Rotulo("MODO SIMULAÇÃO\nnada é alterado no PC", Tema.PequenaB, Color.Black, false);
+                sim.BackColor = Tema.Amarelo; sim.TextAlign = ContentAlignment.MiddleCenter; sim.Size = new Size(lateral.Width - Tema.P(40), Tema.P(40));
+                lateral.Controls.Add(sim);
+                lateral.Layout += (s, e) => sim.Location = new Point(Tema.P(20), lateral.ClientSize.Height - Tema.P(60));
+            }
+
+            // área da direita: corpo (preenche), rodapé, faixa de reinício e cabeçalho
+            corpo = new Panel { Dock = DockStyle.Fill, BackColor = Tema.Fundo };
+            rodape = new Panel { Dock = DockStyle.Bottom, Height = Tema.P(34), BackColor = Tema.Lateral };
+            faixa = new Panel { Dock = DockStyle.Top, Height = Tema.P(48), BackColor = Tema.Fundo, Visible = false };
+            cabecalho = new Panel { Dock = DockStyle.Top, Height = Tema.P(84), BackColor = Tema.Fundo };
+            principal.Controls.Add(corpo); principal.Controls.Add(rodape); principal.Controls.Add(faixa); principal.Controls.Add(cabecalho);
+
+            lblTitulo = Rotulo("", Tema.Titulo, Tema.Texto); lblTitulo.Location = new Point(Tema.P(28), Tema.P(18));
+            lblSub = Rotulo("", Tema.Subtitulo, Tema.Suave); lblSub.Location = new Point(Tema.P(30), Tema.P(52));
+            btnAcaoA = new Botao("Ativar todas", EstiloBotao.Primario) { Size = new Size(Tema.P(150), Tema.P(36)), Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            btnAcaoB = new Botao("Desfazer todas", EstiloBotao.Secundario) { Size = new Size(Tema.P(150), Tema.P(36)), Anchor = AnchorStyles.Top | AnchorStyles.Right };
+            btnAcaoA.Click += (s, e) => AcaoPagina(true); btnAcaoB.Click += (s, e) => AcaoPagina(false);
+            cabecalho.Controls.AddRange(new Control[] { lblTitulo, lblSub, btnAcaoA, btnAcaoB });
+            cabecalho.Resize += (s, e) => PosicionarCabecalho();
+
+            // faixa: "só vale depois de reiniciar"
+            faixa.Paint += (s, e) =>
+            {
+                var g = e.Graphics; g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                var r = new RectangleF(Tema.P(28), 2, faixa.Width - Tema.P(56), faixa.Height - Tema.P(8));
+                using (var p = Tema.Arredondado(r, Tema.P(6))) { using (var b = new SolidBrush(Color.FromArgb(52, 36, 20))) g.FillPath(b, p); using (var pen = new Pen(Tema.Accent2)) g.DrawPath(pen, p); }
+            };
+            lblFaixa = Rotulo("Algumas mudanças só passam a valer depois de reiniciar o PC.", Tema.Corpo, Tema.Texto);
+            lblFaixa.BackColor = Color.FromArgb(52, 36, 20);
+            btnReiniciar = new Botao("Reiniciar agora", EstiloBotao.Primario) { Size = new Size(Tema.P(140), Tema.P(28)), Icone = "" };
+            btnReiniciar.Click += (s, e) => Reiniciar();
+            faixa.Controls.AddRange(new Control[] { lblFaixa, btnReiniciar });
+            faixa.Resize += (s, e) =>
+            {
+                lblFaixa.Location = new Point(Tema.P(44), (faixa.Height - Tema.P(6) - lblFaixa.Height) / 2 + 1);
+                btnReiniciar.Location = new Point(faixa.Width - Tema.P(36) - btnReiniciar.Width, (faixa.Height - Tema.P(6) - btnReiniciar.Height) / 2 + 2);
+            };
+
+            // rodapé: barra fina + o que está acontecendo
+            barra = new BarraProgresso { Dock = DockStyle.Top };
+            lblStatus = Rotulo("Preparando…", Tema.Pequena, Tema.Suave, false);
+            lblStatus.Dock = DockStyle.Fill; lblStatus.TextAlign = ContentAlignment.MiddleLeft; lblStatus.Padding = new Padding(Tema.P(26), 0, Tema.P(20), 0); lblStatus.AutoEllipsis = true;
+            rodape.Controls.Add(lblStatus); rodape.Controls.Add(barra);
+
+            // uma página por categoria (os cartões entram depois da análise)
+            foreach (var pg in Paginas)
+            {
+                var p = new Panel { Dock = DockStyle.Fill, BackColor = Tema.Fundo, Visible = false, Padding = new Padding(Tema.P(28), Tema.P(4), Tema.P(28), Tema.P(20)) };
+                paginas[pg[0]] = p; corpo.Controls.Add(p);
+                if (Catalogo.Ordem.Contains(pg[0])) { var cat = pg[0]; p.Resize += (s, e) => LayoutCartoes(cat); }
+            }
+        }
+
+        void PosicionarCabecalho()
+        {
+            int y = Tema.P(26);
+            btnAcaoA.Location = new Point(cabecalho.Width - Tema.P(28) - btnAcaoA.Width, y);
+            btnAcaoB.Location = new Point(btnAcaoA.Left - Tema.P(10) - btnAcaoB.Width, y);
+        }
+
+        void Ir(string id)
+        {
+            atual = id;
+            foreach (var kv in menu) kv.Value.Selecionado = kv.Key == id;
+            foreach (var kv in paginas) kv.Value.Visible = kv.Key == id;
+            var pg = Paginas.First(p => p[0] == id);
+            lblTitulo.Text = pg[1]; lblSub.Text = pg[3];
+            bool cat = Catalogo.Ordem.Contains(id);
+            btnAcaoA.Visible = cat; btnAcaoB.Visible = cat && id != Catalogo.LIMP;
+            btnAcaoA.Text = id == Catalogo.LIMP ? "Limpar tudo" : "Ativar todas";
+            btnAcaoA.Icone = id == Catalogo.LIMP ? "" : "";
+            btnAcaoB.Icone = "";
+            PosicionarCabecalho();
+            if (cat) LayoutCartoes(id);
+            if (id == "registro") AtualizarBackupInfo();
+        }
+
+        // ============================================================ início
+        void MontarInicio()
+        {
+            var p = paginas["inicio"];
+            cPc = new Cartao("Seu PC");
+            fichaPc = new Ficha { Location = new Point(Tema.P(16), Tema.P(38)), LarguraChave = 70 };
+            fichaPc.Linhas = new[] { new[] { "", "Analisando as peças e configurações do PC…" } };
+            cPc.Controls.Add(fichaPc);
+
+            cSit = new Cartao("Situação");
+            lblAtivas = Rotulo("–", Tema.Grande, Tema.Destaque); lblAtivas.Location = new Point(Tema.P(14), Tema.P(34));
+            lblAtivasSub = Rotulo("otimizações ativas", Tema.Corpo, Tema.Suave);
+            lblSitInfo = Rotulo("", Tema.Pequena, Tema.Suave, false); lblSitInfo.AutoEllipsis = false;
+            cSit.Controls.AddRange(new Control[] { lblAtivas, lblAtivasSub, lblSitInfo });
+            cSit.Paint += (s, e) => PintarBarraAtivas(e.Graphics);
+
+            lblUmClique = Rotulo("OTIMIZAR COM 1 CLIQUE", Tema.PequenaB, Tema.Suave);
+            bRecomendado = new Bloco("Recomendado", "Liga tudo que é seguro e faz sentido para este PC.", "", true);
+            bJogos = new Bloco("Só jogos", "Energia, GPU, rede e periféricos. Não mexe no resto do Windows.", "", false);
+            bMaximo = new Bloco("Máximo", "Liga tudo que se aplica a este PC, inclusive o mais agressivo.", "", false);
+            bCompleta = new Bloco("Completa com teste", "Mede antes, aplica o recomendado e mede de novo.", "", false);
+            bRecomendado.Click += (s, e) => AtivarVarios(Catalogo.Recomendados(itens), "recomendado");
+            bJogos.Click += (s, e) =>
+            {
+                var cats = new HashSet<string> { Catalogo.ENE, Catalogo.GPU, Catalogo.RED, Catalogo.PER };
+                AtivarVarios(itens.Where(i => (cats.Contains(i.Categoria) || i.Id == "residentes") && i.Id != "jogo" && !i.Acao).ToList(), "só jogos");
+            };
+            bMaximo.Click += (s, e) => AtivarVarios(itens.Where(i => !i.Acao && i.Id != "jogo").ToList(), "máximo");
+            bCompleta.Click += (s, e) => Completa();
+            foreach (var b in new[] { bRecomendado, bJogos, bMaximo, bCompleta }) b.Enabled = false;
+
+            cBios = new Cartao("Dicas de BIOS (o app não mexe na BIOS)") { Visible = false };
+            lblBios = Rotulo("", Tema.Corpo, Tema.Destaque, false); lblBios.Location = new Point(Tema.P(16), Tema.P(36));
+            cBios.Controls.Add(lblBios);
+
+            p.Controls.AddRange(new Control[] { cPc, cSit, lblUmClique, bRecomendado, bJogos, bMaximo, bCompleta, cBios });
+            p.Resize += (s, e) => LayoutInicio();
+        }
+
+        void LayoutInicio()
+        {
+            var p = paginas["inicio"];
+            p.AutoScroll = false;
+            int x0 = p.Padding.Left, w = p.ClientSize.Width - p.Padding.Horizontal, gap = Tema.P(16), y = p.Padding.Top;
+            if (w < 100) return;
+            int hTopo = Tema.P(262);
+            int wSit = Math.Max(Tema.P(250), w * 32 / 100);
+            cPc.SetBounds(x0, y, w - wSit - gap, hTopo);
+            fichaPc.Size = new Size(cPc.Width - Tema.P(32), cPc.Height - Tema.P(46));
+            cSit.SetBounds(x0 + w - wSit, y, wSit, hTopo);
+            lblAtivasSub.Location = new Point(lblAtivas.Right + Tema.P(4), lblAtivas.Bottom - lblAtivasSub.Height - Tema.P(10));
+            lblSitInfo.SetBounds(Tema.P(16), Tema.P(126), cSit.Width - Tema.P(32), cSit.Height - Tema.P(136));
+            y += hTopo + Tema.P(24);
+            lblUmClique.Location = new Point(x0, y); y += Tema.P(24);
+            var bs = new[] { bRecomendado, bJogos, bMaximo, bCompleta };
+            int bw = (w - gap * 3) / 4, bh = Tema.P(104);
+            for (int i = 0; i < 4; i++) bs[i].SetBounds(x0 + i * (bw + gap), y, bw, bh);
+            y += bh + Tema.P(20);
+            if (cBios.Visible)
+            {
+                lblBios.MaximumSize = new Size(w - Tema.P(32), 0); lblBios.AutoSize = true;
+                cBios.SetBounds(x0, y, w, lblBios.Height + Tema.P(52));
+            }
+        }
+
+        void PintarBarraAtivas(Graphics g)
+        {
+            int total = itens.Count(i => !i.Acao && i.Motivo == null), ativas = itens.Count(i => !i.Acao && i.Motivo == null && est != null && est.Ativos.Contains(i.Id));
+            if (total == 0) return;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            var r = new RectangleF(Tema.P(16), Tema.P(102), cSit.Width - Tema.P(32), Tema.P(8));
+            using (var p = Tema.Arredondado(r, Tema.P(4))) using (var b = new SolidBrush(Tema.Trilho)) g.FillPath(b, p);
+            float wf = r.Width * ativas / total;
+            if (wf >= Tema.P(8)) using (var p = Tema.Arredondado(new RectangleF(r.X, r.Y, wf, r.Height), Tema.P(4))) using (var b = new SolidBrush(Tema.Destaque)) g.FillPath(b, p);
+        }
+
+        // ============================================================ páginas de categoria (cartões)
+        void MontarCartoes()
+        {
+            foreach (var c in cartoes) c.Dispose();
+            cartoes.Clear();
+            foreach (var cat in Catalogo.Ordem)
+            {
+                var p = paginas[cat];
+                foreach (var it in itens.Where(i => i.Categoria == cat))
+                {
+                    var c = new CartaoOtim(it);
+                    c.Acionar += CartaoClicado;
+                    cartoes.Add(c); p.Controls.Add(c);
+                }
+                LayoutCartoes(cat);
+            }
+        }
+
+        void LayoutCartoes(string cat)
+        {
+            var p = paginas[cat];
+            var cs = cartoes.Where(c => c.It.Categoria == cat).ToList();
+            if (cs.Count == 0) return;
+            int w = p.ClientSize.Width - p.Padding.Horizontal, gap = Tema.P(14);
+            int cols = Math.Max(1, Math.Min(3, (w + gap) / (Tema.P(270) + gap)));
+            int cw = (w - gap * (cols - 1)) / cols, ch = Tema.P(124);
+            int linhas = (cs.Count + cols - 1) / cols;
+            // sem barra de rolagem quando cabe; ela só aparece em tela muito pequena
+            p.AutoScroll = linhas * (ch + gap) - gap + p.Padding.Vertical > p.ClientSize.Height;
+            for (int i = 0; i < cs.Count; i++)
+                cs[i].SetBounds(p.Padding.Left + (i % cols) * (cw + gap) + p.AutoScrollPosition.X, p.Padding.Top + (i / cols) * (ch + gap) + p.AutoScrollPosition.Y, cw, ch);
+        }
+
+        void CartaoClicado(CartaoOtim c)
+        {
+            if (ocupado || an == null) return;
+            var it = c.It;
+            bool desfazer = c.Ativo && !it.Acao;
+            if (it.Id == "jogo" && !desfazer)
+            {
+                string exe = EscolherExe("Escolha o .exe do jogo para otimizar");
+                if (exe == null) return;
+                est.JogoExe = exe; txtJogo.Text = exe;
+            }
+            c.Trabalhando = true; c.Invalidate();
+            Rodar((desfazer ? "Desfazendo: " : it.Acao ? "Limpando: " : "Aplicando: ") + it.Titulo, () =>
+            {
+                Core.Log("> " + (desfazer ? "Desfazer: " : "") + it.Titulo);
+                if (desfazer) { Otim.Desativar(it); return "Desfeito: " + it.Titulo + "."; }
+                if (!Otim.Ativar(it)) return "Não deu para aplicar \"" + it.Titulo + "\". Veja o motivo em Backup e registro.";
+                if (it.Reboot && !Core.Simular) MarcarReinicio();
+                return (it.Acao ? "Feito: " : "Ativado: ") + it.Titulo + (it.Reboot ? ". Vale depois de reiniciar." : ".");
+            }, !desfazer && !it.Acao);
+        }
+
+        void AcaoPagina(bool ativar)
+        {
+            if (!Catalogo.Ordem.Contains(atual)) return;
+            var daPagina = itens.Where(i => i.Categoria == atual && i.Motivo == null && i.Id != "jogo").ToList();
+            if (ativar) { AtivarVarios(daPagina, atual); return; }
+            var ativos = daPagina.Where(i => est.Ativos.Contains(i.Id)).ToList();
+            var jogo = itens.FirstOrDefault(i => i.Id == "jogo" && i.Categoria == atual && est.Ativos.Contains(i.Id));
+            if (jogo != null) ativos.Add(jogo);
+            if (ativos.Count == 0) { Status("Nada ativo nesta página.", -2); return; }
+            Rodar("Desfazendo " + ativos.Count + " otimização(ões)…", () =>
+            {
+                for (int i = 0; i < ativos.Count; i++) { Status("Desfazendo (" + (i + 1) + "/" + ativos.Count + "): " + ativos[i].Titulo, 100 * i / ativos.Count); Core.Log("> Desfazer: " + ativos[i].Titulo); Otim.Desativar(ativos[i]); }
+                return "Desfeito: " + ativos.Count + " otimização(ões) de " + atual + ".";
+            }, false);
+        }
+
+        void AtivarVarios(List<Item> lista, string nome)
+        {
+            if (ocupado || an == null) return;
+            var pend = lista.Where(i => i.Motivo == null && (i.Acao || !est.Ativos.Contains(i.Id))).ToList();
+            if (pend.Count == 0) { Status("Tudo de \"" + nome + "\" já está ativo.", -2); return; }
+            Rodar("Aplicando " + pend.Count + " otimização(ões)…", () =>
+            {
+                int ok = 0; bool reboot = false;
+                for (int i = 0; i < pend.Count; i++)
+                {
+                    Status("Aplicando (" + (i + 1) + "/" + pend.Count + "): " + pend[i].Titulo, 100 * i / pend.Count);
+                    Core.Log("> " + pend[i].Titulo);
+                    if (Otim.Ativar(pend[i])) { ok++; reboot |= pend[i].Reboot; }
+                    UI(AtualizarTela);
+                }
+                if (reboot && !Core.Simular) MarcarReinicio();
+                return ok + " de " + pend.Count + " aplicada(s)" + (reboot ? ". Algumas valem depois de reiniciar." : ".");
+            }, true);
+        }
+
+        // ============================================================ teste de desempenho
+        void MontarTeste()
+        {
+            var p = paginas["teste"];
+            cComo = new Cartao("Como medir");
+            lblComo = Rotulo("1. Clique em Medir ANTES (leva uns 2 minutos; não use o PC enquanto mede).\n2. Ative as otimizações e reinicie se o app pedir.\n3. Clique em Medir DEPOIS. Ganho dentro da variação normal aparece como \"≈ (ruído)\".", Tema.Corpo, Tema.Texto, false);
+            lblComo.Location = new Point(Tema.P(16), Tema.P(38));
+            lblJogo = Rotulo("Opcional: jogo para medir FPS (você aperta F10 na mesma cena, 2 rodadas de 60 s)", Tema.Pequena, Tema.Suave);
+            txtJogo = new TextBox { BackColor = Tema.Fundo, ForeColor = Tema.Texto, BorderStyle = BorderStyle.FixedSingle, Font = Tema.Corpo };
+            btnEscolher = new Botao("Escolher…", EstiloBotao.Secundario) { Icone = "" };
+            btnLimparJogo = new Botao("Limpar", EstiloBotao.Fantasma) { Width = Tema.P(80) };
+            btnAntes = new Botao("Medir ANTES", EstiloBotao.Secundario) { Size = new Size(Tema.P(160), Tema.P(38)) };
+            btnDepois = new Botao("Medir DEPOIS", EstiloBotao.Primario) { Size = new Size(Tema.P(160), Tema.P(38)) };
+            btnEscolher.Click += (s, e) => { var x = EscolherExe("Escolha o .exe do jogo para o teste"); if (x != null) txtJogo.Text = x; };
+            btnLimparJogo.Click += (s, e) => txtJogo.Text = "";
+            btnAntes.Click += (s, e) => Medir(true);
+            btnDepois.Click += (s, e) => Medir(false);
+            cComo.Controls.AddRange(new Control[] { lblComo, lblJogo, txtJogo, btnEscolher, btnLimparJogo, btnAntes, btnDepois });
+
+            lblAviso = Rotulo("", new Font("Segoe UI Semibold", 11f), Color.Black, false);
+            lblAviso.BackColor = Tema.Amarelo; lblAviso.Padding = new Padding(Tema.P(12)); lblAviso.Visible = false;
+
+            cRes = new Cartao("Resultado (antes → depois)");
+            lvRes = new ListView { View = View.Details, FullRowSelect = true, BackColor = Tema.Painel, ForeColor = Tema.Texto, BorderStyle = BorderStyle.None, HeaderStyle = ColumnHeaderStyle.Nonclickable, OwnerDraw = true, Font = Tema.Corpo };
+            lvRes.Columns.Add("Métrica"); lvRes.Columns.Add("Antes"); lvRes.Columns.Add("Depois"); lvRes.Columns.Add("Ganho");
+            lvRes.DrawColumnHeader += (s, e) =>
+            {
+                using (var b = new SolidBrush(Tema.Trilho)) e.Graphics.FillRectangle(b, e.Bounds);
+                TextRenderer.DrawText(e.Graphics, e.Header.Text, Tema.PequenaB, e.Bounds, Tema.Suave, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.LeftAndRightPadding);
+            };
+            lvRes.DrawSubItem += (s, e) =>
+            {
+                using (var b = new SolidBrush(Tema.Painel)) e.Graphics.FillRectangle(b, e.Bounds);
+                var col = e.Item.UseItemStyleForSubItems ? e.Item.ForeColor : e.SubItem.ForeColor;
+                TextRenderer.DrawText(e.Graphics, e.SubItem.Text, e.Item.UseItemStyleForSubItems && e.ColumnIndex == 0 ? Tema.PequenaB : Tema.Corpo, e.Bounds, col, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.LeftAndRightPadding | TextFormatFlags.EndEllipsis);
+            };
+            lvRes.DrawItem += (s, e) => { };
+            Tema.Escurecer(lvRes);
+            cRes.Controls.Add(lvRes);
+            p.Controls.AddRange(new Control[] { cComo, lblAviso, cRes });
+            p.Resize += (s, e) => LayoutTeste();
+        }
+
+        void LayoutTeste()
+        {
+            var p = paginas["teste"];
+            int x0 = p.Padding.Left, w = p.ClientSize.Width - p.Padding.Horizontal, y = p.Padding.Top;
+            if (w < 100) return;
+            cComo.SetBounds(x0, y, w, Tema.P(214));
+            lblComo.Size = new Size(w - Tema.P(32), Tema.P(64));
+            lblJogo.Location = new Point(Tema.P(16), Tema.P(108));
+            int yj = Tema.P(130);
+            btnLimparJogo.SetBounds(cComo.Width - Tema.P(16) - btnLimparJogo.Width, yj, btnLimparJogo.Width, Tema.P(30));
+            btnEscolher.SetBounds(btnLimparJogo.Left - Tema.P(8) - Tema.P(120), yj, Tema.P(120), Tema.P(30));
+            txtJogo.SetBounds(Tema.P(16), yj + Tema.P(3), btnEscolher.Left - Tema.P(26), Tema.P(26));
+            btnDepois.Location = new Point(cComo.Width - Tema.P(16) - btnDepois.Width, Tema.P(166));
+            btnAntes.Location = new Point(btnDepois.Left - Tema.P(10) - btnAntes.Width, Tema.P(166));
+            y += cComo.Height + Tema.P(14);
+            if (lblAviso.Visible) { lblAviso.SetBounds(x0, y, w, Tema.P(70)); y += lblAviso.Height + Tema.P(14); }
+            cRes.SetBounds(x0, y, w, Math.Max(Tema.P(120), p.ClientSize.Height - p.Padding.Bottom - y));
+            lvRes.SetBounds(Tema.P(14), Tema.P(36), cRes.Width - Tema.P(28), cRes.Height - Tema.P(48));
+            int lw = lvRes.ClientSize.Width;
+            lvRes.Columns[0].Width = lw * 40 / 100; lvRes.Columns[1].Width = lw * 17 / 100; lvRes.Columns[2].Width = lw * 17 / 100; lvRes.Columns[3].Width = -2; // a última coluna ocupa o resto (sem faixa branca no cabeçalho)
+        }
+
+        string JogoDoTeste()
+        {
+            string j = txtJogo.Text.Trim().Trim('"');
+            return j.Length > 0 && File.Exists(j) ? j : null;
+        }
+
+        void Medir(bool antes)
+        {
+            if (ocupado || an == null) return;
+            if (txtJogo.Text.Trim().Length > 0 && JogoDoTeste() == null) { Status("O jogo escolhido não foi encontrado. Escolha de novo ou clique em Limpar.", -2); return; }
+            string jogo = JogoDoTeste();
+            Rodar(antes ? "Medindo ANTES…" : "Medindo DEPOIS…", () =>
+            {
+                var sis = Testes.Sistema(e => Status(e, -1), est);
+                Dictionary<string, double> jg = jogo != null ? Testes.Jogo(jogo, antes ? "ANTES" : "DEPOIS", e => Status(e, -1), Aviso) : new Dictionary<string, double>();
+                if (antes) { est.SistemaAntes = sis; est.JogoAntes = jg; est.SistemaDepois = new Dictionary<string, double>(); est.JogoDepois = new Dictionary<string, double>(); est.Data = DateTime.Now.ToString("s"); }
+                else { est.SistemaDepois = sis; est.JogoDepois = jg; }
+                est.JogoExe = jogo ?? est.JogoExe;
+                Core.SalvarEstado(est);
+                UI(MostrarResultados);
+                if (!antes) GerarRelatorio();
+                return antes ? "Medição ANTES salva. Agora otimize e depois clique em Medir DEPOIS." : "Medição DEPOIS concluída. Relatório salvo na área de trabalho.";
+            }, false);
+        }
+
+        // otimização completa: mede, aplica o recomendado, (reinicia) e mede de novo
+        void Completa()
+        {
+            if (ocupado || an == null) return;
+            string jogo = JogoDoTeste();
+            Ir("teste");
+            Rodar("Otimização completa…", () =>
+            {
+                est.JogoExe = jogo;
+                Status("Teste ANTES…", -1);
+                est.SistemaAntes = Testes.Sistema(e => Status("ANTES — " + e, -1), est);
+                est.JogoAntes = jogo != null ? Testes.Jogo(jogo, "ANTES", e => Status(e, -1), Aviso) : new Dictionary<string, double>();
+                est.SistemaDepois = new Dictionary<string, double>(); est.JogoDepois = new Dictionary<string, double>();
+                est.Data = DateTime.Now.ToString("s"); Core.SalvarEstado(est);
+                UI(MostrarResultados);
+                var lista = Catalogo.Recomendados(itens);
+                if (jogo != null) { var j = itens.FirstOrDefault(i => i.Id == "jogo"); if (j != null) lista.Add(j); }
+                est.Aplicados.Clear(); est.Pulados.Clear();
+                bool reboot = false;
+                for (int i = 0; i < lista.Count; i++)
+                {
+                    Status("Otimizando (" + (i + 1) + "/" + lista.Count + "): " + lista[i].Titulo, 100 * i / lista.Count);
+                    Core.Log("> " + lista[i].Titulo);
+                    if (Otim.Ativar(lista[i])) { est.Aplicados.Add(lista[i].Titulo); reboot |= lista[i].Reboot; } else est.Pulados.Add(lista[i].Titulo);
+                    UI(AtualizarTela);
+                }
+                est.Pulados.AddRange(itens.Where(i => !lista.Contains(i) && !i.Acao).Select(i => i.Titulo));
+                Core.SalvarEstado(est);
+                if (reboot && !Core.Simular)
+                {
+                    MarcarReinicio();
+                    est.Fase = "aguardando_reboot"; Core.SalvarEstado(est);
+                    Core.Tarefa("continuar", "OtimizadorGabriel_Continuar", Path.Combine(Core.Base, "OtimizadorGabriel.exe"), "--continuar", 20, "Teste final após reiniciar", false);
+                    UI(() =>
+                    {
+                        var r = MessageBox.Show(this, "Tudo aplicado!\n\nAlgumas otimizações só valem depois de reiniciar.\nQuando o PC voltar, o teste DEPOIS abre sozinho e mostra o ganho.\n\nReiniciar agora?", "Otimizador Gabriel", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+                        if (r == DialogResult.Yes) Reiniciar(false);
+                    });
+                    return "Aplicado. Reinicie quando quiser: o teste DEPOIS abre sozinho depois do reinício.";
+                }
+                return TesteFinal(false);
+            }, true);
+        }
+
+        string TesteFinal(bool aposReinicio)
+        {
+            Status("Esperando o Windows assentar antes de medir…", -1);
+            Thread.Sleep(Core.Simular ? 2000 : aposReinicio ? 45000 : 20000);
+            est.SistemaDepois = Testes.Sistema(e => Status("DEPOIS — " + e, -1), est);
+            string jogo = est.JogoExe != null && File.Exists(est.JogoExe) ? est.JogoExe : null;
+            if (jogo != null) est.JogoDepois = Testes.Jogo(jogo, "DEPOIS", e => Status(e, -1), Aviso);
+            est.Fase = "concluido"; Core.SalvarEstado(est);
+            UI(MostrarResultados);
+            GerarRelatorio();
+            return "Concluído! O ganho está na tabela e o relatório foi salvo na área de trabalho.";
+        }
+
+        void Aviso(string t)
+        {
+            UI(() =>
+            {
+                bool on = !string.IsNullOrEmpty(t); lblAviso.Text = t; lblAviso.Visible = on;
+                if (on) { if (atual != "teste") Ir("teste"); lblAviso.BringToFront(); System.Media.SystemSounds.Exclamation.Play(); }
+                LayoutTeste();
+            });
+        }
+
+        // nome, chave, maior é melhor?
+        static readonly string[][] MetJogo = { new[] { "FPS médio", "avg_fps", "1" }, new[] { "1% low (quedas)", "one_pct_low_fps", "1" }, new[] { "0,1% low (travadas)", "point_one_pct_low_fps", "1" }, new[] { "Frametime P99 (ms)", "p99_frametime_ms", "0" }, new[] { "Pior quadro (ms)", "max_frametime_ms", "0" } };
+        static readonly string[][] MetSis = { new[] { "Latência cache L3 (ns)", "l3_latency_ns", "0" }, new[] { "Latência da RAM (ns)", "dram_latency_ns", "0" }, new[] { "Banda da RAM (GB/s)", "dram_read_bw_gbs", "1" }, new[] { "Timer: atraso médio (ms)", "timer_1ms_avg_ms", "0" }, new[] { "Timer: variação (ms)", "timer_1ms_sd_ms", "0" }, new[] { "Timer: pior atraso (ms)", "timer_1ms_max_ms", "0" }, new[] { "Interrupções DPC+ISR (ms/10s)", "dpcisr_total_ms", "0" }, new[] { "Maior DPC/ISR (µs)", "dpc_max_us", "0" }, new[] { "GPU: banda VRAM (GB/s)", "gddr7_stream_bw_gbs", "1" }, new[] { "GPU: FP32 (TFLOPS)", "gpu_fp32_tflops", "1" } };
+
+        // ganho só conta se a diferença for maior que a variação entre repetições (senão: empate/ruído)
+        static string Ganho(double a, double d, bool maiorMelhor, double ruido)
+        {
+            if (double.IsNaN(a) || double.IsNaN(d) || a == 0) return "";
+            double g = (maiorMelhor ? (d - a) / a : (a - d) / a) * 100;
+            string t = (g >= 0 ? "+" : "") + g.ToString("F1") + "%";
+            if (!double.IsNaN(ruido) && Math.Abs(d - a) <= ruido) return "≈ " + t + " (ruído)";
+            return t;
+        }
+
+        static double Ruido(Dictionary<string, double> a, Dictionary<string, double> d, string k)
+        {
+            double ra = double.NaN, rd = double.NaN, t;
+            if (a != null && a.TryGetValue(k + "__r", out t)) ra = t;
+            if (d != null && d.TryGetValue(k + "__r", out t)) rd = t;
+            if (double.IsNaN(ra) && double.IsNaN(rd)) return double.NaN;
+            return Math.Max(double.IsNaN(ra) ? 0 : ra, double.IsNaN(rd) ? 0 : rd);
+        }
+
+        void Linhas(string grupo, string[][] mets, Dictionary<string, double> a, Dictionary<string, double> d)
+        {
+            if (a == null || a.Count == 0) return;
+            lvRes.Items.Add(new ListViewItem(new[] { grupo, "", "", "" }) { ForeColor = Tema.Destaque });
+            foreach (var m in mets)
+            {
+                double va, vd; if (!a.TryGetValue(m[1], out va)) continue; if (d == null || !d.TryGetValue(m[1], out vd)) vd = double.NaN;
+                string gg = Ganho(va, vd, m[2] == "1", Ruido(a, d, m[1]));
+                var li = new ListViewItem(new[] { "   " + m[0], va.ToString("F2"), double.IsNaN(vd) ? "–" : vd.ToString("F2"), gg }) { UseItemStyleForSubItems = false };
+                foreach (ListViewItem.ListViewSubItem si in li.SubItems) si.ForeColor = Tema.Texto;
+                li.SubItems[1].ForeColor = li.SubItems[2].ForeColor = Tema.Suave;
+                if (gg.StartsWith("≈")) li.SubItems[3].ForeColor = Tema.Suave; else if (gg.StartsWith("+")) li.SubItems[3].ForeColor = Tema.Verde; else if (gg.StartsWith("-")) li.SubItems[3].ForeColor = Tema.Vermelho;
+                lvRes.Items.Add(li);
+            }
+        }
+
+        void MostrarResultados()
+        {
+            lvRes.BeginUpdate(); lvRes.Items.Clear();
+            Linhas("JOGO: " + (est.JogoExe == null ? "" : Path.GetFileName(est.JogoExe)), MetJogo, est.JogoAntes, est.JogoDepois);
+            Linhas("SISTEMA", MetSis, est.SistemaAntes, est.SistemaDepois);
+            if (lvRes.Items.Count == 0) lvRes.Items.Add(new ListViewItem(new[] { "Nenhuma medição ainda. Clique em Medir ANTES.", "", "", "" }) { ForeColor = Tema.Suave });
+            lvRes.EndUpdate();
+        }
+
+        // ============================================================ backup e registro
+        void MontarRegistro()
+        {
+            var p = paginas["registro"];
+            cBackup = new Cartao("Backup");
+            lblBackup = Rotulo("", Tema.Corpo, Tema.Texto, false); lblBackup.Location = new Point(Tema.P(16), Tema.P(38));
+            btnDesfazerTudo = new Botao("Desfazer tudo", EstiloBotao.Perigo) { Size = new Size(Tema.P(170), Tema.P(36)), Icone = "" };
+            btnPonto = new Botao("Criar ponto de restauração", EstiloBotao.Secundario) { Size = new Size(Tema.P(230), Tema.P(36)) };
+            btnPasta = new Botao("Abrir pasta do backup", EstiloBotao.Secundario) { Size = new Size(Tema.P(190), Tema.P(36)), Icone = "" };
+            btnRelatorio = new Botao("Abrir relatório", EstiloBotao.Secundario) { Size = new Size(Tema.P(150), Tema.P(36)) };
+            btnDesfazerTudo.Click += (s, e) => DesfazerTudo();
+            btnPonto.Click += (s, e) => { pontoFeito = false; Rodar("Criando ponto de restauração…", () => { GarantirPonto(true); return "Pronto."; }, false); };
+            btnPasta.Click += (s, e) => { try { Process.Start("explorer.exe", "\"" + Core.Base + "\""); } catch { } };
+            btnRelatorio.Click += (s, e) =>
+            {
+                string f = Path.Combine(Core.Base, "relatorio.txt");
+                if (File.Exists(f)) Process.Start("notepad.exe", "\"" + f + "\""); else Status("Ainda não há relatório: ele é gerado depois do Medir DEPOIS.", -2);
+            };
+            cBackup.Controls.AddRange(new Control[] { lblBackup, btnDesfazerTudo, btnPonto, btnPasta, btnRelatorio });
+
+            var cLog = new Cartao("Registro do que o app fez");
+            txtLog = new TextBox { Multiline = true, ScrollBars = ScrollBars.Vertical, ReadOnly = true, BackColor = Color.FromArgb(14, 14, 18), ForeColor = Color.FromArgb(190, 190, 200), BorderStyle = BorderStyle.None, Font = Tema.Mono, WordWrap = true };
+            cLog.Controls.Add(txtLog); Tema.Escurecer(txtLog);
+            p.Controls.AddRange(new Control[] { cBackup, cLog });
+            p.Resize += (s, e) =>
+            {
+                int x0 = p.Padding.Left, w = p.ClientSize.Width - p.Padding.Horizontal, y = p.Padding.Top;
+                if (w < 100) return;
+                cBackup.SetBounds(x0, y, w, Tema.P(150));
+                lblBackup.Size = new Size(w - Tema.P(32), Tema.P(48));
+                int bx = Tema.P(16), by = Tema.P(96);
+                foreach (var b in new[] { btnDesfazerTudo, btnPonto, btnPasta, btnRelatorio }) { b.Location = new Point(bx, by); bx += b.Width + Tema.P(10); }
+                y += cBackup.Height + Tema.P(14);
+                cLog.SetBounds(x0, y, w, Math.Max(Tema.P(100), p.ClientSize.Height - p.Padding.Bottom - y));
+                txtLog.SetBounds(Tema.P(16), Tema.P(36), cLog.Width - Tema.P(26), cLog.Height - Tema.P(46));
+            };
+        }
+
+        void AtualizarBackupInfo()
+        {
+            int n = Core.Backup.Count;
+            string g = ""; try { string f = Path.Combine(Core.Base, "guardiao_ultimo.txt"); if (File.Exists(f)) g = "   •   Guardião: " + File.ReadAllText(f).Trim(); } catch { }
+            lblBackup.Text = n + " mudança(s) guardada(s) com o valor original, prontas para desfazer." + g + "\nPasta: " + Core.Base + "   •   Também é criado um ponto de restauração do Windows antes da primeira mudança.";
+        }
+
+        void DesfazerTudo()
+        {
+            if (ocupado) return;
+            if (MessageBox.Show(this, "Desfazer TODAS as mudanças feitas pelo app e voltar o PC ao estado anterior?", "Otimizador Gabriel", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            Rodar("Desfazendo tudo…", () =>
+            {
+                if (Core.Simular) Core.Log("[simulação] desfazer não executado");
+                else { Reverter.Tudo(); Otim.ZerarRegras(); }
+                est = Core.CarregarEstado(); Otim.Est = est;
+                MarcarReinicio();
+                return "Tudo desfeito. Reinicie o PC para concluir.";
+            }, false);
+        }
+
+        // ============================================================ preparação e atualização
+        void Preparar()
+        {
+            try
+            {
+                Status("Preparando as ferramentas…", -1);
+                Core.ExtrairFerramentas();
+                est = Core.CarregarEstado();
+                Core.CarregarBackup();
+                Otim.Est = est;
+                if (est.ReinicioPendente && est.BootRef != BootAtual()) { est.ReinicioPendente = false; Core.SalvarEstado(est); }
+                Status("Analisando todas as peças e configurações do PC…", -1);
+                an = Analisador.Rodar();
+                Otim.An = an;
+                itens = Catalogo.Montar(an);
+                if (continuar) Core.Run("schtasks.exe", "/Delete /F /TN OtimizadorGabriel_Continuar", 10000); // some com a tarefa transitória
+                UI(() =>
+                {
+                    MostrarPc(); MontarCartoes(); MostrarResultados(); AtualizarTela();
+                    if (!string.IsNullOrEmpty(est.JogoExe)) txtJogo.Text = est.JogoExe;
+                    foreach (var b in new[] { bRecomendado, bJogos, bMaximo, bCompleta }) b.Enabled = true;
+                    if (est.Fase == "aguardando_reboot")
+                    {
+                        Ir("teste");
+                        if (continuar) Rodar("Teste final depois do reinício…", () => TesteFinal(true), false);
+                        else Status("Falta o teste DEPOIS para medir o ganho: clique em Medir DEPOIS.", -2);
+                    }
+                    else Status("Pronto. Clique no botão de cada otimização para ativar na hora, ou use a otimização com 1 clique.", -2);
+                    if (captura != null) new Thread(Capturar) { IsBackground = true }.Start();
+                });
+            }
+            catch (Exception e) { Core.Log("ERRO na preparação: " + e); Status("Erro ao preparar: " + e.Message, -2); }
+        }
+
+        void MostrarPc()
+        {
+            Func<string, string> v = x => string.IsNullOrEmpty(x) || x == "?" ? "não identificado" : x;
+            var l = new List<string[]>
+            {
+                new[] { "CPU", v(an.Cpu) + (an.Nucleos > 0 ? "  (" + an.Nucleos + " núcleos / " + an.Threads + " threads)" : "") },
+                new[] { "GPU", v(an.GpuNome) + (string.IsNullOrEmpty(an.GpuDriver) ? "" : "  (driver " + an.GpuDriver + ")") },
+                new[] { "RAM", an.RamGB > 0 ? an.RamTexto : "não identificada" },
+                new[] { "Placa", v(an.Placa) + (string.IsNullOrEmpty(an.Bios) || an.Bios == "?" ? "" : "  (BIOS " + an.Bios + ")") },
+                new[] { "Disco", an.Discos.Count > 0 ? string.Join("  |  ", an.Discos) : "não identificado" },
+                new[] { "Rede", an.Redes.Count > 0 ? string.Join("  |  ", an.Redes) : "nenhuma conectada" },
+                new[] { "Windows", v(an.Windows) },
+                new[] { "Energia", v(an.Plano) + (an.Notebook ? "  (notebook)" : "") },
+            };
+            if (an.Vbs == 2) l.Add(new[] { "VBS", "LIGADO — custa desempenho" + (an.Hypervisor ? " (hipervisor ativo)" : ""), "!" });
+            else if (an.Vbs == 0) l.Add(new[] { "VBS", "desligado" });
+            if (an.Fraco) l.Add(new[] { "Perfil", "PC mais fraco: as otimizações mais leves de interface já vêm no Recomendado", "!" });
+            fichaPc.Linhas = l.ToArray(); fichaPc.Invalidate();
+            cBios.Visible = an.Recomendacoes.Any(r => !r.StartsWith("PC detectado"));
+            lblBios.Text = string.Join("\n", an.Recomendacoes.Where(r => !r.StartsWith("PC detectado")).Select(r => "•  " + r));
+            LayoutInicio();
+        }
+
+        string TextoPc()
+        {
+            var sb = new StringBuilder();
+            foreach (var l in fichaPc.Linhas) sb.AppendLine(l[0].PadRight(9) + l[1]);
+            return sb.ToString();
+        }
+
+        // redesenha contadores, cartões e a faixa de reinício
+        void AtualizarTela()
+        {
+            if (est == null) return;
+            foreach (var c in cartoes)
+            {
+                c.Ativo = est.Ativos.Contains(c.It.Id); c.Trabalhando = ocupado && c.Trabalhando; c.Enabled = !ocupado;
+                string info; c.Info = est.Resumo.TryGetValue(c.It.Id, out info) ? info : null;
+                if (c.It.Id == "jogo" && c.Ativo && !string.IsNullOrEmpty(est.JogoExe)) c.Info = Path.GetFileName(est.JogoExe);
+                c.Invalidate();
+            }
+            foreach (var cat in Catalogo.Ordem)
+            {
+                var daCat = itens.Where(i => i.Categoria == cat && i.Motivo == null).ToList();
+                menu[cat].Contador = cat == Catalogo.LIMP ? daCat.Count.ToString() : daCat.Count(i => est.Ativos.Contains(i.Id)) + "/" + daCat.Count;
+                menu[cat].Invalidate();
+            }
+            int total = itens.Count(i => !i.Acao && i.Motivo == null), ativas = itens.Count(i => !i.Acao && i.Motivo == null && est.Ativos.Contains(i.Id));
+            lblAtivas.Text = ativas + "/" + total;
+            lblAtivasSub.Location = new Point(lblAtivas.Right + Tema.P(4), lblAtivas.Bottom - lblAtivasSub.Height - Tema.P(10));
+            var info2 = new List<string>();
+            if (ativas == 0) info2.Add("Nada otimizado ainda. Use um dos botões abaixo ou entre nas categorias do menu.");
+            else if (ativas == total) info2.Add("Tudo que se aplica a este PC está ativo.");
+            if (est.ReinicioPendente) info2.Add("Reinício pendente para concluir algumas mudanças.");
+            if (est.Fase == "aguardando_reboot") info2.Add("Falta o teste DEPOIS (página Teste de desempenho).");
+            else if (est.Fase == "concluido" && est.SistemaDepois.Count > 0) info2.Add("Teste antes × depois concluído: veja em Teste de desempenho.");
+            info2.Add("Backup: " + Core.Backup.Count + " valor(es) original(is) guardado(s).");
+            lblSitInfo.Text = string.Join("\n\n", info2);
+            cSit.Invalidate();
+            faixa.Visible = est.ReinicioPendente;
+            foreach (var b in new Control[] { btnAcaoA, btnAcaoB, bRecomendado, bJogos, bMaximo, bCompleta, btnAntes, btnDepois, btnDesfazerTudo, btnPonto, btnReiniciar })
+                b.Enabled = !ocupado && an != null;
+            if (atual == "registro") AtualizarBackupInfo();
+        }
+
+        // ============================================================ execução em segundo plano
+        // roda uma tarefa fora da tela (a janela não trava); trabalho devolve a mensagem final
+        void Rodar(string status, Func<string> trabalho, bool alteraPc)
+        {
+            if (ocupado) return;
+            ocupado = true; Status(status, -1); AtualizarTela();
+            new Thread(() =>
+            {
+                string fim = null;
+                try { if (alteraPc) GarantirPonto(false); fim = trabalho(); }
+                catch (Exception e) { Core.Log("ERRO: " + e); fim = "Erro: " + e.Message; }
+                finally
+                {
+                    UI(() => { ocupado = false; AtualizarTela(); Status(fim ?? "Pronto.", -2); });
+                }
+            }) { IsBackground = true }.Start();
+        }
+
+        void Status(string t, int progresso)
+        {
+            UI(() => { if (t != null) lblStatus.Text = t; lblStatus.ForeColor = progresso == -2 ? Tema.Suave : Tema.Texto; barra.Valor = progresso; });
+        }
+
+        // ponto de restauração do Windows antes da PRIMEIRA mudança da sessão
+        void GarantirPonto(bool forcar)
+        {
+            if (Core.Simular || (pontoFeito && !forcar)) return;
+            Status("Criando ponto de restauração do Windows (só antes da primeira mudança)…", -1);
+            string r = Core.PS("Enable-ComputerRestore -Drive \"$env:SystemDrive\\\" -ErrorAction SilentlyContinue; Checkpoint-Computer -Description 'Otimizador Gabriel' -RestorePointType MODIFY_SETTINGS -ErrorAction Stop -WarningAction SilentlyContinue; 'OK'", 180000);
+            Core.Log("Ponto de restauração: " + (r.Contains("OK") ? "criado (ou já havia um nas últimas 24 h)" : "não criado (" + r.Trim() + ") — o backup próprio do app continua valendo"));
+            pontoFeito = true;
+        }
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern ulong GetTickCount64();
+        static string BootAtual() { return DateTime.Now.AddMilliseconds(-(double)GetTickCount64()).ToString("yyyy-MM-dd HH:mm"); }
+
+        void MarcarReinicio()
+        {
+            est.ReinicioPendente = true; est.BootRef = BootAtual(); Core.SalvarEstado(est);
+        }
+
+        void Reiniciar(bool perguntar = true)
+        {
+            if (perguntar && MessageBox.Show(this, "Reiniciar o PC agora? Salve o que estiver aberto.", "Otimizador Gabriel", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (Core.Simular) { Status("[simulação] o PC seria reiniciado agora.", -2); return; }
+            Core.Run("shutdown.exe", "/r /t 5 /c \"Otimizador Gabriel: reiniciando\"", 10000);
+        }
+
+        string EscolherExe(string titulo)
+        {
+            using (var d = new OpenFileDialog { Filter = "Programas (*.exe)|*.exe", Title = titulo })
+            {
+                string common = an == null || string.IsNullOrEmpty(an.SteamPath) ? null : Path.Combine(an.SteamPath.Replace('/', '\\'), @"steamapps\common");
+                if (common != null && Directory.Exists(common)) d.InitialDirectory = common;
+                return d.ShowDialog(this) == DialogResult.OK ? d.FileName : null;
+            }
+        }
+
+        void GerarRelatorio()
+        {
+            var sb = new StringBuilder();
+            sb.AppendLine("OTIMIZADOR GABRIEL " + Versao + " - RELATÓRIO (" + DateTime.Now.ToString("dd/MM/yyyy HH:mm") + ")\r\n");
+            string pc = ""; try { pc = (string)Invoke(new Func<string>(TextoPc)); } catch { }
+            sb.AppendLine(pc);
+            foreach (var r in an.Recomendacoes) sb.AppendLine("DICA: " + r);
+            sb.AppendLine("\r\nRESULTADOS (antes -> depois, ganho):");
+            Action<string[][], Dictionary<string, double>, Dictionary<string, double>> L = (mets, a, d) =>
+            {
+                if (a == null) return;
+                foreach (var m in mets) { double va, vd; if (a.TryGetValue(m[1], out va) && d != null && d.TryGetValue(m[1], out vd)) sb.AppendLine(string.Format("  {0,-32} {1,10:F2} -> {2,10:F2}   {3}", m[0], va, vd, Ganho(va, vd, m[2] == "1", Ruido(a, d, m[1])))); }
+            };
+            L(MetJogo, est.JogoAntes, est.JogoDepois); L(MetSis, est.SistemaAntes, est.SistemaDepois);
+            sb.AppendLine("  (≈ ... (ruído) = diferença menor que a variação entre repetições do mesmo teste: não conta como ganho)");
+            sb.AppendLine("\r\nATIVAS AGORA:"); foreach (var it in itens.Where(i => est.Ativos.Contains(i.Id))) sb.AppendLine("  + " + it.Titulo);
+            sb.AppendLine("\r\nDESLIGADAS OU QUE NÃO SE APLICAM:"); foreach (var it in itens.Where(i => !i.Acao && !est.Ativos.Contains(i.Id))) sb.AppendLine("  - " + it.Titulo + (it.Motivo != null ? " (" + it.Motivo + ")" : ""));
+            sb.AppendLine("\r\nPara desfazer: abra o app, página Backup e registro, 'Desfazer tudo'. Backup em " + Core.Base);
+            string f = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "OtimizadorGabriel_Relatorio.txt");
+            try { File.WriteAllText(f, sb.ToString(), Encoding.UTF8); File.Copy(f, Path.Combine(Core.Base, "relatorio.txt"), true); Core.Log("Relatório salvo em " + f); }
+            catch (Exception e) { Core.Log("aviso: relatório não salvo (" + e.Message + ")"); }
+        }
+
+        // conferência visual (só --simular --captura=pasta): salva cada página em PNG e fecha
+        void Capturar()
+        {
+            try
+            {
+                Directory.CreateDirectory(captura);
+                foreach (var pg in Paginas)
+                {
+                    string id = pg[0];
+                    Invoke(new Action(() => Ir(id)));
+                    Thread.Sleep(700);
+                    Invoke(new Action(() =>
+                    {
+                        using (var bmp = new Bitmap(Width, Height))
+                        {
+                            DrawToBitmap(bmp, new Rectangle(0, 0, Width, Height));
+                            bmp.Save(Path.Combine(captura, Array.IndexOf(Paginas, pg).ToString("00") + "_" + new string(id.Where(char.IsLetterOrDigit).ToArray()) + ".png"));
+                        }
+                    }));
+                }
+            }
+            catch (Exception e) { Core.Log("captura: " + e.Message); }
+            UI(Close);
+        }
+    }
+}
