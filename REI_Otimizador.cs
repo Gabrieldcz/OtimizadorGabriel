@@ -55,6 +55,8 @@ namespace REIOtimizador
         public string Cpu = "?", Placa = "?", Bios = "?", Windows = "?", RamTexto = "?", Plano = "?";
         public int Nucleos, Threads, RamGB, RamMHz, RamTipo, Impressoras, Vbs = -1;
         public bool Notebook, Hypervisor, Wsl, Docker, HyperV, Vmp, Sandbox, Discord, Nvidia, Amd, EthernetAtiva, DiscoSsd;
+        // dados que a análise não conseguiu ler: "não sei" nunca vira "não tem" (as otimizações que dependem deles ficam indisponíveis)
+        public HashSet<string> Incerto = new HashSet<string>();
         public bool Fraco; // PC fraco: liga por padrão as otimizações mais agressivas (visual, indexação)
         public string GpuNome = "?", GpuPnp, GpuDriver = "", HwinfoExe, SteamPath;
         public List<string> Discos = new List<string>(), Redes = new List<string>(), Recomendacoes = new List<string>();
@@ -390,6 +392,9 @@ namespace REIOtimizador
         [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
         class MEMSTATUS { public uint dwLength = 64, dwMemoryLoad; public ulong ullTotalPhys, ullAvailPhys, ullTotalPageFile, ullAvailPageFile, ullTotalVirtual, ullAvailVirtual, ullAvailExtendedVirtual; }
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx([System.Runtime.InteropServices.In, System.Runtime.InteropServices.Out] MEMSTATUS m);
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        class POWERSTATUS { public byte ACLineStatus, BatteryFlag, BatteryLifePercent, SystemStatusFlag; public int BatteryLifeTime, BatteryFullLifeTime; }
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GetSystemPowerStatus([System.Runtime.InteropServices.In, System.Runtime.InteropServices.Out] POWERSTATUS p);
 
         // completa o que o PowerShell não trouxe, lendo direto do Windows (funciona mesmo com o PowerShell bloqueado)
         static void AnaliseBasica(Dictionary<string, object> d)
@@ -430,17 +435,17 @@ $m = @(T { Get-CimInstance Win32_PhysicalMemory -ErrorAction Stop } @())
 if ($m.Count -gt 0) { $o.ramGB = [int][math]::Round(($m | Measure-Object Capacity -Sum).Sum/1GB); $o.ramMHz = [int]($m | Select-Object -First 1).ConfiguredClockSpeed; $o.ramTipo = [int]($m | Select-Object -First 1).SMBIOSMemoryType; $o.ramPentes = $m.Count }
 $os = T { Get-CimInstance Win32_OperatingSystem -ErrorAction Stop } $null
 if ($os) { $o.windows = [string]$os.Caption + ' (build ' + [string]$os.BuildNumber + ')' }
-$o.notebook = T { [bool](Get-CimInstance Win32_Battery -ErrorAction Stop) } $false
+$o.notebook = T { [bool](Get-CimInstance Win32_Battery -ErrorAction Stop) } $null
 $o.vbs = T { [int](Get-CimInstance -Namespace root\Microsoft\Windows\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction Stop).VirtualizationBasedSecurityStatus } -1
 $o.hypervisor = T { [bool](Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).HypervisorPresent } $false
-$o.discoSsd = T { $md = [string](Get-Partition -DriveLetter C -ErrorAction Stop | Get-Disk -ErrorAction Stop | Get-PhysicalDisk -ErrorAction Stop).MediaType; if ($md -eq '' -or $md -eq 'Unspecified') { $true } else { $md -eq 'SSD' } } $true
+$o.discoSsd = T { $md = [string](Get-Partition -DriveLetter C -ErrorAction Stop | Get-Disk -ErrorAction Stop | Get-PhysicalDisk -ErrorAction Stop).MediaType; if ($md -eq '' -or $md -eq 'Unspecified') { $true } else { $md -eq 'SSD' } } $null
 $o.discos = @(T { Get-PhysicalDisk -ErrorAction Stop | ForEach-Object { '{0} ({1}, {2} GB)' -f $_.FriendlyName, $_.MediaType, [math]::Round($_.Size/1GB) } } @())
-$o.wsl = T { [bool](Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss -ErrorAction Stop) } $false
+$o.wsl = (Test-Path HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss) -or (Test-Path ""$env:windir\System32\wsl.exe"" -and (Test-Path HKLM:\SYSTEM\CurrentControlSet\Services\LxssManager))
 $o.docker = Test-Path 'C:\Program Files\Docker\Docker'
-$o.hyperv = T { [bool](Get-Service vmms -ErrorAction Stop) } $false
-$o.vmp = T { (Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform -ErrorAction Stop).State -eq 'Enabled' } $false
+$o.hyperv = Test-Path HKLM:\SYSTEM\CurrentControlSet\Servicesmms
+$o.vmp = T { (Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform -ErrorAction Stop).State -eq 'Enabled' } $null
 $o.sandbox = Test-Path ""$env:windir\System32\WindowsSandbox.exe""
-$o.impressoras = T { @(Get-CimInstance Win32_Printer -ErrorAction Stop | Where-Object { $_.Name -notmatch 'PDF|XPS|OneNote|Fax' }).Count } 0
+$o.impressoras = T { @(Get-CimInstance Win32_Printer -ErrorAction Stop | Where-Object { $_.Name -notmatch 'PDF|XPS|OneNote|Fax' }).Count } $null
 $o.plano = T { ((powercfg /getactivescheme) -join ' ') -replace '^.*\(', '' -replace '\)\s*$', '' } ''
 $o.redes = @(T { Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.Status -eq 'Up' } | ForEach-Object { '{0} - {1} ({2})' -f $_.Name, $_.InterfaceDescription, $_.LinkSpeed } } @())
 $o.ethernet = T { [bool](Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.Status -eq 'Up' -and $_.PhysicalMediaType -notmatch '802\.11|Wireless' -and $_.InterfaceDescription -notmatch 'Wi-?Fi|Wireless|WLAN|802\.11' }) } $false
@@ -478,6 +483,17 @@ $o | ConvertTo-Json -Depth 4 -Compress
             a.Windows = S("windows"); a.Notebook = B("notebook"); a.Vbs = I("vbs"); a.Hypervisor = B("hypervisor");
             a.DiscoSsd = B("discoSsd"); a.Discos = L("discos"); a.Wsl = B("wsl"); a.Docker = B("docker"); a.HyperV = B("hyperv");
             a.Vmp = B("vmp"); a.Sandbox = B("sandbox"); a.Impressoras = I("impressoras"); a.Plano = S("plano");
+            foreach (var k in new[] { "notebook", "discoSsd", "vmp", "impressoras" }) { object v; if (!d.TryGetValue(k, out v) || v == null) a.Incerto.Add(k); }
+            // notebook também pelo próprio Windows (bateria), que funciona mesmo sem o WMI
+            var ps2 = new POWERSTATUS();
+            if (GetSystemPowerStatus(ps2) && ps2.BatteryFlag != 255)
+            {
+                bool temBateria = (ps2.BatteryFlag & 128) == 0;
+                if (temBateria) a.Notebook = true;
+                a.Incerto.Remove("notebook");
+            }
+            if (a.Incerto.Contains("discoSsd")) a.DiscoSsd = true; // para o perfil "fraco"; o SysMain fica indisponível
+            if (a.Incerto.Count > 0) Core.Log("aviso: a análise não confirmou: " + string.Join(", ", a.Incerto) + ". As otimizações que dependem disso ficam desligadas.");
             a.Redes = L("redes"); a.EthernetAtiva = B("ethernet"); a.Discord = B("discord"); a.HwinfoExe = S("hwinfo"); a.SteamPath = S("steam");
             // recomendações que só a BIOS resolve (o app não mexe em BIOS)
             if ((tipo == "DDR4" && a.RamMHz > 0 && a.RamMHz <= 2666) || (tipo == "DDR5" && a.RamMHz > 0 && a.RamMHz <= 4800))
@@ -751,7 +767,8 @@ $o | ConvertTo-Json -Depth 4 -Compress
         public static void Servicos(string id)
         {
             foreach (var s in new[] { "DiagTrack", "dmwappushservice", "MapsBroker", "RetailDemo", "RemoteRegistry", "WerSvc" }) Core.SetServico(id, s, 4);
-            if (An.Impressoras == 0) Core.SetServico(id, "Spooler", 4); else Core.Log("   Spooler mantido (" + An.Impressoras + " impressora(s) instalada(s))");
+            if (An.Incerto.Contains("impressoras")) Core.Log("   Spooler mantido (não deu para conferir se há impressora)");
+            else if (An.Impressoras == 0) Core.SetServico(id, "Spooler", 4); else Core.Log("   Spooler mantido (" + An.Impressoras + " impressora(s) instalada(s))");
             Core.Log("   XblAuthManager mantido (login Xbox: Forza e jogos da Microsoft precisam)");
         }
 

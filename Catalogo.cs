@@ -30,7 +30,7 @@ namespace REIOtimizador
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Session Manager\kernel", "GlobalTimerResolutionRequests", "DWord", "1", true), null, ENE);
             Add("timerestavel", "Timer estável", "Desliga o tick dinâmico do kernel: menos variação no tempo de cada quadro.", "Claude", true, null, Otim.TimerEstavel, null, ENE);
             Add("memoria", "Kernel fixo na RAM", "Mantém o núcleo do Windows na memória e desliga a compressão de páginas.", "Gemini", true, an.RamGB > 0 && an.RamGB < 16 ? "precisa de 16 GB de RAM" : null, Otim.Memoria, null, ENE);
-            Add("throttling", "Sem Power Throttling", "Impede o Windows de reduzir a CPU de programas em segundo plano.", "Gemini", true, an.Notebook ? "não indicado em notebook" : null,
+            Add("throttling", "Sem Power Throttling", "Impede o Windows de reduzir a CPU de programas em segundo plano.", "Gemini", true, an.Notebook ? "não indicado em notebook" : an.Incerto.Contains("notebook") ? "não deu para confirmar se é notebook" : null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", "PowerThrottlingOff", "DWord", "1", true), null, ENE);
             Add("mmcss", "Prioridade de jogos (MMCSS)", "Jogos ganham prioridade de CPU e GPU e a rede deixa de ser limitada.", "Claude", false, null, id =>
             {
@@ -103,7 +103,7 @@ namespace REIOtimizador
 
             // ---- Sistema ----
             Add("vbs", "Sem VBS/HVCI", "Desliga a virtualização de segurança e o hipervisor: maior ganho de CPU e RAM.", "Gemini", true,
-                precisaHyper ? "WSL2, Docker ou Hyper-V precisam dele" : (an.Vbs == 0 && !an.Hypervisor ? "já está desligado" : null), Otim.Vbs, null, SIS);
+                precisaHyper ? "WSL2, Docker ou Hyper-V precisam dele" : an.Incerto.Contains("vmp") ? "não deu para confirmar se WSL2, Docker ou Hyper-V estão em uso" : (an.Vbs == 0 && !an.Hypervisor ? "já está desligado" : null), Otim.Vbs, null, SIS);
             Add("fastboot", "Sem Inicialização Rápida", "Cada boot começa limpo, sem reaproveitar o estado de drivers do desligamento.", "Gemini", false, null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled", "DWord", "0", false), null, SIS);
             Add("servicos", "Serviços inúteis desligados", "Telemetria, mapas, relatório de erros, registro remoto e (sem impressora) o Spooler.", "Gemini+Claude", true, null, Otim.Servicos, null, SIS);
@@ -122,10 +122,10 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\Windows Search", "AllowCortana", "DWord", "0", false);
             }, null, SIS);
             Add("tarefastelem", "Tarefas de telemetria desligadas", "Desliga as tarefas agendadas que coletam e enviam dados de uso.", "Claude", false, null, Otim.TarefasTelemetria, null, SIS);
-            Add("sysmain", "Sem SysMain (Superfetch)", "Em SSD o pré-carregamento só gasta disco e CPU.", "Claude", true, an.DiscoSsd ? null : "em HD o SysMain ajuda", Otim.SysMain, null, SIS);
+            Add("sysmain", "Sem SysMain (Superfetch)", "Em SSD o pré-carregamento só gasta disco e CPU.", "Claude", true, an.Incerto.Contains("discoSsd") ? "não deu para confirmar se o disco é SSD" : an.DiscoSsd ? null : "em HD o SysMain ajuda", Otim.SysMain, null, SIS);
             Add("indexacao", "Sem indexação de busca", "Libera disco e CPU. A busca de arquivos do Windows fica mais lenta.", "Claude", true, null,
                 id => Core.SetServico(id, "WSearch", 4), an.Fraco, SIS);
-            Add("hibernacao", "Sem hibernação", "Apaga o hiberfil.sys e libera vários GB de disco.", "Claude", false, an.Notebook ? "notebook usa hibernação" : null, Otim.Hibernacao, an.Fraco, SIS);
+            Add("hibernacao", "Sem hibernação", "Apaga o hiberfil.sys e libera vários GB de disco.", "Claude", false, an.Notebook ? "notebook usa hibernação" : an.Incerto.Contains("notebook") ? "não deu para confirmar se é notebook" : null, Otim.Hibernacao, an.Fraco, SIS);
             Add("residentes", "Guardião e timer residente", "Mantém o timer em 0,5 ms e reaplica tudo após reiniciar ou atualizar o Windows.", "Claude", false, null, Otim.Residentes, null, SIS);
 
             // ---- Limpeza (apaga de verdade; não tem desfazer) ----
