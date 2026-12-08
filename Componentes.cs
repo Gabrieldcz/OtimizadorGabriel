@@ -66,8 +66,9 @@ namespace REIOtimizador
             {
                 try
                 {
-                    SetWindowTheme(c.Handle, "DarkMode_Explorer", null);
+                    // na lista, só o cabeçalho (o tema no corpo desenha linhas de coluna na área vazia)
                     if (c is ListView) { IntPtr hd = SendMessage(c.Handle, 0x101F, IntPtr.Zero, IntPtr.Zero); if (hd != IntPtr.Zero) SetWindowTheme(hd, "DarkMode_ItemsView", null); }
+                    else SetWindowTheme(c.Handle, "DarkMode_Explorer", null);
                 }
                 catch { }
             };
