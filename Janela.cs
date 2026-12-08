@@ -52,6 +52,7 @@ namespace REIOtimizador
             new[] { Catalogo.LIMP, Catalogo.LIMP, "", "Apaga arquivos inúteis. Não tem desfazer." },
             new[] { "inicializacao", "Inicialização", "", "Programas que abrem sozinhos com o Windows." },
             new[] { "teste", "Teste de desempenho", "", "Mede antes e depois para mostrar o ganho real." },
+            new[] { "busca", "Busca", "", "Otimizações de todas as categorias que combinam com o que você digitou." },
             new[] { "registro", "Backup e registro", "", "Desfazer tudo, ponto de restauração e o que o app fez." } };
 
         public Janela(string[] args)
@@ -77,10 +78,11 @@ namespace REIOtimizador
             MontarTeste();
             MontarRegistro();
             MontarInicializacao();
+            MontarBusca(Tema.P(80));
             Ir("inicio");
 
             Core.OnLog = s => { try { BeginInvoke(new Action(() => { if (txtLog.TextLength > 400000) txtLog.Clear(); txtLog.AppendText(s + "\r\n"); })); } catch { } };
-            Shown += (s, e) => { new Thread(Preparar) { IsBackground = true }.Start(); new Thread(LoopSensores) { IsBackground = true }.Start(); };
+            Shown += (s, e) => { ActiveControl = null; new Thread(Preparar) { IsBackground = true }.Start(); new Thread(LoopSensores) { IsBackground = true }.Start(); };
         }
 
         [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
@@ -116,9 +118,10 @@ namespace REIOtimizador
             lateral.Controls.AddRange(new Control[] { logo, nome, lblVersao });
             lateral.Paint += (s, e) => { using (var p = new Pen(Tema.Linha)) e.Graphics.DrawLine(p, lateral.Width - 1, 0, lateral.Width - 1, lateral.Height); };
 
-            int y = Tema.P(84);
+            int y = Tema.P(128); // em cima fica a busca
             foreach (var pg in Paginas)
             {
+                if (pg[0] == "busca") continue; // a busca não tem item no menu: abre ao digitar
                 if (pg[0] == "inicializacao") { y += Tema.P(10); var sep = new Panel { BackColor = Tema.Linha, Location = new Point(Tema.P(22), y), Size = new Size(lateral.Width - Tema.P(44), 1) }; lateral.Controls.Add(sep); y += Tema.P(11); }
                 var mi = new ItemMenu(pg[1], pg[2]) { Location = new Point(0, y), Width = lateral.Width - 1 };
                 string id = pg[0]; mi.Click += (s, e) => Ir(id);
@@ -351,19 +354,20 @@ namespace REIOtimizador
             }
         }
 
-        void LayoutCartoes(string cat)
+        void LayoutCartoes(string cat) { LayoutGrade(paginas[cat], cartoes.Where(c => c.It.Categoria == cat).ToList(), 0); }
+
+        // cartões em até 3 colunas; topo = espaço reservado em cima (ex.: o texto da busca)
+        void LayoutGrade(Panel p, List<CartaoOtim> cs, int topo)
         {
-            var p = paginas[cat];
-            var cs = cartoes.Where(c => c.It.Categoria == cat).ToList();
-            if (cs.Count == 0) return;
+            if (cs.Count == 0) { p.AutoScroll = false; return; }
             int w = p.ClientSize.Width - p.Padding.Horizontal, gap = Tema.P(14);
             int cols = Math.Max(1, Math.Min(3, (w + gap) / (Tema.P(270) + gap)));
             int cw = (w - gap * (cols - 1)) / cols, ch = Tema.P(134);
             int linhas = (cs.Count + cols - 1) / cols;
             // sem barra de rolagem quando cabe; ela só aparece em tela muito pequena
-            p.AutoScroll = linhas * (ch + gap) - gap + p.Padding.Vertical > p.ClientSize.Height;
+            p.AutoScroll = topo + linhas * (ch + gap) - gap + p.Padding.Vertical > p.ClientSize.Height;
             for (int i = 0; i < cs.Count; i++)
-                cs[i].SetBounds(p.Padding.Left + (i % cols) * (cw + gap) + p.AutoScrollPosition.X, p.Padding.Top + (i / cols) * (ch + gap) + p.AutoScrollPosition.Y, cw, ch);
+                cs[i].SetBounds(p.Padding.Left + (i % cols) * (cw + gap) + p.AutoScrollPosition.X, p.Padding.Top + topo + (i / cols) * (ch + gap) + p.AutoScrollPosition.Y, cw, ch);
         }
 
         void CartaoClicado(CartaoOtim c)
@@ -423,6 +427,99 @@ namespace REIOtimizador
                 if (reboot && !Core.Simular) MarcarReinicio();
                 return ok + " de " + pend.Count + " aplicada(s)" + (reboot ? ". Algumas valem depois de reiniciar." : ".");
             }, true);
+        }
+
+        // ============================================================ busca (Ctrl+F)
+        readonly List<CartaoOtim> cartoesBusca = new List<CartaoOtim>();
+        TextBox txtBusca; Label lblBusca; string antesDaBusca = "inicio";
+
+        void MontarBusca(int y)
+        {
+            // caixa arredondada com lupa; o TextBox fica sem borda dentro dela
+            var caixa = new Panel { Location = new Point(Tema.P(18), y), Size = new Size(lateral.Width - Tema.P(36), Tema.P(34)), BackColor = Tema.Lateral };
+            txtBusca = new TextBox { BorderStyle = BorderStyle.None, BackColor = Tema.Painel, ForeColor = Tema.Texto, Font = Tema.Corpo };
+            // dica cinza do próprio Windows dentro da caixa (some ao digitar)
+            txtBusca.HandleCreated += (s, e) => SendMessageTexto(txtBusca.Handle, 0x1501, (IntPtr)1, "Buscar otimização (Ctrl+F)");
+            caixa.Click += (s, e) => txtBusca.Focus();
+            caixa.Paint += (s, e) =>
+            {
+                var g = e.Graphics; g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                var r = new RectangleF(0.5f, 0.5f, caixa.Width - 1.5f, caixa.Height - 1.5f);
+                using (var p = Tema.Arredondado(r, Tema.P(8)))
+                {
+                    using (var b = new SolidBrush(Tema.Painel)) g.FillPath(b, p);
+                    using (var pen = new Pen(txtBusca.Focused ? Tema.Destaque : Tema.Linha)) g.DrawPath(pen, p);
+                }
+                if (Tema.TemIcones) TextRenderer.DrawText(g, "", Tema.Icone, new Rectangle(Tema.P(10), 0, Tema.P(20), caixa.Height), Tema.Suave, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+            };
+            Action posicionar = () =>
+            {
+                int x = Tema.P(36);
+                txtBusca.SetBounds(x, (caixa.Height - txtBusca.PreferredHeight) / 2 + 1, caixa.Width - x - Tema.P(10), txtBusca.PreferredHeight);
+            };
+            caixa.Resize += (s, e) => posicionar();
+            txtBusca.GotFocus += (s, e) => caixa.Invalidate();
+            txtBusca.LostFocus += (s, e) => caixa.Invalidate();
+            txtBusca.TextChanged += (s, e) => Buscar(txtBusca.Text);
+            txtBusca.KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) { txtBusca.Clear(); e.SuppressKeyPress = true; } };
+            caixa.Controls.Add(txtBusca); posicionar();
+            lateral.Controls.Add(caixa);
+
+            var p2 = paginas["busca"];
+            lblBusca = Rotulo("", Tema.Corpo, Tema.Suave);
+            p2.Controls.Add(lblBusca);
+            p2.Resize += (s, e) => LayoutBusca();
+            KeyPreview = true;
+            KeyDown += (s, e) => { if (e.Control && e.KeyCode == Keys.F) { txtBusca.Focus(); txtBusca.SelectAll(); e.SuppressKeyPress = true; } };
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, EntryPoint = "SendMessageW")]
+        static extern IntPtr SendMessageTexto(IntPtr h, int msg, IntPtr w, string l);
+
+        static string SemAcento(string t)
+        {
+            var sb = new StringBuilder();
+            foreach (char c in (t ?? "").Normalize(NormalizationForm.FormD))
+                if (System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark) sb.Append(c);
+            return sb.ToString().ToLowerInvariant();
+        }
+
+        void Buscar(string termo)
+        {
+            termo = (termo ?? "").Trim();
+            if (termo.Length < 2)
+            {
+                if (atual == "busca") Ir(antesDaBusca);
+                return;
+            }
+            if (atual != "busca") antesDaBusca = atual;
+            var p = paginas["busca"];
+            p.SuspendLayout();
+            foreach (var c in cartoesBusca) { p.Controls.Remove(c); c.Dispose(); }
+            cartoesBusca.Clear();
+            var palavras = SemAcento(termo).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            foreach (var it in itens)
+            {
+                string onde = SemAcento(it.Titulo + " " + it.Descricao + " " + it.Categoria);
+                if (!palavras.All(onde.Contains)) continue;
+                var c = new CartaoOtim(it) { Icone = Paginas.First(pg => pg[0] == it.Categoria)[2] };
+                c.Ativo = est != null && est.Ativos.Contains(it.Id); c.Fixar();
+                c.Acionar += CartaoClicado;
+                cartoesBusca.Add(c); p.Controls.Add(c);
+            }
+            lblBusca.Text = cartoesBusca.Count == 0 ? "Nada encontrado para \"" + termo + "\". Tente outra palavra (ex.: mouse, rede, energia, telemetria)."
+                : cartoesBusca.Count + " resultado(s) para \"" + termo + "\"";
+            p.ResumeLayout();
+            if (atual != "busca") Ir("busca");
+            AtualizarTela();
+            LayoutBusca();
+        }
+
+        void LayoutBusca()
+        {
+            var p = paginas["busca"];
+            lblBusca.Location = new Point(p.Padding.Left, p.Padding.Top + p.AutoScrollPosition.Y);
+            LayoutGrade(p, cartoesBusca, Tema.P(30));
         }
 
         // ============================================================ inicialização (programas que abrem com o Windows)
@@ -890,7 +987,7 @@ namespace REIOtimizador
         void AtualizarTela()
         {
             if (est == null) return;
-            foreach (var c in cartoes)
+            foreach (var c in cartoes.Concat(cartoesBusca))
             {
                 c.Ativo = est.Ativos.Contains(c.It.Id); c.Trabalhando = ocupado && c.Trabalhando; c.Enabled = !ocupado;
                 string info; c.Info = est.Resumo.TryGetValue(c.It.Id, out info) ? info : null;
@@ -1046,6 +1143,7 @@ namespace REIOtimizador
                 foreach (var pg in Paginas)
                 {
                     string id = pg[0];
+                    if (id == "busca") continue;
                     Invoke(new Action(() => Ir(id)));
                     Thread.Sleep(700);
                     Invoke(new Action(() =>
@@ -1057,6 +1155,10 @@ namespace REIOtimizador
                         }
                     }));
                 }
+                // a busca, como se tivesse digitado
+                Invoke(new Action(() => txtBusca.Text = "rede"));
+                Thread.Sleep(700);
+                Invoke(new Action(() => { using (var bmp = new Bitmap(Width, Height)) { DrawToBitmap(bmp, new Rectangle(0, 0, Width, Height)); bmp.Save(Path.Combine(captura, "99_busca.png")); } txtBusca.Text = ""; }));
                 if (autoteste)
                 {
                     foreach (var it in itens.Where(i => est.Ativos.Contains(i.Id)).ToList()) { Otim.Desativar(it); rel.AppendLine("desfeito " + it.Id); }
