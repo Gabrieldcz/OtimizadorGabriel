@@ -1208,8 +1208,29 @@ $r -join ','", 30000).Trim();
                 catch { MessageBox.Show("O Otimizador Gabriel precisa ser aberto como administrador.\n\nClique com o botão direito no programa e escolha \"Executar como administrador\".", "Otimizador Gabriel", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
                 return 1;
             }
-            Application.Run(new Janela(args));
+            // uma janela só: duas abertas ao mesmo tempo gravariam o mesmo backup uma por cima da outra
+            bool nova;
+            using (var unico = new Mutex(true, @"Global\OtimizadorGabriel_Janela" + (Core.Simular ? "_sim" : ""), out nova))
+            {
+                if (!nova) { TrazerParaFrente(); return 0; }
+                Application.Run(new Janela(args));
+            }
             return 0;
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+        static void TrazerParaFrente()
+        {
+            var eu = Process.GetCurrentProcess();
+            foreach (var p in Process.GetProcessesByName(eu.ProcessName))
+            {
+                if (p.Id == eu.Id || p.MainWindowHandle == IntPtr.Zero) continue;
+                if (IsIconic(p.MainWindowHandle)) ShowWindow(p.MainWindowHandle, 9); // restaura se estiver minimizada
+                SetForegroundWindow(p.MainWindowHandle);
+                return;
+            }
         }
     }
 }
