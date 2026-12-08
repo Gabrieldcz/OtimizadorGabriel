@@ -697,6 +697,7 @@ namespace REIOtimizador
                     Core.SalvarEstado(est);
                     Core.Log("Backup da versão anterior: " + est.Ativos.Count + " otimização(ões) marcadas como ativas.");
                 }
+                if (captura == null) ConferirUsuario();
                 Status("Analisando todas as peças e configurações do PC…", -1);
                 an = Analisador.Rodar();
                 Otim.An = an;
@@ -718,6 +719,37 @@ namespace REIOtimizador
                 });
             }
             catch (Exception e) { Core.Log("ERRO na preparação: " + e); Status("Erro ao preparar: " + e.Message, -2); }
+        }
+
+        [System.Runtime.InteropServices.DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr h, uint acesso, out IntPtr token);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+        // quem está usando o PC (dono do Explorer) é a mesma conta que abriu o app como administrador?
+        // Se o UAC pediu a senha de OUTRA conta, os ajustes de usuário (mouse, Discord, tarefas de logon) iriam para ela.
+        static string UsuarioDaTela()
+        {
+            try
+            {
+                int sessao = Process.GetCurrentProcess().SessionId;
+                foreach (var p in Process.GetProcessesByName("explorer"))
+                {
+                    if (p.SessionId != sessao) continue;
+                    IntPtr tk;
+                    if (!OpenProcessToken(p.Handle, 0x0008, out tk)) continue;
+                    try { using (var id = new System.Security.Principal.WindowsIdentity(tk)) return id.Name; } finally { CloseHandle(tk); }
+                }
+            }
+            catch { }
+            return null;
+        }
+
+        void ConferirUsuario()
+        {
+            string tela = UsuarioDaTela(), app = System.Security.Principal.WindowsIdentity.GetCurrent().Name;
+            if (tela == null || string.Equals(tela, app, StringComparison.OrdinalIgnoreCase)) return;
+            Core.Log("aviso: o PC está na conta " + tela + ", mas o app foi aberto como " + app + ".");
+            UI(() => MessageBox.Show(this, "O app foi aberto com a senha de outra conta (" + app + "), mas quem está usando o PC é " + tela + ".\n\n" +
+                "As otimizações de sistema valem para todos, mas as de usuário (mouse, Discord, notificações e tarefas que rodam ao entrar) vão para a conta " + app + ", não para " + tela + ".\n\n" +
+                "Para otimizar a conta " + tela + ", entre com uma conta de administrador ou torne " + tela + " administrador antes.", "Otimizador Gabriel", MessageBoxButtons.OK, MessageBoxIcon.Warning));
         }
 
         void MostrarPc()
