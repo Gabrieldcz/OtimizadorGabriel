@@ -2,13 +2,16 @@
 Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
 Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
-Versão 4.3.1: cada otimização tem um interruptor (igual ao do Windows 11):
+Versão 4.3.2: cada otimização tem um interruptor (igual ao do Windows 11):
 ligou, aplica na hora; desligou, volta só aquela. 68 otimizações em
 8 categorias no menu da esquerda: Energia & CPU, GPU & Jogos, Rede,
 Periféricos (mouse, teclado, áudio, USB), Interface, Sistema,
 Privacidade e Limpeza.
 Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
 Máximo e Completa com teste (mede antes, aplica e mede depois).
+
+Novidades da 4.3.2:
+- Correção de segurança: o guardião nunca grava nada no modo simulação.
 
 Novidades da 4.3.1:
 - Início redesenhado: o medidor de nível não fica mais por cima do texto,

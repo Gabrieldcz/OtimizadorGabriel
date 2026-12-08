@@ -2,7 +2,11 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
-## Versão 4.3.1
+## Versão 4.3.2
+
+- **Correção**: o guardião (que reaplica as otimizações ao entrar no Windows) nunca grava nada no modo simulação.
+
+### Versão 4.3.1
 
 - **Início redesenhado**: o medidor de nível não sobrepõe mais o texto e a ficha do PC mostra cada peça com ícone, valor em destaque e detalhe numa linha própria (2 colunas quando cabe).
 
