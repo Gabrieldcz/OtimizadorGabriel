@@ -2,9 +2,16 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
-## Versão 4.1
+## Versão 4.2
 
 Cada otimização tem um interruptor: ligou, aplica na hora; desligou, volta só aquela.
+
+Novidades da 4.2 (privacidade e debloat, para Windows 10 e 11):
+
+- Categoria **Privacidade**: telemetria no mínimo, sem ID de anúncios, sem histórico de atividades, sem coleta de digitação, sem Widgets/Notícias e Interesses, sem Copilot e Recall, sem apps instalados sozinhos e Edge sem rodar em segundo plano. Só registro e políticas, com backup e desfazer como o resto; o que é de uma versão só do Windows a outra ignora.
+- **Rede**: Otimização de Entrega sem enviar atualizações para outros PCs.
+- **Sistema**: serviços Xbox desligados (opcional; o serviço dos controles continua ligado).
+- Página **Apps do Windows** (debloat): lista os apps desnecessários instalados na conta, com ícone, e remove um a um ou os sugeridos de uma vez. Remove todas as versões do pacote e confere se saiu; reinstala pela Microsoft Store.
 
 Novidades da 4.1.1:
 
@@ -62,6 +69,7 @@ Fonte em C# 5 / .NET Framework 4.8 (já vem no Windows 10/11):
 | `REI_Otimizador.cs` | motor: análise do PC, testes, otimizações, backup, desfazer e guardião |
 | `Catalogo.cs` | lista das otimizações, com descrição e quando cada uma não se aplica |
 | `Janela.cs` | janela principal e páginas |
+| `Debloat.cs` | apps que vêm com o Windows (lista e remoção) |
 | `Inicializacao.cs` | programas que abrem com o Windows (lista e liga/desliga) |
 | `Sensores.cs` | uso de CPU, RAM e GPU ao vivo |
 | `Componentes.cs` | botões, cartões, interruptores, gráficos, medidor, avisos e menu desenhados à mão no tema escuro |

@@ -2,12 +2,29 @@
 Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
 Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
-Versão 4.1: cada otimização tem um interruptor (igual ao do Windows 11):
-ligou, aplica na hora; desligou, volta só aquela. 38 otimizações em
-7 categorias no menu da esquerda: Energia & CPU, GPU & Jogos, Rede,
-Periféricos (mouse, teclado, áudio, USB), Interface, Sistema e Limpeza.
+Versão 4.2: cada otimização tem um interruptor (igual ao do Windows 11):
+ligou, aplica na hora; desligou, volta só aquela. 48 otimizações em
+8 categorias no menu da esquerda: Energia & CPU, GPU & Jogos, Rede,
+Periféricos (mouse, teclado, áudio, USB), Interface, Sistema,
+Privacidade e Limpeza.
 Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
 Máximo e Completa com teste (mede antes, aplica e mede depois).
+
+Novidades da 4.2 (privacidade e debloat, Windows 10 e 11):
+- Categoria Privacidade: telemetria no mínimo, sem ID de anúncios, sem
+  histórico de atividades, sem coleta de digitação, sem Widgets/Notícias
+  (pesam em PC fraco), sem Copilot e Recall, sem apps instalados sozinhos
+  (Candy Crush, TikTok...) e Edge sem ficar rodando escondido. Tudo volta
+  no interruptor, como as outras.
+- Rede: o Windows para de enviar atualizações para outros PCs pela sua
+  internet (upload no meio do jogo).
+- Sistema: serviços Xbox desligados (vem desmarcado; deixe ligado se joga
+  pelo Game Pass ou pela Microsoft Store).
+- Página Apps do Windows (debloat): mostra os apps que vêm com o Windows
+  e quase ninguém usa (Notícias, Clima, Solitaire, Dicas, Clipchamp,
+  Cortana...). Botão Remover em cada um ou "Remover sugeridos". Vale para
+  a sua conta e NÃO volta no Desfazer, mas dá para instalar de novo pela
+  Microsoft Store.
 
 Novidades da 4.1.1:
 - A janela não tem mais a barra de título do Windows: o app ocupa a
