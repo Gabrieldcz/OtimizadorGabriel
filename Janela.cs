@@ -82,7 +82,44 @@ namespace REIOtimizador
             Ir("inicio");
 
             Core.OnLog = s => { try { BeginInvoke(new Action(() => { if (txtLog.TextLength > 400000) txtLog.Clear(); txtLog.AppendText(s + "\r\n"); })); } catch { } };
-            Shown += (s, e) => { ActiveControl = null; new Thread(Preparar) { IsBackground = true }.Start(); new Thread(LoopSensores) { IsBackground = true }.Start(); };
+            Shown += (s, e) =>
+            {
+                ActiveControl = null;
+                new Thread(Preparar) { IsBackground = true }.Start();
+                new Thread(LoopSensores) { IsBackground = true }.Start();
+                new Thread(VerificarAtualizacao) { IsBackground = true }.Start();
+            };
+        }
+
+        // procura versão nova na página de downloads do GitHub (em segundo plano; sem internet não faz nada)
+        void VerificarAtualizacao()
+        {
+            if (captura != null) return;
+            try
+            {
+                Thread.Sleep(4000); // deixa a análise do PC começar primeiro
+                System.Net.ServicePointManager.SecurityProtocol |= (System.Net.SecurityProtocolType)3072; // TLS 1.2
+                // o link "latest" redireciona para a tag da versão mais nova (sem o limite de consultas da API)
+                var req = (System.Net.HttpWebRequest)System.Net.WebRequest.Create("https://github.com/Gabrieldcz/OtimizadorGabriel/releases/latest");
+                req.Method = "HEAD"; req.AllowAutoRedirect = false; req.UserAgent = "OtimizadorGabriel/" + Versao; req.Timeout = 8000;
+                string url;
+                using (var r = (System.Net.HttpWebResponse)req.GetResponse()) url = r.Headers["Location"] ?? "";
+                int i = url.LastIndexOf("/tag/");
+                if (i < 0) return;
+                string tag = Uri.UnescapeDataString(url.Substring(i + 5)).TrimStart('v', 'V');
+                Version nova, esta;
+                if (!Version.TryParse(tag, out nova) || !Version.TryParse(Versao, out esta) || nova <= esta) return;
+                if (!url.StartsWith("https://github.com/")) return;
+                Core.Log("Versão nova disponível: " + tag + " (" + url + ")");
+                UI(() =>
+                {
+                    lblVersao.Text = "versão " + tag + " disponível  ›"; lblVersao.ForeColor = Tema.Destaque; lblVersao.Cursor = Cursors.Hand;
+                    lblVersao.Click += (s, e) => { try { Process.Start(url); } catch { } };
+                    PosicionarAviso();
+                    aviso.Mostrar("Versão " + tag + " disponível", "Clique em \"versão " + tag + " disponível\" no topo do menu para baixar.", Tema.Destaque, "");
+                });
+            }
+            catch { }
         }
 
         [System.Runtime.InteropServices.DllImport("dwmapi.dll")]
