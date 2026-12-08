@@ -640,6 +640,13 @@ namespace REIOtimizador
                 Core.CarregarBackup();
                 Otim.Est = est;
                 if (est.ReinicioPendente && est.BootRef != BootAtual()) { est.ReinicioPendente = false; Core.SalvarEstado(est); }
+                // backup da versão 3 (sem a lista de ativas): o que tem valor guardado está ligado
+                if (est.Ativos.Count == 0 && Core.Backup.Count > 0)
+                {
+                    est.Ativos = Core.Backup.Select(m => m.Item).Where(i => !string.IsNullOrEmpty(i) && i != "continuar").Distinct().ToList();
+                    Core.SalvarEstado(est);
+                    Core.Log("Backup da versão anterior: " + est.Ativos.Count + " otimização(ões) marcadas como ativas.");
+                }
                 Status("Analisando todas as peças e configurações do PC…", -1);
                 an = Analisador.Rodar();
                 Otim.An = an;
