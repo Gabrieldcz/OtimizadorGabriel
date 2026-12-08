@@ -307,49 +307,86 @@ namespace REIOtimizador
     // ===================================================================== análise do PC
     public static class Analisador
     {
+        static string Primeira(string s) { s = (s ?? "").Trim(); int n = s.IndexOf('\n'); return n > 0 ? s.Substring(0, n).Trim() : s; }
+
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        class MEMSTATUS { public uint dwLength = 64, dwMemoryLoad; public ulong ullTotalPhys, ullAvailPhys, ullTotalPageFile, ullAvailPageFile, ullTotalVirtual, ullAvailVirtual, ullAvailExtendedVirtual; }
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx([System.Runtime.InteropServices.In, System.Runtime.InteropServices.Out] MEMSTATUS m);
+
+        // completa o que o PowerShell não trouxe, lendo direto do Windows (funciona mesmo com o PowerShell bloqueado)
+        static void AnaliseBasica(Dictionary<string, object> d)
+        {
+            Func<string, bool> falta = k => { object v; return !d.TryGetValue(k, out v) || v == null || v.ToString() == "" || v.ToString() == "0"; };
+            try
+            {
+                if (falta("cpu")) using (var k = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0")) if (k != null) d["cpu"] = (k.GetValue("ProcessorNameString") ?? "?").ToString().Trim();
+                if (!d.ContainsKey("vbs")) d["vbs"] = -1;
+                if (!d.ContainsKey("discoSsd")) d["discoSsd"] = true;
+                if (falta("threads")) d["threads"] = Environment.ProcessorCount;
+                if (falta("nucleos")) d["nucleos"] = Math.Max(1, Environment.ProcessorCount / 2);
+                if (falta("ramGB")) { var m = new MEMSTATUS(); if (GlobalMemoryStatusEx(m)) d["ramGB"] = (int)Math.Round(m.ullTotalPhys / 1073741824.0); }
+                if (falta("windows")) using (var k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion")) if (k != null) d["windows"] = (k.GetValue("ProductName") ?? "Windows") + " (build " + (k.GetValue("CurrentBuild") ?? "?") + ")";
+            }
+            catch (Exception ex) { Core.Log("aviso: análise básica incompleta: " + ex.Message); }
+        }
+
         public static Analise Rodar()
         {
             var a = new Analise();
+            // Cada sonda roda isolada (T { ... }) e erros não vão para a saída: em outro PC um erro de
+            // WMI (ex.: Win32_Printer com o Spooler parado) trazia texto com '{' e quebrava a leitura do JSON.
+            // O JSON sai entre marcadores, então nada antes ou depois dele atrapalha.
             string ps = @"
+$ErrorActionPreference = 'SilentlyContinue'
+function T($b, $padrao) { try { $r = & $b; if ($null -eq $r) { $padrao } else { $r } } catch { $padrao } }
 $o = [ordered]@{}
-$c = Get-CimInstance Win32_Processor | Select-Object -First 1
-$o.cpu = $c.Name.Trim(); $o.nucleos = [int]$c.NumberOfCores; $o.threads = [int]$c.NumberOfLogicalProcessors
-$bb = Get-CimInstance Win32_BaseBoard; $o.placa = ($bb.Manufacturer + ' ' + $bb.Product).Trim(); $o.bios = (Get-CimInstance Win32_BIOS).SMBIOSBIOSVersion
-$g = @(Get-CimInstance Win32_VideoController | Where-Object { $_.PNPDeviceID -match '^PCI\\' })
+$c = T { Get-CimInstance Win32_Processor -ErrorAction Stop | Select-Object -First 1 } $null
+if ($c) { $o.cpu = ([string]$c.Name).Trim(); $o.nucleos = [int]$c.NumberOfCores; $o.threads = [int]$c.NumberOfLogicalProcessors }
+$bb = T { Get-CimInstance Win32_BaseBoard -ErrorAction Stop | Select-Object -First 1 } $null
+if ($bb) { $o.placa = ([string]$bb.Manufacturer + ' ' + [string]$bb.Product).Trim() }
+$o.bios = T { [string](Get-CimInstance Win32_BIOS -ErrorAction Stop | Select-Object -First 1).SMBIOSBIOSVersion } ''
+$g = @(T { Get-CimInstance Win32_VideoController -ErrorAction Stop | Where-Object { $_.PNPDeviceID -match '^PCI\\' } } @())
 $gd = $g | Where-Object { $_.PNPDeviceID -match 'VEN_10DE|VEN_1002' } | Select-Object -First 1; if (-not $gd) { $gd = $g | Select-Object -First 1 }
-$o.gpu = [string]$gd.Name; $o.gpuPnp = [string]$gd.PNPDeviceID; $o.gpuDriver = [string]$gd.DriverVersion
-$m = @(Get-CimInstance Win32_PhysicalMemory)
-$o.ramGB = [int][math]::Round(($m | Measure-Object Capacity -Sum).Sum/1GB); $o.ramMHz = [int]($m | Select-Object -First 1).ConfiguredClockSpeed; $o.ramTipo = [int]($m | Select-Object -First 1).SMBIOSMemoryType; $o.ramPentes = $m.Count
-$os = Get-CimInstance Win32_OperatingSystem; $o.windows = $os.Caption + ' (build ' + $os.BuildNumber + ')'
-$o.notebook = [bool](Get-CimInstance Win32_Battery)
-$o.vbs = [int](Get-CimInstance -Namespace root\Microsoft\Windows\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction SilentlyContinue).VirtualizationBasedSecurityStatus
-$o.hypervisor = [bool](Get-CimInstance Win32_ComputerSystem).HypervisorPresent
-$o.discoSsd = $(try { [string](Get-Partition -DriveLetter C | Get-Disk | Get-PhysicalDisk).MediaType -eq 'SSD' } catch { $true })
-$o.discos = @(Get-PhysicalDisk | ForEach-Object { '{0} ({1}, {2} GB)' -f $_.FriendlyName, $_.MediaType, [math]::Round($_.Size/1GB) })
-$o.wsl = [bool](Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss -ErrorAction SilentlyContinue)
+if ($gd) { $o.gpu = [string]$gd.Name; $o.gpuPnp = [string]$gd.PNPDeviceID; $o.gpuDriver = [string]$gd.DriverVersion }
+$m = @(T { Get-CimInstance Win32_PhysicalMemory -ErrorAction Stop } @())
+if ($m.Count -gt 0) { $o.ramGB = [int][math]::Round(($m | Measure-Object Capacity -Sum).Sum/1GB); $o.ramMHz = [int]($m | Select-Object -First 1).ConfiguredClockSpeed; $o.ramTipo = [int]($m | Select-Object -First 1).SMBIOSMemoryType; $o.ramPentes = $m.Count }
+$os = T { Get-CimInstance Win32_OperatingSystem -ErrorAction Stop } $null
+if ($os) { $o.windows = [string]$os.Caption + ' (build ' + [string]$os.BuildNumber + ')' }
+$o.notebook = T { [bool](Get-CimInstance Win32_Battery -ErrorAction Stop) } $false
+$o.vbs = T { [int](Get-CimInstance -Namespace root\Microsoft\Windows\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction Stop).VirtualizationBasedSecurityStatus } -1
+$o.hypervisor = T { [bool](Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).HypervisorPresent } $false
+$o.discoSsd = T { $md = [string](Get-Partition -DriveLetter C -ErrorAction Stop | Get-Disk -ErrorAction Stop | Get-PhysicalDisk -ErrorAction Stop).MediaType; if ($md -eq '' -or $md -eq 'Unspecified') { $true } else { $md -eq 'SSD' } } $true
+$o.discos = @(T { Get-PhysicalDisk -ErrorAction Stop | ForEach-Object { '{0} ({1}, {2} GB)' -f $_.FriendlyName, $_.MediaType, [math]::Round($_.Size/1GB) } } @())
+$o.wsl = T { [bool](Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss -ErrorAction Stop) } $false
 $o.docker = Test-Path 'C:\Program Files\Docker\Docker'
-$o.hyperv = [bool](Get-Service vmms -ErrorAction SilentlyContinue)
-$o.vmp = $(try { (Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform -ErrorAction Stop).State -eq 'Enabled' } catch { $false })
+$o.hyperv = T { [bool](Get-Service vmms -ErrorAction Stop) } $false
+$o.vmp = T { (Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform -ErrorAction Stop).State -eq 'Enabled' } $false
 $o.sandbox = Test-Path ""$env:windir\System32\WindowsSandbox.exe""
-$o.impressoras = @(Get-CimInstance Win32_Printer | Where-Object { $_.Name -notmatch 'PDF|XPS|OneNote|Fax' }).Count
-$o.plano = ((powercfg /getactivescheme) -join ' ') -replace '^.*\(', '' -replace '\)\s*$', ''
-$o.redes = @(Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' } | ForEach-Object { '{0} - {1} ({2})' -f $_.Name, $_.InterfaceDescription, $_.LinkSpeed })
-$o.ethernet = [bool](Get-NetAdapter -Physical -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Up' -and $_.PhysicalMediaType -notmatch '802\.11|Wireless' -and $_.InterfaceDescription -notmatch 'Wi-?Fi|Wireless|WLAN|802\.11' })
+$o.impressoras = T { @(Get-CimInstance Win32_Printer -ErrorAction Stop | Where-Object { $_.Name -notmatch 'PDF|XPS|OneNote|Fax' }).Count } 0
+$o.plano = T { ((powercfg /getactivescheme) -join ' ') -replace '^.*\(', '' -replace '\)\s*$', '' } ''
+$o.redes = @(T { Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.Status -eq 'Up' } | ForEach-Object { '{0} - {1} ({2})' -f $_.Name, $_.InterfaceDescription, $_.LinkSpeed } } @())
+$o.ethernet = T { [bool](Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.Status -eq 'Up' -and $_.PhysicalMediaType -notmatch '802\.11|Wireless' -and $_.InterfaceDescription -notmatch 'Wi-?Fi|Wireless|WLAN|802\.11' }) } $false
 $o.discord = Test-Path ""$env:APPDATA\discord\settings.json""
 $hw = Get-Process HWiNFO64 -ErrorAction SilentlyContinue | Select-Object -First 1
-$o.hwinfo = if ($hw) { $hw.Path } elseif (Test-Path 'C:\Program Files\HWiNFO64\HWiNFO64.exe') { 'C:\Program Files\HWiNFO64\HWiNFO64.exe' } else { '' }
-$o.steam = [string](Get-ItemProperty HKCU:\Software\Valve\Steam -ErrorAction SilentlyContinue).SteamPath
-$o.rebar = ''
-if ($o.gpuPnp -match 'VEN_10DE' -and (Get-Command nvidia-smi -ErrorAction SilentlyContinue)) { $q = (nvidia-smi -q -d MEMORY) -join ""`n""; $mt = [regex]::Match($q, 'BAR1 Memory Usage\s+Total\s*:\s*(\d+)'); if ($mt.Success) { $o.rebar = $mt.Groups[1].Value } }
+$o.hwinfo = if ($hw -and $hw.Path) { $hw.Path } elseif (Test-Path 'C:\Program Files\HWiNFO64\HWiNFO64.exe') { 'C:\Program Files\HWiNFO64\HWiNFO64.exe' } else { '' }
+$o.steam = T { [string](Get-ItemProperty HKCU:\Software\Valve\Steam -ErrorAction Stop).SteamPath } ''
+$o.rebar = T { if ([string]$o.gpuPnp -match 'VEN_10DE' -and (Get-Command nvidia-smi -ErrorAction Stop)) { $q = (nvidia-smi -q -d MEMORY) -join ""`n""; $mt = [regex]::Match($q, 'BAR1 Memory Usage\s+Total\s*:\s*(\d+)'); if ($mt.Success) { $mt.Groups[1].Value } else { '' } } else { '' } } ''
+'<<<JSON'
 $o | ConvertTo-Json -Depth 4 -Compress
+'JSON>>>'
 ";
             string outp = Core.PS(ps, 120000);
-            int i0 = outp.IndexOf('{'); int i1 = outp.LastIndexOf('}');
-            if (i0 < 0 || i1 < i0) { Core.Log("ERRO na análise: " + outp); return a; }
-            Dictionary<string, object> d;
-            try { d = Core.Json.Deserialize<Dictionary<string, object>>(outp.Substring(i0, i1 - i0 + 1)); }
-            catch (Exception ex) { Core.Log("ERRO ao ler a análise (JSON inválido): " + ex.Message); return a; }
-            if (d == null) { Core.Log("ERRO: análise vazia."); return a; }
+            Dictionary<string, object> d = null;
+            int i0 = outp.IndexOf("<<<JSON"), i1 = outp.IndexOf("JSON>>>");
+            if (i0 >= 0 && i1 > i0)
+            {
+                string js = outp.Substring(i0 + 7, i1 - i0 - 7).Trim();
+                try { d = Core.Json.Deserialize<Dictionary<string, object>>(js); }
+                catch (Exception ex) { Core.Log("aviso: análise com JSON inválido (" + ex.Message + "); usando a análise básica."); }
+            }
+            else Core.Log("aviso: o PowerShell não respondeu à análise; usando a análise básica. " + Primeira(outp));
+            if (d == null) d = new Dictionary<string, object>();
+            AnaliseBasica(d);
             Func<string, string> S = k => { object v; return d.TryGetValue(k, out v) && v != null ? v.ToString() : ""; };
             Func<string, bool> B = k => { object v; return d.TryGetValue(k, out v) && v is bool && (bool)v; };
             Func<string, int> I = k => { double x = Core.D(d, k); return double.IsNaN(x) ? 0 : (int)x; };
