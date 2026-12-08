@@ -149,6 +149,7 @@ namespace REIOtimizador
         {
             Directory.CreateDirectory(Bin);
             var asm = Assembly.GetExecutingAssembly();
+            var fechadas = new List<string>();
             foreach (string res in asm.GetManifestResourceNames())
             {
                 if (!res.EndsWith(".exe")) continue;
@@ -165,12 +166,19 @@ namespace REIOtimizador
                             if (h1 == h2) continue;
                             // a antiga pode estar rodando (GameTuner/Timer): fecha antes de trocar
                             foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(res)))
-                                try { if (p.MainModule.FileName.Equals(dst, StringComparison.OrdinalIgnoreCase)) { p.Kill(); p.WaitForExit(3000); } } catch { }
+                                try { if (p.MainModule.FileName.Equals(dst, StringComparison.OrdinalIgnoreCase)) { p.Kill(); p.WaitForExit(3000); fechadas.Add(res); } } catch { }
                         }
                         using (var f = File.Create(dst)) s.CopyTo(f);
                     }
                 }
                 catch (Exception ex) { Log("aviso: não extraiu " + res + ": " + ex.Message); }
+            }
+            // a versão nova volta a rodar na hora (senão ficaria parada até o próximo logon)
+            if (fechadas.Count > 0)
+            {
+                CarregarBackup();
+                foreach (var m in Backup.Where(x => x.Tipo == "tarefa" && x.Depois != null && File.Exists(x.Depois)))
+                    try { string xml = File.ReadAllText(m.Depois); if (fechadas.Any(xml.Contains)) { RodarTarefa(m.Alvo); Log("ferramenta atualizada e reaberta: " + m.Alvo); } } catch { }
             }
             // o próprio app fica num lugar fixo para as tarefas agendadas
             string me = Application.ExecutablePath, fixo = Path.Combine(Base, "OtimizadorGabriel.exe");
@@ -241,7 +249,7 @@ namespace REIOtimizador
             string k0, v0; bool ex = RegGet(h, path, name, out k0, out v0);
             Registrar(new Mudanca { Item = item, Tipo = "reg", Alvo = h + "\\" + path, Nome = name, Kind = ex ? k0 : kind, Antes = v0, Existia = ex, Depois = val, Reboot = reboot });
             var m = Find("reg", h + "\\" + path, name); m.Depois = val; m.Kind = m.Existia ? m.Kind : kind; SalvarBackup();
-            if (ex && k0 == kind && v0 == val) { Log("   = " + name + " já estava em " + val); return; }
+            if (ex && k0 == kind && Reverter.MesmoValor(k0, v0, val)) { Log("   = " + name + " já estava em " + val); return; }
             if (Simular) { Log("   [simulação] " + name + ": " + (ex ? v0 : "(não existe)") + " -> " + val); return; }
             try { RegSetRaw(h, path, name, kind, val); Log("   " + name + ": " + (ex ? v0 : "(não existia)") + " -> " + val); }
             catch (Exception e) { Log("   ERRO " + name + ": " + e.Message); }
@@ -345,7 +353,7 @@ namespace REIOtimizador
             if (persistente) Registrar(new Mudanca { Item = item, Tipo = "tarefa", Alvo = nome, Nome = nome, Antes = null, Existia = false, Depois = xp });
             if (Simular) { Log("   [simulação] tarefa " + nome + " -> " + cmd + " " + args); return; }
             string o = Run("schtasks.exe", "/Create /F /TN \"" + nome + "\" /XML \"" + xp + "\"", 20000);
-            Log("   tarefa " + nome + ": " + (o.Contains("ERRO") || o.Contains("ERROR") ? o.Trim() : "registrada"));
+            Log("   tarefa " + nome + ": " + (Codigo != 0 ? "ERRO " + o.Trim() : "registrada"));
         }
 
         public static void RodarTarefa(string nome) { if (!Simular) Run("schtasks.exe", "/Run /TN \"" + nome + "\"", 15000); }
@@ -1245,6 +1253,16 @@ $r -join ','", 30000).Trim();
             UltimasFalhas = falhas.Count;
         }
 
+        // DWORD gravado como 4294967295 volta do registro como -1: compara pelo número, não pelo texto
+        public static bool MesmoValor(string kind, string atual, string desejado)
+        {
+            if (atual == desejado) return true;
+            long a, b;
+            if ((kind == "DWord" || kind == "QWord") && long.TryParse(atual, out a) && long.TryParse(desejado, out b))
+                return kind == "DWord" ? (uint)a == (uint)b : a == b;
+            return false;
+        }
+
         public static void Guardiao()
         {
             Core.CarregarBackup();
@@ -1257,7 +1275,7 @@ $r -join ','", 30000).Trim();
                     {
                         string h = m.Alvo.Substring(0, 4), p = m.Alvo.Substring(5), k, v;
                         bool ex = Core.RegGet(h, p, m.Nome, out k, out v);
-                        if (!ex || v != m.Depois) { Core.RegSetRaw(h, p, m.Nome, ex ? k : (m.Kind ?? "DWord"), m.Depois); fix++; Core.Log("guardião: corrigido " + m.Alvo + "\\" + m.Nome); }
+                        if (!ex || !MesmoValor(k, v, m.Depois)) { Core.RegSetRaw(h, p, m.Nome, ex ? k : (m.Kind ?? "DWord"), m.Depois); fix++; Core.Log("guardião: corrigido " + m.Alvo + "\\" + m.Nome); }
                     }
                     else if (m.Tipo == "power_ativo")
                     {

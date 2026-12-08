@@ -481,7 +481,12 @@ namespace REIOtimizador
                 Dictionary<string, double> jg = jogo != null && !Testes.Cancelado ? Testes.Jogo(jogo, antes ? "ANTES" : "DEPOIS", e => Status(e, -1), Aviso) : new Dictionary<string, double>();
                 if (Testes.Cancelado) return null;
                 if (antes) { est.SistemaAntes = sis; est.JogoAntes = jg; est.SistemaDepois = new Dictionary<string, double>(); est.JogoDepois = new Dictionary<string, double>(); est.Data = DateTime.Now.ToString("s"); }
-                else { est.SistemaDepois = sis; est.JogoDepois = jg; }
+                else
+                {
+                    est.SistemaDepois = sis; est.JogoDepois = jg;
+                    // DEPOIS feito à mão também conclui a otimização completa (some o aviso e a tarefa de continuar)
+                    if (est.Fase == "aguardando_reboot") { est.Fase = "concluido"; if (!Core.Simular) Core.Run("schtasks.exe", "/Delete /F /TN OtimizadorGabriel_Continuar", 10000); }
+                }
                 est.JogoExe = jogo ?? est.JogoExe;
                 Core.SalvarEstado(est);
                 UI(MostrarResultados);
