@@ -56,7 +56,7 @@ namespace REIOtimizador
             Add("msi", "Placa de vídeo em modo MSI", "Interrupções da GPU por mensagem: menos latência de driver.", "Gemini", true, (an.Nvidia || an.Amd) ? null : "sem placa de vídeo dedicada", Otim.Msi, null, GPU);
             Add("nvidia", "NVIDIA: Low Latency e cache", "Modo de baixa latência ligado e cache de shaders sem limite.", "Gemini", false, an.Nvidia ? null : "só para placas NVIDIA", Otim.Nvidia, null, GPU);
             Add("nvidiamax", "NVIDIA: desempenho máximo", "Gerenciamento de energia da placa em 'Preferir desempenho máximo'.", "Claude", false, an.Nvidia ? null : "só para placas NVIDIA", Otim.NvidiaMax, null, GPU);
-            Add("jogosconhecidos", "Jogos conhecidos em prioridade alta", "CS2, GTA V, Valorant, Fortnite, LoL, Apex e outros: prioridade alta e QoS de rede.", "Claude", false, null, Otim.JogosConhecidos, null, GPU);
+            Add("jogosconhecidos", "Jogos conhecidos turbinados", "CS2, GTA V, Valorant, Fortnite, LoL, Apex e outros: prioridade alta e QoS de rede.", "Claude", false, null, Otim.JogosConhecidos, null, GPU);
             Add("cs2cfg", "CS2: config competitiva", "Aplica o autoexec competitivo do Gabriel (o original fica guardado).", "Gabriel", false, Otim.TemCS2() ? null : "CS2 não está instalado", Otim.ConfigCS2, null, GPU);
             Add("jogo", "Otimizar um jogo específico", "Escolha o .exe: prioridade alta, fora do núcleo da GPU, QoS de rede e pausa do HWiNFO.", "Claude", false, null, Otim.Jogo, null, GPU);
 
@@ -114,7 +114,7 @@ namespace REIOtimizador
                 Core.SetServico(id, "Fax", 4); Core.SetServico(id, "lfsvc", 4); Core.SetServico(id, "WpcMonSvc", 4);
                 Core.SetServico(id, "wisvc", 4); Core.SetServico(id, "PcaSvc", 4);
             }, null, SIS);
-            Add("telemetria2", "Sem anúncios e apps em segundo plano", "Desliga sugestões, apps em segundo plano e a busca na web do Menu Iniciar.", "Claude", false, null, id =>
+            Add("telemetria2", "Sem anúncios nem apps de fundo", "Desliga sugestões, apps em segundo plano e a busca na web do Menu Iniciar.", "Claude", false, null, id =>
             {
                 string cd = @"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
                 foreach (var n in new[] { "SubscribedContent-338388Enabled", "SubscribedContent-338389Enabled", "SubscribedContent-310093Enabled", "SubscribedContent-338393Enabled", "SilentInstalledAppsEnabled", "SystemPaneSuggestionsEnabled", "SoftLandingEnabled", "RotatingLockScreenOverlayEnabled" })

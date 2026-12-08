@@ -20,27 +20,28 @@ namespace REIOtimizador
         public static float E = 1f; // fator de escala do monitor (1 = 96 DPI)
         public static int P(int v) { return (int)Math.Round(v * E); }
 
-        public static Font Titulo, Subtitulo, Corpo, CorpoB, Pequena, PequenaB, Botao, Grande, Valor, Mono, Icone, IconeG;
+        public static Font TituloCartaoMenor, Titulo, Subtitulo, Corpo, CorpoB, Pequena, PequenaB, Botao, Grande, Valor, Mono, Icone, IconeG;
         public static bool TemIcones;
 
-        public static void Iniciar(float dpi)
+        public static void Iniciar(float dpi, float fonte = 1f) // fonte != 1 só na conferência visual (simula outra escala de tela)
         {
             E = dpi / 96f;
-            Titulo = new Font("Segoe UI Semibold", 17f);
-            Subtitulo = new Font("Segoe UI", 9.5f);
-            Corpo = new Font("Segoe UI", 9.5f);
-            CorpoB = new Font("Segoe UI Semibold", 10.5f);
-            Pequena = new Font("Segoe UI", 8.75f);
-            PequenaB = new Font("Segoe UI Semibold", 8f);
-            Botao = new Font("Segoe UI Semibold", 9.5f);
-            Grande = new Font("Segoe UI Semibold", 26f);
-            Valor = new Font("Segoe UI Semibold", 15f);
-            Mono = new Font("Consolas", 8.75f);
+            Titulo = new Font("Segoe UI Semibold", 17f * fonte);
+            Subtitulo = new Font("Segoe UI", 9.5f * fonte);
+            Corpo = new Font("Segoe UI", 9.5f * fonte);
+            CorpoB = new Font("Segoe UI Semibold", 10.5f * fonte);
+            TituloCartaoMenor = new Font("Segoe UI Semibold", 9.25f * fonte);
+            Pequena = new Font("Segoe UI", 8.75f * fonte);
+            PequenaB = new Font("Segoe UI Semibold", 8f * fonte);
+            Botao = new Font("Segoe UI Semibold", 9.5f * fonte);
+            Grande = new Font("Segoe UI Semibold", 26f * fonte);
+            Valor = new Font("Segoe UI Semibold", 15f * fonte);
+            Mono = new Font("Consolas", 8.75f * fonte);
             // ícones do próprio Windows 10/11 (Segoe MDL2 Assets); sem a fonte, a interface segue sem ícones
             using (var fs = new InstalledFontCollection())
                 foreach (var f in fs.Families) if (f.Name == "Segoe MDL2 Assets") TemIcones = true;
-            Icone = new Font(TemIcones ? "Segoe MDL2 Assets" : "Segoe UI", 12f);
-            IconeG = new Font(TemIcones ? "Segoe MDL2 Assets" : "Segoe UI", 20f);
+            Icone = new Font(TemIcones ? "Segoe MDL2 Assets" : "Segoe UI", 12f * fonte);
+            IconeG = new Font(TemIcones ? "Segoe MDL2 Assets" : "Segoe UI", 20f * fonte);
         }
 
         public static GraphicsPath Arredondado(RectangleF r, float rad)
@@ -248,6 +249,16 @@ namespace REIOtimizador
 
         public CartaoOtim(Item it) { It = it; Size = new Size(Tema.P(290), Tema.P(134)); }
 
+        string TextoDescricao { get { return Indisponivel ? char.ToUpper(It.Motivo[0]) + It.Motivo.Substring(1) + "." : It.Descricao ?? ""; } }
+
+        // altura que cabe a descrição inteira nesta largura (topo 46 + texto + rodapé 32)
+        public int AlturaPara(int largura)
+        {
+            int pad = Tema.P(14);
+            var t = TextRenderer.MeasureText(TextoDescricao, Tema.Pequena, new Size(Math.Max(10, largura - 2 * pad), 2000), TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+            return 2 * pad + Tema.P(46) + t.Height + Tema.P(32);
+        }
+
         public bool Ativo { get { return ativo; } set { if (ativo != value) { ativo = value; Animar(); } } }
         public bool Trabalhando { get { return trabalhando; } set { if (trabalhando != value) { trabalhando = value; Animar(); } } }
         // primeira exibição: interruptor já na posição certa, sem animar
@@ -314,14 +325,16 @@ namespace REIOtimizador
 
             // título e quando vale
             int xt = pad + Tema.P(48), wt = Width - xt - pad;
-            Tema.Texto1(g, It.Titulo, Tema.CorpoB, new Rectangle(xt, pad - Tema.P(1), wt, Tema.P(21)), Indisponivel ? Tema.Suave : Tema.Texto);
+            // título que não cabe usa a fonte menor antes de cortar com "…"
+            var fTit = TextRenderer.MeasureText(It.Titulo, Tema.CorpoB, Size.Empty, TextFormatFlags.NoPadding).Width <= wt ? Tema.CorpoB : Tema.TituloCartaoMenor;
+            Tema.Texto1(g, It.Titulo, fTit, new Rectangle(xt, pad - Tema.P(1), wt, Tema.P(21)), Indisponivel ? Tema.Suave : Tema.Texto, TextFormatFlags.VerticalCenter);
             string sub = Indisponivel ? "Não se aplica a este PC" : It.Acao ? "Ação única, sem desfazer" : It.Reboot ? "Vale depois de reiniciar" : "Vale na hora";
             Color csub = It.Reboot && !Indisponivel && !It.Acao ? Tema.Misturar(Tema.Suave, Tema.Destaque, 0.6f) : Tema.Suave;
             Tema.Texto1(g, sub, Tema.Pequena, new Rectangle(xt, pad + Tema.P(19), wt, Tema.P(17)), csub);
 
-            // o que faz (até 2 linhas)
-            string desc = Indisponivel ? char.ToUpper(It.Motivo[0]) + It.Motivo.Substring(1) + "." : It.Descricao ?? "";
-            TextRenderer.DrawText(g, desc, Tema.Pequena, new Rectangle(pad, pad + Tema.P(46), Width - 2 * pad, Tema.P(32)), Tema.Misturar(Tema.Suave, Tema.Texto, 0.15f),
+            // o que faz (a grade dá altura para o texto inteiro; o "…" só aparece se a janela for estreita demais)
+            string desc = TextoDescricao;
+            TextRenderer.DrawText(g, desc, Tema.Pequena, new Rectangle(pad, pad + Tema.P(46), Width - 2 * pad, Height - 2 * pad - Tema.P(46) - Tema.P(32)), Tema.Misturar(Tema.Suave, Tema.Texto, 0.15f),
                 TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
 
             // rodapé: situação à esquerda, interruptor (ou botão) à direita
@@ -376,6 +389,13 @@ namespace REIOtimizador
             Text = titulo; Descricao = descricao; Icone = icone; Principal = principal; Cursor = Cursors.Hand;
             Size = new Size(Tema.P(210), Tema.P(96));
         }
+        // altura que cabe o título e a descrição inteira nesta largura
+        public int AlturaPara(int largura)
+        {
+            int pad = Tema.P(16), x = pad + (Tema.TemIcones && !string.IsNullOrEmpty(Icone) ? Tema.P(44) : 0);
+            var t = TextRenderer.MeasureText(Descricao ?? "", Tema.Pequena, new Size(Math.Max(10, largura - x - pad), 2000), TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+            return pad * 2 + Tema.P(26) + t.Height + Tema.P(2);
+        }
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = Preparar(e);
@@ -395,13 +415,15 @@ namespace REIOtimizador
                 TextRenderer.DrawText(g, Icone, Tema.IconeG, new Rectangle(pad, pad, Tema.P(34), Tema.P(34)), Principal && Enabled ? Color.Black : Enabled ? Tema.Destaque : Tema.Suave, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
                 x += Tema.P(44);
             }
-            // seta que aparece no hover, como nos atalhos de apps profissionais
-            if (Tema.TemIcones && hv > 0 && Enabled)
+            // seta que aparece no hover logo depois do título (só se couber; nunca em cima da descrição)
+            int wTit = TextRenderer.MeasureText(Text, Tema.CorpoB, Size.Empty, TextFormatFlags.NoPadding).Width;
+            int xSeta = x + wTit + Tema.P(6);
+            if (Tema.TemIcones && hv > 0 && Enabled && xSeta + Tema.P(18) <= Width - pad)
             {
                 Color seta = Tema.Misturar(fundo, Principal ? Color.Black : Tema.Destaque, hv); // o texto do GDI não tem transparência: a cor é misturada com o fundo
-                TextRenderer.DrawText(g, "", Tema.Icone, new Rectangle(Width - pad - Tema.P(16) + (int)(Tema.P(4) * hv), Height - pad - Tema.P(18), Tema.P(20), Tema.P(22)), seta, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+                TextRenderer.DrawText(g, "", Tema.Icone, new Rectangle(xSeta + (int)(Tema.P(4) * hv), pad, Tema.P(18), Tema.P(24)), seta, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter);
             }
-            Tema.Texto1(g, Text, Tema.CorpoB, new Rectangle(x, pad, Width - x - pad, Tema.P(24)), tit);
+            Tema.Texto1(g, Text, Tema.CorpoB, new Rectangle(x, pad, Width - x - pad, Tema.P(24)), tit, TextFormatFlags.VerticalCenter);
             TextRenderer.DrawText(g, Descricao ?? "", Tema.Pequena, new Rectangle(x, pad + Tema.P(26), Width - x - pad, Height - pad * 2 - Tema.P(26)), sub, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
         }
     }

@@ -63,7 +63,11 @@ namespace REIOtimizador
             var cap = args.FirstOrDefault(a => a.StartsWith("--captura="));
             if (cap != null && Core.Simular) captura = cap.Substring(10).Trim('"');
             autoteste = captura != null && args.Contains("--autoteste");
-            using (var g = CreateGraphics()) Tema.Iniciar(g.DpiX);
+            // conferência visual em outra escala de tela: --escala=1.5 (só com --captura)
+            var esc = captura == null ? null : args.FirstOrDefault(a => a.StartsWith("--escala="));
+            float fe;
+            if (esc != null && float.TryParse(esc.Substring(9), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out fe) && fe >= 1 && fe <= 3) Tema.Iniciar(96f * fe, fe);
+            else using (var g = CreateGraphics()) Tema.Iniciar(g.DpiX);
 
             Text = "Otimizador Gabriel " + Versao + (Core.Simular ? "  —  MODO SIMULAÇÃO (nada é alterado)" : "");
             BackColor = Tema.Fundo; ForeColor = Tema.Texto; Font = Tema.Corpo; DoubleBuffered = true;
@@ -74,6 +78,13 @@ namespace REIOtimizador
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             // conferência visual: a janela abre fora da tela para não atrapalhar quem está usando o PC
             if (captura != null) { StartPosition = FormStartPosition.Manual; Location = new Point(-Width - 4000, 0); ShowInTaskbar = false; }
+            // conferência visual em tela menor: --tamanho=1024x600
+            var tam = captura == null ? null : args.FirstOrDefault(a => a.StartsWith("--tamanho="));
+            if (tam != null)
+            {
+                var pt = tam.Substring(10).Split('x'); int tw, th;
+                if (pt.Length == 2 && int.TryParse(pt[0], out tw) && int.TryParse(pt[1], out th)) { MinimumSize = new Size(Math.Min(MinimumSize.Width, tw), Math.Min(MinimumSize.Height, th)); Size = new Size(tw, th); Location = new Point(-tw - 4000, 0); }
+            }
 
             MontarEstrutura();
             MontarMoldura();
@@ -164,11 +175,12 @@ namespace REIOtimizador
             foreach (var pg in Paginas)
             {
                 if (pg[0] == "busca") continue; // a busca não tem item no menu: abre ao digitar
-                if (pg[0] == "inicializacao") { y += Tema.P(10); var sep = new Panel { BackColor = Tema.Linha, Location = new Point(Tema.P(22), y), Size = new Size(lateral.Width - Tema.P(44), 1) }; lateral.Controls.Add(sep); y += Tema.P(11); }
+                if (pg[0] == "inicializacao") { y += Tema.P(10); var sep = new Panel { BackColor = Tema.Linha, Location = new Point(Tema.P(22), y), Size = new Size(lateral.Width - Tema.P(44), 1) }; lateral.Controls.Add(sep); itensMenu.Add(sep); y += Tema.P(11); }
                 var mi = new ItemMenu(pg[1], pg[2]) { Location = new Point(0, y), Width = lateral.Width - 1 };
                 string id = pg[0]; mi.Click += (s, e) => Ir(id);
-                menu[id] = mi; lateral.Controls.Add(mi); y += mi.Height;
+                menu[id] = mi; lateral.Controls.Add(mi); itensMenu.Add(mi); y += mi.Height;
             }
+            lateral.Layout += (s, e) => LayoutMenu();
             if (Core.Simular)
             {
                 var sim = Rotulo("MODO SIMULAÇÃO\nnada é alterado no PC", Tema.PequenaB, Color.Black, false);
@@ -322,6 +334,23 @@ namespace REIOtimizador
             p.Resize += (s, e) => LayoutInicio();
         }
 
+        // menu: itens de 40 px; em tela pequena (ou escala grande) encolhem até 28 px para tudo caber sem sobrepor
+        readonly List<Control> itensMenu = new List<Control>();
+        void LayoutMenu()
+        {
+            if (itensMenu.Count == 0) return;
+            int topo = Tema.P(128), livre = lateral.ClientSize.Height - topo - (Core.Simular ? Tema.P(72) : Tema.P(12));
+            int n = itensMenu.Count(c => c is ItemMenu), seps = itensMenu.Count - n;
+            int h = Tema.P(40), sepH = Tema.P(21);
+            if (n * h + seps * sepH > livre) { sepH = Tema.P(9); h = Math.Max(Tema.P(28), (livre - seps * sepH) / Math.Max(1, n)); }
+            int y = topo;
+            foreach (var c in itensMenu)
+            {
+                if (c is ItemMenu) { c.SetBounds(0, y, lateral.Width - 1, h); y += h; }
+                else { c.SetBounds(Tema.P(22), y + (sepH - 1) / 2, lateral.Width - Tema.P(44), 1); y += sepH; }
+            }
+        }
+
         void LayoutInicio()
         {
             var p = paginas["inicio"];
@@ -347,9 +376,11 @@ namespace REIOtimizador
 
             lblUmClique.Location = new Point(x0, y); y += Tema.P(24);
             var bs = new[] { bRecomendado, bJogos, bMaximo, bCompleta };
-            int bw = (w - gap * 3) / 4, bh = Tema.P(104);
-            for (int i = 0; i < 4; i++) bs[i].SetBounds(x0 + i * (bw + gap), y, bw, bh);
-            y += bh + Tema.P(20);
+            // 4 lado a lado; se ficarem estreitos demais (tela pequena ou escala grande), 2 x 2
+            int colsB = (w - gap * 3) / 4 >= Tema.P(200) ? 4 : 2;
+            int bw = (w - gap * (colsB - 1)) / colsB, bh = Math.Max(Tema.P(96), bs.Max(b => b.AlturaPara(bw)));
+            for (int i = 0; i < 4; i++) bs[i].SetBounds(x0 + (i % colsB) * (bw + gap), y + (i / colsB) * (bh + gap), bw, bh);
+            y += (4 / colsB) * (bh + gap) - gap + Tema.P(20);
             if (cBios.Visible)
             {
                 lblBios.MaximumSize = new Size(w - Tema.P(32), 0); lblBios.AutoSize = true;
@@ -406,7 +437,7 @@ namespace REIOtimizador
             if (cs.Count == 0) { p.AutoScroll = false; return; }
             int w = p.ClientSize.Width - p.Padding.Horizontal, gap = Tema.P(14);
             int cols = Math.Max(1, Math.Min(3, (w + gap) / (Tema.P(270) + gap)));
-            int cw = (w - gap * (cols - 1)) / cols, ch = Tema.P(134);
+            int cw = (w - gap * (cols - 1)) / cols, ch = Math.Max(Tema.P(134), cs.Max(c => c.AlturaPara(cw)));
             int linhas = (cs.Count + cols - 1) / cols;
             // sem barra de rolagem quando cabe; ela só aparece em tela muito pequena
             p.AutoScroll = topo + linhas * (ch + gap) - gap + p.Padding.Vertical > p.ClientSize.Height;
@@ -1003,25 +1034,36 @@ namespace REIOtimizador
             txtLog = new TextBox { Multiline = true, ScrollBars = ScrollBars.Vertical, ReadOnly = true, BackColor = Color.FromArgb(14, 14, 18), ForeColor = Color.FromArgb(190, 190, 200), BorderStyle = BorderStyle.None, Font = Tema.Mono, WordWrap = true };
             cLog.Controls.Add(txtLog); Tema.Escurecer(txtLog);
             p.Controls.AddRange(new Control[] { cBackup, cLog });
-            p.Resize += (s, e) =>
+            this.cLog = cLog;
+            p.Resize += (s, e) => LayoutRegistro();
+        }
+
+        Cartao cLog;
+        void LayoutRegistro()
+        {
+            var p = paginas["registro"];
+            int x0 = p.Padding.Left, w = p.ClientSize.Width - p.Padding.Horizontal, y = p.Padding.Top;
+            if (w < 100) return;
+            // texto quebra na largura e os botões descem para a linha de baixo quando não cabem
+            lblBackup.MaximumSize = new Size(w - Tema.P(32), 0); lblBackup.AutoSize = true;
+            int bx = Tema.P(16), by = lblBackup.Bottom + Tema.P(14);
+            foreach (var b in new[] { btnDesfazerTudo, btnPonto, btnPasta, btnRelatorio })
             {
-                int x0 = p.Padding.Left, w = p.ClientSize.Width - p.Padding.Horizontal, y = p.Padding.Top;
-                if (w < 100) return;
-                cBackup.SetBounds(x0, y, w, Tema.P(150));
-                lblBackup.Size = new Size(w - Tema.P(32), Tema.P(48));
-                int bx = Tema.P(16), by = Tema.P(96);
-                foreach (var b in new[] { btnDesfazerTudo, btnPonto, btnPasta, btnRelatorio }) { b.Location = new Point(bx, by); bx += b.Width + Tema.P(10); }
-                y += cBackup.Height + Tema.P(14);
-                cLog.SetBounds(x0, y, w, Math.Max(Tema.P(100), p.ClientSize.Height - p.Padding.Bottom - y));
-                txtLog.SetBounds(Tema.P(16), Tema.P(36), cLog.Width - Tema.P(26), cLog.Height - Tema.P(46));
-            };
+                if (bx > Tema.P(16) && bx + b.Width > w - Tema.P(16)) { bx = Tema.P(16); by += b.Height + Tema.P(10); }
+                b.Location = new Point(bx, by); bx += b.Width + Tema.P(10);
+            }
+            cBackup.SetBounds(x0, y, w, by + btnDesfazerTudo.Height + Tema.P(18));
+            y += cBackup.Height + Tema.P(14);
+            cLog.SetBounds(x0, y, w, Math.Max(Tema.P(100), p.ClientSize.Height - p.Padding.Bottom - y));
+            txtLog.SetBounds(Tema.P(16), Tema.P(36), cLog.Width - Tema.P(26), cLog.Height - Tema.P(46));
         }
 
         void AtualizarBackupInfo()
         {
             int n = Core.Backup.Count;
             string g = ""; try { string f = Path.Combine(Core.Base, "guardiao_ultimo.txt"); if (File.Exists(f)) g = "   •   Guardião: " + File.ReadAllText(f).Trim(); } catch { }
-            lblBackup.Text = n + " mudança(s) guardada(s) com o valor original, prontas para desfazer." + g + "\nPasta: " + Core.Base + "   •   Também é criado um ponto de restauração do Windows antes da primeira mudança.";
+            lblBackup.Text = n + " mudança(s) guardada(s) com o valor original, prontas para desfazer." + g + "\nPasta: " + Core.Base + "\nTambém é criado um ponto de restauração do Windows antes da primeira mudança.";
+            LayoutRegistro(); // a altura do texto pode ter mudado
         }
 
         void DesfazerTudo()
