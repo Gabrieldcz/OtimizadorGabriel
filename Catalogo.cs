@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Microsoft.Win32;
 
 namespace REIOtimizador
 {
@@ -17,10 +18,26 @@ namespace REIOtimizador
             lista.Add(new Item { Id = id, Titulo = titulo, Descricao = descricao, Origem = origem, Reboot = reboot, Motivo = motivo, Marcado = marcado, Categoria = categoria, Acao = categoria == LIMP, Aplicar = () => f(id) });
         }
 
+        // número do build do Windows (22000 ou mais = Windows 11); 0 se não deu para ler
+        public static int Build()
+        {
+            try { using (var k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion")) { int b; return k != null && int.TryParse(Convert.ToString(k.GetValue("CurrentBuildNumber")), out b) ? b : 0; } }
+            catch { return 0; }
+        }
+        static object Ler(RegistryKey raiz, string path, string nome)
+        {
+            try { using (var k = raiz.OpenSubKey(path)) return k == null ? null : k.GetValue(nome); } catch { return null; }
+        }
+
         public static List<Item> Montar(Analise an)
         {
             lista = new List<Item>();
             bool precisaHyper = an.Wsl || an.Docker || an.HyperV || an.Vmp || an.Sandbox;
+            int build = Build();
+            string hpet = Core.BcdGet("useplatformclock");
+            int aderencia; int.TryParse(Convert.ToString(Ler(Registry.CurrentUser, @"Control Panel\Accessibility\StickyKeys", "Flags")), out aderencia);
+            object ultimoAcesso = Ler(Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Control\FileSystem", "NtfsDisableLastAccessUpdate");
+            bool ultimoDesligado = ultimoAcesso is int && (((int)ultimoAcesso) & 1) == 1;
 
             // ---- Energia & CPU ----
             Add("energia", "Plano de energia máximo", "Cria e ativa um plano próprio: CPU sem estacionar núcleos, PCIe e USB sem economia.", "Gemini+Claude", false, null, Otim.PlanoEnergia, null, ENE);
@@ -32,6 +49,9 @@ namespace REIOtimizador
             Add("memoria", "Kernel fixo na RAM", "Mantém o núcleo do Windows na memória e desliga a compressão de páginas.", "Gemini", true, an.RamGB > 0 && an.RamGB < 16 ? "precisa de 16 GB de RAM" : null, Otim.Memoria, null, ENE);
             Add("throttling", "Sem Power Throttling", "Impede o Windows de reduzir a CPU de programas em segundo plano.", "Gemini", true, an.Notebook ? "não indicado em notebook" : an.Incerto.Contains("notebook") ? "não deu para confirmar se é notebook" : null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", "PowerThrottlingOff", "DWord", "1", true), null, ENE);
+            Add("hpet", "Relógio do sistema no padrão", "Tira o HPET forçado (useplatformclock): o relógio rápido do processador volta a ser usado.", "Claude", true,
+                hpet == null || System.Text.RegularExpressions.Regex.IsMatch(hpet, "^(No|N[ãa]o|Off|False|0)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ? "já está no padrão (HPET não forçado)" : null,
+                id => Core.Comando(id, "bcdedit.exe", "/deletevalue {current} useplatformclock", "/set {current} useplatformclock yes", "HPET deixa de ser forçado"), null, ENE);
             Add("mmcss", "Prioridade de jogos (MMCSS)", "Jogos ganham prioridade de CPU e GPU e a rede deixa de ser limitada.", "Claude", false, null, id =>
             {
                 string sp = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile";
@@ -56,6 +76,14 @@ namespace REIOtimizador
             Add("msi", "Placa de vídeo em modo MSI", "Interrupções da GPU por mensagem: menos latência de driver.", "Gemini", true, (an.Nvidia || an.Amd) ? null : "sem placa de vídeo dedicada", Otim.Msi, null, GPU);
             Add("nvidia", "NVIDIA: Low Latency e cache", "Modo de baixa latência ligado e cache de shaders sem limite.", "Gemini", false, an.Nvidia ? null : "só para placas NVIDIA", Otim.Nvidia, null, GPU);
             Add("nvidiamax", "NVIDIA: desempenho máximo", "Gerenciamento de energia da placa em 'Preferir desempenho máximo'.", "Claude", false, an.Nvidia ? null : "só para placas NVIDIA", Otim.NvidiaMax, null, GPU);
+            Add("gamebar", "Sem Game Bar", "Win+G e o botão Xbox do controle não abrem mais a Game Bar: menos coisa rodando no jogo.", "Claude", false, null, id =>
+            {
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\GameBar", "UseNexusForGameBarEnabled", "DWord", "0", false);
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\GameBar", "ShowStartupPanel", "DWord", "0", false);
+            }, null, GPU);
+            Add("nvtelemetria", "NVIDIA sem telemetria", "Desliga o serviço e as tarefas de telemetria do driver NVIDIA (o que o driver não tiver é pulado).", "Claude", false, an.Nvidia ? null : "só para placas NVIDIA", Otim.NvidiaTelemetria, null, GPU);
+            Add("amdulps", "AMD sem ULPS", "Tira a economia profunda da placa AMD, que causa travadinhas e tela preta ao sair do descanso.", "Claude", true,
+                !an.Amd ? "só para placas AMD" : Otim.ChavesUlps().Count == 0 ? "o driver AMD deste PC não usa ULPS" : null, Otim.AmdUlps, null, GPU);
             Add("jogosconhecidos", "Jogos conhecidos turbinados", "CS2, GTA V, Valorant, Fortnite, LoL, Apex e outros: prioridade alta e QoS de rede.", "Claude", false, null, Otim.JogosConhecidos, null, GPU);
             Add("cs2cfg", "CS2: config competitiva", "Aplica o autoexec competitivo do Gabriel (o original fica guardado).", "Gabriel", false, Otim.TemCS2() ? null : "CS2 não está instalado", Otim.ConfigCS2, null, GPU);
             Add("jogo", "Otimizar um jogo específico", "Escolha o .exe: prioridade alta, fora do núcleo da GPU, QoS de rede e pausa do HWiNFO.", "Claude", false, null, Otim.Jogo, null, GPU);
@@ -64,6 +92,8 @@ namespace REIOtimizador
             Add("rede", "Placa de rede sem economia", "Rede com fio sem moderação de interrupção nem economia de energia; TCP enxuto.", "Gemini", true, an.EthernetAtiva ? null : "sem cabo de rede conectado", Otim.Rede, null, RED);
             Add("entregaotim", "Atualizações sem usar sua internet", "O Windows para de enviar atualizações a outros PCs pela sua internet (upload no jogo).", "Claude", false, null,
                 id => Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", "DODownloadMode", "DWord", "0", false), null, RED);
+            Add("ndu", "Sem monitor de uso de dados", "Desliga o serviço que conta os dados de cada app (conhecido por vazar memória). A tela de uso de dados para de contar.", "Claude", true, null,
+                id => Core.SetServico(id, "Ndu", 4), null, RED);
             Add("nagle", "Rede anti-lag (Nagle)", "Envia cada pacote na hora em vez de juntar vários: menos atraso no online.", "Claude", false, null, Otim.RedeNagle, null, RED);
 
             // ---- Periféricos ----
@@ -77,6 +107,13 @@ namespace REIOtimizador
             Add("teclado", "Teclado de resposta rápida", "Fila de entrada menor e repetição de tecla mais rápida.", "Claude", true, null, Otim.Teclado, null, PER);
             Add("audiomic", "Áudio sem abaixar sozinho", "O Windows para de baixar o som do jogo quando chega voz ou chamada.", "Claude", false, null, Otim.AudioMic, null, PER);
             Add("usb", "USB sempre acordado", "Mouse, teclado e fone não entram em economia de energia.", "Claude", true, null, Otim.UsbSempreAcordado, null, PER);
+            Add("acessibilidade", "Sem atalhos de acessibilidade", "Apertar Shift 5 vezes (ou segurar) no jogo não abre mais o aviso de Teclas de Aderência e de Filtro.", "Claude", false,
+                (aderencia & 1) == 1 ? "as Teclas de Aderência estão em uso neste PC" : null, id =>
+            {
+                Core.SetReg(id, "HKCU", @"Control Panel\Accessibility\StickyKeys", "Flags", "String", "506", false);
+                Core.SetReg(id, "HKCU", @"Control Panel\Accessibility\Keyboard Response", "Flags", "String", "122", false);
+                Core.SetReg(id, "HKCU", @"Control Panel\Accessibility\ToggleKeys", "Flags", "String", "58", false);
+            }, null, PER);
             Add("discord", "Discord leve", "Sem aceleração de hardware, prioridade baixa e longe do núcleo da GPU.", "Gemini+Claude", false, an.Discord ? null : "Discord não está instalado", Otim.Discord, null, PER);
 
             // ---- Interface ----
@@ -92,6 +129,20 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKCU", @"Control Panel\Desktop", "AutoEndTasks", "String", "1", false);
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize", "StartupDelayInMSec", "DWord", "0", false);
             }, null, INT);
+            Add("barralimpa", "Barra de tarefas limpa", "Busca vira só o ícone e somem os botões de Visão de Tarefas e Chat.", "Claude", true, null, id =>
+            {
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Search", "SearchboxTaskbarMode", "DWord", "1", true);
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "ShowTaskViewButton", "DWord", "0", true);
+                if (build >= 22000) Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarMn", "DWord", "0", true);
+                else Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "ShowCortanaButton", "DWord", "0", true);
+            }, null, INT);
+            Add("explorador", "Explorador prático", "Mostra a extensão dos arquivos (evita abrir \"foto.jpg.exe\") e abre direto em Este Computador.", "Claude", false, null, id =>
+            {
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "HideFileExt", "DWord", "0", false);
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "LaunchTo", "DWord", "1", false);
+            }, null, INT);
+            Add("menuclassico", "Menu do botão direito completo", "Volta o menu clássico do clique direito, sem precisar de \"Mostrar mais opções\".", "Claude", true,
+                build > 0 && build < 22000 ? "só no Windows 11 (o Windows 10 já usa o menu completo)" : null, Otim.MenuClassico, null, INT);
             Add("visualperf", "Efeitos visuais em desempenho", "Tira sombras, animações e arrasto com conteúdo. Ideal para PC fraco.", "Claude", false, null, id =>
             {
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects", "VisualFXSetting", "DWord", "2", false);
@@ -128,6 +179,21 @@ namespace REIOtimizador
             Add("indexacao", "Sem indexação de busca", "Libera disco e CPU. A busca de arquivos do Windows fica mais lenta.", "Claude", true, null,
                 id => Core.SetServico(id, "WSearch", 4), an.Fraco, SIS);
             Add("hibernacao", "Sem hibernação", "Apaga o hiberfil.sys e libera vários GB de disco.", "Claude", false, an.Notebook ? "notebook usa hibernação" : an.Incerto.Contains("notebook") ? "não deu para confirmar se é notebook" : null, Otim.Hibernacao, an.Fraco, SIS);
+            Add("desligarrapido", "Desligar mais rápido", "O Windows espera 2 s (e não 5 a 20 s) por programas travados ao desligar ou reiniciar.", "Claude", true, null, id =>
+            {
+                Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control", "WaitToKillServiceTimeout", "String", "2000", true);
+                Core.SetReg(id, "HKCU", @"Control Panel\Desktop", "WaitToKillAppTimeout", "String", "2000", false);
+                Core.SetReg(id, "HKCU", @"Control Panel\Desktop", "HungAppTimeout", "String", "2000", false);
+            }, null, SIS);
+            Add("ultimoacesso", "Sem registrar último acesso", "O disco para de gravar a data de cada arquivo lido: menos escrita, mais rápido em HD.", "Claude", true,
+                ultimoDesligado ? "já está desligado neste PC" : null,
+                id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\FileSystem", "NtfsDisableLastAccessUpdate", "DWord", "2147483649", true), null, SIS);
+            Add("updatesemreiniciar", "Update sem reiniciar sozinho", "Com você usando o PC, o Windows Update avisa e espera em vez de reiniciar no meio do jogo.", "Claude", false, null,
+                id => Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU", "NoAutoRebootWithLoggedOnUsers", "DWord", "1", false), null, SIS);
+            Add("updatedrivers", "Update sem trocar drivers", "O Windows Update para de instalar drivers por cima dos seus (ex.: o da placa de vídeo).", "Claude", false, null,
+                id => Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate", "ExcludeWUDriversInQualityUpdate", "DWord", "1", false), false, SIS);
+            Add("reservado", "Sem armazenamento reservado", "Libera os ~7 GB que o Windows guarda para atualizações. Bom em SSD pequeno.", "Claude", false,
+                build > 0 && build < 18362 ? "precisa do Windows 10 1903 ou mais novo" : null, Otim.ArmazenamentoReservado, an.Fraco, SIS);
             Add("xbox", "Serviços Xbox desligados", "Login e nuvem do Xbox. Deixe ligado se joga pelo Game Pass ou pela Microsoft Store.", "Claude", false, null, id =>
             {
                 Core.SetServico(id, "XblAuthManager", 4); Core.SetServico(id, "XblGameSave", 4); Core.SetServico(id, "XboxNetApiSvc", 4);
@@ -192,6 +258,33 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "ShowSyncProviderNotifications", "DWord", "0", false);
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "Start_IrisRecommendations", "DWord", "0", false);
             }, null, PRIV);
+            Add("inventario", "Sem inventário de apps", "Para a coleta da lista de programas instalados e o Programa de Experiência do Usuário.", "Claude", false, null, id =>
+            {
+                Core.SetReg(id, "HKLM", POL + @"\AppCompat", "AITEnable", "DWord", "0", false);
+                Core.SetReg(id, "HKLM", POL + @"\AppCompat", "DisableInventory", "DWord", "1", false);
+                Core.SetReg(id, "HKLM", POL + @"\AppCompat", "DisableUAR", "DWord", "1", false);
+                Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\SQMClient\Windows", "CEIPEnable", "DWord", "0", false);
+            }, null, PRIV);
+            Add("vozonline", "Sem reconhecimento de voz online", "Sua voz não é mais enviada para a Microsoft (o ditado online para; o comando de voz local continua).", "Claude", false, null,
+                id => Core.SetReg(id, "HKCU", @"Software\Microsoft\Speech_OneCore\Settings\OnlineSpeechPrivacy", "HasAccepted", "DWord", "0", false), null, PRIV);
+            Add("buscanuvem", "Busca sem nuvem e destaques", "A busca do Windows mostra só o que está no PC: sem destaques do dia nem resultados da conta online.", "Claude", false, null, id =>
+            {
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\SearchSettings", "IsDynamicSearchBoxEnabled", "DWord", "0", false);
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\SearchSettings", "IsMSACloudSearchEnabled", "DWord", "0", false);
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\SearchSettings", "IsAADCloudSearchEnabled", "DWord", "0", false);
+                Core.SetReg(id, "HKLM", POL + @"\Windows Search", "AllowCloudSearch", "DWord", "0", false);
+                Core.SetReg(id, "HKLM", POL + @"\Windows Search", "EnableDynamicContentInWSB", "DWord", "0", false);
+            }, null, PRIV);
+            Add("assistremota", "Sem Assistência Remota", "Ninguém consegue pedir para controlar este PC pela Assistência Remota do Windows.", "Claude", false, null,
+                id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Remote Assistance", "fAllowToGetHelp", "DWord", "0", false), null, PRIV);
+            Add("sincronizacao", "Sem sincronizar na nuvem", "Tema, senhas do Windows e área de transferência deixam de ir para a conta Microsoft.", "Claude", false, null, id =>
+            {
+                Core.SetReg(id, "HKLM", POL + @"\SettingSync", "DisableSettingSync", "DWord", "2", false);
+                Core.SetReg(id, "HKLM", POL + @"\SettingSync", "DisableSettingSyncUserOverride", "DWord", "1", false);
+                Core.SetReg(id, "HKLM", POL + @"\System", "AllowCrossDeviceClipboard", "DWord", "0", false);
+            }, false, PRIV);
+            Add("localizacao", "Sem localização", "Desliga a localização do PC. Clima, mapas e \"Localizar meu dispositivo\" deixam de saber onde você está.", "Claude", false, null,
+                id => Core.SetReg(id, "HKLM", POL + @"\LocationAndSensors", "DisableLocation", "DWord", "1", false), false, PRIV);
             Add("edgefundo", "Edge sem rodar escondido", "O Edge para de abrir junto com o Windows e de continuar rodando depois de fechado.", "Claude", false, null, id =>
             {
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "StartupBoostEnabled", "DWord", "0", false);

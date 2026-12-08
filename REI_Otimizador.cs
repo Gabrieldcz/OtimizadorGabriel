@@ -1060,6 +1060,61 @@ $r -join ','", 30000).Trim();
         }
         // ===== Sistema =====
         public static void TimerEstavel(string id) { Core.SetBcd(id, "disabledynamictick", "yes"); }
+        // ===== otimizações da 4.3 que precisam conferir o PC antes =====
+
+        // NVIDIA: serviço e tarefas de telemetria do driver (drivers novos já não têm; o que não existir é pulado)
+        public static void NvidiaTelemetria(string id)
+        {
+            Core.SetServico(id, "NvTelemetryContainer", 4);
+            Core.SetReg(id, "HKLM", @"SOFTWARE\NVIDIA Corporation\NvControlPanel2\Client", "OptInOrOutPreference", "DWord", "0", false);
+            foreach (var t in Core.PS("Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like 'NvTm*' } | ForEach-Object { $_.TaskPath + $_.TaskName }", 30000)
+                .Split('\n').Select(x => x.Trim()).Where(x => x.StartsWith("\\")))
+                Core.DesligarTarefaSistema(id, t);
+        }
+
+        // AMD: ULPS (desliga a placa em ociosidade profunda; causa travadinhas e tela preta em alguns PCs)
+        public const string CLASSE_VIDEO = @"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}";
+        public static List<string> ChavesUlps()
+        {
+            var r = new List<string>();
+            try
+            {
+                using (var k = Registry.LocalMachine.OpenSubKey(CLASSE_VIDEO))
+                    if (k != null) foreach (var n in k.GetSubKeyNames())
+                        {
+                            if (!Regex.IsMatch(n, @"^\d{4}$")) continue;
+                            using (var s = k.OpenSubKey(n)) if (s != null && s.GetValue("EnableUlps") != null) r.Add(CLASSE_VIDEO + "\\" + n);
+                        }
+            }
+            catch (Exception e) { Core.Log("   aviso: não leu as chaves da placa de vídeo (" + e.Message + ")"); }
+            return r;
+        }
+        public static void AmdUlps(string id)
+        {
+            var ks = ChavesUlps();
+            if (ks.Count == 0) { Core.Log("   o driver AMD deste PC não usa ULPS: nada a mudar"); return; }
+            foreach (var k in ks) Core.SetReg(id, "HKLM", k, "EnableUlps", "DWord", "0", true);
+        }
+
+        // Windows 11: menu do botão direito completo (o clássico), sem o "Mostrar mais opções"
+        public const string MENU_CLASSICO = @"Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}";
+        public static void MenuClassico(string id)
+        {
+            using (var k = Registry.CurrentUser.OpenSubKey(MENU_CLASSICO + @"\InprocServer32"))
+                if (k != null) { Core.Log("   = o menu clássico já estava ligado"); return; } // foi o usuário (ou outro programa): não registra, senão o desfazer apagaria
+            Core.Comando(id, "reg.exe", "add \"HKCU\\" + MENU_CLASSICO + "\\InprocServer32\" /ve /d \"\" /f", "delete \"HKCU\\" + MENU_CLASSICO + "\" /f", "menu de contexto clássico");
+        }
+
+        // armazenamento reservado (~7 GB que o Windows guarda para atualizações); só Windows 10 1903+ e 11
+        public static void ArmazenamentoReservado(string id)
+        {
+            string st = Core.PS("try { (Get-WindowsReservedStorageState -ErrorAction Stop).ReservedStorageState } catch { 'SEM' }", 60000).Trim();
+            if (st.Contains("Disabled")) { Core.Log("   = armazenamento reservado já estava desligado"); return; }
+            if (!st.Contains("Enabled")) { Core.Log("   este Windows não tem armazenamento reservado: nada a mudar"); return; }
+            Core.Comando(id, "dism.exe", "/Online /Set-ReservedStorageState /State:Disabled /NoRestart", "/Online /Set-ReservedStorageState /State:Enabled /NoRestart", "armazenamento reservado desligado");
+            if (!Core.Simular && Core.Codigo != 0) Core.Log("   aviso: o Windows não deixou agora (costuma ser atualização pendente); tente depois de reiniciar");
+        }
+
         public static void TarefasTelemetria(string id)
         {
             foreach (var t in new[] {
