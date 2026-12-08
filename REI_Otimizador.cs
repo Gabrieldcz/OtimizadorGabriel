@@ -1309,6 +1309,29 @@ $r -join ','", 30000).Trim();
             try { return new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator); } catch { return false; }
         }
 
+        // Por padrão, qualquer usuário do PC pode criar arquivos em ProgramData. Como o app e as ferramentas
+        // rodam como administrador no logon, uma DLL plantada ao lado deles rodaria como admin também.
+        // Aqui só Administradores e o Sistema gravam; os outros usuários só leem. Feito uma vez (precisa ser admin).
+        static void ProtegerPasta(string dir)
+        {
+            try
+            {
+                var acl = Directory.GetAccessControl(dir);
+                if (acl.AreAccessRulesProtected) return;
+                var herda = System.Security.AccessControl.InheritanceFlags.ContainerInherit | System.Security.AccessControl.InheritanceFlags.ObjectInherit;
+                var nova = new System.Security.AccessControl.DirectorySecurity();
+                nova.SetAccessRuleProtection(true, false);
+                Func<WellKnownSidType, System.Security.AccessControl.FileSystemRights, System.Security.AccessControl.FileSystemAccessRule> regra = (sid, d) =>
+                    new System.Security.AccessControl.FileSystemAccessRule(new SecurityIdentifier(sid, null), d, herda, System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Allow);
+                nova.AddAccessRule(regra(WellKnownSidType.BuiltinAdministratorsSid, System.Security.AccessControl.FileSystemRights.FullControl));
+                nova.AddAccessRule(regra(WellKnownSidType.LocalSystemSid, System.Security.AccessControl.FileSystemRights.FullControl));
+                nova.AddAccessRule(regra(WellKnownSidType.BuiltinUsersSid, System.Security.AccessControl.FileSystemRights.ReadAndExecute));
+                Directory.SetAccessControl(dir, nova);
+                Core.Log("Pasta do app protegida: só administradores gravam nela.");
+            }
+            catch { } // sem permissão (ainda não elevado): tenta de novo na próxima abertura
+        }
+
         [STAThread]
         static int Main(string[] args)
         {
@@ -1316,6 +1339,7 @@ $r -join ','", 30000).Trim();
             // a simulação usa uma pasta própria: senão o backup e as "ativas" simuladas apareceriam no modo real
             if (Core.Simular) { Core.Base = Path.Combine(Core.Base, "simulacao"); Core.Bin = Path.Combine(Core.Base, "bin"); }
             try { Directory.CreateDirectory(Core.Base); } catch { }
+            if (!Core.Simular) ProtegerPasta(@"C:\ProgramData\OtimizadorGabriel");
             // nenhum erro inesperado vira a janela de exceção do .NET: vai para o log e o app segue
             AppDomain.CurrentDomain.UnhandledException += (s, e) => Core.Log("ERRO inesperado: " + e.ExceptionObject);
             if (args.Contains("--guardiao")) { try { Core.ExtrairFerramentas(); Reverter.Guardiao(); } catch (Exception e) { Core.Log("guardião: " + e.Message); } return 0; }
