@@ -52,7 +52,25 @@ namespace REIOtimizador
 
         public static void Texto1(Graphics g, string t, Font f, Rectangle r, Color c, TextFormatFlags extra = 0)
         {
-            TextRenderer.DrawText(g, t, f, r, c, TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | extra);
+            TextRenderer.DrawText(g, t, f, r, c, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis | extra);
+        }
+
+        [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        static extern int SetWindowTheme(IntPtr h, string app, string id);
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern IntPtr SendMessage(IntPtr h, int msg, IntPtr w, IntPtr l);
+        // barras de rolagem e cabeçalho escuros nos controles nativos (Win10 1809+; em versões antigas não faz nada)
+        public static void Escurecer(Control c)
+        {
+            c.HandleCreated += (s, e) =>
+            {
+                try
+                {
+                    SetWindowTheme(c.Handle, "DarkMode_Explorer", null);
+                    if (c is ListView) { IntPtr hd = SendMessage(c.Handle, 0x101F, IntPtr.Zero, IntPtr.Zero); if (hd != IntPtr.Zero) SetWindowTheme(hd, "DarkMode_ItemsView", null); }
+                }
+                catch { }
+            };
         }
 
         public static Color Misturar(Color a, Color b, float t)
@@ -118,11 +136,11 @@ namespace REIOtimizador
             {
                 var tam = TextRenderer.MeasureText(Text, Font); int iw = Tema.P(22);
                 int x0 = (Width - tam.Width - iw) / 2;
-                TextRenderer.DrawText(g, Icone, Tema.Icone, new Rectangle(x0, 0, iw, Height), txt, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(g, Icone, Tema.Icone, new Rectangle(x0, 0, iw, Height), txt, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
                 rt = new Rectangle(x0 + iw, 0, Width - x0 - iw, Height);
-                TextRenderer.DrawText(g, Text, Font, rt, txt, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(g, Text, Font, rt, txt, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
             }
-            else TextRenderer.DrawText(g, Text, Font, rt, txt, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            else TextRenderer.DrawText(g, Text, Font, rt, txt, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         }
     }
 
@@ -142,7 +160,7 @@ namespace REIOtimizador
             int x = Tema.P(24);
             if (Tema.TemIcones && !string.IsNullOrEmpty(Icone))
             {
-                TextRenderer.DrawText(g, Icone, Tema.Icone, new Rectangle(x, 0, Tema.P(24), Height), sel ? Tema.Destaque : Tema.Suave, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(g, Icone, Tema.Icone, new Rectangle(x, 0, Tema.P(24), Height), sel ? Tema.Destaque : Tema.Suave, TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
                 x += Tema.P(32);
             }
             int wc = 0;
@@ -151,9 +169,9 @@ namespace REIOtimizador
                 wc = TextRenderer.MeasureText(Contador, Tema.PequenaB).Width + Tema.P(12);
                 var rc = new RectangleF(Width - Tema.P(18) - wc, Height / 2f - Tema.P(10), wc, Tema.P(20));
                 using (var p = Tema.Arredondado(rc, Tema.P(10))) using (var b = new SolidBrush(sel ? Tema.Accent2 : Tema.Trilho)) g.FillPath(b, p);
-                TextRenderer.DrawText(g, Contador, Tema.PequenaB, Rectangle.Round(rc), sel ? Tema.Texto : Tema.Suave, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(g, Contador, Tema.PequenaB, Rectangle.Round(rc), sel ? Tema.Texto : Tema.Suave, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
             }
-            TextRenderer.DrawText(g, Text, sel ? Tema.Botao : Tema.Corpo, new Rectangle(x, 0, Width - x - wc - Tema.P(22), Height), sel ? Tema.Texto : Tema.Misturar(Tema.Suave, Tema.Texto, 0.5f), TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(g, Text, sel ? Tema.Botao : Tema.Corpo, new Rectangle(x, 0, Width - x - wc - Tema.P(22), Height), sel ? Tema.Texto : Tema.Misturar(Tema.Suave, Tema.Texto, 0.5f), TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
         }
     }
 
@@ -215,19 +233,19 @@ namespace REIOtimizador
                 string selo = "REINÍCIO"; int ws = TextRenderer.MeasureText(selo, Tema.PequenaB).Width + Tema.P(10);
                 var rs = new RectangleF(Width - pad - ws, pad - 1, ws, Tema.P(17));
                 using (var p = Tema.Arredondado(rs, Tema.P(4))) using (var pen = new Pen(Tema.Linha)) g.DrawPath(pen, p);
-                TextRenderer.DrawText(g, selo, Tema.PequenaB, Rectangle.Round(rs), Tema.Suave, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(g, selo, Tema.PequenaB, Rectangle.Round(rs), Tema.Suave, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
                 wTit -= ws + Tema.P(8);
             }
             Tema.Texto1(g, It.Titulo, Tema.CorpoB, new Rectangle(pad, pad - Tema.P(2), wTit, Tema.P(22)), corTit);
             // descrição (até 2 linhas)
             TextRenderer.DrawText(g, Indisponivel ? "Não se aplica: " + It.Motivo + "." : It.Descricao ?? "", Tema.Pequena,
-                new Rectangle(pad, pad + Tema.P(22), Width - 2 * pad, Tema.P(36)), Tema.Suave, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+                new Rectangle(pad, pad + Tema.P(22), Width - 2 * pad, Tema.P(36)), Tema.Suave, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
             // rodapé: situação à esquerda, botão à direita
             int hb = Tema.P(30), wb = Math.Max(Tema.P(104), TextRenderer.MeasureText(TextoBotao, Tema.Botao).Width + Tema.P(26));
             rBotao = new Rectangle(Width - pad - wb, Height - pad - hb, wb, hb);
             string sit; Color corSit;
             if (Indisponivel) { sit = "NÃO SE APLICA"; corSit = Tema.Suave; }
-            else if (It.Acao) { sit = string.IsNullOrEmpty(Info) ? "AÇÃO ÚNICA, SEM DESFAZER" : Info; corSit = string.IsNullOrEmpty(Info) ? Tema.Suave : Tema.Verde; }
+            else if (It.Acao) { sit = string.IsNullOrEmpty(Info) ? "SEM DESFAZER" : Info; corSit = string.IsNullOrEmpty(Info) ? Tema.Suave : Tema.Verde; }
             else if (Ativo) { sit = string.IsNullOrEmpty(Info) ? "ATIVO" : "ATIVO  •  " + Info; corSit = Tema.Verde; }
             else { sit = "DESLIGADO"; corSit = Tema.Suave; }
             int yb = rBotao.Y + hb / 2;
@@ -243,7 +261,7 @@ namespace REIOtimizador
                 using (var b = new SolidBrush(fb)) g.FillPath(b, p);
                 using (var pen = new Pen(bb)) g.DrawPath(pen, p);
             }
-            TextRenderer.DrawText(g, TextoBotao, Tema.Botao, rBotao, tb, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+            TextRenderer.DrawText(g, TextoBotao, Tema.Botao, rBotao, tb, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
         }
     }
 
@@ -273,11 +291,11 @@ namespace REIOtimizador
             int pad = Tema.P(16), x = pad;
             if (Tema.TemIcones && !string.IsNullOrEmpty(Icone))
             {
-                TextRenderer.DrawText(g, Icone, Tema.IconeG, new Rectangle(pad, pad, Tema.P(34), Tema.P(34)), Principal && Enabled ? Color.Black : Tema.Destaque, TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(g, Icone, Tema.IconeG, new Rectangle(pad, pad, Tema.P(34), Tema.P(34)), Principal && Enabled ? Color.Black : Tema.Destaque, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
                 x += Tema.P(44);
             }
             Tema.Texto1(g, Text, Tema.CorpoB, new Rectangle(x, pad, Width - x - pad, Tema.P(24)), tit);
-            TextRenderer.DrawText(g, Descricao ?? "", Tema.Pequena, new Rectangle(x, pad + Tema.P(26), Width - x - pad, Height - pad * 2 - Tema.P(26)), sub, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding);
+            TextRenderer.DrawText(g, Descricao ?? "", Tema.Pequena, new Rectangle(x, pad + Tema.P(26), Width - x - pad, Height - pad * 2 - Tema.P(26)), sub, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
         }
     }
 
@@ -302,7 +320,7 @@ namespace REIOtimizador
                 using (var pen = new Pen(Tema.Linha)) g.DrawPath(pen, p);
             }
             if (!string.IsNullOrEmpty(Titulo))
-                TextRenderer.DrawText(g, Titulo.ToUpperInvariant(), Tema.PequenaB, new Rectangle(Tema.P(16), Tema.P(12), Width - Tema.P(32), Tema.P(18)), Tema.Suave, TextFormatFlags.NoPadding);
+                TextRenderer.DrawText(g, Titulo.ToUpperInvariant(), Tema.PequenaB, new Rectangle(Tema.P(16), Tema.P(12), Width - Tema.P(32), Tema.P(18)), Tema.Suave, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
         }
     }
 
