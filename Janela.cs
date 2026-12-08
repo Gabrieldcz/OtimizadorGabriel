@@ -48,9 +48,11 @@ namespace REIOtimizador
             new[] { Catalogo.RED, Catalogo.RED, "", "Menos atraso no jogo online." },
             new[] { Catalogo.PER, Catalogo.PER, "", "Mouse, teclado, áudio e USB." },
             new[] { Catalogo.INT, Catalogo.INT, "", "Animações e efeitos do Windows." },
-            new[] { Catalogo.SIS, Catalogo.SIS, "", "Serviços, telemetria e recursos que pesam." },
+            new[] { Catalogo.SIS, Catalogo.SIS, "", "Serviços e recursos do Windows que pesam." },
+            new[] { Catalogo.PRIV, Catalogo.PRIV, "\uE72E", "Telemetria, anúncios, Copilot e o que o Windows roda sem você pedir." },
             new[] { Catalogo.LIMP, Catalogo.LIMP, "", "Apaga arquivos inúteis. Não tem desfazer." },
             new[] { "inicializacao", "Inicialização", "", "Programas que abrem sozinhos com o Windows." },
+            new[] { "apps", "Apps do Windows", "", "Debloat: apps que vêm com o Windows e quase ninguém usa." },
             new[] { "teste", "Teste de desempenho", "", "Mede antes e depois para mostrar o ganho real." },
             new[] { "busca", "Busca", "", "Otimizações de todas as categorias que combinam com o que você digitou." },
             new[] { "registro", "Backup e registro", "", "Desfazer tudo, ponto de restauração e o que o app fez." } };
@@ -79,6 +81,7 @@ namespace REIOtimizador
             MontarTeste();
             MontarRegistro();
             MontarInicializacao();
+            MontarDebloat();
             MontarBusca(Tema.P(80));
             Ir("inicio");
 
@@ -262,12 +265,13 @@ namespace REIOtimizador
             var pg = Paginas.First(p => p[0] == id);
             lblTitulo.Text = pg[1]; lblSub.Text = pg[3];
             bool cat = Catalogo.Ordem.Contains(id);
-            btnAcaoA.Visible = cat || id == "inicializacao"; btnAcaoB.Visible = cat && id != Catalogo.LIMP;
-            btnAcaoA.Text = id == Catalogo.LIMP ? "Limpar tudo" : id == "inicializacao" ? "Atualizar lista" : "Ativar todas";
+            btnAcaoA.Visible = cat || id == "inicializacao" || id == "apps"; btnAcaoB.Visible = cat && id != Catalogo.LIMP;
+            btnAcaoA.Text = id == Catalogo.LIMP ? "Limpar tudo" : id == "inicializacao" ? "Atualizar lista" : id == "apps" ? "Remover sugeridos" : "Ativar todas";
             btnAcaoA.Estilo = id == "inicializacao" ? EstiloBotao.Secundario : EstiloBotao.Primario;
             btnAcaoA.Icone = id == Catalogo.LIMP ? "" : "";
             btnAcaoB.Icone = "";
             if (id == "inicializacao") { btnAcaoA.Icone = ""; LayoutInicializacao(); }
+            if (id == "apps") { btnAcaoA.Icone = ""; LayoutDebloat(); AtualizarDebloat(); } else btnAcaoA.Enabled = !ocupado;
             PosicionarCabecalho();
             if (cat) LayoutCartoes(id);
             if (id == "registro") AtualizarBackupInfo();
@@ -435,6 +439,7 @@ namespace REIOtimizador
         void AcaoPagina(bool ativar)
         {
             if (atual == "inicializacao") { lblIniInfo.Text = "Lendo a lista de programas…"; CarregarApps(); return; }
+            if (atual == "apps") { RemoverSugeridos(); return; }
             if (!Catalogo.Ordem.Contains(atual)) return;
             var daPagina = itens.Where(i => i.Categoria == atual && i.Motivo == null && i.Id != "jogo").ToList();
             if (ativar) { AtivarVarios(daPagina, atual); return; }
@@ -560,6 +565,107 @@ namespace REIOtimizador
             var p = paginas["busca"];
             lblBusca.Location = new Point(p.Padding.Left, p.Padding.Top + p.AutoScrollPosition.Y);
             LayoutGrade(p, cartoesBusca, Tema.P(30));
+        }
+
+        // ============================================================ apps do Windows (debloat)
+        readonly List<LinhaApp> linhasDeb = new List<LinhaApp>();
+        Label lblDebInfo;
+
+        void MontarDebloat()
+        {
+            var p = paginas["apps"];
+            p.AutoScroll = true;
+            lblDebInfo = Rotulo("Procurando os apps instalados…", Tema.Corpo, Tema.Suave, false);
+            p.Controls.Add(lblDebInfo);
+            p.Resize += (s, e) => LayoutDebloat();
+        }
+
+        void CarregarDebloat()
+        {
+            new Thread(() =>
+            {
+                List<AppInicio> l;
+                try { l = Debloat.Listar(); } catch (Exception e) { Core.Log("Debloat: " + e.Message); l = new List<AppInicio>(); }
+                UI(() => MostrarDebloat(l));
+            }) { IsBackground = true }.Start();
+        }
+
+        void MostrarDebloat(List<AppInicio> l)
+        {
+            var p = paginas["apps"];
+            p.SuspendLayout();
+            foreach (var x in linhasDeb) { p.Controls.Remove(x); x.Dispose(); if (x.App.Icone != null) x.App.Icone.Dispose(); }
+            linhasDeb.Clear();
+            foreach (var a in l)
+            {
+                var li = new LinhaApp(a);
+                li.Alternar += AppRemover;
+                linhasDeb.Add(li); p.Controls.Add(li);
+            }
+            p.ResumeLayout();
+            AtualizarDebloat();
+            LayoutDebloat();
+        }
+
+        void AtualizarDebloat()
+        {
+            int resta = linhasDeb.Count(x => !x.App.Feito), sug = linhasDeb.Count(x => !x.App.Feito && x.App.Sugerido);
+            lblDebInfo.Text = linhasDeb.Count == 0 ? "Nenhum app desnecessário instalado nesta conta. Está limpo."
+                : resta + " app(s) que vêm com o Windows e quase ninguém usa (" + sug + " sugerido(s) para remover). Eles ocupam espaço e alguns rodam em segundo plano.\n" +
+                  "Remover vale para esta conta e não tem desfazer aqui, mas dá para instalar de novo pela Microsoft Store quando quiser.";
+            menu["apps"].Contador = resta == 0 ? null : resta.ToString();
+            menu["apps"].Invalidate();
+            if (atual == "apps") btnAcaoA.Enabled = sug > 0 && !ocupado;
+        }
+
+        void LayoutDebloat()
+        {
+            var p = paginas["apps"];
+            int x0 = p.Padding.Left, w = p.ClientSize.Width - p.Padding.Horizontal, oy = p.AutoScrollPosition.Y, y = p.Padding.Top + oy;
+            if (w < 100) return;
+            lblDebInfo.MaximumSize = new Size(w, 0); lblDebInfo.AutoSize = true;
+            lblDebInfo.Location = new Point(x0, y); y += lblDebInfo.Height + Tema.P(14);
+            foreach (var li in linhasDeb) { li.SetBounds(x0, y, w, Tema.P(60)); y += li.Height + Tema.P(8); }
+            p.AutoScrollMinSize = new Size(0, y - oy + p.Padding.Bottom);
+        }
+
+        void AppRemover(LinhaApp l)
+        {
+            if (ocupado || l.App.Feito) return;
+            if (MessageBox.Show(this, "Remover " + l.App.Nome + " desta conta?\n\nDá para instalar de novo pela Microsoft Store.", "Apps do Windows", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            RemoverApps(new List<LinhaApp> { l });
+        }
+
+        void RemoverSugeridos()
+        {
+            var ls = linhasDeb.Where(x => x.App.Sugerido && !x.App.Feito).ToList();
+            if (ls.Count == 0) return;
+            if (MessageBox.Show(this, "Remover estes " + ls.Count + " apps desta conta?\n\n" + string.Join(", ", ls.Select(x => x.App.Nome)) + "\n\nDá para instalar de novo pela Microsoft Store.", "Apps do Windows", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            RemoverApps(ls);
+        }
+
+        void RemoverApps(List<LinhaApp> ls)
+        {
+            foreach (var l in ls) l.Ocupada = true;
+            btnAcaoA.Enabled = false;
+            new Thread(() =>
+            {
+                int ok = 0;
+                foreach (var l in ls)
+                {
+                    bool r = Debloat.Remover(l.App);
+                    if (r) ok++;
+                    var li = l;
+                    UI(() =>
+                    {
+                        li.Ocupada = false;
+                        if (r) { li.App.Feito = true; li.App.Botao = null; li.App.Situacao = "Removido"; }
+                        li.Atualizar(); AtualizarDebloat();
+                    });
+                }
+                UI(() => Notificar(ok == ls.Count ? (ls.Count == 1 ? "Removido: " + ls[0].App.Nome + "." : "Removidos " + ok + " apps.")
+                    : "Não deu para remover " + (ls.Count - ok) + " de " + ls.Count + " app(s). Veja o motivo em Backup e registro."));
+            }) { IsBackground = true }.Start();
         }
 
         // ============================================================ inicialização (programas que abrem com o Windows)
@@ -959,7 +1065,7 @@ namespace REIOtimizador
                 if (continuar) Core.Run("schtasks.exe", "/Delete /F /TN OtimizadorGabriel_Continuar", 10000); // some com a tarefa transitória
                 UI(() =>
                 {
-                    MostrarPc(); MontarCartoes(); MostrarResultados(); AtualizarTela(); CarregarApps();
+                    MostrarPc(); MontarCartoes(); MostrarResultados(); AtualizarTela(); CarregarApps(); CarregarDebloat();
                     if (!string.IsNullOrEmpty(est.JogoExe)) txtJogo.Text = est.JogoExe;
                     foreach (var b in new[] { bRecomendado, bJogos, bMaximo, bCompleta }) b.Enabled = true;
                     if (est.Fase == "aguardando_reboot")

@@ -7,8 +7,8 @@ namespace REIOtimizador
 {
     public static class Catalogo
     {
-        public const string ENE = "Energia & CPU", GPU = "GPU & Jogos", RED = "Rede", PER = "Periféricos", INT = "Interface", SIS = "Sistema", LIMP = "Limpeza";
-        public static readonly string[] Ordem = { ENE, GPU, RED, PER, INT, SIS, LIMP };
+        public const string ENE = "Energia & CPU", GPU = "GPU & Jogos", RED = "Rede", PER = "Periféricos", INT = "Interface", SIS = "Sistema", PRIV = "Privacidade", LIMP = "Limpeza";
+        public static readonly string[] Ordem = { ENE, GPU, RED, PER, INT, SIS, PRIV, LIMP };
 
         static List<Item> lista;
 
@@ -62,6 +62,8 @@ namespace REIOtimizador
 
             // ---- Rede ----
             Add("rede", "Placa de rede sem economia", "Rede com fio sem moderação de interrupção nem economia de energia; TCP enxuto.", "Gemini", true, an.EthernetAtiva ? null : "sem cabo de rede conectado", Otim.Rede, null, RED);
+            Add("entregaotim", "Atualizações sem usar sua internet", "O Windows para de enviar atualizações a outros PCs pela sua internet (upload no jogo).", "Claude", false, null,
+                id => Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", "DODownloadMode", "DWord", "0", false), null, RED);
             Add("nagle", "Rede anti-lag (Nagle)", "Envia cada pacote na hora em vez de juntar vários: menos atraso no online.", "Claude", false, null, Otim.RedeNagle, null, RED);
 
             // ---- Periféricos ----
@@ -126,7 +128,75 @@ namespace REIOtimizador
             Add("indexacao", "Sem indexação de busca", "Libera disco e CPU. A busca de arquivos do Windows fica mais lenta.", "Claude", true, null,
                 id => Core.SetServico(id, "WSearch", 4), an.Fraco, SIS);
             Add("hibernacao", "Sem hibernação", "Apaga o hiberfil.sys e libera vários GB de disco.", "Claude", false, an.Notebook ? "notebook usa hibernação" : an.Incerto.Contains("notebook") ? "não deu para confirmar se é notebook" : null, Otim.Hibernacao, an.Fraco, SIS);
+            Add("xbox", "Serviços Xbox desligados", "Login e nuvem do Xbox. Deixe ligado se joga pelo Game Pass ou pela Microsoft Store.", "Claude", false, null, id =>
+            {
+                Core.SetServico(id, "XblAuthManager", 4); Core.SetServico(id, "XblGameSave", 4); Core.SetServico(id, "XboxNetApiSvc", 4);
+                Core.Log("   XboxGipSvc mantido (controles de Xbox precisam dele)");
+            }, false, SIS);
             Add("residentes", "Guardião e timer residente", "Mantém o timer em 0,5 ms e reaplica tudo após reiniciar ou atualizar o Windows.", "Claude", false, null, Otim.Residentes, null, SIS);
+
+            // ---- Privacidade & Debloat (só registro e políticas: vale no Windows 10 e no 11; o que é de um só, o outro ignora) ----
+            const string POL = @"SOFTWARE\Policies\Microsoft\Windows";
+            Add("telemetria", "Telemetria no mínimo", "Diagnóstico no nível mínimo, sem pedidos de feedback nem envio de logs extras.", "Claude", false, null, id =>
+            {
+                Core.SetReg(id, "HKLM", POL + @"\DataCollection", "AllowTelemetry", "DWord", "0", false);
+                Core.SetReg(id, "HKLM", @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataCollection", "AllowTelemetry", "DWord", "0", false);
+                Core.SetReg(id, "HKLM", POL + @"\DataCollection", "DoNotShowFeedbackNotifications", "DWord", "1", false);
+                Core.SetReg(id, "HKLM", POL + @"\DataCollection", "LimitDiagnosticLogCollection", "DWord", "1", false);
+                Core.SetReg(id, "HKLM", POL + @"\DataCollection", "LimitDumpCollection", "DWord", "1", false);
+                Core.SetReg(id, "HKLM", POL + @"\DataCollection", "DisableOneSettingsDownloads", "DWord", "1", false);
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\Siuf\Rules", "NumberOfSIUFInPeriod", "DWord", "0", false);
+            }, null, PRIV);
+            Add("anuncioid", "Sem ID de anúncios", "Apps não recebem mais um ID para anúncios e o Windows não usa seus dados em \"dicas\".", "Claude", false, null, id =>
+            {
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo", "Enabled", "DWord", "0", false);
+                Core.SetReg(id, "HKLM", POL + @"\AdvertisingInfo", "DisabledByGroupPolicy", "DWord", "1", false);
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Privacy", "TailoredExperiencesWithDiagnosticDataEnabled", "DWord", "0", false);
+                Core.SetReg(id, "HKCU", @"Software\Policies\Microsoft\Windows\CloudContent", "DisableTailoredExperiencesWithDiagnosticData", "DWord", "1", false);
+                Core.SetReg(id, "HKCU", @"Control Panel\International\User Profile", "HttpAcceptLanguageOptOut", "DWord", "1", false);
+            }, null, PRIV);
+            Add("atividades", "Sem histórico de atividades", "O Windows para de registrar e enviar quais programas e arquivos você abre.", "Claude", false, null, id =>
+            {
+                Core.SetReg(id, "HKLM", POL + @"\System", "EnableActivityFeed", "DWord", "0", false);
+                Core.SetReg(id, "HKLM", POL + @"\System", "PublishUserActivities", "DWord", "0", false);
+                Core.SetReg(id, "HKLM", POL + @"\System", "UploadUserActivities", "DWord", "0", false);
+            }, null, PRIV);
+            Add("digitacao", "Sem coleta de digitação", "Para de enviar o que você digita e escreve à mão para \"melhorar o reconhecimento\".", "Claude", false, null, id =>
+            {
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\InputPersonalization", "RestrictImplicitInkCollection", "DWord", "1", false);
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\InputPersonalization", "RestrictImplicitTextCollection", "DWord", "1", false);
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\InputPersonalization\TrainedDataStore", "HarvestContacts", "DWord", "0", false);
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\Personalization\Settings", "AcceptedPrivacyPolicy", "DWord", "0", false);
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\Input\TIPC", "Enabled", "DWord", "0", false);
+            }, null, PRIV);
+            Add("widgets", "Sem Widgets e Notícias", "Tira os Widgets (Win 11) e Notícias e Interesses (Win 10), que rodam o tempo todo e gastam RAM.", "Claude", false, null, id =>
+            {
+                Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", "DWord", "0", false);
+                Core.SetReg(id, "HKLM", POL + @"\Windows Feeds", "EnableFeeds", "DWord", "0", false);
+            }, null, PRIV);
+            Add("copilot", "Sem Copilot e Recall", "Desliga o Copilot e as capturas de tela do Recall. Onde não existem, nada muda.", "Claude", false, null, id =>
+            {
+                Core.SetReg(id, "HKCU", @"Software\Policies\Microsoft\Windows\WindowsCopilot", "TurnOffWindowsCopilot", "DWord", "1", false);
+                Core.SetReg(id, "HKLM", POL + @"\WindowsCopilot", "TurnOffWindowsCopilot", "DWord", "1", false);
+                Core.SetReg(id, "HKLM", POL + @"\WindowsAI", "DisableAIDataAnalysis", "DWord", "1", false);
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "ShowCopilotButton", "DWord", "0", false);
+            }, null, PRIV);
+            Add("semapps", "Sem apps instalados sozinhos", "Bloqueia Candy Crush, TikTok e afins instalados sozinhos e o aviso de \"concluir a configuração\".", "Claude", false, null, id =>
+            {
+                Core.SetReg(id, "HKLM", POL + @"\CloudContent", "DisableWindowsConsumerFeatures", "DWord", "1", false);
+                Core.SetReg(id, "HKLM", POL + @"\CloudContent", "DisableCloudOptimizedContent", "DWord", "1", false);
+                string cd = @"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
+                foreach (var n in new[] { "ContentDeliveryAllowed", "OemPreInstalledAppsEnabled", "PreInstalledAppsEnabled", "PreInstalledAppsEverEnabled", "SubscribedContent-338387Enabled", "SubscribedContent-353694Enabled", "SubscribedContent-353696Enabled" })
+                    Core.SetReg(id, "HKCU", cd, n, "DWord", "0", false);
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement", "ScoobeSystemSettingEnabled", "DWord", "0", false);
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "ShowSyncProviderNotifications", "DWord", "0", false);
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "Start_IrisRecommendations", "DWord", "0", false);
+            }, null, PRIV);
+            Add("edgefundo", "Edge sem rodar escondido", "O Edge para de abrir junto com o Windows e de continuar rodando depois de fechado.", "Claude", false, null, id =>
+            {
+                Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "StartupBoostEnabled", "DWord", "0", false);
+                Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "BackgroundModeEnabled", "DWord", "0", false);
+            }, null, PRIV);
 
             // ---- Limpeza (apaga de verdade; não tem desfazer) ----
             Add("limptemp", "Arquivos temporários", "Apaga o conteúdo das pastas TEMP do usuário e do Windows.", "Claude", false, null, Otim.LimparTemp, null, LIMP);
