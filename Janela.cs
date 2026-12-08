@@ -19,6 +19,7 @@ namespace REIOtimizador
         Analise an; Estado est; List<Item> itens = new List<Item>();
         bool continuar, ocupado, pontoFeito;
         readonly string captura; // modo de conferência visual: salva cada página em PNG e fecha (só com --simular)
+        readonly bool autoteste; // com --captura: liga e desfaz cada otimização pelo mesmo caminho dos botões
 
         // estrutura
         Panel lateral, principal, cabecalho, faixa, rodape, corpo;
@@ -55,6 +56,7 @@ namespace REIOtimizador
             continuar = args.Contains("--continuar");
             var cap = args.FirstOrDefault(a => a.StartsWith("--captura="));
             if (cap != null && Core.Simular) captura = cap.Substring(10).Trim('"');
+            autoteste = captura != null && args.Contains("--autoteste");
             using (var g = CreateGraphics()) Tema.Iniciar(g.DpiX);
 
             Text = "Otimizador Gabriel " + Versao + (Core.Simular ? "  —  MODO SIMULAÇÃO (nada é alterado)" : "");
@@ -813,6 +815,15 @@ namespace REIOtimizador
             try
             {
                 Directory.CreateDirectory(captura);
+                var rel = new StringBuilder();
+                if (autoteste)
+                {
+                    est.JogoExe = @"C:\Jogos\teste\cs2.exe";
+                    var lig = itens.Where(i => i.Motivo == null).ToList();
+                    foreach (var it in lig) { Core.Log("> [autoteste] " + it.Titulo); bool ok = Otim.Ativar(it); rel.AppendLine((ok ? "OK    " : "FALHOU") + " ativar   " + it.Id); }
+                    rel.AppendLine("ativas=" + est.Ativos.Count + " de " + lig.Count(i => !i.Acao) + " | backup=" + Core.Backup.Count + " | regras=" + Otim.TotalRegras);
+                    Invoke(new Action(AtualizarTela));
+                }
                 foreach (var pg in Paginas)
                 {
                     string id = pg[0];
@@ -827,8 +838,16 @@ namespace REIOtimizador
                         }
                     }));
                 }
+                if (autoteste)
+                {
+                    foreach (var it in itens.Where(i => est.Ativos.Contains(i.Id)).ToList()) { Otim.Desativar(it); rel.AppendLine("desfeito " + it.Id); }
+                    Core.CarregarBackup();
+                    rel.AppendLine("depois de desfazer: ativas=" + est.Ativos.Count + " | backup=" + Core.Backup.Count + " | regras=" + Otim.TotalRegras);
+                    File.WriteAllText(Path.Combine(captura, "autoteste.txt"), rel.ToString(), Encoding.UTF8);
+                    Invoke(new Action(() => File.WriteAllText(Path.Combine(captura, "registro.txt"), txtLog.Text, Encoding.UTF8)));
+                }
             }
-            catch (Exception e) { Core.Log("captura: " + e.Message); }
+            catch (Exception e) { Core.Log("captura: " + e); try { File.WriteAllText(Path.Combine(captura, "erro.txt"), e.ToString()); } catch { } }
             UI(Close);
         }
     }
