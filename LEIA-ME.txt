@@ -9,6 +9,11 @@ Periféricos (mouse, teclado, áudio, USB), Interface, Sistema e Limpeza.
 Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
 Máximo e Completa com teste (mede antes, aplica e mede depois).
 
+Novidades da 4.1.1:
+- A janela não tem mais a barra de título do Windows: o app ocupa a
+  janela toda e tem os próprios botões de minimizar, maximizar e fechar.
+  Para mover, arraste pelo topo; clique duplo maximiza.
+
 Novidades da 4.1:
 - Início com o nível de otimização (anel que fica verde em 100%) e
   desempenho ao vivo: uso de CPU, RAM e GPU em gráficos de 1 minuto.

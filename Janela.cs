@@ -12,9 +12,9 @@ using System.Windows.Forms;
 
 namespace REIOtimizador
 {
-    public class Janela : Form
+    public partial class Janela : Form
     {
-        public const string Versao = "4.1";
+        public const string Versao = "4.1.1";
 
         Analise an; Estado est; List<Item> itens = new List<Item>();
         bool continuar, ocupado, pontoFeito;
@@ -74,6 +74,7 @@ namespace REIOtimizador
             if (captura != null) { StartPosition = FormStartPosition.Manual; Location = new Point(-Width - 4000, 0); ShowInTaskbar = false; }
 
             MontarEstrutura();
+            MontarMoldura();
             MontarInicio();
             MontarTeste();
             MontarRegistro();
@@ -130,6 +131,7 @@ namespace REIOtimizador
             int on = 1; // barra de título escura (Win10 1809+ e Win11)
             try { DwmSetWindowAttribute(Handle, 20, ref on, 4); } catch { }
             try { DwmSetWindowAttribute(Handle, 19, ref on, 4); } catch { }
+            AplicarMoldura();
         }
 
         void UI(Action a) { try { if (IsHandleCreated) BeginInvoke(a); } catch { } }
@@ -176,13 +178,13 @@ namespace REIOtimizador
             corpo = new Panel { Dock = DockStyle.Fill, BackColor = Tema.Fundo };
             rodape = new Panel { Dock = DockStyle.Bottom, Height = Tema.P(34), BackColor = Tema.Lateral };
             faixa = new Panel { Dock = DockStyle.Top, Height = Tema.P(48), BackColor = Tema.Fundo, Visible = false };
-            cabecalho = new Panel { Dock = DockStyle.Top, Height = Tema.P(84), BackColor = Tema.Fundo };
+            cabecalho = new Panel { Dock = DockStyle.Top, Height = Tema.P(70), BackColor = Tema.Fundo };
             principal.Controls.Add(corpo); principal.Controls.Add(rodape); principal.Controls.Add(faixa); principal.Controls.Add(cabecalho);
             aviso = new Notificacao(); principal.Controls.Add(aviso);
             principal.Resize += (s, e) => PosicionarAviso();
 
-            lblTitulo = Rotulo("", Tema.Titulo, Tema.Texto); lblTitulo.Location = new Point(Tema.P(28), Tema.P(18));
-            lblSub = Rotulo("", Tema.Subtitulo, Tema.Suave); lblSub.Location = new Point(Tema.P(30), Tema.P(52));
+            lblTitulo = Rotulo("", Tema.Titulo, Tema.Texto); lblTitulo.Location = new Point(Tema.P(28), Tema.P(4));
+            lblSub = Rotulo("", Tema.Subtitulo, Tema.Suave); lblSub.Location = new Point(Tema.P(30), Tema.P(38));
             btnAcaoA = new Botao("Ativar todas", EstiloBotao.Primario) { Size = new Size(Tema.P(150), Tema.P(36)), Anchor = AnchorStyles.Top | AnchorStyles.Right };
             btnAcaoB = new Botao("Desfazer todas", EstiloBotao.Secundario) { Size = new Size(Tema.P(150), Tema.P(36)), Anchor = AnchorStyles.Top | AnchorStyles.Right };
             btnAcaoA.Click += (s, e) => AcaoPagina(true); btnAcaoB.Click += (s, e) => AcaoPagina(false);
@@ -247,7 +249,7 @@ namespace REIOtimizador
 
         void PosicionarCabecalho()
         {
-            int y = Tema.P(26);
+            int y = Tema.P(12);
             btnAcaoA.Location = new Point(cabecalho.Width - Tema.P(28) - btnAcaoA.Width, y);
             btnAcaoB.Location = new Point(btnAcaoA.Left - Tema.P(10) - btnAcaoB.Width, y);
         }

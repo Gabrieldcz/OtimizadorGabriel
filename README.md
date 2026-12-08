@@ -6,6 +6,10 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 
 Cada otimização tem um interruptor: ligou, aplica na hora; desligou, volta só aquela.
 
+Novidades da 4.1.1:
+
+- Janela sem a barra de título do Windows: o app ocupa a janela toda, com botões próprios de minimizar, maximizar e fechar. Arrastar pelo topo move a janela (com encaixe nas bordas da tela) e clique duplo maximiza.
+
 Novidades da 4.1:
 
 - **Início** com o nível de otimização (anel) e **desempenho ao vivo**: uso de CPU, RAM e GPU em gráficos do último minuto.
