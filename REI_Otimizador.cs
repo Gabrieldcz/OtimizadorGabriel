@@ -701,13 +701,17 @@ $o | ConvertTo-Json -Depth 4 -Compress
         public static void SysMain(string id) { Core.SetServico(id, "SysMain", 4); } // Superfetch
 
         // ===== Limpeza (apaga de verdade; não tem desfazer) =====
+        static void Resumo(string id, long bytes)
+        {
+            if (Est != null) Est.Resumo[id] = "Liberou " + Core.MB(bytes) + " em " + DateTime.Now.ToString("dd/MM HH:mm");
+        }
         public static void LimparTemp(string id)
         {
             if (Core.Simular) { Core.Log("   [simulação] limparia temporários"); return; }
             long t = 0;
             t += Core.LimparConteudo(Path.GetTempPath());
             t += Core.LimparConteudo(@"C:\Windows\Temp");
-            Core.Log(Core.Simular ? "   [simulação] limparia temporários" : "   temporários limpos: " + Core.MB(t) + " liberados");
+            Core.Log("   temporários limpos: " + Core.MB(t) + " liberados"); Resumo(id, t);
         }
         public static void LimparUpdate(string id)
         {
@@ -715,14 +719,14 @@ $o | ConvertTo-Json -Depth 4 -Compress
             Core.Run("net.exe", "stop wuauserv", 30000); Core.Run("net.exe", "stop bits", 30000);
             long t = Core.LimparConteudo(@"C:\Windows\SoftwareDistribution\Download");
             Core.Run("net.exe", "start wuauserv", 30000); Core.Run("net.exe", "start bits", 30000);
-            Core.Log("   cache do Windows Update limpo: " + Core.MB(t) + " liberados");
+            Core.Log("   cache do Windows Update limpo: " + Core.MB(t) + " liberados"); Resumo(id, t);
         }
         public static void LimparPrefetchDns(string id)
         {
             if (Core.Simular) { Core.Log("   [simulação] limparia prefetch e cache de DNS"); return; }
             long t = Core.LimparConteudo(@"C:\Windows\Prefetch");
             Core.Run("ipconfig.exe", "/flushdns", 15000);
-            Core.Log("   prefetch limpo (" + Core.MB(t) + ") e cache de DNS zerado");
+            Core.Log("   prefetch limpo (" + Core.MB(t) + ") e cache de DNS zerado"); Resumo(id, t);
         }
         public static void LimparLixeiraThumbs(string id)
         {
@@ -731,7 +735,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
             long t = 0;
             string thumbs = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Microsoft\Windows\Explorer");
             if (Directory.Exists(thumbs)) foreach (var f in Directory.GetFiles(thumbs, "thumbcache_*.db")) { try { long s = new FileInfo(f).Length; File.Delete(f); t += s; } catch { } }
-            Core.Log("   lixeira esvaziada e cache de miniaturas limpo (" + Core.MB(t) + ")");
+            Core.Log("   lixeira esvaziada e cache de miniaturas limpo (" + Core.MB(t) + ")"); Resumo(id, t);
         }
 
         public static void Rede(string id)
