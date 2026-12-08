@@ -587,7 +587,7 @@ namespace REIOtimizador
         {
             var p = paginas["inicializacao"];
             p.SuspendLayout();
-            foreach (var x in linhasApp) { p.Controls.Remove(x); x.Dispose(); }
+            foreach (var x in linhasApp) { p.Controls.Remove(x); x.Dispose(); if (x.App.Icone != null) x.App.Icone.Dispose(); }
             linhasApp.Clear();
             foreach (var a in l)
             {
