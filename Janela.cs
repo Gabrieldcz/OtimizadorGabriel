@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -33,8 +34,8 @@ namespace REIOtimizador
         string atual;
 
         // início
-        Ficha fichaPc; Cartao cPc, cSit, cBios; Label lblAtivas, lblSitInfo, lblBios, lblUmClique, lblAoVivo;
-        Medidor medidor; Grafico gCpu, gRam, gGpu;
+        FichaPc fichaPc; string[][] linhasPc = new string[0][]; Cartao cPc, cSit, cBios; Label lblBios, lblUmClique, lblAoVivo;
+        PainelNivel nivel; Grafico gCpu, gRam, gGpu;
         Bloco bRecomendado, bJogos, bMaximo, bCompleta;
         // teste
         Cartao cComo, cRes; TextBox txtJogo; Botao btnEscolher, btnLimparJogo, btnAntes, btnDepois, btnCancelar; Label lblComo, lblJogo, lblAviso; ListView lvRes;
@@ -295,15 +296,13 @@ namespace REIOtimizador
             var p = paginas["inicio"];
             p.AutoScroll = true;
             cPc = new Cartao("Seu PC");
-            fichaPc = new Ficha { Location = new Point(Tema.P(16), Tema.P(38)), LarguraChave = 70 };
-            fichaPc.Linhas = new[] { new[] { "", "Analisando as peças e configurações do PC…" } };
+            fichaPc = new FichaPc { Location = new Point(Tema.P(16), Tema.P(40)) };
+            fichaPc.Pecas.Add(new FichaPc.Peca { Icone = "\uE9F5", Nome = "Analisando", Valor = "Lendo as peças e configurações do PC…" });
             cPc.Controls.Add(fichaPc);
 
             cSit = new Cartao("Nível de otimização");
-            medidor = new Medidor { Rotulo = "otimizado" };
-            lblAtivas = Rotulo("–", Tema.CorpoB, Tema.Texto, false); lblAtivas.TextAlign = ContentAlignment.MiddleCenter;
-            lblSitInfo = Rotulo("", Tema.Pequena, Tema.Suave, false); lblSitInfo.AutoEllipsis = false; lblSitInfo.TextAlign = ContentAlignment.TopCenter;
-            cSit.Controls.AddRange(new Control[] { medidor, lblAtivas, lblSitInfo });
+            nivel = new PainelNivel { Location = new Point(Tema.P(16), Tema.P(40)) };
+            cSit.Controls.Add(nivel);
 
             // monitor ao vivo (atualiza a cada segundo)
             lblAoVivo = Rotulo("DESEMPENHO AO VIVO", Tema.PequenaB, Tema.Suave);
@@ -357,15 +356,13 @@ namespace REIOtimizador
             int x0 = p.Padding.Left, w = p.ClientSize.Width - p.Padding.Horizontal, gap = Tema.P(16);
             if (w < 100) return;
             int oy = p.AutoScrollPosition.Y, y = p.Padding.Top + oy;
-            int hTopo = Tema.P(276);
-            int wSit = Math.Max(Tema.P(250), w * 30 / 100);
+            int wSit = Math.Max(Tema.P(250), w * 30 / 100), wPc = w - wSit - gap;
+            // os dois cartões do topo têm a altura do que tiver mais conteúdo (nada é cortado)
+            int hTopo = Math.Max(Tema.P(250), Tema.P(40) + Tema.P(16) + Math.Max(nivel.AlturaPara(wSit - Tema.P(32)), fichaPc.AlturaPara(wPc - Tema.P(32))));
             cSit.SetBounds(x0, y, wSit, hTopo);
-            int lado = Tema.P(150);
-            medidor.SetBounds((wSit - lado) / 2, Tema.P(34), lado, lado);
-            lblAtivas.SetBounds(Tema.P(12), medidor.Bottom - Tema.P(14), wSit - Tema.P(24), Tema.P(22));
-            lblSitInfo.SetBounds(Tema.P(16), lblAtivas.Bottom + Tema.P(6), wSit - Tema.P(32), hTopo - lblAtivas.Bottom - Tema.P(12));
-            cPc.SetBounds(x0 + wSit + gap, y, w - wSit - gap, hTopo);
-            fichaPc.Size = new Size(cPc.Width - Tema.P(32), cPc.Height - Tema.P(46));
+            nivel.Size = new Size(wSit - Tema.P(32), hTopo - Tema.P(40) - Tema.P(12));
+            cPc.SetBounds(x0 + wSit + gap, y, wPc, hTopo);
+            fichaPc.Size = new Size(wPc - Tema.P(32), hTopo - Tema.P(40) - Tema.P(12));
             y += hTopo + Tema.P(22);
 
             lblAoVivo.Location = new Point(x0, y); y += Tema.P(24);
@@ -1171,17 +1168,59 @@ namespace REIOtimizador
             if (an.Vbs == 2) l.Add(new[] { "VBS", "LIGADO — custa desempenho" + (an.Hypervisor ? " (hipervisor ativo)" : ""), "!" });
             else if (an.Vbs == 0) l.Add(new[] { "VBS", "desligado" });
             if (an.Fraco) l.Add(new[] { "Perfil", "PC mais fraco: as otimizações mais leves de interface já vêm no Recomendado", "!" });
-            fichaPc.Linhas = l.ToArray(); fichaPc.Invalidate();
+            linhasPc = l.ToArray();
+            MontarFichaPc(v);
             gGpu.Detalhe = v(an.GpuNome); gCpu.Detalhe = an.Nucleos > 0 ? an.Nucleos + " núcleos / " + an.Threads + " threads" : gCpu.Detalhe;
             cBios.Visible = an.Recomendacoes.Any(r => !r.StartsWith("PC detectado"));
             lblBios.Text = string.Join("\n", an.Recomendacoes.Where(r => !r.StartsWith("PC detectado")).Select(r => "•  " + r));
             LayoutInicio();
         }
 
+        // ficha visual: valor principal em destaque e o detalhe ao lado
+        void MontarFichaPc(Func<string, string> v)
+        {
+            var ps = new List<FichaPc.Peca>();
+            Action<string, string, string, string, Color?> add = (ic, nome, valor, det, cor) => ps.Add(new FichaPc.Peca { Icone = ic, Nome = nome, Valor = valor, Detalhe = det, Cor = cor });
+            string cpu = Regex.Replace(v(an.Cpu), @"\s+(\d+-Core\s+)?Processor\b|\(R\)|\(TM\)|\s+CPU\b", "").Replace("  ", " ").Trim();
+            add("\uE950", "Processador", cpu, an.Nucleos > 0 ? an.Nucleos + " núcleos · " + an.Threads + " threads" : null, null);
+            add("\uE7F4", "Placa de vídeo", v(an.GpuNome), string.IsNullOrEmpty(an.GpuDriver) ? null : "driver " + an.GpuDriver, null);
+            string ram = an.RamGB > 0 ? an.RamTexto : "não identificada", ramDet = null;
+            int ia = ram.IndexOf(" a "); if (ia > 0) { ramDet = ram.Substring(ia + 3).Replace("(1 pente(s))", "(1 pente)").Replace("pente(s)", "pentes").Replace(" (", " · ").Replace(")", ""); ram = ram.Substring(0, ia); }
+            add("\uE964", "Memória RAM", ram, ramDet, null);
+            add("\uE977", "Placa-mãe", v(an.Placa), string.IsNullOrEmpty(an.Bios) || an.Bios == "?" ? null : "BIOS " + an.Bios, null);
+            // "Modelo (SSD, 477 GB)" vira valor "Modelo" e detalhe "SSD · 477 GB"; "Tipo - Placa (1 Gbps)" vira "Placa" e "Tipo · 1 Gbps"
+            Func<string, string[]> partir = t =>
+            {
+                string pre = null, det = null; var m = Regex.Match(t, @"^(.*?)\s*\(([^()]*)\)\s*$");
+                if (m.Success) { t = m.Groups[1].Value; det = m.Groups[2].Value.Replace(", ", " · "); }
+                int h = t.IndexOf(" - "); if (h > 0 && h < 20) { pre = t.Substring(0, h); t = t.Substring(h + 3); }
+                return new[] { t.Trim(), string.Join(" · ", new[] { pre, det }.Where(z => !string.IsNullOrEmpty(z))) };
+            };
+            Func<int, string, string, string> mais = (n, um, varios) => n <= 1 ? null : "+" + (n - 1) + " " + (n == 2 ? um : varios);
+            Func<string, string, string> juntar = (a, b) => string.Join(" · ", new[] { a, b }.Where(z => !string.IsNullOrEmpty(z)));
+            if (an.Discos.Count > 0) { var d = partir(an.Discos[0]); add("\uEDA2", "Armazenamento", d[0], juntar(d[1], mais(an.Discos.Count, "disco", "discos")), null); }
+            else add("\uEDA2", "Armazenamento", "não identificado", null, null);
+            if (an.Redes.Count > 0)
+            {
+                var r = partir(an.Redes[0]);
+                bool wifi = an.Redes[0].IndexOf("Wi-Fi", StringComparison.OrdinalIgnoreCase) >= 0 || an.Redes[0].IndexOf("Wireless", StringComparison.OrdinalIgnoreCase) >= 0;
+                add(wifi ? "\uE701" : "\uE839", "Rede", r[0], juntar(r[1], mais(an.Redes.Count, "rede", "redes")), null);
+            }
+            else add("\uE839", "Rede", "nenhuma conectada", null, null);
+            string win = v(an.Windows).Replace("Microsoft ", ""), winDet = null;
+            var mb = Regex.Match(win, @"\s*\((build [^)]+)\)"); if (mb.Success) { winDet = mb.Groups[1].Value; win = win.Remove(mb.Index, mb.Length); }
+            add("\uE770", "Sistema", win, winDet, null);
+            add("\uE945", "Plano de energia", v(an.Plano), an.Notebook ? "notebook" : null, null);
+            if (an.Vbs == 2) add("\uEA18", "Segurança (VBS)", "Ligada", "custa desempenho" + (an.Hypervisor ? " · hipervisor ativo" : ""), Tema.Destaque);
+            else if (an.Vbs == 0) add("\uEA18", "Segurança (VBS)", "Desligada", "sem custo de desempenho", Tema.Verde);
+            if (an.Fraco) add("\uE9D9", "Perfil", "PC mais fraco", "o Recomendado já inclui as otimizações leves", Tema.Destaque);
+            fichaPc.Pecas = ps; fichaPc.Invalidate();
+        }
+
         string TextoPc()
         {
             var sb = new StringBuilder();
-            foreach (var l in fichaPc.Linhas) sb.AppendLine(l[0].PadRight(9) + l[1]);
+            foreach (var l in linhasPc) sb.AppendLine(l[0].PadRight(9) + l[1]);
             return sb.ToString();
         }
 
@@ -1203,16 +1242,19 @@ namespace REIOtimizador
                 menu[cat].Invalidate();
             }
             int total = itens.Count(i => !i.Acao && i.Motivo == null), ativas = itens.Count(i => !i.Acao && i.Motivo == null && est.Ativos.Contains(i.Id));
-            lblAtivas.Text = ativas + " de " + total + " otimizações ativas";
-            medidor.Valor = total == 0 ? 0 : (float)ativas / total;
-            var info2 = new List<string>();
-            if (ativas == 0) info2.Add("Nada otimizado ainda. Use um dos botões abaixo ou entre nas categorias do menu.");
-            else if (ativas == total) info2.Add("Tudo que se aplica a este PC está ativo.");
-            if (est.ReinicioPendente) info2.Add("Reinício pendente para concluir algumas mudanças.");
-            if (est.Fase == "aguardando_reboot") info2.Add("Falta o teste DEPOIS (página Teste de desempenho).");
-            else if (est.Fase == "concluido" && est.SistemaDepois.Count > 0) info2.Add("Teste antes × depois concluído: veja em Teste de desempenho.");
-            info2.Add("Backup: " + Core.Backup.Count + " valor(es) original(is) guardado(s).");
-            lblSitInfo.Text = string.Join("\n\n", info2);
+            nivel.Contador = ativas + " de " + total + " otimizações ativas";
+            nivel.Valor = total == 0 ? 0 : (float)ativas / total;
+            var av = new List<KeyValuePair<string, Color>>();
+            Action<string, Color> aviso = (t, c) => av.Add(new KeyValuePair<string, Color>(t, c));
+            if (ativas == 0) aviso("Nada otimizado ainda. Use a otimização com 1 clique abaixo ou entre nas categorias do menu.", Tema.Suave);
+            else if (ativas == total) aviso("Tudo que se aplica a este PC está ativo.", Tema.Verde);
+            else aviso("Faltam " + (total - ativas) + " otimização(ões) que se aplicam a este PC.", Tema.Destaque);
+            if (est.ReinicioPendente) aviso("Reinício pendente para concluir algumas mudanças.", Tema.Amarelo);
+            if (est.Fase == "aguardando_reboot") aviso("Falta o teste DEPOIS (página Teste de desempenho).", Tema.Amarelo);
+            else if (est.Fase == "concluido" && est.SistemaDepois.Count > 0) aviso("Teste antes × depois concluído: veja em Teste de desempenho.", Tema.Verde);
+            aviso("Backup: " + Core.Backup.Count + " valor(es) original(is) guardado(s).", Tema.Suave);
+            nivel.Avisos = av; nivel.Invalidate();
+            LayoutInicio();
             cSit.Invalidate();
             faixa.Visible = est.ReinicioPendente;
             foreach (var b in new Control[] { btnAcaoA, btnAcaoB, bRecomendado, bJogos, bMaximo, bCompleta, btnAntes, btnDepois, btnDesfazerTudo, btnPonto, btnReiniciar })

@@ -713,4 +713,94 @@ namespace REIOtimizador
             Tema.Interruptor(g, rBotao, pos, hb, Enabled && !ocupada);
         }
     }
+
+    // cartão "Nível de otimização" desenhado por inteiro (nada sobreposto): anel, contador e avisos com bolinha colorida
+    public class PainelNivel : Desenhado
+    {
+        float alvo, atual;
+        public string Contador = "–";
+        public List<KeyValuePair<string, Color>> Avisos = new List<KeyValuePair<string, Color>>();
+        public float Valor { get { return alvo; } set { alvo = Math.Max(0, Math.Min(1, value)); Animar(); } }
+        protected override bool Animacao()
+        {
+            bool a = base.Animacao();
+            bool b = Rumo(ref atual, alvo, Math.Max(0.004f, Math.Abs(alvo - atual) * 0.12f));
+            return a || b;
+        }
+        int Lado { get { return Tema.P(132); } }
+        const TextFormatFlags QUEBRA = TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
+        public int AlturaPara(int largura)
+        {
+            int h = Lado + Tema.P(4) + Tema.P(24) + Tema.P(8);
+            foreach (var av in Avisos) h += TextRenderer.MeasureText(av.Key, Tema.Pequena, new Size(Math.Max(10, largura - Tema.P(18)), 2000), QUEBRA).Height + Tema.P(7);
+            return h;
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = Preparar(e);
+            float lado = Lado, esp = Tema.P(11);
+            var r = new RectangleF((Width - lado) / 2f + esp / 2, esp / 2, lado - esp, lado - esp);
+            using (var pen = new Pen(Tema.Trilho, esp) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawArc(pen, r, 135, 270);
+            if (atual > 0.002f)
+            {
+                Color fim = atual >= 0.999f ? Tema.Verde : Tema.DestaqueHover;
+                using (var br = new LinearGradientBrush(new RectangleF(r.X - esp, r.Y - esp, r.Width + 2 * esp, r.Height + 2 * esp), Tema.Destaque, fim, 0f))
+                using (var pen = new Pen(br, esp) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                    g.DrawArc(pen, r, 135, 270 * atual);
+            }
+            string num = ((int)Math.Round(atual * 100)) + "%";
+            var tam = TextRenderer.MeasureText(num, Tema.Grande, Size.Empty, TextFormatFlags.NoPadding);
+            int cy = (int)(r.Y + r.Height / 2) - Tema.P(6);
+            TextRenderer.DrawText(g, num, Tema.Grande, new Rectangle(0, cy - tam.Height / 2, Width, tam.Height), Tema.Texto, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, "otimizado", Tema.Pequena, new Rectangle(0, cy + tam.Height / 2 + Tema.P(2), Width, Tema.P(18)), Tema.Suave, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+            int y = (int)lado + Tema.P(4);
+            Tema.Texto1(g, Contador, Tema.CorpoB, new Rectangle(0, y, Width, Tema.P(24)), Tema.Texto, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            y += Tema.P(24) + Tema.P(8);
+            foreach (var av in Avisos)
+            {
+                int d = Tema.P(7);
+                using (var b = new SolidBrush(av.Value)) g.FillEllipse(b, Tema.P(2), y + Tema.P(5), d, d);
+                var rt = new Rectangle(Tema.P(18), y, Width - Tema.P(18), 2000);
+                int h = TextRenderer.MeasureText(av.Key, Tema.Pequena, new Size(rt.Width, 2000), QUEBRA).Height;
+                TextRenderer.DrawText(g, av.Key, Tema.Pequena, new Rectangle(rt.X, y, rt.Width, h), Tema.Misturar(Tema.Suave, Tema.Texto, 0.25f), QUEBRA);
+                y += h + Tema.P(7);
+            }
+        }
+    }
+
+    // cartão "Seu PC": cada peça numa ficha com ícone, nome da peça, valor e detalhe (2 colunas quando cabe)
+    public class FichaPc : Desenhado
+    {
+        public class Peca { public string Icone, Nome, Valor, Detalhe; public Color? Cor; }
+        public List<Peca> Pecas = new List<Peca>();
+        public int Colunas { get { return Width >= Tema.P(560) ? 2 : 1; } }
+        public int AlturaLinha { get { return Tema.P(64); } }
+        public int AlturaPara(int largura)
+        {
+            int cols = largura >= Tema.P(560) ? 2 : 1;
+            return (Pecas.Count + cols - 1) / cols * AlturaLinha;
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = Preparar(e);
+            int cols = Colunas, gap = Tema.P(20), cw = (Width - gap * (cols - 1)) / cols, rh = AlturaLinha, ti = Tema.P(32);
+            for (int i = 0; i < Pecas.Count; i++)
+            {
+                var p = Pecas[i];
+                int x = (i % cols) * (cw + gap), y = (i / cols) * rh;
+                if (i / cols > 0) using (var pen = new Pen(Tema.Misturar(Tema.Painel, Tema.Linha, 0.7f))) g.DrawLine(pen, x, y, x + cw, y);
+                Color cor = p.Cor ?? Tema.Destaque;
+                var ri = new RectangleF(x, y + Tema.P(10), ti, ti);
+                using (var pa = Tema.Arredondado(ri, Tema.P(8))) using (var b = new SolidBrush(Tema.Misturar(Tema.Painel, cor, 0.14f))) g.FillPath(b, pa);
+                if (Tema.TemIcones && !string.IsNullOrEmpty(p.Icone))
+                    TextRenderer.DrawText(g, p.Icone, Tema.Icone, Rectangle.Round(ri), cor, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+                int xt = x + ti + Tema.P(12), wt = x + cw - xt, yt = y + Tema.P(7);
+                // nome da peça, valor em destaque e o detalhe numa linha própria (nada disputa espaço)
+                Tema.Texto1(g, p.Nome.ToUpperInvariant(), Tema.PequenaB, new Rectangle(xt, yt, wt, Tema.P(16)), Tema.Suave, TextFormatFlags.VerticalCenter);
+                Tema.Texto1(g, p.Valor, Tema.CorpoB, new Rectangle(xt, yt + Tema.P(16), wt, Tema.P(22)), p.Cor ?? Tema.Texto, TextFormatFlags.VerticalCenter);
+                if (!string.IsNullOrEmpty(p.Detalhe))
+                    Tema.Texto1(g, p.Detalhe, Tema.Pequena, new Rectangle(xt, yt + Tema.P(38), wt, Tema.P(17)), Tema.Suave, TextFormatFlags.VerticalCenter);
+            }
+        }
+    }
 }
