@@ -185,6 +185,7 @@ namespace REIOtimizador
             {
                 var p = new Panel { Dock = DockStyle.Fill, BackColor = Tema.Fundo, Visible = false, Padding = new Padding(Tema.P(28), Tema.P(4), Tema.P(28), Tema.P(20)) };
                 paginas[pg[0]] = p; corpo.Controls.Add(p);
+                Tema.Escurecer(p); // barra de rolagem escura quando a página precisa rolar
                 if (Catalogo.Ordem.Contains(pg[0])) { var cat = pg[0]; p.Resize += (s, e) => LayoutCartoes(cat); }
             }
         }
@@ -629,11 +630,25 @@ namespace REIOtimizador
                 using (var b = new SolidBrush(Tema.Trilho)) e.Graphics.FillRectangle(b, e.Bounds);
                 TextRenderer.DrawText(e.Graphics, e.Header.Text, Tema.PequenaB, e.Bounds, Tema.Suave, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.LeftAndRightPadding);
             };
+            lvRes.SmallImageList = new ImageList { ImageSize = new Size(1, Tema.P(30)) }; // só para as linhas ficarem mais altas
             lvRes.DrawSubItem += (s, e) =>
             {
-                using (var b = new SolidBrush(Tema.Painel)) e.Graphics.FillRectangle(b, e.Bounds);
-                var col = e.Item.UseItemStyleForSubItems ? e.Item.ForeColor : e.SubItem.ForeColor;
-                TextRenderer.DrawText(e.Graphics, e.SubItem.Text, e.Item.UseItemStyleForSubItems && e.ColumnIndex == 0 ? Tema.PequenaB : Tema.Corpo, e.Bounds, col, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.LeftAndRightPadding | TextFormatFlags.EndEllipsis);
+                bool grupo = e.Item.UseItemStyleForSubItems;
+                Color fundo = grupo ? Tema.Painel : e.ItemIndex % 2 == 0 ? Tema.Painel : Tema.Misturar(Tema.Painel, Tema.PainelHover, 0.55f);
+                using (var b = new SolidBrush(fundo)) e.Graphics.FillRectangle(b, e.Bounds);
+                var col = grupo ? e.Item.ForeColor : e.SubItem.ForeColor;
+                string t = e.SubItem.Text;
+                if (e.ColumnIndex == 3 && !grupo && t.Length > 0)
+                {
+                    // ganho como selo colorido
+                    var g = e.Graphics; g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                    var tam = TextRenderer.MeasureText(t, Tema.PequenaB);
+                    var r = new RectangleF(e.Bounds.X + Tema.P(6), e.Bounds.Y + (e.Bounds.Height - Tema.P(22)) / 2f, tam.Width + Tema.P(16), Tema.P(22));
+                    using (var p2 = Tema.Arredondado(r, Tema.P(11))) using (var b = new SolidBrush(Tema.Misturar(fundo, col, 0.18f))) g.FillPath(b, p2);
+                    TextRenderer.DrawText(g, t, Tema.PequenaB, Rectangle.Round(r), col, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+                    return;
+                }
+                TextRenderer.DrawText(e.Graphics, t, grupo && e.ColumnIndex == 0 ? Tema.PequenaB : Tema.Corpo, e.Bounds, col, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.LeftAndRightPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             };
             lvRes.DrawItem += (s, e) => { };
             Tema.Escurecer(lvRes);
