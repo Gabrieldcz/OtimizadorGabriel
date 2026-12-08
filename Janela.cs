@@ -66,6 +66,8 @@ namespace REIOtimizador
             Size = new Size(Math.Min(Tema.P(1200), area.Width), Math.Min(Tema.P(780), area.Height));
             MinimumSize = new Size(Math.Min(Tema.P(980), area.Width), Math.Min(Tema.P(620), area.Height));
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            // conferência visual: a janela abre fora da tela para não atrapalhar quem está usando o PC
+            if (captura != null) { StartPosition = FormStartPosition.Manual; Location = new Point(-Width - 4000, 0); ShowInTaskbar = false; }
 
             MontarEstrutura();
             MontarInicio();
