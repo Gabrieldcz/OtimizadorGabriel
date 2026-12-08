@@ -63,6 +63,7 @@ namespace REIOtimizador
     {
         public string Id, Titulo, Origem, Motivo, Categoria = "Sistema";
         public bool Reboot;
+        public bool Acao; // ação única (limpeza): não fica "ligada" e não tem desfazer
         public bool? Marcado; // null = padrão (marcado se não houver Motivo de pular); true/false força
         public Action Aplicar;
     }
@@ -561,7 +562,63 @@ $o | ConvertTo-Json -Depth 4 -Compress
     {
         public static Analise An;
         public static Estado Est;
-        public static List<string> RegrasTuner = new List<string>();
+        // regras do GameTuner por otimização (jogo, discord, jogosconhecidos), guardadas em disco
+        static Dictionary<string, List<string>> regras;
+        static string ArqRegras { get { return Path.Combine(Core.Base, "regras_tuner.json"); } }
+        static Dictionary<string, List<string>> Regras
+        {
+            get
+            {
+                if (regras == null)
+                {
+                    try { if (File.Exists(ArqRegras)) regras = Core.Json.Deserialize<Dictionary<string, List<string>>>(File.ReadAllText(ArqRegras)); } catch { }
+                    if (regras == null) regras = new Dictionary<string, List<string>>();
+                }
+                return regras;
+            }
+        }
+        static void Regra(string id, string r)
+        {
+            if (!Regras.ContainsKey(id)) Regras[id] = new List<string>();
+            if (!Regras[id].Contains(r)) Regras[id].Add(r);
+        }
+        public static int TotalRegras { get { return Regras.Values.Sum(l => l.Count); } }
+
+        // grava o .ini com todas as regras e reinicia o GameTuner; a tarefa de logon fica com quem tem regra
+        public static void AtualizarTuner(string id)
+        {
+            try { File.WriteAllText(ArqRegras, Core.Json.Serialize(Regras), Encoding.UTF8); } catch { }
+            if (Core.Simular) { Core.Log("   [simulação] GameTuner com " + TotalRegras + " regra(s)"); return; }
+            var ini = new StringBuilder("# Gerado pelo Otimizador Gabriel. Formato: exe;priority=;affinity=;pause=;resume_task=\r\n");
+            foreach (var r in Regras.Values.SelectMany(x => x).Distinct()) ini.Append(r).Append("\r\n");
+            try { File.WriteAllText(Core.Tool("REI_GameTuner.ini"), ini.ToString(), new UTF8Encoding(false)); } catch (Exception e) { Core.Log("   ERRO ao gravar regras do GameTuner: " + e.Message); }
+            foreach (var p in Process.GetProcessesByName("REI_GameTuner")) try { if (p.MainModule.FileName.StartsWith(Core.Bin, StringComparison.OrdinalIgnoreCase)) p.Kill(); } catch { }
+            if (TotalRegras == 0) return;
+            if (id != null) Core.Tarefa(id, "OtimizadorGabriel_GameTuner", Core.Tool("REI_GameTuner.exe"), "", 15, "Prioridade/afinidade do jogo e do Discord");
+            Thread.Sleep(500);
+            Core.RodarTarefa("OtimizadorGabriel_GameTuner");
+        }
+
+        // liga UMA otimização (usado pelos botões e pela otimização completa)
+        public static bool Ativar(Item it)
+        {
+            bool tinhaRegra = Regras.Remove(it.Id);
+            try { it.Aplicar(); }
+            catch (Exception e) { Core.Log("   ERRO: " + e.Message); return false; }
+            finally { if (tinhaRegra || Regras.ContainsKey(it.Id)) AtualizarTuner(Regras.ContainsKey(it.Id) ? it.Id : null); }
+            if (!it.Acao && !Est.Ativos.Contains(it.Id)) Est.Ativos.Add(it.Id);
+            Core.SalvarEstado(Est);
+            return true;
+        }
+
+        // desliga UMA otimização, voltando o que ela mudou
+        public static void Desativar(Item it)
+        {
+            Reverter.Item(it.Id);
+            if (Regras.Remove(it.Id)) AtualizarTuner(null);
+            Est.Ativos.Remove(it.Id);
+            Core.SalvarEstado(Est);
+        }
         const string HIGH_PERF = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c", BALANCED = "381b4222-f694-41f0-9685-ff5bb260df2e";
 
         static long MascaraTotal() { int t = Math.Min(An.Threads, 63); return t >= 63 ? long.MaxValue : (1L << t) - 1; }
@@ -756,7 +813,7 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
                 Core.Tarefa(id, "OtimizadorGabriel_HWiNFO", @"C:\Windows\System32\cmd.exe", "/c start \"\" \"" + An.HwinfoExe + "\"", 10, "Reabre o HWiNFO depois do jogo");
                 regra += ";pause=HWiNFO64.exe;resume_task=OtimizadorGabriel_HWiNFO";
             }
-            RegrasTuner.Add(regra);
+            Regra(id, regra);
             Core.Log("   regra do jogo: " + regra);
             string q = Core.PS("if (Get-NetQosPolicy -Name 'OtimizadorGabriel_Jogo_" + exe + "' -ErrorAction SilentlyContinue) { 'EXISTE' } elseif (-not $" + (Core.Simular ? "true" : "false") + ") { New-NetQosPolicy -Name 'OtimizadorGabriel_Jogo_" + exe + "' -AppPathNameMatchCondition '" + exe + "' -DSCPAction 46 -NetworkProfile All | Out-Null; 'CRIADA' } else { 'SIM' }", 30000).Trim();
             if (q.Contains("CRIADA")) Core.Registrar(new Mudanca { Item = id, Tipo = "qos", Alvo = "OtimizadorGabriel_Jogo_" + exe, Nome = "qos" });
@@ -789,23 +846,17 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
             }
             string regra = "Discord.exe;priority=belownormal";
             if (UsaAfinidade()) regra += string.Format(";affinity=0x{0:X}", MascaraNucleoGpu());
-            RegrasTuner.Add(regra);
+            Regra(id, regra);
             Core.Log("   regra do Discord: " + regra);
         }
 
         public static void Residentes(string id)
         {
             // timer 0,5 ms (Gemini) — sempre
-            Core.Tarefa(id, "OtimizadorGabriel_Timer", Core.Tool("REI_Timer05.exe"), "", 5, "Timer do Windows em 0,5 ms");
-            Core.RodarTarefa("OtimizadorGabriel_Timer");
-            if (RegrasTuner.Count > 0)
+            if (Core.TemTool("REI_Timer05.exe"))
             {
-                var ini = new StringBuilder("# Gerado pelo Otimizador Gabriel. Formato: exe;priority=;affinity=;pause=;resume_task=\r\n");
-                foreach (var r in RegrasTuner) ini.Append(r).Append("\r\n");
-                if (!Core.Simular) File.WriteAllText(Core.Tool("REI_GameTuner.ini"), ini.ToString(), new UTF8Encoding(false));
-                Core.Tarefa(id, "OtimizadorGabriel_GameTuner", Core.Tool("REI_GameTuner.exe"), "", 15, "Prioridade/afinidade do jogo e do Discord");
-                if (!Core.Simular) { foreach (var p in Process.GetProcessesByName("REI_GameTuner")) try { if (p.MainModule.FileName.StartsWith(Core.Bin, StringComparison.OrdinalIgnoreCase)) p.Kill(); } catch { } Thread.Sleep(500); }
-                Core.RodarTarefa("OtimizadorGabriel_GameTuner");
+                Core.Tarefa(id, "OtimizadorGabriel_Timer", Core.Tool("REI_Timer05.exe"), "", 5, "Timer do Windows em 0,5 ms");
+                Core.RodarTarefa("OtimizadorGabriel_Timer");
             }
             Core.Tarefa(id, "OtimizadorGabriel_Guardiao", Path.Combine(Core.Base, "OtimizadorGabriel.exe"), "--guardiao", 60, "Reaplica as otimizações a cada logon");
         }
@@ -879,7 +930,7 @@ $r -join ','", 30000).Trim();
             {
                 string exe = g[0];
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\" + exe + @"\PerfOptions", "CpuPriorityClass", "DWord", "3", false);
-                RegrasTuner.Add(exe + ";priority=high" + (aff != 0 ? string.Format(";affinity=0x{0:X}", aff) : ""));
+                Regra(id, exe + ";priority=high" + (aff != 0 ? string.Format(";affinity=0x{0:X}", aff) : ""));
                 if (JOGOS_QOS.Contains(exe))
                 {
                     string nm = "OtimizadorGabriel_Jogo_" + Regex.Replace(exe, "[^a-zA-Z0-9]", "");
@@ -1529,14 +1580,14 @@ $r -join ','", 30000).Trim();
                         Core.Log("Ponto de restauração: " + (r.Contains("OK") ? "criado" : "não criado (" + r.Trim() + ") - o backup próprio do app continua valendo"));
                     }
                     // ---------- OTIMIZAÇÕES (35 -> 85%)
-                    Otim.RegrasTuner.Clear(); est.Aplicados.Clear(); est.Pulados.Clear();
+                    est.Aplicados.Clear(); est.Pulados.Clear();
                     for (int i = 0; i < marcados.Count; i++)
                     {
                         var it = marcados[i];
                         Progresso(35 + 50 * i / Math.Max(1, marcados.Count), "Otimizando: " + it.Titulo);
                         Core.Log("> " + it.Titulo);
                         if (it.Id == "jogo" && est.JogoExe == null) { Core.Log("   (sem jogo escolhido: pulado)"); est.Pulados.Add(it.Titulo); continue; }
-                        try { it.Aplicar(); est.Aplicados.Add(it.Titulo); } catch (Exception e) { Core.Log("   ERRO: " + e.Message); est.Pulados.Add(it.Titulo); }
+                        if (Otim.Ativar(it)) est.Aplicados.Add(it.Titulo); else est.Pulados.Add(it.Titulo);
                     }
                     est.Pulados.AddRange(desmarcados);
                     Progresso(85, "Otimizações aplicadas.");
