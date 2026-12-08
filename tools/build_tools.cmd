@@ -1,0 +1,18 @@
+@echo off
+rem Compila as ferramentas de medição em C++ (MinGW-w64 g++).
+rem -static embute libstdc++/libgcc/libwinpthread no .exe: sem isso, em outro PC
+rem o Windows mostra "libwinpthread-1.dll não foi encontrado" a cada teste.
+cd /d %~dp0
+set F=-O2 -std=c++17 -static -s
+set L=-ladvapi32 -luser32 -lpsapi -ltdh -lole32
+g++ %F% REI_Bench.cpp     -o REI_Bench.exe     -ld3d11 -ld3dcompiler %L% || goto erro
+g++ %F% REI_DpcIsr.cpp    -o REI_DpcIsr.exe    %L% || goto erro
+g++ %F% REI_FrameCap.cpp  -o REI_FrameCap.exe  %L% || goto erro
+g++ %F% REI_GameTuner.cpp -o REI_GameTuner.exe -mwindows %L% || goto erro
+g++ %F% REI_NvDrs.cpp     -o REI_NvDrs.exe     %L% || goto erro
+g++ %F% REI_Timer05.cpp   -o REI_Timer05.exe   -mwindows -lwinmm %L% || goto erro
+echo Ferramentas compiladas.
+exit /b 0
+:erro
+echo ERRO ao compilar as ferramentas.
+exit /b 1

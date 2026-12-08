@@ -26,5 +26,5 @@ Baixe a versão pronta em **[Releases](../../releases)**.
 
 Fonte principal: `REI_Otimizador.cs` (C# / .NET Framework 4.8). As ferramentas de medição em C++ ficam em `tools/` e entram no executável como recurso.
 
-1. Compile cada `tools/*.cpp` para `tools/*.exe` (MinGW g++ ou MSVC).
+1. Rode `tools/build_tools.cmd` (MinGW-w64 g++). Ele compila com `-static`, então as ferramentas não dependem de nenhuma DLL que só existe no PC de quem compilou.
 2. Rode `build.cmd`.
