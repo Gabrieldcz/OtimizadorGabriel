@@ -607,4 +607,63 @@ namespace REIOtimizador
             TextRenderer.DrawText(g, Texto, Tema.Pequena, new Rectangle(x, Tema.P(36), Width - x - Tema.P(14), Height - Tema.P(42)), Tema.Suave, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
         }
     }
+
+    // linha da página Inicialização: ícone do programa, nome, quem fez / de onde abre e o interruptor
+    public class LinhaApp : Desenhado
+    {
+        public AppInicio App;
+        public event Action<LinhaApp> Alternar;
+        float pos, hb; bool hoverBotao, ocupada; Rectangle rBotao;
+        public LinhaApp(AppInicio a) { App = a; pos = a.Ligado ? 1 : 0; Height = Tema.P(60); }
+        public bool Ocupada { get { return ocupada; } set { ocupada = value; Animar(); } }
+        public void Atualizar() { Animar(); }
+        protected override bool Animacao()
+        {
+            bool a = base.Animacao();
+            bool b = Rumo(ref hb, hoverBotao && Enabled && !ocupada ? 1f : 0f, 0.14f);
+            bool c = Rumo(ref pos, App.Ligado ? 1f : 0f, 0.09f);
+            return a || b || c;
+        }
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            var alvo = rBotao; alvo.Inflate(Tema.P(8), Tema.P(8));
+            bool h = alvo.Contains(e.Location);
+            if (h != hoverBotao) { hoverBotao = h; Cursor = h ? Cursors.Hand : Cursors.Default; Animar(); }
+            base.OnMouseMove(e);
+        }
+        protected override void OnMouseLeave(EventArgs e) { hoverBotao = false; base.OnMouseLeave(e); }
+        protected override void OnMouseClick(MouseEventArgs e)
+        {
+            var alvo = rBotao; alvo.Inflate(Tema.P(8), Tema.P(8));
+            if (e.Button == MouseButtons.Left && alvo.Contains(e.Location) && Enabled && !ocupada && Alternar != null) Alternar(this);
+            base.OnMouseClick(e);
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = Preparar(e);
+            int pad = Tema.P(14);
+            var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+            using (var p = Tema.Arredondado(r, Tema.P(8)))
+            {
+                using (var b = new SolidBrush(Tema.Misturar(Tema.Painel, Tema.PainelHover, hv))) g.FillPath(b, p);
+                using (var pen = new Pen(Tema.Misturar(Tema.Linha, Tema.Misturar(Tema.Linha, Tema.Destaque, 0.5f), hv))) g.DrawPath(pen, p);
+            }
+            int ti = Tema.P(32), yi = (Height - ti) / 2;
+            if (App.Icone != null) { g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.DrawImage(App.Icone, new Rectangle(pad, yi, ti, ti)); }
+            else
+            {
+                using (var p = Tema.Arredondado(new RectangleF(pad, yi, ti, ti), Tema.P(6))) using (var b = new SolidBrush(Tema.Trilho)) g.FillPath(b, p);
+                if (Tema.TemIcones) TextRenderer.DrawText(g, "\uE7C3", Tema.Icone, new Rectangle(pad, yi, ti, ti), Tema.Suave, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+            }
+            rBotao = new Rectangle(Width - pad - Tema.P(44), Height / 2 - Tema.P(11), Tema.P(44), Tema.P(22));
+            int x = pad + ti + Tema.P(14), wTxt = rBotao.X - x - Tema.P(110);
+            Tema.Texto1(g, App.Nome, Tema.CorpoB, new Rectangle(x, Height / 2 - Tema.P(20), wTxt, Tema.P(21)), App.Ligado ? Tema.Texto : Tema.Suave);
+            string det = (App.Empresa ?? "editor desconhecido") + "   •   " + App.Origem;
+            Tema.Texto1(g, det, Tema.Pequena, new Rectangle(x, Height / 2 + Tema.P(2), wTxt, Tema.P(18)), Tema.Suave);
+            string sit = ocupada ? "Mudando…" : App.Ligado ? "Abre com o Windows" : "Desligado";
+            Color cs = ocupada ? Tema.Destaque : App.Ligado ? Tema.Verde : Tema.Suave;
+            Tema.Texto1(g, sit, Tema.PequenaB, new Rectangle(rBotao.X - Tema.P(130), Height / 2 - Tema.P(9), Tema.P(120), Tema.P(18)), cs, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+            Tema.Interruptor(g, rBotao, pos, hb, Enabled && !ocupada);
+        }
+    }
 }

@@ -50,6 +50,7 @@ namespace REIOtimizador
             new[] { Catalogo.INT, Catalogo.INT, "", "Animações e efeitos do Windows." },
             new[] { Catalogo.SIS, Catalogo.SIS, "", "Serviços, telemetria e recursos que pesam." },
             new[] { Catalogo.LIMP, Catalogo.LIMP, "", "Apaga arquivos inúteis. Não tem desfazer." },
+            new[] { "inicializacao", "Inicialização", "", "Programas que abrem sozinhos com o Windows." },
             new[] { "teste", "Teste de desempenho", "", "Mede antes e depois para mostrar o ganho real." },
             new[] { "registro", "Backup e registro", "", "Desfazer tudo, ponto de restauração e o que o app fez." } };
 
@@ -75,6 +76,7 @@ namespace REIOtimizador
             MontarInicio();
             MontarTeste();
             MontarRegistro();
+            MontarInicializacao();
             Ir("inicio");
 
             Core.OnLog = s => { try { BeginInvoke(new Action(() => { if (txtLog.TextLength > 400000) txtLog.Clear(); txtLog.AppendText(s + "\r\n"); })); } catch { } };
@@ -117,7 +119,7 @@ namespace REIOtimizador
             int y = Tema.P(84);
             foreach (var pg in Paginas)
             {
-                if (pg[0] == "teste") { y += Tema.P(10); var sep = new Panel { BackColor = Tema.Linha, Location = new Point(Tema.P(22), y), Size = new Size(lateral.Width - Tema.P(44), 1) }; lateral.Controls.Add(sep); y += Tema.P(11); }
+                if (pg[0] == "inicializacao") { y += Tema.P(10); var sep = new Panel { BackColor = Tema.Linha, Location = new Point(Tema.P(22), y), Size = new Size(lateral.Width - Tema.P(44), 1) }; lateral.Controls.Add(sep); y += Tema.P(11); }
                 var mi = new ItemMenu(pg[1], pg[2]) { Location = new Point(0, y), Width = lateral.Width - 1 };
                 string id = pg[0]; mi.Click += (s, e) => Ir(id);
                 menu[id] = mi; lateral.Controls.Add(mi); y += mi.Height;
@@ -217,10 +219,12 @@ namespace REIOtimizador
             var pg = Paginas.First(p => p[0] == id);
             lblTitulo.Text = pg[1]; lblSub.Text = pg[3];
             bool cat = Catalogo.Ordem.Contains(id);
-            btnAcaoA.Visible = cat; btnAcaoB.Visible = cat && id != Catalogo.LIMP;
-            btnAcaoA.Text = id == Catalogo.LIMP ? "Limpar tudo" : "Ativar todas";
+            btnAcaoA.Visible = cat || id == "inicializacao"; btnAcaoB.Visible = cat && id != Catalogo.LIMP;
+            btnAcaoA.Text = id == Catalogo.LIMP ? "Limpar tudo" : id == "inicializacao" ? "Atualizar lista" : "Ativar todas";
+            btnAcaoA.Estilo = id == "inicializacao" ? EstiloBotao.Secundario : EstiloBotao.Primario;
             btnAcaoA.Icone = id == Catalogo.LIMP ? "" : "";
             btnAcaoB.Icone = "";
+            if (id == "inicializacao") { btnAcaoA.Icone = ""; LayoutInicializacao(); }
             PosicionarCabecalho();
             if (cat) LayoutCartoes(id);
             if (id == "registro") AtualizarBackupInfo();
@@ -386,6 +390,7 @@ namespace REIOtimizador
 
         void AcaoPagina(bool ativar)
         {
+            if (atual == "inicializacao") { lblIniInfo.Text = "Lendo a lista de programas…"; CarregarApps(); return; }
             if (!Catalogo.Ordem.Contains(atual)) return;
             var daPagina = itens.Where(i => i.Categoria == atual && i.Motivo == null && i.Id != "jogo").ToList();
             if (ativar) { AtivarVarios(daPagina, atual); return; }
@@ -418,6 +423,83 @@ namespace REIOtimizador
                 if (reboot && !Core.Simular) MarcarReinicio();
                 return ok + " de " + pend.Count + " aplicada(s)" + (reboot ? ". Algumas valem depois de reiniciar." : ".");
             }, true);
+        }
+
+        // ============================================================ inicialização (programas que abrem com o Windows)
+        readonly List<LinhaApp> linhasApp = new List<LinhaApp>();
+        Label lblIniInfo;
+
+        void MontarInicializacao()
+        {
+            var p = paginas["inicializacao"];
+            p.AutoScroll = true;
+            lblIniInfo = Rotulo("Lendo a lista de programas…", Tema.Corpo, Tema.Suave, false);
+            p.Controls.Add(lblIniInfo);
+            p.Resize += (s, e) => LayoutInicializacao();
+        }
+
+        void CarregarApps()
+        {
+            new Thread(() =>
+            {
+                List<AppInicio> l;
+                try { l = Inicializacao.Listar(); } catch (Exception e) { Core.Log("Inicialização: " + e.Message); l = new List<AppInicio>(); }
+                UI(() => MostrarApps(l));
+            }) { IsBackground = true }.Start();
+        }
+
+        void MostrarApps(List<AppInicio> l)
+        {
+            var p = paginas["inicializacao"];
+            p.SuspendLayout();
+            foreach (var x in linhasApp) { p.Controls.Remove(x); x.Dispose(); }
+            linhasApp.Clear();
+            foreach (var a in l)
+            {
+                var li = new LinhaApp(a);
+                li.Alternar += AppAlternar;
+                linhasApp.Add(li); p.Controls.Add(li);
+            }
+            p.ResumeLayout();
+            AtualizarApps();
+            LayoutInicializacao();
+        }
+
+        void AtualizarApps()
+        {
+            int lig = linhasApp.Count(x => x.App.Ligado);
+            lblIniInfo.Text = linhasApp.Count == 0 ? "Nenhum programa abre sozinho com o Windows."
+                : lig + " de " + linhasApp.Count + " programa(s) abrem sozinhos com o Windows. Cada um deixa a entrada no Windows mais lenta e fica rodando em segundo plano durante o jogo.\n" +
+                  "Desligar aqui é o mesmo que no Gerenciador de Tarefas (aba Inicializar): nada é apagado e dá para religar quando quiser.";
+            menu["inicializacao"].Contador = linhasApp.Count == 0 ? null : lig + "/" + linhasApp.Count;
+            menu["inicializacao"].Invalidate();
+        }
+
+        void LayoutInicializacao()
+        {
+            var p = paginas["inicializacao"];
+            int x0 = p.Padding.Left, w = p.ClientSize.Width - p.Padding.Horizontal, oy = p.AutoScrollPosition.Y, y = p.Padding.Top + oy;
+            if (w < 100) return;
+            lblIniInfo.MaximumSize = new Size(w, 0); lblIniInfo.AutoSize = true;
+            lblIniInfo.Location = new Point(x0, y); y += lblIniInfo.Height + Tema.P(14);
+            foreach (var li in linhasApp) { li.SetBounds(x0, y, w, Tema.P(60)); y += li.Height + Tema.P(8); }
+            p.AutoScrollMinSize = new Size(0, y - oy + p.Padding.Bottom);
+        }
+
+        void AppAlternar(LinhaApp l)
+        {
+            if (ocupado) return;
+            bool ligar = !l.App.Ligado;
+            l.Ocupada = true;
+            new Thread(() =>
+            {
+                bool ok = Inicializacao.Definir(l.App, ligar);
+                UI(() =>
+                {
+                    l.Ocupada = false; l.Atualizar(); AtualizarApps();
+                    Notificar(ok ? (ligar ? "Vai abrir com o Windows: " : "Não abre mais com o Windows: ") + l.App.Nome + "." : "Não deu para mudar " + l.App.Nome + ". Veja o motivo em Backup e registro.");
+                });
+            }) { IsBackground = true }.Start();
         }
 
         // ============================================================ teste de desempenho
@@ -726,7 +808,7 @@ namespace REIOtimizador
                 if (continuar) Core.Run("schtasks.exe", "/Delete /F /TN OtimizadorGabriel_Continuar", 10000); // some com a tarefa transitória
                 UI(() =>
                 {
-                    MostrarPc(); MontarCartoes(); MostrarResultados(); AtualizarTela();
+                    MostrarPc(); MontarCartoes(); MostrarResultados(); AtualizarTela(); CarregarApps();
                     if (!string.IsNullOrEmpty(est.JogoExe)) txtJogo.Text = est.JogoExe;
                     foreach (var b in new[] { bRecomendado, bJogos, bMaximo, bCompleta }) b.Enabled = true;
                     if (est.Fase == "aguardando_reboot")
