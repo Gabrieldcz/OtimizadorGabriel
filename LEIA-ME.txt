@@ -2,12 +2,32 @@
 Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
 Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
-Versão 4.0: interface nova. Cada otimização é um botão: clicou em "Ativar",
-aplica na hora; clicou em "Desfazer", volta só aquela. 38 otimizações em
+Versão 4.1: cada otimização tem um interruptor (igual ao do Windows 11):
+ligou, aplica na hora; desligou, volta só aquela. 38 otimizações em
 7 categorias no menu da esquerda: Energia & CPU, GPU & Jogos, Rede,
 Periféricos (mouse, teclado, áudio, USB), Interface, Sistema e Limpeza.
 Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
 Máximo e Completa com teste (mede antes, aplica e mede depois).
+
+Novidades da 4.1:
+- Início com o nível de otimização (anel que fica verde em 100%) e
+  desempenho ao vivo: uso de CPU, RAM e GPU em gráficos de 1 minuto.
+- Busca no topo do menu (ou Ctrl+F): digite "mouse", "rede",
+  "telemetria"... e aparecem as otimizações de todas as categorias.
+- Página Inicialização: lista os programas que abrem sozinhos com o
+  Windows, com ícone e fabricante, e um interruptor para cada um. É o
+  mesmo que a aba Inicializar do Gerenciador de Tarefas: nada é apagado.
+- Aviso no canto da tela quando cada ação termina (verde deu certo,
+  vermelho deu problema).
+- Botão "Cancelar" durante os testes de desempenho.
+- Resultado do teste com o ganho em selos coloridos.
+- Avisa quando sai versão nova no GitHub (link no topo do menu).
+- Correções: desfazer agora confere se voltou mesmo e mantém no backup o
+  que não voltou; backup gravado sem risco de corromper se o PC desligar
+  no meio; análise não chuta quando não consegue ler algo (o item fica
+  indisponível com o motivo); abrir o app duas vezes traz a janela que já
+  está aberta; pasta de dados protegida contra alteração por outros
+  usuários; avisa se o app foi aberto com outra conta de administrador.
 
 Destaques:
 - Jogos: detecta e otimiza CS2, GTA V, Valorant, Minecraft, Fortnite, LoL,
@@ -54,7 +74,8 @@ COMO USAR (no seu PC ou no de um amigo)
 
 4) Escolha como otimizar:
    - Tela Início > "Recomendado": liga de uma vez tudo que é seguro para o PC.
-   - Ou entre numa categoria do menu e clique em "Ativar" só no que quiser.
+   - Ou entre numa categoria do menu (ou use a busca) e ligue o interruptor
+     só do que quiser.
    Antes da primeira mudança o app cria um ponto de restauração do Windows.
 
 5) Quer ver o ganho? Página "Teste de desempenho":
@@ -65,8 +86,12 @@ COMO USAR (no seu PC ou no de um amigo)
    Ou use "Completa com teste" no Início, que faz tudo isso sozinho (se
    precisar reiniciar, o teste DEPOIS abre sozinho quando o PC voltar).
 
-6) Pra voltar: clique em "Desfazer" no cartão da otimização, ou em
+6) Pra voltar: desligue o interruptor da otimização, ou clique em
    "Desfazer todas" na categoria, ou em Backup e registro > "Desfazer tudo".
+
+7) Programas que abrem com o Windows: página Inicialização. Desligue o que
+   não precisa abrir sozinho (Discord, Steam, launchers...). Dá para religar
+   ali mesmo ou no Gerenciador de Tarefas.
 
 --------------------------------------------------------------
 O QUE É CADA ARQUIVO

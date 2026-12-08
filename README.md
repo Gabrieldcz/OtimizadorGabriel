@@ -2,9 +2,31 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
-## Versão 4.0
+## Versão 4.1
 
-Interface refeita do zero. Cada otimização é um botão: **Ativar** aplica na hora e **Desfazer** volta só aquela.
+Cada otimização tem um interruptor: ligou, aplica na hora; desligou, volta só aquela.
+
+Novidades da 4.1:
+
+- **Início** com o nível de otimização (anel) e **desempenho ao vivo**: uso de CPU, RAM e GPU em gráficos do último minuto.
+- **Busca** no topo do menu (Ctrl+F) que acha otimizações de todas as categorias, sem ligar para acento.
+- Página **Inicialização**: programas que abrem com o Windows, com ícone, fabricante e um interruptor cada. Usa as mesmas chaves do Gerenciador de Tarefas (`StartupApproved`), então nada é apagado.
+- Aviso deslizante no canto ao terminar cada ação, botão **Cancelar** nos testes e ganho em selos coloridos no resultado.
+- Aviso de versão nova publicada aqui no GitHub.
+
+Correções da 4.1:
+
+- desfazer confere se cada item voltou mesmo; o que não voltou continua no backup e aparece como ativo;
+- backup e estado gravados de forma atômica (arquivo temporário + cópia `.bak`), sem corromper se o PC desligar no meio;
+- a análise não chuta quando não consegue ler algo (notebook, SSD, WSL/Hyper-V, impressoras): o item fica indisponível com o motivo;
+- tarefas do Windows já desligadas e hibernação já desligada não entram no backup à toa;
+- configurações da NVIDIA só mudam se o valor original foi lido, e voltam ao padrão do driver ao desfazer;
+- abrir o app duas vezes traz a janela já aberta; a pasta de dados fica protegida contra alteração por usuários comuns; avisa se o app foi aberto com outra conta de administrador;
+- o registro (`log.txt`) é rotacionado ao passar de 2 MB.
+
+### Versão 4.0
+
+Interface refeita do zero.
 
 - Menu lateral com as categorias: Energia & CPU, GPU & Jogos, Rede, Periféricos, Interface, Sistema e Limpeza, cada uma mostrando quantas estão ativas.
 - Tela **Início** com a ficha do PC e a otimização com 1 clique: **Recomendado**, **Só jogos**, **Máximo** e **Completa com teste**.
@@ -36,7 +58,9 @@ Fonte em C# 5 / .NET Framework 4.8 (já vem no Windows 10/11):
 | `REI_Otimizador.cs` | motor: análise do PC, testes, otimizações, backup, desfazer e guardião |
 | `Catalogo.cs` | lista das otimizações, com descrição e quando cada uma não se aplica |
 | `Janela.cs` | janela principal e páginas |
-| `Componentes.cs` | botões, cartões e menu desenhados à mão no tema escuro |
+| `Inicializacao.cs` | programas que abrem com o Windows (lista e liga/desliga) |
+| `Sensores.cs` | uso de CPU, RAM e GPU ao vivo |
+| `Componentes.cs` | botões, cartões, interruptores, gráficos, medidor, avisos e menu desenhados à mão no tema escuro |
 | `tools/*.cpp` | ferramentas de medição em C++, embutidas no executável |
 
 1. Rode `tools/build_tools.cmd` (MinGW-w64 g++). Ele compila com `-static`, então as ferramentas não dependem de nenhuma DLL que só existe no PC de quem compilou.
