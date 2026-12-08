@@ -101,8 +101,11 @@ namespace REIOtimizador
             if (OnLog != null) OnLog(line);
         }
 
+        // código de saída do último Run desta thread (-1 = não rodou ou estourou o tempo)
+        [ThreadStatic] public static int Codigo;
         public static string Run(string exe, string args, int timeoutMs, bool utf8 = false)
         {
+            Codigo = -1;
             try
             {
                 var psi = new ProcessStartInfo(exe, args);
@@ -116,7 +119,7 @@ namespace REIOtimizador
                     p.OutputDataReceived += (s, e) => { if (e.Data != null) lock (sb) sb.AppendLine(e.Data); };
                     p.ErrorDataReceived += (s, e) => { if (e.Data != null) lock (sb) sb.AppendLine(e.Data); };
                     p.Start(); p.BeginOutputReadLine(); p.BeginErrorReadLine();
-                    if (!p.WaitForExit(timeoutMs)) { try { p.Kill(); } catch { } } else p.WaitForExit();
+                    if (!p.WaitForExit(timeoutMs)) { try { p.Kill(); } catch { } } else { p.WaitForExit(); Codigo = p.ExitCode; }
                 }
                 return sb.ToString();
             }
@@ -358,8 +361,11 @@ namespace REIOtimizador
         // desliga uma tarefa agendada DO WINDOWS (reversível: volta a habilitar)
         public static void DesligarTarefaSistema(string item, string tn)
         {
-            string q = Run("schtasks.exe", "/Query /TN \"" + tn + "\"", 10000);
-            if (q.Contains("ERRO") || q.Contains("ERROR") || q.Contains("não") && q.Contains("existe")) { Log("   (tarefa " + tn + " não existe)"); return; }
+            // pelo código de saída (o texto de erro muda com o idioma do Windows)
+            string xml = Run("schtasks.exe", "/Query /TN \"" + tn + "\" /XML", 10000);
+            if (Codigo != 0) { Log("   (tarefa " + tn + " não existe)"); return; }
+            // já desligada (pelo usuário ou outro programa): não registra, senão o desfazer ligaria ela
+            if (Regex.IsMatch(xml, @"<Settings>[\s\S]*?<Enabled>false</Enabled>[\s\S]*?</Settings>")) { Log("   = tarefa " + tn + " já estava desligada"); return; }
             Registrar(new Mudanca { Item = item, Tipo = "schtask_off", Alvo = tn, Nome = tn, Antes = "ENABLE", Depois = "DISABLE", Reboot = false });
             if (Simular) { Log("   [simulação] desligaria tarefa do Windows: " + tn); return; }
             Run("schtasks.exe", "/Change /TN \"" + tn + "\" /DISABLE", 10000); Log("   tarefa do Windows desligada: " + tn);
@@ -677,7 +683,13 @@ $o | ConvertTo-Json -Depth 4 -Compress
         {
             bool tinhaRegra = Regras.Remove(it.Id);
             try { it.Aplicar(); }
-            catch (Exception e) { Core.Log("   ERRO: " + e.Message); return false; }
+            catch (Exception e)
+            {
+                Core.Log("   ERRO: " + e.Message);
+                // parou no meio: o que já mudou está no backup; fica marcada como ativa para o interruptor conseguir desfazer
+                if (!it.Acao && Core.Backup.Any(m => m.Item == it.Id || (m.Tambem != null && m.Tambem.Contains(it.Id))) && !Est.Ativos.Contains(it.Id)) { Est.Ativos.Add(it.Id); Core.SalvarEstado(Est); }
+                return false;
+            }
             finally { if (tinhaRegra || Regras.ContainsKey(it.Id)) AtualizarTuner(Regras.ContainsKey(it.Id) ? it.Id : null); }
             if (!it.Acao && !Est.Ativos.Contains(it.Id)) Est.Ativos.Add(it.Id);
             Core.SalvarEstado(Est);
@@ -685,12 +697,15 @@ $o | ConvertTo-Json -Depth 4 -Compress
         }
 
         // desliga UMA otimização, voltando o que ela mudou
-        public static void Desativar(Item it)
+        // false = alguma parte não voltou: a otimização continua marcada como ativa para tentar de novo
+        public static bool Desativar(Item it)
         {
-            Reverter.Item(it.Id);
+            int falhas = Reverter.Item(it.Id);
             if (Regras.Remove(it.Id)) AtualizarTuner(null);
+            if (falhas > 0) { Core.SalvarEstado(Est); return false; }
             Est.Ativos.Remove(it.Id);
             Core.SalvarEstado(Est);
+            return true;
         }
         const string HIGH_PERF = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c", BALANCED = "381b4222-f694-41f0-9685-ff5bb260df2e";
 
@@ -869,6 +884,7 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
         {
             if (!Core.TemTool("REI_NvDrs.exe")) return;
             string o = Core.Run(Core.Tool("REI_NvDrs.exe"), "get " + string.Join(" ", DRS.Select(x => x[0])), 20000);
+            if (DRS.Any(x => !Regex.IsMatch(o, x[0] + @"=(0x|PADRAO)"))) { Core.Log("   NVIDIA: não deu para ler o valor atual (" + o.Trim() + "); nada foi alterado."); return; }
             foreach (var x in DRS)
             {
                 var m = Regex.Match(o, x[0] + @"=(\S+)");
@@ -911,7 +927,8 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
                 foreach (var p in Process.GetProcessesByName("Discord")) try { p.Kill(); } catch { }
                 Thread.Sleep(2500);
                 string bk = Path.Combine(Core.Base, "discord_settings_original.json");
-                if (!File.Exists(bk)) File.Copy(f, bk, true);
+                // cópia nova sempre que ainda não há desfazer pendente (uma cópia velha apagaria as mudanças feitas depois)
+                if (!Core.Backup.Any(m => m.Tipo == "arquivo" && m.Alvo == f) || !File.Exists(bk)) File.Copy(f, bk, true);
                 Core.Registrar(new Mudanca { Item = id, Tipo = "arquivo", Alvo = f, Nome = "discord", Antes = bk });
                 d["enableHardwareAcceleration"] = false;
                 File.WriteAllText(f, Core.Json.Serialize(d), new UTF8Encoding(false));
@@ -988,6 +1005,7 @@ $r -join ','", 30000).Trim();
         {
             if (!Core.TemTool("REI_NvDrs.exe")) return;
             string antes = Regex.Match(Core.Run(Core.Tool("REI_NvDrs.exe"), "get 0x1057EB71", 20000), @"0x1057EB71=(\S+)").Groups[1].Value;
+            if (!antes.StartsWith("0x") && antes != "PADRAO_DO_DRIVER") { Core.Log("   NVIDIA: não deu para ler o valor atual; nada foi alterado."); return; }
             Core.Registrar(new Mudanca { Item = id, Tipo = "drs", Alvo = "global", Nome = "0x1057EB71", Antes = antes, Depois = "0x1" });
             if (Core.Simular) { Core.Log("   [simulação] NVIDIA energia -> Preferir Desempenho Máximo"); return; }
             string r = Core.Run(Core.Tool("REI_NvDrs.exe"), "ensure 0x1057EB71=0x1", 20000);
@@ -1049,6 +1067,9 @@ $r -join ','", 30000).Trim();
         }
         public static void Hibernacao(string id)
         {
+            // já desligada: não registra (o desfazer ligaria a hibernação e criaria um hiberfil.sys de vários GB)
+            string k, v;
+            if (Core.RegGet("HKLM", @"SYSTEM\CurrentControlSet\Control\Power", "HibernateEnabled", out k, out v) && v == "0") { Core.Log("   = hibernação já estava desligada"); return; }
             Core.Comando(id, "powercfg.exe", "/hibernate off", "/hibernate on", "Desligar hibernação (libera disco)");
         }
 
@@ -1086,7 +1107,14 @@ $r -join ','", 30000).Trim();
                 string ae = Path.Combine(cfg, "autoexec.cfg");
                 bool existia = File.Exists(ae);
                 string bk = null;
-                if (existia) { bk = Path.Combine(Core.Base, "cs2_autoexec_orig_" + Math.Abs(cfg.ToLowerInvariant().GetHashCode()) + ".cfg"); if (!Core.Simular && !File.Exists(bk)) try { File.Copy(ae, bk, true); } catch { } }
+                bool pendente = Core.Backup.Any(m => m.Tipo == "arquivo" && m.Alvo == ae);
+                if (existia)
+                {
+                    bk = Path.Combine(Core.Base, "cs2_autoexec_orig_" + Math.Abs(cfg.ToLowerInvariant().GetHashCode()) + ".cfg");
+                    if (!Core.Simular && (!pendente || !File.Exists(bk)))
+                        try { File.Copy(ae, bk, true); }
+                        catch (Exception e) { Core.Log("   CS2: não deu para guardar o autoexec original (" + e.Message + "); essa pasta foi pulada."); continue; }
+                }
                 Core.Registrar(new Mudanca { Item = id, Tipo = "arquivo", Alvo = ae, Nome = "cs2cfg", Antes = bk, Existia = existia });
                 if (Core.Simular) { Core.Log("   [simulação] escreveria autoexec.cfg em " + cfg); continue; }
                 try { File.WriteAllText(ae, conteudo, new UTF8Encoding(false)); Core.Log("   CS2 autoexec aplicado: " + ae + (existia ? " (original guardado)" : "")); }
@@ -1099,77 +1127,122 @@ $r -join ','", 30000).Trim();
     // ===================================================================== desfazer e guardião
     public static class Reverter
     {
-        // volta UMA mudança ao valor original
-        public static void Desfazer(Mudanca m)
+        public static int UltimasFalhas; // do último "Desfazer tudo"
+        // volta UMA mudança ao valor original. Devolve false se não deu para confirmar que voltou:
+        // nesse caso o valor original continua no backup (dá para tentar de novo depois).
+        const string OK = "<<DESFEITO_OK>>";
+        static bool TarefaExiste(string nome) { Core.Run("schtasks.exe", "/Query /TN \"" + nome + "\"", 10000); return Core.Codigo == 0; }
+
+        public static bool Desfazer(Mudanca m)
         {
             switch (m.Tipo)
             {
                 case "reg":
                     string h = m.Alvo.Substring(0, 4), p = m.Alvo.Substring(5);
                     if (m.Existia) Core.RegSetRaw(h, p, m.Nome, m.Kind, m.Antes); else Core.RegDelete(h, p, m.Nome);
-                    break;
-                case "power_ativo": if (!string.IsNullOrEmpty(m.Antes)) Core.Run("powercfg.exe", "-setactive " + m.Antes, 10000); break;
+                    return true; // erro no registro vira exceção
+                case "power_ativo":
+                    if (string.IsNullOrEmpty(m.Antes)) return true;
+                    Core.Run("powercfg.exe", "-setactive " + m.Antes, 10000); return Core.Codigo == 0;
                 case "power_criado":
                     // o Windows não exclui o plano ativo: reativa o plano original antes
                     var pa = Core.Backup.FirstOrDefault(x => x.Tipo == "power_ativo");
                     if (pa != null && !string.IsNullOrEmpty(pa.Antes)) Core.Run("powercfg.exe", "-setactive " + pa.Antes, 10000);
                     Core.Run("powercfg.exe", "-delete " + m.Alvo, 10000);
-                    break;
-                case "bcd": Core.Run("bcdedit.exe", m.Existia ? "/set {current} " + m.Nome + " " + m.Antes : "/deletevalue {current} " + m.Nome, 15000); break;
-                case "nic": Core.PS("Get-NetAdapterAdvancedProperty -Name '" + m.Alvo + "' -AllProperties | Where-Object { $_.RegistryKeyword -eq '" + m.Nome + "' } | Set-NetAdapterAdvancedProperty -RegistryValue '" + m.Antes + "'", 60000); break;
-                case "tcp": Core.Run("netsh.exe", "int tcp set global " + m.Nome + "=" + m.Antes, 15000); break;
-                case "mmagent": if (m.Antes == "True") Core.PS("Enable-MMAgent -" + m.Nome, 30000); break;
-                case "drs": if (m.Antes != null && m.Antes.StartsWith("0x") && File.Exists(Core.Tool("REI_NvDrs.exe"))) Core.Run(Core.Tool("REI_NvDrs.exe"), "ensure " + m.Nome + "=" + m.Antes, 20000); break;
-                case "qos": Core.PS("Remove-NetQosPolicy -Name '" + m.Alvo + "' -Confirm:$false", 30000); break;
-                case "comando": if (!string.IsNullOrEmpty(m.Antes)) Core.Run(m.Alvo, m.Antes, 20000); break;
-                case "schtask_off": Core.Run("schtasks.exe", "/Change /TN \"" + m.Alvo + "\" /ENABLE", 10000); break;
+                    if (Core.Codigo == 0) return true;
+                    return !Core.Run("powercfg.exe", "/list", 10000).ToLowerInvariant().Contains(m.Alvo.ToLowerInvariant()); // já não existe = ok
+                case "bcd":
+                    Core.Run("bcdedit.exe", m.Existia ? "/set {current} " + m.Nome + " " + m.Antes : "/deletevalue {current} " + m.Nome, 15000);
+                    return Core.Codigo == 0 || !m.Existia; // apagar um valor que já não existe também é "voltou"
+                case "nic":
+                    return Core.PS("Get-NetAdapterAdvancedProperty -Name '" + m.Alvo + "' -AllProperties -ErrorAction Stop | Where-Object { $_.RegistryKeyword -eq '" + m.Nome + "' } | Set-NetAdapterAdvancedProperty -RegistryValue '" + m.Antes + "' -ErrorAction Stop; '" + OK + "'", 60000).Contains(OK);
+                case "tcp":
+                    Core.Run("netsh.exe", "int tcp set global " + m.Nome + "=" + m.Antes, 15000); return Core.Codigo == 0;
+                case "mmagent":
+                    if (m.Antes != "True") return true;
+                    // o MMAgent só aceita mudança com o SysMain rodando: liga ele um instante se precisar
+                    return Core.PS("$s = Get-Service SysMain -ErrorAction SilentlyContinue; $parado = $s -and $s.Status -ne 'Running'; if ($parado) { Set-Service SysMain -StartupType Manual -ErrorAction SilentlyContinue; Start-Service SysMain -ErrorAction SilentlyContinue }; " +
+                        "Enable-MMAgent -" + m.Nome + " -ErrorAction Stop; if ((Get-MMAgent)." + m.Nome + ") { '" + OK + "' }", 60000).Contains(OK);
+                case "drs":
+                    if (!File.Exists(Core.Tool("REI_NvDrs.exe"))) return false;
+                    if (m.Antes != null && m.Antes.StartsWith("0x")) Core.Run(Core.Tool("REI_NvDrs.exe"), "ensure " + m.Nome + "=" + m.Antes, 20000);
+                    else if (m.Antes == "PADRAO_DO_DRIVER") Core.Run(Core.Tool("REI_NvDrs.exe"), "reset " + m.Nome, 20000); // não estava definido: volta ao padrão do driver
+                    else return true; // registro antigo sem valor lido: não há para onde voltar
+                    return Core.Codigo == 0;
+                case "qos":
+                    return Core.PS("Get-NetQosPolicy -Name '" + m.Alvo + "' -ErrorAction SilentlyContinue | Remove-NetQosPolicy -Confirm:$false -ErrorAction Stop; '" + OK + "'", 30000).Contains(OK);
+                case "comando":
+                    if (string.IsNullOrEmpty(m.Antes)) return true;
+                    Core.Run(m.Alvo, m.Antes, 20000); return Core.Codigo == 0;
+                case "schtask_off":
+                    Core.Run("schtasks.exe", "/Change /TN \"" + m.Alvo + "\" /ENABLE", 10000);
+                    return Core.Codigo == 0 || !TarefaExiste(m.Alvo); // a tarefa sumiu (atualização do Windows): nada a voltar
                 case "arquivo":
                     if (m.Nome == "discord") { foreach (var pr in Process.GetProcessesByName("Discord")) try { pr.Kill(); } catch { } Thread.Sleep(2000); }
-                    if (!string.IsNullOrEmpty(m.Antes) && File.Exists(m.Antes)) File.Copy(m.Antes, m.Alvo, true);
-                    else if (!m.Existia) { try { File.Delete(m.Alvo); } catch { } } // não havia original: remove o que criamos
-                    break;
+                    if (!string.IsNullOrEmpty(m.Antes) && File.Exists(m.Antes))
+                    {
+                        File.Copy(m.Antes, m.Alvo, true);
+                        try { File.Delete(m.Antes); } catch { } // a cópia do original já foi usada: a próxima vez guarda uma nova
+                    }
+                    else if (string.IsNullOrEmpty(m.Antes) && !m.Existia) { if (File.Exists(m.Alvo)) File.Delete(m.Alvo); } // não havia original: remove o que criamos
+                    else Core.Log("   aviso: a cópia do original de " + m.Alvo + " não existe mais; o arquivo ficou como está.");
+                    return true; // erro de arquivo vira exceção
                 case "tarefa":
                     Core.Run("schtasks.exe", "/End /TN \"" + m.Alvo + "\"", 10000);
                     Core.Run("schtasks.exe", "/Delete /F /TN \"" + m.Alvo + "\"", 10000);
-                    break;
+                    return Core.Codigo == 0 || !TarefaExiste(m.Alvo);
             }
+            return true;
         }
 
         // desfaz SÓ uma otimização. Valor dividido com outra otimização ainda ativa fica como está (passa a ser dela).
+        // devolve quantas mudanças NÃO voltaram (essas continuam no backup)
         public static int Item(string id)
         {
             Core.CarregarBackup();
-            int n = 0;
+            int falhas = 0;
             for (int i = Core.Backup.Count - 1; i >= 0; i--)
             {
                 var m = Core.Backup[i];
                 if (m.Item != id) { if (m.Tambem != null) m.Tambem.Remove(id); continue; }
                 if (m.Tambem != null && m.Tambem.Count > 0) { m.Item = m.Tambem[0]; m.Tambem.RemoveAt(0); continue; }
-                try { if (!Core.Simular) Desfazer(m); Core.Log("   desfeito: " + m.Nome); n++; }
-                catch (Exception e) { Core.Log("   ERRO ao desfazer " + m.Nome + ": " + e.Message); }
-                Core.Backup.RemoveAt(i);
+                bool ok;
+                try { ok = Core.Simular || Desfazer(m); }
+                catch (Exception e) { Core.Log("   ERRO ao desfazer " + m.Nome + ": " + e.Message); ok = false; }
+                if (ok) { Core.Log("   desfeito: " + m.Nome); Core.Backup.RemoveAt(i); }
+                else { falhas++; Core.Log("   NÃO voltou: " + m.Tipo + " " + m.Nome + " (o valor original continua guardado no backup)"); }
             }
             Core.SalvarBackup();
-            return n;
+            return falhas;
         }
 
         public static void Tudo()
         {
             Core.CarregarBackup();
             Core.Log("=== DESFAZENDO " + Core.Backup.Count + " mudança(s) ===");
+            var falhas = new List<Mudanca>();
             for (int i = Core.Backup.Count - 1; i >= 0; i--)
             {
                 var m = Core.Backup[i];
-                try { Desfazer(m); Core.Log("   desfeito: " + m.Tipo + " " + m.Nome); }
-                catch (Exception e) { Core.Log("   ERRO ao desfazer " + m.Tipo + " " + m.Nome + ": " + e.Message); }
+                bool ok;
+                try { ok = Desfazer(m); }
+                catch (Exception e) { Core.Log("   ERRO ao desfazer " + m.Tipo + " " + m.Nome + ": " + e.Message); ok = false; }
+                if (ok) Core.Log("   desfeito: " + m.Tipo + " " + m.Nome);
+                else { falhas.Insert(0, m); Core.Log("   NÃO voltou: " + m.Tipo + " " + m.Nome + " (continua no backup)"); }
             }
             foreach (var n in new[] { "REI_GameTuner", "REI_Timer05" }) foreach (var pr in Process.GetProcessesByName(n)) try { if (pr.MainModule.FileName.StartsWith(Core.Bin, StringComparison.OrdinalIgnoreCase)) pr.Kill(); } catch { }
             string bf = Path.Combine(Core.Base, "backup.json");
             if (File.Exists(bf)) File.Move(bf, Path.Combine(Core.Base, "backup_desfeito_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".json"));
             try { File.Delete(bf + ".bak"); } catch { }
-            Core.Backup = new List<Mudanca>();
-            var est = Core.CarregarEstado(); est.Fase = "inicio"; est.Ativos.Clear(); Core.SalvarEstado(est);
-            Core.Log("=== Tudo desfeito. Reinicie o PC para concluir. ===");
+            // o que não voltou fica no backup, ligado ao item, para tentar de novo
+            Core.Backup = falhas;
+            if (falhas.Count > 0) Core.SalvarBackup();
+            var est = Core.CarregarEstado(); est.Fase = "inicio";
+            est.Ativos = falhas.Select(m => m.Item).Where(x => !string.IsNullOrEmpty(x)).Distinct().ToList();
+            Core.SalvarEstado(est);
+            if (Otim.Est != null) Otim.Est.Ativos = est.Ativos;
+            Core.Log(falhas.Count == 0 ? "=== Tudo desfeito. Reinicie o PC para concluir. ===" : "=== Desfeito, menos " + falhas.Count + " mudança(s) que não voltaram (continuam no backup; tente de novo depois de reiniciar). ===");
+            UltimasFalhas = falhas.Count;
         }
 
         public static void Guardiao()

@@ -356,7 +356,7 @@ namespace REIOtimizador
             Rodar((desfazer ? "Desfazendo: " : it.Acao ? "Limpando: " : "Aplicando: ") + it.Titulo, () =>
             {
                 Core.Log("> " + (desfazer ? "Desfazer: " : "") + it.Titulo);
-                if (desfazer) { Otim.Desativar(it); return "Desfeito: " + it.Titulo + "."; }
+                if (desfazer) return Otim.Desativar(it) ? "Desfeito: " + it.Titulo + "." : "Parte de \"" + it.Titulo + "\" não voltou. O original continua guardado: veja em Backup e registro e tente de novo depois de reiniciar.";
                 if (!Otim.Ativar(it)) return "Não deu para aplicar \"" + it.Titulo + "\". Veja o motivo em Backup e registro.";
                 if (it.Reboot && !Core.Simular) MarcarReinicio();
                 return (it.Acao ? "Feito: " : "Ativado: ") + it.Titulo + (it.Reboot ? ". Vale depois de reiniciar." : ".");
@@ -669,6 +669,7 @@ namespace REIOtimizador
                 else { Reverter.Tudo(); Otim.ZerarRegras(); }
                 est = Core.CarregarEstado(); Otim.Est = est;
                 MarcarReinicio();
+                if (!Core.Simular && Reverter.UltimasFalhas > 0) return Reverter.UltimasFalhas + " mudança(s) não voltaram e continuam no backup. Reinicie e clique em Desfazer tudo de novo.";
                 return "Tudo desfeito. Reinicie o PC para concluir.";
             }, false);
         }

@@ -17,6 +17,7 @@ typedef int (__cdecl* SessH_t)(void*);
 typedef int (__cdecl* Base_t)(void*, void**);
 typedef int (__cdecl* Get_t)(void*, void*, uint32_t, void*);
 typedef int (__cdecl* Set_t)(void*, void*, void*);
+typedef int (__cdecl* Del_t)(void*, void*, uint32_t);
 
 #pragma pack(push, 8)
 struct NvSetting {
@@ -36,15 +37,15 @@ static const uint32_t SETTING_VER = (uint32_t)sizeof(NvSetting) | (1u << 16);
 static const int NVAPI_SETTING_NOT_FOUND = -160;
 
 int main(int argc, char** argv) {
-    if (argc < 3) { fprintf(stderr, "uso: REI_NvDrs.exe get|ensure ID[=valor] ...\n"); return 2; }
-    bool ensure = strcmp(argv[1], "ensure") == 0;
+    if (argc < 3) { fprintf(stderr, "uso: REI_NvDrs.exe get|ensure|reset ID[=valor] ...\n"); return 2; }
+    bool ensure = strcmp(argv[1], "ensure") == 0, reset = strcmp(argv[1], "reset") == 0;
     HMODULE h = LoadLibraryW(L"nvapi64.dll");
     if (!h) { printf("ERRO nvapi64.dll ausente\n"); return 3; }
     auto qi = (QI_t)GetProcAddress(h, "nvapi_QueryInterface");
     if (!qi) { printf("ERRO nvapi_QueryInterface\n"); return 3; }
     auto Init = (Init_t)qi(0x0150E828); auto Create = (Sess_t)qi(0x0694D52E); auto Destroy = (SessH_t)qi(0xDAD9CFF8);
     auto Load = (SessH_t)qi(0x375DBD6B); auto Save = (SessH_t)qi(0xFCBC7E14); auto GetBase = (Base_t)qi(0xDA8466A0);
-    auto Get = (Get_t)qi(0x73BF8338); auto Set = (Set_t)qi(0x577DD202);
+    auto Get = (Get_t)qi(0x73BF8338); auto Set = (Set_t)qi(0x577DD202); auto Del = (Del_t)qi(0xE4A26362);
     if (!Init || !Create || !Destroy || !Load || !Save || !GetBase || !Get || !Set) { printf("ERRO funcoes NVAPI\n"); return 3; }
     int r = Init(); if (r) { printf("ERRO NvAPI_Initialize=%d\n", r); return 4; }
     void* s = nullptr; if ((r = Create(&s))) { printf("ERRO CreateSession=%d\n", r); return 4; }
@@ -60,6 +61,14 @@ int main(int argc, char** argv) {
         bool found = (r == 0);
         if (r != 0 && r != NVAPI_SETTING_NOT_FOUND) { printf("0x%08X=? ERRO_GET(%d)\n", id, r); bad++; continue; }
         uint32_t cur = found ? st.current.u32 : 0;
+        if (reset) {
+            // apaga o valor gravado no perfil global: o driver volta a usar o padrao dele
+            if (!found) { printf("0x%08X=PADRAO_DO_DRIVER OK\n", id); continue; }
+            if (!Del) { printf("0x%08X ERRO_RESET(sem DeleteProfileSetting)\n", id); bad++; continue; }
+            r = Del(s, prof, id);
+            if (r && r != NVAPI_SETTING_NOT_FOUND) { printf("0x%08X ERRO_RESET(%d)\n", id, r); bad++; continue; }
+            printf("0x%08X=PADRAO_DO_DRIVER RESTAURADO\n", id); changed = true; continue;
+        }
         if (!ensure || !hasWant) { if (found) printf("0x%08X=0x%X (%u)%s\n", id, cur, cur, st.isCurrentPredefined ? " [predefinido]" : ""); else printf("0x%08X=PADRAO_DO_DRIVER\n", id); continue; }
         if (found && cur == want) { printf("0x%08X=0x%X OK\n", id, cur); continue; }
         NvSetting w; memset(&w, 0, sizeof(w)); w.version = SETTING_VER; w.settingId = id; w.settingType = 0; w.current.u32 = want;
