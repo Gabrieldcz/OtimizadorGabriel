@@ -497,11 +497,20 @@ $o | ConvertTo-Json -Depth 4 -Compress
     // ===================================================================== testes (antes/depois)
     public static class Testes
     {
+        // botão Cancelar: interrompe entre etapas e fecha o gravador de quadros que espera o F10
+        public static volatile bool Cancelado;
+        public static void Cancelar()
+        {
+            Cancelado = true;
+            foreach (var n in new[] { "REI_FrameCap", "REI_Bench", "REI_DpcIsr" }) foreach (var p in Process.GetProcessesByName(n)) try { p.Kill(); } catch { }
+            Core.Log("Teste cancelado pelo usuário.");
+        }
+
         // 3 repetições: média + amplitude (chave "__r") para separar ganho real de ruído
         public static Dictionary<string, double> Sistema(Action<string> etapa, Estado est)
         {
             var runs = new List<Dictionary<string, double>>();
-            for (int i = 1; i <= 3; i++) runs.Add(SistemaUmaVez(s => etapa(s + " (" + i + "/3)"), est));
+            for (int i = 1; i <= 3 && !Cancelado; i++) runs.Add(SistemaUmaVez(s => etapa(s + " (" + i + "/3)"), est));
             return Agregar(runs);
         }
 
@@ -576,7 +585,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
             var acc = new Dictionary<string, List<double>>();
             string exe = Path.GetFileName(exePath);
             if (!Core.TemTool("REI_FrameCap.exe")) return new Dictionary<string, double>();
-            for (int rod = 1; rod <= 2; rod++)
+            for (int rod = 1; rod <= 2 && !Cancelado; rod++)
             {
                 aviso(string.Format("TESTE DO JOGO ({0}) - rodada {1} de 2: abra {2}, vá até a MESMA cena/benchmark e aperte F10. Grava 60 s e toca um bip; aí aperte F10 de novo para a rodada 2.", fase, rod, exe));
                 etapa(string.Format("Esperando F10 no jogo ({0}, rodada {1}/2)...", exe, rod));

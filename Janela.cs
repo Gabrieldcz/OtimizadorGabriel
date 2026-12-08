@@ -35,7 +35,7 @@ namespace REIOtimizador
         Ficha fichaPc; Cartao cPc, cSit, cBios; Label lblAtivas, lblAtivasSub, lblSitInfo, lblBios, lblUmClique;
         Bloco bRecomendado, bJogos, bMaximo, bCompleta;
         // teste
-        Cartao cComo, cRes; TextBox txtJogo; Botao btnEscolher, btnLimparJogo, btnAntes, btnDepois; Label lblComo, lblJogo, lblAviso; ListView lvRes;
+        Cartao cComo, cRes; TextBox txtJogo; Botao btnEscolher, btnLimparJogo, btnAntes, btnDepois, btnCancelar; Label lblComo, lblJogo, lblAviso; ListView lvRes;
         // backup e registro
         Cartao cBackup; Label lblBackup; Botao btnDesfazerTudo, btnPasta, btnPonto, btnRelatorio; TextBox txtLog;
 
@@ -165,7 +165,11 @@ namespace REIOtimizador
             barra = new BarraProgresso { Dock = DockStyle.Top };
             lblStatus = Rotulo("Preparando…", Tema.Pequena, Tema.Suave, false);
             lblStatus.Dock = DockStyle.Fill; lblStatus.TextAlign = ContentAlignment.MiddleLeft; lblStatus.Padding = new Padding(Tema.P(26), 0, Tema.P(20), 0); lblStatus.AutoEllipsis = true;
-            rodape.Controls.Add(lblStatus); rodape.Controls.Add(barra);
+            // Cancelar: aparece só enquanto um teste roda (o teste do jogo pode ficar esperando o F10)
+            btnCancelar = new Botao("Cancelar", EstiloBotao.Secundario) { Size = new Size(Tema.P(110), Tema.P(26)), Visible = false, Dock = DockStyle.Right };
+            btnCancelar.Click += (s, e) => { btnCancelar.Enabled = false; Status("Cancelando… (termina a etapa atual)", -1); new Thread(Testes.Cancelar) { IsBackground = true }.Start(); };
+            var margemCancelar = new Panel { Dock = DockStyle.Right, Width = Tema.P(20), BackColor = Color.Transparent };
+            rodape.Controls.Add(lblStatus); rodape.Controls.Add(btnCancelar); rodape.Controls.Add(margemCancelar); rodape.Controls.Add(barra);
 
             // uma página por categoria (os cartões entram depois da análise)
             foreach (var pg in Paginas)
@@ -446,7 +450,8 @@ namespace REIOtimizador
             Rodar(antes ? "Medindo ANTES…" : "Medindo DEPOIS…", () =>
             {
                 var sis = Testes.Sistema(e => Status(e, -1), est);
-                Dictionary<string, double> jg = jogo != null ? Testes.Jogo(jogo, antes ? "ANTES" : "DEPOIS", e => Status(e, -1), Aviso) : new Dictionary<string, double>();
+                Dictionary<string, double> jg = jogo != null && !Testes.Cancelado ? Testes.Jogo(jogo, antes ? "ANTES" : "DEPOIS", e => Status(e, -1), Aviso) : new Dictionary<string, double>();
+                if (Testes.Cancelado) return null;
                 if (antes) { est.SistemaAntes = sis; est.JogoAntes = jg; est.SistemaDepois = new Dictionary<string, double>(); est.JogoDepois = new Dictionary<string, double>(); est.Data = DateTime.Now.ToString("s"); }
                 else { est.SistemaDepois = sis; est.JogoDepois = jg; }
                 est.JogoExe = jogo ?? est.JogoExe;
@@ -454,7 +459,7 @@ namespace REIOtimizador
                 UI(MostrarResultados);
                 if (!antes) GerarRelatorio();
                 return antes ? "Medição ANTES salva. Agora otimize e depois clique em Medir DEPOIS." : "Medição DEPOIS concluída. Relatório salvo na área de trabalho.";
-            }, false);
+            }, false, true);
         }
 
         // otimização completa: mede, aplica o recomendado, (reinicia) e mede de novo
@@ -468,7 +473,9 @@ namespace REIOtimizador
                 est.JogoExe = jogo;
                 Status("Teste ANTES…", -1);
                 est.SistemaAntes = Testes.Sistema(e => Status("ANTES — " + e, -1), est);
-                est.JogoAntes = jogo != null ? Testes.Jogo(jogo, "ANTES", e => Status(e, -1), Aviso) : new Dictionary<string, double>();
+                est.JogoAntes = jogo != null && !Testes.Cancelado ? Testes.Jogo(jogo, "ANTES", e => Status(e, -1), Aviso) : new Dictionary<string, double>();
+                if (Testes.Cancelado) { est = Core.CarregarEstado(); return null; } // cancelou no teste ANTES: não aplica nada
+                UI(() => btnCancelar.Visible = false); // daqui pra frente aplica otimizações: não dá para parar no meio
                 est.SistemaDepois = new Dictionary<string, double>(); est.JogoDepois = new Dictionary<string, double>();
                 est.Data = DateTime.Now.ToString("s"); Core.SalvarEstado(est);
                 UI(MostrarResultados);
@@ -498,16 +505,23 @@ namespace REIOtimizador
                     return "Aplicado. Reinicie quando quiser: o teste DEPOIS abre sozinho depois do reinício.";
                 }
                 return TesteFinal(false);
-            }, true);
+            }, true, true);
         }
 
         string TesteFinal(bool aposReinicio)
         {
+            UI(() => { btnCancelar.Enabled = true; btnCancelar.Visible = true; });
             Status("Esperando o Windows assentar antes de medir…", -1);
-            Thread.Sleep(Core.Simular ? 2000 : aposReinicio ? 45000 : 20000);
-            est.SistemaDepois = Testes.Sistema(e => Status("DEPOIS — " + e, -1), est);
+            int espera = Core.Simular ? 2000 : aposReinicio ? 45000 : 20000;
+            for (int t = 0; t < espera && !Testes.Cancelado; t += 250) Thread.Sleep(250);
+            if (!Testes.Cancelado) est.SistemaDepois = Testes.Sistema(e => Status("DEPOIS — " + e, -1), est);
             string jogo = est.JogoExe != null && File.Exists(est.JogoExe) ? est.JogoExe : null;
-            if (jogo != null) est.JogoDepois = Testes.Jogo(jogo, "DEPOIS", e => Status(e, -1), Aviso);
+            if (jogo != null && !Testes.Cancelado) est.JogoDepois = Testes.Jogo(jogo, "DEPOIS", e => Status(e, -1), Aviso);
+            if (Testes.Cancelado)
+            {   // as otimizações ficam; só a medição DEPOIS não foi feita (dá para fazer depois no botão Medir DEPOIS)
+                est.SistemaDepois = new Dictionary<string, double>(); est.JogoDepois = new Dictionary<string, double>();
+                est.Fase = "concluido"; Core.SalvarEstado(est); return null;
+            }
             est.Fase = "concluido"; Core.SalvarEstado(est);
             UI(MostrarResultados);
             GerarRelatorio();
@@ -662,7 +676,7 @@ namespace REIOtimizador
                     if (est.Fase == "aguardando_reboot")
                     {
                         Ir("teste");
-                        if (continuar) Rodar("Teste final depois do reinício…", () => TesteFinal(true), false);
+                        if (continuar) Rodar("Teste final depois do reinício…", () => TesteFinal(true), false, true);
                         else Status("Falta o teste DEPOIS para medir o ganho: clique em Medir DEPOIS.", -2);
                     }
                     else Status("Pronto. Clique no botão de cada otimização para ativar na hora, ou use a otimização com 1 clique.", -2);
@@ -739,10 +753,13 @@ namespace REIOtimizador
 
         // ============================================================ execução em segundo plano
         // roda uma tarefa fora da tela (a janela não trava); trabalho devolve a mensagem final
-        void Rodar(string status, Func<string> trabalho, bool alteraPc)
+        void Rodar(string status, Func<string> trabalho, bool alteraPc) { Rodar(status, trabalho, alteraPc, false); }
+        void Rodar(string status, Func<string> trabalho, bool alteraPc, bool cancelavel)
         {
             if (ocupado) return;
             ocupado = true; Status(status, -1); AtualizarTela();
+            Testes.Cancelado = false;
+            if (cancelavel) { btnCancelar.Enabled = true; btnCancelar.Visible = true; }
             new Thread(() =>
             {
                 string fim = null;
@@ -750,9 +767,23 @@ namespace REIOtimizador
                 catch (Exception e) { Core.Log("ERRO: " + e); fim = "Erro: " + e.Message; }
                 finally
                 {
-                    UI(() => { ocupado = false; AtualizarTela(); Status(fim ?? "Pronto.", -2); });
+                    if (Testes.Cancelado) fim = "Teste cancelado. Nada do que foi medido nesta rodada foi salvo.";
+                    UI(() => { ocupado = false; btnCancelar.Visible = false; AtualizarTela(); Status(fim ?? "Pronto.", -2); });
                 }
             }) { IsBackground = true }.Start();
+        }
+
+        // fechar no meio de uma tarefa deixaria uma otimização pela metade: pergunta antes
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (ocupado && e.CloseReason == CloseReason.UserClosing && captura == null)
+            {
+                var r = MessageBox.Show(this, "O app ainda está trabalhando (" + lblStatus.Text + ").\n\nSe fechar agora, a tarefa para no meio. O que já foi alterado continua no backup e pode ser desfeito depois.\n\nFechar mesmo assim?",
+                    "Otimizador Gabriel", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
+                if (r != DialogResult.Yes) { e.Cancel = true; return; }
+                Testes.Cancelar();
+            }
+            base.OnFormClosing(e);
         }
 
         void Status(string t, int progresso)
