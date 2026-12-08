@@ -16,6 +16,8 @@ namespace REIOtimizador
         public RegistryHive HiveAprov; public string ChaveAprov, ValorAprov;
         public bool Ligado;
         public Bitmap Icone;
+        // modo botão (página Apps do Windows): Botao = texto do botão (null = sem botão), Situacao = texto ao lado
+        public string Botao, Situacao; public bool Sugerido, Feito;
     }
 
     public static class Inicializacao

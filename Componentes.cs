@@ -635,7 +635,7 @@ namespace REIOtimizador
         protected override void OnMouseClick(MouseEventArgs e)
         {
             var alvo = rBotao; alvo.Inflate(Tema.P(8), Tema.P(8));
-            if (e.Button == MouseButtons.Left && alvo.Contains(e.Location) && Enabled && !ocupada && Alternar != null) Alternar(this);
+            if (e.Button == MouseButtons.Left && alvo.Contains(e.Location) && Enabled && !ocupada && (App.Situacao == null || App.Botao != null) && Alternar != null) Alternar(this);
             base.OnMouseClick(e);
         }
         protected override void OnPaint(PaintEventArgs e)
@@ -655,9 +655,34 @@ namespace REIOtimizador
                 using (var p = Tema.Arredondado(new RectangleF(pad, yi, ti, ti), Tema.P(6))) using (var b = new SolidBrush(Tema.Trilho)) g.FillPath(b, p);
                 if (Tema.TemIcones) TextRenderer.DrawText(g, "\uE7C3", Tema.Icone, new Rectangle(pad, yi, ti, ti), Tema.Suave, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
             }
-            rBotao = new Rectangle(Width - pad - Tema.P(44), Height / 2 - Tema.P(11), Tema.P(44), Tema.P(22));
-            int x = pad + ti + Tema.P(14), wTxt = rBotao.X - x - Tema.P(110);
-            Tema.Texto1(g, App.Nome, Tema.CorpoB, new Rectangle(x, Height / 2 - Tema.P(20), wTxt, Tema.P(21)), App.Ligado ? Tema.Texto : Tema.Suave);
+            bool modoBotao = App.Situacao != null; // página Apps do Windows
+            if (!modoBotao) rBotao = new Rectangle(Width - pad - Tema.P(44), Height / 2 - Tema.P(11), Tema.P(44), Tema.P(22));
+            else
+            {
+                int wb = App.Botao == null ? 0 : Math.Max(Tema.P(96), TextRenderer.MeasureText(App.Botao, Tema.Botao).Width + Tema.P(24));
+                rBotao = new Rectangle(Width - pad - wb, Height / 2 - Tema.P(14), wb, Tema.P(28));
+            }
+            int x = pad + ti + Tema.P(14), wTxt = rBotao.X - x - Tema.P(150);
+            Tema.Texto1(g, App.Nome, Tema.CorpoB, new Rectangle(x, Height / 2 - Tema.P(20), wTxt, Tema.P(21)), modoBotao ? (App.Feito ? Tema.Suave : Tema.Texto) : App.Ligado ? Tema.Texto : Tema.Suave);
+            if (modoBotao)
+            {
+                Tema.Texto1(g, App.Origem, Tema.Pequena, new Rectangle(x, Height / 2 + Tema.P(2), wTxt, Tema.P(18)), Tema.Suave);
+                string st = ocupada ? "Removendo…" : App.Situacao;
+                Color cst = ocupada ? Tema.Destaque : App.Feito ? Tema.Verde : App.Sugerido ? Tema.Texto : Tema.Suave;
+                Tema.Texto1(g, st, Tema.PequenaB, new Rectangle(rBotao.X - Tema.P(170), Height / 2 - Tema.P(9), Tema.P(160), Tema.P(18)), cst, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+                if (App.Botao != null)
+                {
+                    bool hab = Enabled && !ocupada;
+                    Color fb = hab ? Tema.Misturar(Tema.Trilho, Tema.Vermelho, hb * 0.85f) : Tema.Painel, bb = hab ? Tema.Misturar(Tema.Linha, Tema.Vermelho, 0.35f + hb * 0.65f) : Tema.Linha;
+                    using (var p = Tema.Arredondado(new RectangleF(rBotao.X + 0.5f, rBotao.Y + 0.5f, rBotao.Width - 1, rBotao.Height - 1), Tema.P(6)))
+                    {
+                        using (var b = new SolidBrush(fb)) g.FillPath(b, p);
+                        using (var pen = new Pen(bb)) g.DrawPath(pen, p);
+                    }
+                    TextRenderer.DrawText(g, App.Botao, Tema.Botao, rBotao, hab ? Tema.Texto : Tema.Suave, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+                }
+                return;
+            }
             string det = (App.Empresa ?? "editor desconhecido") + "   •   " + App.Origem;
             Tema.Texto1(g, det, Tema.Pequena, new Rectangle(x, Height / 2 + Tema.P(2), wTxt, Tema.P(18)), Tema.Suave);
             string sit = ocupada ? "Mudando…" : App.Ligado ? "Abre com o Windows" : "Desligado";
