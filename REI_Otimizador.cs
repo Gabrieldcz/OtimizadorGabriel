@@ -1145,8 +1145,10 @@ $r -join ','", 30000).Trim();
         [STAThread]
         static int Main(string[] args)
         {
-            try { Directory.CreateDirectory(Core.Base); } catch { }
             Core.Simular = args.Contains("--simular");
+            // a simulação usa uma pasta própria: senão o backup e as "ativas" simuladas apareceriam no modo real
+            if (Core.Simular) { Core.Base = Path.Combine(Core.Base, "simulacao"); Core.Bin = Path.Combine(Core.Base, "bin"); }
+            try { Directory.CreateDirectory(Core.Base); } catch { }
             // nenhum erro inesperado vira a janela de exceção do .NET: vai para o log e o app segue
             AppDomain.CurrentDomain.UnhandledException += (s, e) => Core.Log("ERRO inesperado: " + e.ExceptionObject);
             if (args.Contains("--guardiao")) { try { Core.ExtrairFerramentas(); Reverter.Guardiao(); } catch (Exception e) { Core.Log("guardião: " + e.Message); } return 0; }
