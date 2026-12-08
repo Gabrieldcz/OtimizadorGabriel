@@ -106,7 +106,7 @@ namespace REIOtimizador
 
             // marca no topo do menu
             var logo = new PictureBox { Size = new Size(Tema.P(40), Tema.P(40)), Location = new Point(Tema.P(20), Tema.P(20)), SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.Transparent };
-            try { using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("logo.png")) logo.Image = Image.FromStream(s); }
+            try { using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("logo.png")) logo.Image = new Bitmap(Image.FromStream(s)); }
             catch { try { logo.Image = Icon.ExtractAssociatedIcon(Application.ExecutablePath).ToBitmap(); } catch { } }
             var nome = Rotulo("Otimizador Gabriel", Tema.CorpoB, Tema.Texto); nome.Location = new Point(Tema.P(68), Tema.P(20));
             lblVersao = Rotulo("versão " + Versao, Tema.Pequena, Tema.Suave); lblVersao.Location = new Point(Tema.P(69), Tema.P(42));
@@ -502,7 +502,7 @@ namespace REIOtimizador
                 Status("Teste ANTES…", -1);
                 est.SistemaAntes = Testes.Sistema(e => Status("ANTES — " + e, -1), est);
                 est.JogoAntes = jogo != null && !Testes.Cancelado ? Testes.Jogo(jogo, "ANTES", e => Status(e, -1), Aviso) : new Dictionary<string, double>();
-                if (Testes.Cancelado) { est = Core.CarregarEstado(); return null; } // cancelou no teste ANTES: não aplica nada
+                if (Testes.Cancelado) { est = Core.CarregarEstado(); Otim.Est = est; return null; } // cancelou no teste ANTES: não aplica nada
                 UI(() => btnCancelar.Visible = false); // daqui pra frente aplica otimizações: não dá para parar no meio
                 est.SistemaDepois = new Dictionary<string, double>(); est.JogoDepois = new Dictionary<string, double>();
                 est.Data = DateTime.Now.ToString("s"); Core.SalvarEstado(est);

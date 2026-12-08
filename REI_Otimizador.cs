@@ -544,6 +544,8 @@ $o | ConvertTo-Json -Depth 4 -Compress
             }
             else if (o.Length > 0) Core.Log("aviso: REI_Bench sem resultado: " + o.Trim());
             etapa("Teste do sistema: interrupções de drivers (DPC/ISR, 10 s)...");
+            // os JSON das medições anteriores não servem mais: apaga para a pasta não crescer a cada teste
+            foreach (var velho in Directory.GetFiles(Core.Base, "dpc_*.json")) try { File.Delete(velho); } catch { }
             string jf = Path.Combine(Core.Base, "dpc_" + DateTime.Now.ToString("HHmmss") + ".json");
             if (Core.TemTool("REI_DpcIsr.exe")) Core.Run(Core.Tool("REI_DpcIsr.exe"), "--duration 10 --json \"" + jf + "\"", 60000);
             if (File.Exists(jf))
@@ -591,7 +593,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
                 etapa(string.Format("Esperando F10 no jogo ({0}, rodada {1}/2)...", exe, rod));
                 string jf = Path.Combine(Core.Base, string.Format("jogo_{0}_{1}.json", fase, rod));
                 if (File.Exists(jf)) File.Delete(jf);
-                Core.Run(Core.Tool("REI_FrameCap.exe"), "--process " + exe + " --hotkey --duration 60 --wait 1800 --json \"" + jf + "\"", 2400000);
+                Core.Run(Core.Tool("REI_FrameCap.exe"), "--process \"" + exe + "\" --hotkey --duration 60 --wait 1800 --json \"" + jf + "\"", 2400000);
                 if (!File.Exists(jf)) { Core.Log("rodada " + rod + " sem frames (jogo fechado?)"); continue; }
                 Dictionary<string, object> d;
                 try { d = Core.Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(jf)); }
@@ -900,7 +902,10 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
                 if (rodando)
                 {
                     string upd = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Discord\Update.exe");
-                    if (File.Exists(upd)) Process.Start(upd, "--processStart Discord.exe --process-start-args --start-inactive");
+                    // reabre pelo Explorer: aberto direto daqui, o Discord herdaria o modo administrador do app
+                    string dir = Path.GetDirectoryName(upd);
+                    var app = Directory.Exists(dir) ? Directory.GetDirectories(dir, "app-*").OrderByDescending(x => x).Select(x => Path.Combine(x, "Discord.exe")).FirstOrDefault(File.Exists) : null;
+                    if (app != null) Process.Start("explorer.exe", "\"" + app + "\"");
                 }
             }
             string regra = "Discord.exe;priority=belownormal";
