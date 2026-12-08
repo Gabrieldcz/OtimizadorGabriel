@@ -1,4 +1,4 @@
-// REI Otimizador — 1 clique: analisa o PC, mede ANTES, otimiza (Gemini fase 1 + Claude fase 2), reinicia e mede DEPOIS.
+// Otimizador Gabriel 4.0 — motor: analisa o PC, mede, aplica cada otimização com backup e desfaz uma a uma ou tudo.
 // C# 5 / .NET Framework 4.8 (vem em todo Windows 10/11). Ferramentas nativas embutidas como recursos.
 // Argumentos: --guardiao (reaplica em silêncio no logon) | --continuar (pós-reinício) | --simular (não altera nada)
 using System;
@@ -21,8 +21,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyDescription("Analisa, mede, otimiza e mede de novo o PC para jogos. Com backup e desfazer.")]
 [assembly: System.Reflection.AssemblyCompany("Gabriel")]
 [assembly: System.Reflection.AssemblyCopyright("Gabriel 2026")]
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("4.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("4.0.0.0")]
 
 namespace REIOtimizador
 {
