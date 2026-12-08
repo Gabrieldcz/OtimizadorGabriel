@@ -1,0 +1,146 @@
+// Catálogo de otimizações: o que cada botão faz, em que categoria fica e quando não se aplica ao PC.
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace REIOtimizador
+{
+    public static class Catalogo
+    {
+        public const string ENE = "Energia & CPU", GPU = "GPU & Jogos", RED = "Rede", PER = "Periféricos", INT = "Interface", SIS = "Sistema", LIMP = "Limpeza";
+        public static readonly string[] Ordem = { ENE, GPU, RED, PER, INT, SIS, LIMP };
+
+        static List<Item> lista;
+
+        static void Add(string id, string titulo, string descricao, string origem, bool reboot, string motivo, Action<string> f, bool? marcado = null, string categoria = SIS)
+        {
+            lista.Add(new Item { Id = id, Titulo = titulo, Descricao = descricao, Origem = origem, Reboot = reboot, Motivo = motivo, Marcado = marcado, Categoria = categoria, Acao = categoria == LIMP, Aplicar = () => f(id) });
+        }
+
+        public static List<Item> Montar(Analise an)
+        {
+            lista = new List<Item>();
+            bool precisaHyper = an.Wsl || an.Docker || an.HyperV || an.Vmp || an.Sandbox;
+
+            // ---- Energia & CPU ----
+            Add("energia", "Plano de energia máximo", "Cria e ativa um plano próprio: CPU sem estacionar núcleos, PCIe e USB sem economia.", "Gemini+Claude", false, null, Otim.PlanoEnergia, null, ENE);
+            Add("prioridade", "Prioridade para o app em foco", "O Windows dá mais tempo de CPU para o programa que está na frente (o jogo).", "Gemini", false, null,
+                id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\PriorityControl", "Win32PrioritySeparation", "DWord", "38", false), null, ENE);
+            Add("timer", "Timer do sistema em 0,5 ms", "Permite ao Windows usar o timer mais preciso, o que reduz atraso de quadro.", "Gemini", true, null,
+                id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Session Manager\kernel", "GlobalTimerResolutionRequests", "DWord", "1", true), null, ENE);
+            Add("timerestavel", "Timer estável", "Desliga o tick dinâmico do kernel: menos variação no tempo de cada quadro.", "Claude", true, null, Otim.TimerEstavel, null, ENE);
+            Add("memoria", "Kernel na RAM, sem compressão", "Mantém o núcleo do Windows na memória e desliga a compressão de páginas.", "Gemini", true, an.RamGB > 0 && an.RamGB < 16 ? "precisa de 16 GB de RAM" : null, Otim.Memoria, null, ENE);
+            Add("throttling", "Sem Power Throttling", "Impede o Windows de reduzir a CPU de programas em segundo plano.", "Gemini", true, an.Notebook ? "não indicado em notebook" : null,
+                id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", "PowerThrottlingOff", "DWord", "1", true), null, ENE);
+            Add("mmcss", "Prioridade de jogos (MMCSS)", "Jogos ganham prioridade de CPU e GPU e a rede deixa de ser limitada.", "Claude", false, null, id =>
+            {
+                string sp = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile";
+                Core.SetReg(id, "HKLM", sp, "SystemResponsiveness", "DWord", "10", false);
+                Core.SetReg(id, "HKLM", sp, "NetworkThrottlingIndex", "DWord", "4294967295", false);
+                string t = sp + @"\Tasks\Games";
+                Core.SetReg(id, "HKLM", t, "GPU Priority", "DWord", "8", false);
+                Core.SetReg(id, "HKLM", t, "Priority", "DWord", "6", false);
+                Core.SetReg(id, "HKLM", t, "Scheduling Category", "String", "High", false);
+                Core.SetReg(id, "HKLM", t, "SFIO Priority", "String", "High", false);
+            }, null, ENE);
+
+            // ---- GPU & Jogos ----
+            Add("graficos", "HAGS e Modo de Jogo", "Agendamento de GPU por hardware, otimização de jogos em janela e Modo de Jogo.", "Gemini", true, null, Otim.Graficos, null, GPU);
+            Add("gamedvr", "Sem gravação em segundo plano", "Desliga o Game DVR, que grava o jogo o tempo todo e custa FPS.", "Gemini", false, null, id =>
+            {
+                Core.SetReg(id, "HKCU", @"System\GameConfigStore", "GameDVR_Enabled", "DWord", "0", false);
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", "DWord", "0", false);
+            }, null, GPU);
+            Add("fullscreen", "Tela cheia otimizada", "Usa a tela cheia exclusiva de verdade quando o jogo pede: menos atraso de entrada.", "Claude", false, null, Otim.FullscreenOtim, null, GPU);
+            Add("focojogo", "Sem notificações no jogo", "Desliga os pop-ups de notificação do Windows.", "Claude", false, null, Otim.FocoJogo, null, GPU);
+            Add("msi", "Placa de vídeo em modo MSI", "Interrupções da GPU por mensagem: menos latência de driver.", "Gemini", true, (an.Nvidia || an.Amd) ? null : "sem placa de vídeo dedicada", Otim.Msi, null, GPU);
+            Add("nvidia", "NVIDIA: Low Latency e cache", "Modo de baixa latência ligado e cache de shaders sem limite.", "Gemini", false, an.Nvidia ? null : "só para placas NVIDIA", Otim.Nvidia, null, GPU);
+            Add("nvidiamax", "NVIDIA: desempenho máximo", "Gerenciamento de energia da placa em 'Preferir desempenho máximo'.", "Claude", false, an.Nvidia ? null : "só para placas NVIDIA", Otim.NvidiaMax, null, GPU);
+            Add("jogosconhecidos", "Jogos conhecidos em prioridade alta", "CS2, GTA V, Valorant, Fortnite, LoL, Apex e outros: prioridade alta e QoS de rede.", "Claude", false, null, Otim.JogosConhecidos, null, GPU);
+            Add("cs2cfg", "CS2: config competitiva", "Aplica o autoexec competitivo do Gabriel (o original fica guardado).", "Gabriel", false, Otim.TemCS2() ? null : "CS2 não está instalado", Otim.ConfigCS2, null, GPU);
+            Add("jogo", "Otimizar um jogo específico", "Escolha o .exe: prioridade alta, fora do núcleo da GPU, QoS de rede e pausa do HWiNFO.", "Claude", false, null, Otim.Jogo, null, GPU);
+
+            // ---- Rede ----
+            Add("rede", "Placa de rede sem economia", "Rede com fio sem moderação de interrupção nem economia de energia; TCP enxuto.", "Gemini", true, an.EthernetAtiva ? null : "sem cabo de rede conectado", Otim.Rede, null, RED);
+            Add("nagle", "Rede anti-lag (Nagle)", "Envia cada pacote na hora em vez de juntar vários: menos atraso no online.", "Claude", false, null, Otim.RedeNagle, null, RED);
+
+            // ---- Periféricos ----
+            Add("mouse", "Mouse 1:1", "Tira a aceleração do ponteiro do Windows: a mira responde igual sempre.", "Gemini", false, null, id =>
+            {
+                Core.SetReg(id, "HKCU", @"Control Panel\Mouse", "MouseSpeed", "String", "0", false);
+                Core.SetReg(id, "HKCU", @"Control Panel\Mouse", "MouseThreshold1", "String", "0", false);
+                Core.SetReg(id, "HKCU", @"Control Panel\Mouse", "MouseThreshold2", "String", "0", false);
+            }, null, PER);
+            Add("mouse2", "Mouse com fila menor", "Diminui a fila de entrada do mouse: menos atraso entre o movimento e a tela.", "Claude", true, null, Otim.Mouse2, null, PER);
+            Add("teclado", "Teclado de resposta rápida", "Fila de entrada menor e repetição de tecla mais rápida.", "Claude", true, null, Otim.Teclado, null, PER);
+            Add("audiomic", "Áudio sem abaixar sozinho", "O Windows para de baixar o som do jogo quando chega voz ou chamada.", "Claude", false, null, Otim.AudioMic, null, PER);
+            Add("usb", "USB sempre acordado", "Mouse, teclado e fone não entram em economia de energia.", "Claude", true, null, Otim.UsbSempreAcordado, null, PER);
+            Add("discord", "Discord leve", "Sem aceleração de hardware, prioridade baixa e longe do núcleo da GPU.", "Gemini+Claude", false, an.Discord ? null : "Discord não está instalado", Otim.Discord, null, PER);
+
+            // ---- Interface ----
+            Add("visual", "Sem transparência e animações", "Desliga a transparência e as animações da barra de tarefas e janelas.", "Gemini", false, null, id =>
+            {
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", "DWord", "0", false);
+                Core.SetReg(id, "HKCU", @"Control Panel\Desktop\WindowMetrics", "MinAnimate", "String", "0", false);
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarAnimations", "DWord", "0", false);
+            }, null, INT);
+            Add("menurapido", "Menus mais rápidos", "Sem atraso artificial para abrir menus e para iniciar os programas do boot.", "Claude", false, null, id =>
+            {
+                Core.SetReg(id, "HKCU", @"Control Panel\Desktop", "MenuShowDelay", "String", "0", false);
+                Core.SetReg(id, "HKCU", @"Control Panel\Desktop", "AutoEndTasks", "String", "1", false);
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize", "StartupDelayInMSec", "DWord", "0", false);
+            }, null, INT);
+            Add("visualperf", "Efeitos visuais em desempenho", "Tira sombras, animações e arrasto com conteúdo. Ideal para PC fraco.", "Claude", false, null, id =>
+            {
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects", "VisualFXSetting", "DWord", "2", false);
+                Core.SetReg(id, "HKCU", @"Control Panel\Desktop", "UserPreferencesMask", "Binary", Convert.ToBase64String(new byte[] { 0x90, 0x12, 0x03, 0x80, 0x10, 0x00, 0x00, 0x00 }), false);
+                Core.SetReg(id, "HKCU", @"Control Panel\Desktop", "DragFullWindows", "String", "0", false);
+                Core.SetReg(id, "HKCU", @"Control Panel\Desktop\WindowMetrics", "MinAnimate", "String", "0", false);
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\DWM", "EnableAeroPeek", "DWord", "0", false);
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarAnimations", "DWord", "0", false);
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "EnableTransparency", "DWord", "0", false);
+            }, an.Fraco, INT);
+
+            // ---- Sistema ----
+            Add("vbs", "Sem VBS/HVCI", "Desliga a virtualização de segurança e o hipervisor: maior ganho de CPU e RAM.", "Gemini", true,
+                precisaHyper ? "WSL2, Docker ou Hyper-V precisam dele" : (an.Vbs == 0 && !an.Hypervisor ? "já está desligado" : null), Otim.Vbs, null, SIS);
+            Add("fastboot", "Sem Inicialização Rápida", "Cada boot começa limpo, sem reaproveitar o estado de drivers do desligamento.", "Gemini", false, null,
+                id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled", "DWord", "0", false), null, SIS);
+            Add("servicos", "Serviços inúteis desligados", "Telemetria, mapas, relatório de erros, registro remoto e (sem impressora) o Spooler.", "Gemini+Claude", true, null, Otim.Servicos, null, SIS);
+            Add("servicos2", "Mais serviços sem uso", "Fax, geolocalização, controle dos pais, Insider e assistente de compatibilidade.", "Claude", false, null, id =>
+            {
+                Core.SetServico(id, "Fax", 4); Core.SetServico(id, "lfsvc", 4); Core.SetServico(id, "WpcMonSvc", 4);
+                Core.SetServico(id, "wisvc", 4); Core.SetServico(id, "PcaSvc", 4);
+            }, null, SIS);
+            Add("telemetria2", "Sem anúncios e apps em segundo plano", "Desliga sugestões, apps em segundo plano e a busca na web do Menu Iniciar.", "Claude", false, null, id =>
+            {
+                string cd = @"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
+                foreach (var n in new[] { "SubscribedContent-338388Enabled", "SubscribedContent-338389Enabled", "SubscribedContent-310093Enabled", "SubscribedContent-338393Enabled", "SilentInstalledAppsEnabled", "SystemPaneSuggestionsEnabled", "SoftLandingEnabled", "RotatingLockScreenOverlayEnabled" })
+                    Core.SetReg(id, "HKCU", cd, n, "DWord", "0", false);
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications", "GlobalUserDisabled", "DWord", "1", false);
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Search", "BingSearchEnabled", "DWord", "0", false);
+                Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\Windows Search", "AllowCortana", "DWord", "0", false);
+            }, null, SIS);
+            Add("tarefastelem", "Tarefas de telemetria desligadas", "Desliga as tarefas agendadas que coletam e enviam dados de uso.", "Claude", false, null, Otim.TarefasTelemetria, null, SIS);
+            Add("sysmain", "Sem SysMain (Superfetch)", "Em SSD o pré-carregamento só gasta disco e CPU.", "Claude", true, an.DiscoSsd ? null : "em HD o SysMain ajuda", Otim.SysMain, null, SIS);
+            Add("indexacao", "Sem indexação de busca", "Libera disco e CPU. A busca de arquivos do Windows fica mais lenta.", "Claude", true, null,
+                id => Core.SetServico(id, "WSearch", 4), an.Fraco, SIS);
+            Add("hibernacao", "Sem hibernação", "Apaga o hiberfil.sys e libera vários GB de disco.", "Claude", false, an.Notebook ? "notebook usa hibernação" : null, Otim.Hibernacao, an.Fraco, SIS);
+            Add("residentes", "Guardião e timer residente", "Mantém o timer em 0,5 ms e reaplica tudo após reiniciar ou atualizar o Windows.", "Claude", false, null, Otim.Residentes, null, SIS);
+
+            // ---- Limpeza (apaga de verdade; não tem desfazer) ----
+            Add("limptemp", "Arquivos temporários", "Apaga o conteúdo das pastas TEMP do usuário e do Windows.", "Claude", false, null, Otim.LimparTemp, null, LIMP);
+            Add("limpupdate", "Cache do Windows Update", "Apaga as atualizações já baixadas e instaladas.", "Claude", false, null, Otim.LimparUpdate, null, LIMP);
+            Add("limplixeira", "Lixeira e miniaturas", "Esvazia a lixeira e o cache de miniaturas do Explorador.", "Claude", false, null, Otim.LimparLixeiraThumbs, null, LIMP);
+            Add("limpprefetch", "Prefetch e DNS", "Limpa o prefetch e o cache de DNS.", "Claude", false, null, Otim.LimparPrefetchDns, null, LIMP);
+
+            return lista;
+        }
+
+        // o que a otimização completa liga: tudo que se aplica ao PC e vem marcado por padrão (limpeza fica de fora)
+        public static List<Item> Recomendados(List<Item> todos)
+        {
+            return todos.Where(i => i.Motivo == null && !i.Acao && i.Id != "jogo" && (i.Marcado ?? true)).ToList();
+        }
+    }
+}
