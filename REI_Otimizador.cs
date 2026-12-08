@@ -78,12 +78,24 @@ namespace REIOtimizador
         public static Action<string> OnLog;
         public static List<Mudanca> Backup = new List<Mudanca>();
         static readonly object lk = new object();
+        static int linhasLog = 199; // a primeira linha da sessão já confere o tamanho
         public static JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
 
         public static void Log(string s)
         {
             string line = DateTime.Now.ToString("HH:mm:ss") + "  " + s;
-            lock (lk) { try { File.AppendAllText(Path.Combine(Base, "log.txt"), line + "\r\n", Encoding.UTF8); } catch { } }
+            lock (lk)
+            {
+                try
+                {
+                    string f = Path.Combine(Base, "log.txt");
+                    // passou de 2 MB: o atual vira log_anterior.txt e começa outro (o log não cresce para sempre)
+                    if (++linhasLog % 200 == 0 && File.Exists(f) && new FileInfo(f).Length > 2 * 1024 * 1024)
+                    { string ant = Path.Combine(Base, "log_anterior.txt"); if (File.Exists(ant)) File.Delete(ant); File.Move(f, ant); }
+                    File.AppendAllText(f, line + "\r\n", Encoding.UTF8);
+                }
+                catch { }
+            }
             if (OnLog != null) OnLog(line);
         }
 
@@ -230,23 +242,55 @@ namespace REIOtimizador
             catch (Exception e) { Log("   ERRO " + name + ": " + e.Message); }
         }
 
+        // grava em .tmp e troca de uma vez, guardando a versão anterior em .bak:
+        // se o PC desligar no meio, o arquivo bom continua lá
+        static readonly object lkArq = new object();
+        public static void GravarSeguro(string arquivo, string conteudo)
+        {
+            lock (lkArq)
+            {
+                try
+                {
+                    string tmp = arquivo + ".tmp";
+                    File.WriteAllText(tmp, conteudo, Encoding.UTF8);
+                    if (File.Exists(arquivo)) File.Replace(tmp, arquivo, arquivo + ".bak", true);
+                    else File.Move(tmp, arquivo);
+                }
+                catch (Exception e)
+                {
+                    try { File.WriteAllText(arquivo, conteudo, Encoding.UTF8); } catch { }
+                    Log("aviso: gravação segura de " + Path.GetFileName(arquivo) + " falhou (" + e.Message + ")");
+                }
+            }
+        }
+
+        // lê o JSON; se estiver estragado, usa a cópia .bak
+        public static T LerJson<T>(string arquivo) where T : class
+        {
+            if (!File.Exists(arquivo)) return null; // apagado de propósito (ex.: Desfazer tudo): a .bak não volta
+            foreach (var f in new[] { arquivo, arquivo + ".bak" })
+            {
+                try { if (File.Exists(f)) { var v = Json.Deserialize<T>(File.ReadAllText(f)); if (v != null) { if (f != arquivo) Log("aviso: " + Path.GetFileName(arquivo) + " estava corrompido; usei a cópia de segurança."); return v; } } }
+                catch { }
+            }
+            return null;
+        }
+
         public static void SalvarBackup()
         {
-            try { File.WriteAllText(Path.Combine(Base, "backup.json"), Json.Serialize(Backup), Encoding.UTF8); } catch { }
+            string js; lock (lkArq) js = Json.Serialize(Backup);
+            GravarSeguro(Path.Combine(Base, "backup.json"), js);
         }
 
         public static void CarregarBackup()
         {
-            string f = Path.Combine(Base, "backup.json");
-            Backup = File.Exists(f) ? (Json.Deserialize<List<Mudanca>>(File.ReadAllText(f)) ?? new List<Mudanca>()) : new List<Mudanca>();
+            Backup = LerJson<List<Mudanca>>(Path.Combine(Base, "backup.json")) ?? new List<Mudanca>();
         }
 
-        public static void SalvarEstado(Estado e) { try { File.WriteAllText(Path.Combine(Base, "estado.json"), Json.Serialize(e), Encoding.UTF8); } catch { } }
+        public static void SalvarEstado(Estado e) { GravarSeguro(Path.Combine(Base, "estado.json"), Json.Serialize(e)); }
         public static Estado CarregarEstado()
         {
-            string f = Path.Combine(Base, "estado.json");
-            try { if (File.Exists(f)) return Json.Deserialize<Estado>(File.ReadAllText(f)) ?? new Estado(); } catch { }
-            return new Estado();
+            return LerJson<Estado>(Path.Combine(Base, "estado.json")) ?? new Estado();
         }
 
         // ---------------- BCD
@@ -1091,6 +1135,7 @@ $r -join ','", 30000).Trim();
             foreach (var n in new[] { "REI_GameTuner", "REI_Timer05" }) foreach (var pr in Process.GetProcessesByName(n)) try { if (pr.MainModule.FileName.StartsWith(Core.Bin, StringComparison.OrdinalIgnoreCase)) pr.Kill(); } catch { }
             string bf = Path.Combine(Core.Base, "backup.json");
             if (File.Exists(bf)) File.Move(bf, Path.Combine(Core.Base, "backup_desfeito_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".json"));
+            try { File.Delete(bf + ".bak"); } catch { }
             Core.Backup = new List<Mudanca>();
             var est = Core.CarregarEstado(); est.Fase = "inicio"; est.Ativos.Clear(); Core.SalvarEstado(est);
             Core.Log("=== Tudo desfeito. Reinicie o PC para concluir. ===");
