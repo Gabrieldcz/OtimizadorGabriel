@@ -2,7 +2,21 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
-## Versão 4.2
+## Versão 4.3
+
+Novidades da 4.3:
+
+- **20 otimizações novas** (68 no total), cada uma conferindo antes se serve para o PC: placa AMD ou NVIDIA, Windows 10 ou 11, se já está feito e se o recurso está em uso. Quando não serve, o cartão fica indisponível com o motivo.
+  - Energia: relógio do sistema no padrão (tira o HPET forçado).
+  - GPU & Jogos: sem Game Bar, NVIDIA sem telemetria, AMD sem ULPS.
+  - Rede: sem monitor de uso de dados (Ndu).
+  - Periféricos: sem atalhos de acessibilidade no jogo.
+  - Interface: barra de tarefas limpa, explorador prático, menu do botão direito completo (Windows 11).
+  - Sistema: desligar mais rápido, sem registrar último acesso, Update sem reiniciar sozinho, Update sem trocar drivers, sem armazenamento reservado.
+  - Privacidade: sem inventário de apps, sem voz online, busca sem nuvem, sem Assistência Remota, sem sincronizar na nuvem, sem localização.
+- **Visual em qualquer tela**: menu que cabe em tela pequena e com escala de 125%/150%, blocos e cartões com altura conforme o texto, seta dos blocos ao lado do título e botões que descem de linha quando não cabem. A conferência visual aceita `--escala=1.5` e `--tamanho=1024x600`.
+
+### Versão 4.2
 
 Cada otimização tem um interruptor: ligou, aplica na hora; desligou, volta só aquela.
 

@@ -2,13 +2,31 @@
 Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
 Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
-Versão 4.2: cada otimização tem um interruptor (igual ao do Windows 11):
-ligou, aplica na hora; desligou, volta só aquela. 48 otimizações em
+Versão 4.3: cada otimização tem um interruptor (igual ao do Windows 11):
+ligou, aplica na hora; desligou, volta só aquela. 68 otimizações em
 8 categorias no menu da esquerda: Energia & CPU, GPU & Jogos, Rede,
 Periféricos (mouse, teclado, áudio, USB), Interface, Sistema,
 Privacidade e Limpeza.
 Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
 Máximo e Completa com teste (mede antes, aplica e mede depois).
+
+Novidades da 4.3:
+- 20 otimizações novas. Cada uma confere se serve para o seu PC antes
+  (placa AMD ou NVIDIA, Windows 10 ou 11, se já está feito, se o recurso
+  está em uso); quando não serve, o cartão mostra o motivo.
+  Energia: relógio do sistema no padrão (HPET). GPU: sem Game Bar, NVIDIA
+  sem telemetria, AMD sem ULPS. Rede: sem monitor de uso de dados.
+  Periféricos: sem atalhos de acessibilidade no jogo (Shift 5 vezes).
+  Interface: barra de tarefas limpa, explorador prático, menu do botão
+  direito completo (Windows 11). Sistema: desligar mais rápido, sem
+  registrar último acesso, Update sem reiniciar sozinho, Update sem trocar
+  drivers, sem armazenamento reservado. Privacidade: sem inventário de
+  apps, sem voz online, busca sem nuvem, sem Assistência Remota, sem
+  sincronizar na nuvem, sem localização.
+- Visual: o menu cabe em tela pequena e com escala de 125%/150%; blocos e
+  cartões crescem conforme o texto (nada mais cortado com "..."); a seta
+  dos blocos fica ao lado do título; botões da página de backup descem
+  de linha quando não cabem.
 
 Novidades da 4.2 (privacidade e debloat, Windows 10 e 11):
 - Categoria Privacidade: telemetria no mínimo, sem ID de anúncios, sem
