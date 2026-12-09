@@ -1194,7 +1194,7 @@ $r -join ','", 30000).Trim();
         // volta UMA mudança ao valor original. Devolve false se não deu para confirmar que voltou:
         // nesse caso o valor original continua no backup (dá para tentar de novo depois).
         const string OK = "<<DESFEITO_OK>>";
-        static bool TarefaExiste(string nome) { Core.Run("schtasks.exe", "/Query /TN \"" + nome + "\"", 10000); return Core.Codigo == 0; }
+        public static bool TarefaExiste(string nome) { Core.Run("schtasks.exe", "/Query /TN \"" + nome + "\"", 10000); return Core.Codigo == 0; }
 
         public static bool Desfazer(Mudanca m)
         {
@@ -1250,6 +1250,10 @@ $r -join ','", 30000).Trim();
                     else if (string.IsNullOrEmpty(m.Antes) && !m.Existia) { if (File.Exists(m.Alvo)) File.Delete(m.Alvo); } // não havia original: remove o que criamos
                     else Core.Log("   aviso: a cópia do original de " + m.Alvo + " não existe mais; o arquivo ficou como está.");
                     return true; // erro de arquivo vira exceção
+                case "ini":
+                    bool ok = Afterburner.DesfazerIni(m);
+                    Afterburner.ReabrirDepois();
+                    return ok;
                 case "tarefa":
                     Core.Run("schtasks.exe", "/End /TN \"" + m.Alvo + "\"", 10000);
                     Core.Run("schtasks.exe", "/Delete /F /TN \"" + m.Alvo + "\"", 10000);

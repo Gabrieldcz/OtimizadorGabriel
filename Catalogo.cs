@@ -76,6 +76,12 @@ namespace REIOtimizador
             Add("msi", "Placa de vídeo em modo MSI", "Interrupções da GPU por mensagem: menos latência de driver.", "Gemini", true, (an.Nvidia || an.Amd) ? null : "sem placa de vídeo dedicada", Otim.Msi, null, GPU);
             Add("nvidia", "NVIDIA: Low Latency e cache", "Modo de baixa latência ligado e cache de shaders sem limite.", "Gemini", false, an.Nvidia ? null : "só para placas NVIDIA", Otim.Nvidia, null, GPU);
             Add("nvidiamax", "NVIDIA: desempenho máximo", "Gerenciamento de energia da placa em 'Preferir desempenho máximo'.", "Claude", false, an.Nvidia ? null : "só para placas NVIDIA", Otim.NvidiaMax, null, GPU);
+            string motivoAb = Afterburner.Motivo(an);
+            Add("afterburner", "MSI Afterburner configurado", "Instala o Afterburner se faltar, abre com o Windows minimizado e, em NVIDIA, sobe o limite de energia até o máximo que a placa aceita.", "Gabriel", false,
+                motivoAb, id => Afterburner.Configurar(id, an), null, GPU);
+            Add("afterburneroc", "Overclock do Gabriel (RTX 5070)", "+350 MHz no núcleo e +1500 MHz na memória, testado numa RTX 5070. Se o jogo travar ou fechar, desligue.", "Gabriel", false,
+                motivoAb ?? ((an.GpuPnp ?? "").ToUpperInvariant().Contains(Afterburner.RTX5070) ? null : "só para RTX 5070 (o overclock muda de placa para placa)"),
+                id => Afterburner.OverclockGabriel(id, an), false, GPU);
             Add("gamebar", "Sem Game Bar", "Win+G e o botão Xbox do controle não abrem mais a Game Bar: menos coisa rodando no jogo.", "Claude", false, null, id =>
             {
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\GameBar", "UseNexusForGameBarEnabled", "DWord", "0", false);
