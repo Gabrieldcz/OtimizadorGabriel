@@ -46,6 +46,8 @@ namespace REIOtimizador
         // por que não serve para este PC (null = serve)
         public static string Motivo(Analise an)
         {
+            if (!an.Nvidia && !an.Amd && Regex.IsMatch(an.GpuNome ?? "", @"(?i)\bArc\b"))
+                return "o Afterburner só monitora as Intel Arc (overclock nelas é pelo Intel Graphics Software)";
             if (!an.Nvidia && !an.Amd) return "precisa de placa de vídeo NVIDIA ou AMD";
             if (PrefixoGpu(an.GpuPnp) == null) return "a placa de vídeo não foi identificada";
             if (!Instalado && Winget() == null) return "o Afterburner não está instalado e este Windows não tem o winget para instalar";
@@ -241,12 +243,12 @@ namespace REIOtimizador
             }
             else if (an.Amd && !an.Notebook)
             {
-                // na AMD o Afterburner guarda o limite como deslocamento; +10% é aceito por todas as Radeon desde a RX 400
+                // na AMD o Afterburner guarda o limite como deslocamento sobre o padrão; o máximo depende da série
                 foreach (var f in perfis)
                 {
                     int pad;
                     if (!int.TryParse(LerIni(f, "Defaults", "PowerLimit"), out pad)) { Core.Log("   limite de energia: o perfil não diz o padrão desta placa; nada mudado"); continue; }
-                    Ini(id, f, "Startup", "PowerLimit", (pad + 10).ToString());
+                    Ini(id, f, "Startup", "PowerLimit", (pad + ExtraEnergiaAmd(an)).ToString());
                 }
             }
             if (perfis.Count == 0 && !Core.Simular) Core.Log("   aviso: o perfil da placa não apareceu; o Afterburner ficou configurado, mas sem mudar o limite de energia");
@@ -254,29 +256,93 @@ namespace REIOtimizador
         }
 
         // ---------------------------------------------------------------- overclock por modelo
-        // Valores em MHz no Afterburner, com margem abaixo do que a maioria das placas aguenta
-        // (o típico de cada série fica no comentário). A memória sobe mais porque quase não esquenta
-        // nem gasta energia; o núcleo é o que mais varia de placa para placa.
+        // Um valor por modelo, em MHz como o Afterburner mostra. Base: reviews do TechPowerUp (máximo de
+        // várias marcas por modelo) e relatos de donos (overclock.net, Reddit), pesquisados em 12/2026.
+        // O app usa uns 70% do típico de cada modelo (o típico fica no comentário): cada placa é uma,
+        // e a GDDR6X/GDDR7 corrige erro sozinha e perde FPS calada se passar do ponto.
         public class PerfilOc { public string Serie; public int Nucleo, Memoria; }
+
+        class Modelo
+        {
+            public string Rx, Nome; public int Nuc, Mem;
+            public Modelo(string rx, string nome, int nuc, int mem) { Rx = rx; Nome = nome; Nuc = nuc; Mem = mem; }
+        }
+
+        // do mais específico para o mais geral (a "4070 Ti SUPER" vem antes da "4070 Ti", que vem antes da "4070")
+        static readonly Modelo[] MODELOS =
+        {
+            // RTX 50 (GDDR7: o driver trava a memória em +3000)
+            new Modelo(@"RTX\s*5090", "RTX 5090", 200, 1500),          // típico +300 / +2000..3000
+            new Modelo(@"RTX\s*5080", "RTX 5080", 250, 2000),          // +350..400 / +3000
+            new Modelo(@"RTX\s*5070\s*Ti", "RTX 5070 Ti", 250, 2000), // +350 / +3000
+            new Modelo(@"RTX\s*5070", "RTX 5070", 225, 2000),          // +300 / +3000 (um relato instável em jogo no teto)
+            new Modelo(@"RTX\s*5060\s*Ti", "RTX 5060 Ti", 225, 2000), // +300 / +2900
+            new Modelo(@"RTX\s*5060", "RTX 5060", 250, 1500),          // +400 (poucos dados) / +2000..2500
+            new Modelo(@"RTX\s*5050", "RTX 5050", 200, 1000),          // +350 / +1300..1500 (GDDR6, sem a trava)
+            // RTX 40 (GDDR6X, a 4060 e a 4060 Ti com GDDR6)
+            new Modelo(@"RTX\s*4090", "RTX 4090", 150, 1000),          // +200 / +1500
+            new Modelo(@"RTX\s*4080\s*SUPER", "RTX 4080 SUPER", 125, 1000), // +150..200 / +1500
+            new Modelo(@"RTX\s*4080", "RTX 4080", 125, 1000),          // +150..200 / +1700
+            new Modelo(@"RTX\s*4070\s*Ti\s*SUPER", "RTX 4070 Ti SUPER", 150, 1250), // +200 / +2000
+            new Modelo(@"RTX\s*4070\s*Ti", "RTX 4070 Ti", 150, 800),  // +200 / +1250
+            new Modelo(@"RTX\s*4070\s*SUPER", "RTX 4070 SUPER", 125, 1000), // +150..200 / +1500..2000
+            new Modelo(@"RTX\s*4070", "RTX 4070", 125, 900),           // +150..200 / +1400
+            new Modelo(@"RTX\s*4060\s*Ti", "RTX 4060 Ti", 150, 1000), // +200 / +1750
+            new Modelo(@"RTX\s*4060", "RTX 4060", 150, 1200),          // +200..250 / +2000
+            // RTX 30 (GDDR6X nas 3070 Ti para cima: memória bem abaixo do máximo)
+            new Modelo(@"RTX\s*3090\s*Ti", "RTX 3090 Ti", 75, 800),   // +100 / +1400
+            new Modelo(@"RTX\s*3090", "RTX 3090", 75, 500),            // +110 / +850 (memória de trás passa de 100 °C)
+            new Modelo(@"RTX\s*3080\s*Ti", "RTX 3080 Ti", 75, 750),   // +100 / +1300
+            new Modelo(@"RTX\s*3080", "RTX 3080", 100, 600),           // +150 / +1000..1130
+            new Modelo(@"RTX\s*3070\s*Ti", "RTX 3070 Ti", 100, 800),  // +150 / +1460
+            new Modelo(@"RTX\s*3070", "RTX 3070", 100, 700),           // +150 / +1000..1100
+            new Modelo(@"RTX\s*3060\s*Ti", "RTX 3060 Ti", 100, 700),  // +150 / +1320 (GDDR6) e ~+1000 (GDDR6X)
+            new Modelo(@"RTX\s*3060", "RTX 3060", 100, 800),           // +150 / +1240
+            new Modelo(@"RTX\s*3050", "RTX 3050", 100, 600),           // +150 / ~+1000
+            // RTX 20
+            new Modelo(@"RTX\s*2080\s*Ti", "RTX 2080 Ti", 75, 700),   // +120 / +1200
+            new Modelo(@"RTX\s*2080\s*SUPER", "RTX 2080 SUPER", 75, 800), // +105 / +1430
+            new Modelo(@"RTX\s*2080", "RTX 2080", 75, 700),            // +100 / +1280
+            new Modelo(@"RTX\s*2070\s*SUPER", "RTX 2070 SUPER", 100, 600), // +130 / +1000
+            new Modelo(@"RTX\s*2070", "RTX 2070", 100, 500),           // +130 / +890
+            new Modelo(@"RTX\s*2060\s*SUPER", "RTX 2060 SUPER", 100, 600), // +155 / +1060
+            new Modelo(@"RTX\s*2060", "RTX 2060", 100, 600),           // +130 / +1000..1360
+            // GTX 16
+            new Modelo(@"GTX\s*1660\s*Ti", "GTX 1660 Ti", 100, 500),  // +170 / +600..1600 (varia muito)
+            new Modelo(@"GTX\s*1660\s*SUPER", "GTX 1660 SUPER", 100, 500), // +160 / +890
+            new Modelo(@"GTX\s*1660", "GTX 1660", 100, 400),           // +150 / +800 (GDDR5)
+            new Modelo(@"GTX\s*1650\s*SUPER", "GTX 1650 SUPER", 100, 600), // +150 / +1520
+            new Modelo(@"GTX\s*1650", "GTX 1650", 100, 400),           // +175 / +830 (GDDR5) e +1540 (GDDR6)
+            new Modelo(@"GTX\s*1630", "GTX 1630", 75, 300),            // ? / +700 (memória Hynix trava logo acima)
+            // GTX 10
+            new Modelo(@"GTX\s*1080\s*Ti", "GTX 1080 Ti", 50, 300),   // +63..177 / +560
+            new Modelo(@"GTX\s*1080", "GTX 1080", 100, 300),           // +200 / +400..800
+            new Modelo(@"GTX\s*1070\s*Ti", "GTX 1070 Ti", 125, 350),  // +228 / +620
+            new Modelo(@"GTX\s*1070", "GTX 1070", 100, 300),           // +200 / +600
+            new Modelo(@"GTX\s*1060", "GTX 1060", 125, 350),           // +215..230 / +680..800
+            new Modelo(@"GTX\s*1050\s*Ti", "GTX 1050 Ti", 100, 300),  // +150 / +500 (teto do driver)
+            new Modelo(@"GTX\s*1050", "GTX 1050", 100, 300),           // +150 / +500
+            // GT 1030: tem versão DDR4 que não dá para separar pelo nome; fica de fora
+        };
 
         public static PerfilOc Perfil(Analise an)
         {
             string n = an.GpuNome ?? "", pnp = (an.GpuPnp ?? "").ToUpperInvariant();
-            if (!an.Nvidia) return null;                                    // AMD: o Afterburner não mexe bem nos clocks das RDNA (só energia)
+            if (!an.Nvidia) return null;                                    // AMD/Intel: o Afterburner não faz overclock confiável nelas
             if (Regex.IsMatch(n, @"(?i)Laptop|Mobile|Max-Q|\bMX\s?\d")) return null; // notebook: sem folga de energia e temperatura
-            Match m;
-            if ((m = Regex.Match(n, @"(?i)RTX\s*50(\d)0")).Success)
-            {
-                // GDDR7: todas aguentam +2000 na memória; núcleo típico +250 a +400
-                if (pnp.Contains("DEV_2F04&SUBSYS_41A91458")) return new PerfilOc { Serie = "RTX 5070 (testado pelo Gabriel nesta placa)", Nucleo = 350, Memoria = 1500 };
-                return new PerfilOc { Serie = "RTX 50", Nucleo = 200, Memoria = 1500 };
-            }
-            if (Regex.IsMatch(n, @"(?i)RTX\s*40\d0")) return new PerfilOc { Serie = "RTX 40", Nucleo = 150, Memoria = 1000 };    // típico +200/+1500
-            if (Regex.IsMatch(n, @"(?i)RTX\s*30\d0")) return new PerfilOc { Serie = "RTX 30", Nucleo = 100, Memoria = 500 };     // típico +150/+1000 (GDDR6X corrige erro e perde FPS se passar)
-            if (Regex.IsMatch(n, @"(?i)RTX\s*20\d0")) return new PerfilOc { Serie = "RTX 20", Nucleo = 100, Memoria = 500 };     // típico +150/+800
-            if (Regex.IsMatch(n, @"(?i)GTX\s*16\d0")) return new PerfilOc { Serie = "GTX 16", Nucleo = 75, Memoria = 400 };      // típico +120/+800 (GDDR5 aguenta menos)
-            if (Regex.IsMatch(n, @"(?i)GTX\s*10[5-8]0")) return new PerfilOc { Serie = "GTX 10", Nucleo = 75, Memoria = 300 };    // típico +120/+500
-            return null;                                                     // GTX 900 ou mais velha, Quadro/RTX A: sem dados confiáveis
+            if (pnp.Contains("DEV_2F04&SUBSYS_41A91458")) return new PerfilOc { Serie = "RTX 5070 (testado pelo Gabriel nesta placa)", Nucleo = 350, Memoria = 1500 };
+            foreach (var m in MODELOS)
+                if (Regex.IsMatch(n, "(?i)" + m.Rx + @"(?![0-9])")) return new PerfilOc { Serie = m.Nome, Nucleo = m.Nuc, Memoria = m.Mem };
+            return null;                                                     // GTX 900 ou mais velha, Quadro/RTX A, GT 1030: sem dados confiáveis
+        }
+
+        // limite de energia que o Afterburner aceita nas Radeon (deslocamento em %): RX 9000 +10, RX 7000 +15 (7600 XT +20)
+        public static int ExtraEnergiaAmd(Analise an)
+        {
+            string n = an.GpuNome ?? "";
+            if (Regex.IsMatch(n, @"(?i)RX\s*7600\s*XT")) return 20;
+            if (Regex.IsMatch(n, @"(?i)RX\s*7\d00")) return 15;
+            return 10;                                                       // RX 9000 e anteriores: +10 é aceito por todas
         }
 
         // placas com conector 12VHPWR de 450 W ou mais: não sobe o limite de energia (risco de derreter o cabo)

@@ -2,7 +2,13 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
-## Versão 4.4
+## Versão 4.4.1
+
+- **Overclock por modelo**: um valor para cada placa NVIDIA da RTX 5090 à GTX 1050 (47 modelos), com uns 70% do que cada uma costuma aguentar.
+- **AMD**: limite de energia conforme a série (RX 7000 +15%, 7600 XT +20%, RX 9000 +10%).
+- **Intel Arc**: o app explica que o Afterburner só monitora essas placas.
+
+### Versão 4.4
 
 - **MSI Afterburner configurado sozinho** em NVIDIA e AMD: instala pelo winget se faltar, abre com o Windows e sobe o limite de energia até onde a placa aceita (menos RTX 4090/5090, pelo conector 12VHPWR).
 - **Overclock automático por modelo** (RTX 50 a GTX 10), com margem abaixo do típico de cada série; AMD fica só com a energia; notebook fora.

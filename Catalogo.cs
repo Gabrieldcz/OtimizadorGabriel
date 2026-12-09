@@ -82,7 +82,7 @@ namespace REIOtimizador
                 motivoAb, id => Afterburner.Configurar(id, an), null, GPU);
             var oc = Afterburner.Perfil(an);
             Add("afterburneroc", "Overclock automático da placa", oc == null ? "Overclock no Afterburner com valores seguros para o modelo da placa de vídeo." :
-                "Para " + oc.Serie + ": núcleo +" + oc.Nucleo + " MHz e memória +" + oc.Memoria + " MHz, abaixo do que quase toda placa aguenta. Se um jogo travar, desligue.", "Gabriel", false,
+                "Valores da " + oc.Serie + ": núcleo +" + oc.Nucleo + " MHz e memória +" + oc.Memoria + " MHz, uns 70% do que essa placa costuma aguentar. Se um jogo travar, desligue.", "Gabriel", false,
                 Afterburner.MotivoOc(an), id => Afterburner.Overclock(id, an), false, GPU);
             Add("hzmax", "Monitor na taxa máxima", "Coloca cada monitor na maior frequência que ele aceita (ex.: 144 Hz que estava em 60 Hz). É o maior ganho de fluidez que existe.", "Claude", false,
                 Tela.TemGanho() ? null : "os monitores já estão na taxa máxima", Tela.TaxaMaxima, null, GPU);

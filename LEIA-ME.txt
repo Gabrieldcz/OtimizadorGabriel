@@ -2,13 +2,23 @@
 Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
 Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
-Versão 4.4: cada otimização tem um interruptor (igual ao do Windows 11):
+Versão 4.4.1: cada otimização tem um interruptor (igual ao do Windows 11):
 ligou, aplica na hora; desligou, volta só aquela. 70 otimizações em
 8 categorias no menu da esquerda: Energia & CPU, GPU & Jogos, Rede,
 Periféricos (mouse, teclado, áudio, USB), Interface, Sistema,
 Privacidade e Limpeza.
 Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
 Máximo e Completa com teste (mede antes, aplica e mede depois).
+
+Novidades da 4.4.1:
+- Overclock automático agora tem um valor para cada modelo de placa
+  NVIDIA, da RTX 5090 à GTX 1050 (47 modelos: Ti, SUPER e irmãs separadas).
+  Base: reviews do TechPowerUp e relatos de donos; o app usa uns 70% do
+  que cada modelo costuma aguentar.
+- AMD: limite de energia conforme a série (RX 7000 +15%, RX 7600 XT +20%,
+  RX 9000 e anteriores +10%). Overclock de clock nas Radeon continua de
+  fora: o Afterburner não grava esses valores de forma confiável nelas.
+- Intel Arc: o cartão explica que o Afterburner só monitora essas placas.
 
 Novidades da 4.4:
 - MSI Afterburner configurado sozinho (NVIDIA e AMD): instala pelo winget
