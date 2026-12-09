@@ -2,7 +2,14 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
-## Versão 4.3.2
+## Versão 4.4
+
+- **MSI Afterburner configurado sozinho** em NVIDIA e AMD: instala pelo winget se faltar, abre com o Windows e sobe o limite de energia até onde a placa aceita (menos RTX 4090/5090, pelo conector 12VHPWR).
+- **Overclock automático por modelo** (RTX 50 a GTX 10), com margem abaixo do típico de cada série; AMD fica só com a energia; notebook fora.
+- **Monitor na taxa máxima** que ele aceita.
+- **Revisão completa** das otimizações para qualquer PC (detecção de placa, disco, notebook e idioma; X3D, Wi-Fi, QoS, timer, VRR, Game Bar, Update) e remoção do que piorava ou era mito.
+
+### Versão 4.3.2
 
 - **Correção**: o guardião (que reaplica as otimizações ao entrar no Windows) nunca grava nada no modo simulação.
 

@@ -2,13 +2,34 @@
 Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
 Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
-Versão 4.3.2: cada otimização tem um interruptor (igual ao do Windows 11):
-ligou, aplica na hora; desligou, volta só aquela. 68 otimizações em
+Versão 4.4: cada otimização tem um interruptor (igual ao do Windows 11):
+ligou, aplica na hora; desligou, volta só aquela. 70 otimizações em
 8 categorias no menu da esquerda: Energia & CPU, GPU & Jogos, Rede,
 Periféricos (mouse, teclado, áudio, USB), Interface, Sistema,
 Privacidade e Limpeza.
 Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
 Máximo e Completa com teste (mede antes, aplica e mede depois).
+
+Novidades da 4.4:
+- MSI Afterburner configurado sozinho (NVIDIA e AMD): instala pelo winget
+  se faltar, abre com o Windows minimizado e sobe o limite de energia até
+  onde a placa aceita (menos RTX 4090/5090, pelo conector 12VHPWR).
+- Overclock automático conforme o modelo da placa (desmarcado no
+  Recomendado, entra no Máximo): RTX 50 +200 núcleo/+1500 memória,
+  RTX 40 +150/+1000, RTX 30 e 20 +100/+500, GTX 16 +75/+400,
+  GTX 10 +75/+300. Valores abaixo do que quase toda placa aguenta.
+  AMD fica só com a energia (o ganho nela é baixar a tensão no Adrenalin).
+  Notebook fica de fora. Se um jogo travar, desligue o cartão.
+- Nova: monitor na maior taxa de atualização que ele aceita.
+- Revisão de todas as otimizações para servir em qualquer PC: placa de
+  vídeo dedicada escolhida antes da integrada, disco não identificado não
+  vira SSD, no-break não vira notebook, bcdedit e guardião em qualquer
+  idioma, Ryzen X3D de dois CCDs respeitado no plano de energia, Wi-Fi
+  sem economia, QoS que marca de verdade, timer só onde funciona, VRR em
+  janela, Win+G desligado de verdade, Update com horário de uso.
+- Saíram o que piorava ou não fazia nada: AutoEndTasks, limpeza do
+  prefetch e fila do mouse/teclado. Tela cheia exclusiva e compressão de
+  memória viraram opcionais.
 
 Novidades da 4.3.2:
 - Correção de segurança: o guardião nunca grava nada no modo simulação.
