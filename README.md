@@ -2,7 +2,11 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
-## Versão 4.5
+## Versão 4.5.1
+
+- Driver NVIDIA instalado antes de tudo que mexe na placa; taxa do monitor protegida depois da instalação e a cada logon.
+
+### Versão 4.5
 
 - **Driver NVIDIA mais novo** baixado do site oficial, com assinatura conferida, e instalado sozinho (driver, áudio HDMI e PhysX; as configurações do painel ficam).
 - **Painel NVIDIA e Profile Inspector** com perfil de desempenho máximo; o Profile Inspector fica instalado com o perfil do app.

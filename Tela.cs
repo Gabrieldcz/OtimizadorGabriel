@@ -74,7 +74,7 @@ namespace REIOtimizador
         // 1 = 60 Hz "padrão do hardware"; frequências de 0/1 não são reais
         public static bool TemGanho() { return Listar().Exists(m => m.Atual > 1 && m.Maximo > m.Atual); }
 
-        static bool Mudar(string device, int hz, out string erro)
+        public static bool Mudar(string device, int hz, out string erro)
         {
             erro = null;
             var dm = Novo();

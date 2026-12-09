@@ -21,8 +21,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyDescription("Analisa, mede, otimiza e mede de novo o PC para jogos. Com backup e desfazer.")]
 [assembly: System.Reflection.AssemblyCompany("Gabriel")]
 [assembly: System.Reflection.AssemblyCopyright("Gabriel 2026")]
-[assembly: System.Reflection.AssemblyVersion("4.5.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("4.5.0.0")]
+[assembly: System.Reflection.AssemblyVersion("4.5.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("4.5.1.0")]
 
 namespace REIOtimizador
 {
@@ -1379,6 +1379,14 @@ $r -join ','", 30000).Trim();
                 }
                 catch (Exception e) { Core.Log("guardião: erro em " + m.Nome + ": " + e.Message); }
             }
+            // monitor: atualização de driver às vezes volta para 60 Hz
+            foreach (var m in Core.Backup.Where(x => x.Tipo == "tela"))
+                try
+                {
+                    int hz; var t = Tela.Listar().FirstOrDefault(x => x.Device == m.Alvo); string erro;
+                    if (t != null && int.TryParse(m.Depois, out hz) && t.Atual < hz && hz <= t.Maximo && Tela.Mudar(m.Alvo, hz, out erro)) { fix++; Core.Log("guardião: " + t.Nome + " de volta a " + hz + " Hz"); }
+                }
+                catch { }
             var drs = Core.Backup.Where(m => m.Tipo == "drs").Select(m => m.Nome + "=" + m.Depois).ToArray();
             if (drs.Length > 0) { string o = Core.Run(Core.Tool("REI_NvDrs.exe"), "ensure " + string.Join(" ", drs), 20000); if (o.Contains("CORRIGIDO")) { fix++; Core.Log("guardião: NVIDIA " + o.Trim()); } }
             File.WriteAllText(Path.Combine(Core.Base, "guardiao_ultimo.txt"), DateTime.Now.ToString("s") + " | corrigidos=" + fix, Encoding.UTF8);

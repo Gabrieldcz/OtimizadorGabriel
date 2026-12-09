@@ -154,11 +154,19 @@ namespace REIOtimizador
                 .Where(c => Directory.Exists(Path.Combine(ext, c[0]))).Select(c => c[1]).ToArray();
             Core.Log("   instalando o driver " + novo.Versao + " (a tela pisca algumas vezes; leva uns minutos)…");
             Afterburner.Fechar();
+            var telas = Tela.Listar();
             string o = Core.Run(setup, string.Join(" ", comps) + " -s -noreboot -noeula", 1800000);
             int cod = Core.Codigo;
             try { Directory.Delete(ext, true); File.Delete(exe); } catch { }
             if (cod != 0 && cod != 1) throw new Exception("o instalador da NVIDIA terminou com erro " + cod + " (" + Regex.Replace(o ?? "", @"\s+", " ").Trim() + ")");
             Core.Log("   driver " + novo.Versao + " instalado" + (cod == 1 ? " (pede reiniciar)" : ""));
+            // a instalação às vezes volta o monitor para 60 Hz: devolve a taxa que estava
+            foreach (var t in Tela.Listar())
+            {
+                var a = telas.FirstOrDefault(x => x.Device == t.Device);
+                string erro;
+                if (a != null && a.Atual > t.Atual && Tela.Mudar(t.Device, a.Atual, out erro)) Core.Log("   " + t.Nome + ": taxa devolvida para " + a.Atual + " Hz");
+            }
             MarcarFeito(id, "driver NVIDIA " + novo.Versao);
             if (Afterburner.Instalado && Reverter.TarefaExiste("MSIAfterburner")) Afterburner.Abrir();
         }
