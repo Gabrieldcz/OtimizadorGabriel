@@ -83,7 +83,7 @@ namespace REIOtimizador
             var oc = Afterburner.Perfil(an);
             Add("afterburneroc", "Overclock automático da placa", oc == null ? "Overclock no Afterburner com valores seguros para o modelo da placa de vídeo." :
                 (oc.Porcento ? "Valores da " + oc.Serie + ": " + (oc.Nucleo > 0 ? "núcleo +" + oc.Nucleo + "% e " : "") + "memória +" + oc.Memoria + "% sobre o clock de fábrica (onde a Radeon ganha de verdade)." : "Valores da " + oc.Serie + ": núcleo +" + oc.Nucleo + " MHz e memória +" + oc.Memoria + " MHz, uns 70% do que essa placa costuma aguentar.") + " Entra sozinho a cada vez que o Windows inicia. Se um jogo travar, desligue.", "Gabriel", false,
-                Afterburner.MotivoOc(an), id => Afterburner.Overclock(id, an), false, GPU);
+                Afterburner.MotivoOc(an), id => Afterburner.Overclock(id, an), null, GPU);
             Add("hzmax", "Monitor na taxa máxima", "Coloca cada monitor na maior frequência que ele aceita (ex.: 144 Hz que estava em 60 Hz). É o maior ganho de fluidez que existe.", "Claude", false,
                 Tela.TemGanho() ? null : "os monitores já estão na taxa máxima", Tela.TaxaMaxima, null, GPU);
             Add("gamebar", "Sem Game Bar", "Win+G e o botão Xbox do controle não abrem mais a Game Bar: menos coisa rodando no jogo.", "Claude", true, null, id =>
