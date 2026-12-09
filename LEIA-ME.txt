@@ -14,6 +14,10 @@ Novidades da 4.4.2:
 - Overclock e limite de energia entram sozinhos a cada vez que o Windows
   inicia (e depois de suspender), sem abrir nada nem clicar: ligar só o
   cartão do overclock já deixa o Afterburner abrindo com o Windows.
+- AMD agora tem overclock: memória +1 a +6% conforme o modelo (RX 9000,
+  7000, 6000, 5000) e núcleo +3% nas RX 400/500, sempre calculado sobre o
+  clock de fábrica que o próprio Afterburner guarda da placa. Núcleo nas
+  RDNA e tensão ficam como estão (não rendem ou variam demais).
 
 Novidades da 4.4.1:
 - Overclock automático agora tem um valor para cada modelo de placa

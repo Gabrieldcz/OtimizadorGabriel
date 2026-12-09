@@ -270,7 +270,7 @@ namespace REIOtimizador
         // várias marcas por modelo) e relatos de donos (overclock.net, Reddit), pesquisados em 12/2026.
         // O app usa uns 70% do típico de cada modelo (o típico fica no comentário): cada placa é uma,
         // e a GDDR6X/GDDR7 corrige erro sozinha e perde FPS calada se passar do ponto.
-        public class PerfilOc { public string Serie; public int Nucleo, Memoria; }
+        public class PerfilOc { public string Serie; public int Nucleo, Memoria; public bool Porcento; }
 
         class Modelo
         {
@@ -338,12 +338,59 @@ namespace REIOtimizador
         public static PerfilOc Perfil(Analise an)
         {
             string n = an.GpuNome ?? "", pnp = (an.GpuPnp ?? "").ToUpperInvariant();
-            if (!an.Nvidia) return null;                                    // AMD/Intel: o Afterburner não faz overclock confiável nelas
+            if (an.Amd) return PerfilAmd(an);
+            if (!an.Nvidia) return null;                                    // Intel Arc: o Afterburner só monitora
             if (Regex.IsMatch(n, @"(?i)Laptop|Mobile|Max-Q|\bMX\s?\d")) return null; // notebook: sem folga de energia e temperatura
             if (pnp.Contains("DEV_2F04&SUBSYS_41A91458")) return new PerfilOc { Serie = "RTX 5070 (testado pelo Gabriel nesta placa)", Nucleo = 350, Memoria = 1500 };
             foreach (var m in MODELOS)
                 if (Regex.IsMatch(n, "(?i)" + m.Rx + @"(?![0-9])")) return new PerfilOc { Serie = m.Nome, Nucleo = m.Nuc, Memoria = m.Mem };
             return null;                                                     // GTX 900 ou mais velha, Quadro/RTX A, GT 1030: sem dados confiáveis
+        }
+
+        // ---------------------------------------------------------------- AMD
+        // Nas Radeon o ganho vem da memória e da energia; subir o clock do núcleo quase não rende (RDNA 1 a 4,
+        // segundo o TechPowerUp) e a tensão varia demais de placa para placa. Os valores são % sobre o clock de
+        // fábrica da própria placa, que o Afterburner guarda em [Defaults] no mesmo formato em que aplica:
+        // assim não depende da unidade que cada geração usa. Uns 40% do ganho típico de cada modelo.
+        static readonly Modelo[] MODELOS_AMD =
+        {
+            new Modelo(@"RX\s*9070\s*GRE", "RX 9070 GRE", 0, 6),     // memória 2250 -> 2640 (+17%)
+            new Modelo(@"RX\s*90[67]0", "RX 9000", 0, 4),              // 2518 -> 2760..2780 (+10%)
+            new Modelo(@"RX\s*7900\s*GRE", "RX 7900 GRE", 0, 5),     // 2250 -> 2614 (+16%, driver 24.3.1 ou mais novo)
+            new Modelo(@"RX\s*7900", "RX 7900 XT/XTX", 0, 4),          // 2500 -> 2750 (+10%)
+            new Modelo(@"RX\s*7800", "RX 7800 XT", 0, 3),              // 2438 -> 2640 (+8%)
+            new Modelo(@"RX\s*7700", "RX 7700 XT", 0, 4),              // 2250 -> 2520 (+12%)
+            new Modelo(@"RX\s*7600", "RX 7600", 0, 3),                 // 2250 -> 2400..2500 (+7..11%)
+            new Modelo(@"RX\s*6950", "RX 6950 XT", 0, 1),              // 2250 -> 2325 (+3%): já vem no limite
+            new Modelo(@"RX\s*6[6-9]\d0", "RX 6000", 0, 3),           // 2000 -> 2140..2150 (+7%); 6600 1750 -> 1900
+            new Modelo(@"RX\s*5[5-7]00", "RX 5000", 0, 2),             // 1750 -> 1840..1860 (+5%)
+            new Modelo(@"RX\s*(4[6-8]0|5[6-9]0)(?!\d)", "RX 400/500", 3, 3), // núcleo +5..12%, memória 2000 -> 2250 (+12%)
+            // RX 6400/6500 XT (sem folga), Vega e Radeon VII (HBM): sem overclock
+        };
+
+        static PerfilOc PerfilAmd(Analise an)
+        {
+            string n = an.GpuNome ?? "";
+            if (an.Notebook || Regex.IsMatch(n, @"(?i)\bM\b|Mobile|Laptop|\d{4}M\b|\d{4}S\b")) return null;
+            foreach (var m in MODELOS_AMD)
+                if (Regex.IsMatch(n, "(?i)" + m.Rx)) return new PerfilOc { Serie = m.Nome, Nucleo = m.Nuc, Memoria = m.Mem, Porcento = true };
+            return null;
+        }
+
+        // aplica X% sobre o clock de fábrica que o próprio perfil traz; se o formato não for o esperado, não mexe
+        static bool SobeAmd(string id, string perfil, string chave, int pct)
+        {
+            if (pct <= 0) return true;
+            long pad;
+            string d = LerIni(perfil, "Defaults", chave);
+            if (!long.TryParse(d, out pad) || pad < 100)
+            {
+                Core.Log("   " + chave + ": o perfil não traz o clock de fábrica desta placa; nada mudado");
+                return false;
+            }
+            long novo = (long)Math.Round(pad * (1 + pct / 100.0));
+            Ini(id, perfil, "Startup", chave, novo.ToString());
+            return true;
         }
 
         // limite de energia que o Afterburner aceita nas Radeon (deslocamento em %): RX 9000 +10, RX 7000 +15 (7600 XT +20)
@@ -362,7 +409,6 @@ namespace REIOtimizador
         {
             string mb = Motivo(an); if (mb != null) return mb;
             if (an.Notebook) return "em notebook não (pouca folga de temperatura e energia)";
-            if (an.Amd) return "nas AMD o ganho vem de baixar a tensão no Adrenalin; o Afterburner fica só com a energia";
             if (Perfil(an) == null) return "sem dados de overclock confiáveis para " + (an.GpuNome ?? "esta placa");
             return null;
         }
@@ -376,6 +422,19 @@ namespace REIOtimizador
             var perfis = PerfisDaPlaca(PrefixoGpu(an.GpuPnp));
             if (perfis.Count == 0 && !Core.Simular) throw new Exception("o Afterburner não criou o perfil da placa; abra ele uma vez e tente de novo");
             ComOWindows(id, an);
+            if (p.Porcento)
+            {
+                Core.Log("   perfil " + p.Serie + ": " + (p.Nucleo > 0 ? "núcleo +" + p.Nucleo + "%, " : "") + "memória +" + p.Memoria + "% sobre o clock de fábrica (aplicado agora e a cada vez que o Windows iniciar)");
+                foreach (var f in perfis)
+                {
+                    AplicarNoBoot(id, f);
+                    SobeAmd(id, f, "CoreClk", p.Nucleo);
+                    SobeAmd(id, f, "MemClk", p.Memoria);
+                }
+                if (Core.Simular && perfis.Count == 0) Core.Log("   [simulação] gravaria núcleo/memória no perfil da placa");
+                Abrir();
+                return;
+            }
             Core.Log("   perfil " + p.Serie + ": núcleo +" + p.Nucleo + " MHz, memória +" + p.Memoria + " MHz (aplicado agora e a cada vez que o Windows iniciar)");
             string nuc = (p.Nucleo * 1000).ToString(), mem = (p.Memoria * 1000).ToString();
             foreach (var f in perfis)

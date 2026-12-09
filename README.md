@@ -5,6 +5,7 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 ## Versão 4.4.2
 
 - **Tudo automático no boot**: overclock e limite de energia entram sozinhos a cada vez que o Windows inicia e depois de suspender; o cartão do overclock sozinho já deixa o Afterburner abrindo com o Windows.
+- **Overclock nas AMD**: memória +1 a +6% por modelo (RX 9000 a RX 5000) e núcleo +3% nas RX 400/500, calculado sobre o clock de fábrica da própria placa.
 
 ### Versão 4.4.1
 
