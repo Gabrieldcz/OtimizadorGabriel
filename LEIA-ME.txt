@@ -39,7 +39,7 @@ Novidades da 4.4:
 - MSI Afterburner configurado sozinho (NVIDIA e AMD): instala pelo winget
   se faltar, abre com o Windows minimizado e sobe o limite de energia até
   onde a placa aceita (menos RTX 4090/5090, pelo conector 12VHPWR).
-- Overclock automático conforme o modelo da placa (desmarcado no
+- Overclock automático conforme o modelo da placa (ligado no
   Recomendado desde a 4.4.3): RTX 50 +200 núcleo/+1500 memória,
   RTX 40 +150/+1000, RTX 30 e 20 +100/+500, GTX 16 +75/+400,
   GTX 10 +75/+300. Valores abaixo do que quase toda placa aguenta.
