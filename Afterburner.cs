@@ -209,27 +209,37 @@ namespace REIOtimizador
         }
 
         // ---------------------------------------------------------------- as duas otimizações
-        public static void Configurar(string id, Analise an)
+        // Afterburner abre sozinho com o Windows, minimizado, e aplica o perfil da placa sem ninguém clicar
+        static void ComOWindows(string id, Analise an)
         {
-            Instalar(id);
-            bool estava = Rodando;
-            Fechar();
             string pasta = Pasta ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "MSI Afterburner");
             string geral = Path.Combine(pasta, @"Profiles\MSIAfterburner.cfg");
             if (!Core.Simular && !File.Exists(geral)) PerfisDaPlaca(PrefixoGpu(an.GpuPnp)); // primeira vez: deixa ele criar os arquivos
             Ini(id, geral, "Settings", "StartWithWindows", "1");
             Ini(id, geral, "Settings", "StartMinimized", "1");
-            Ini(id, geral, "Settings", "RestoreAfterSuspendedMode", "1");
+            Ini(id, geral, "Settings", "RestoreAfterSuspendedMode", "1"); // volta o overclock depois de suspender/hibernar
             if (CultureInfo.InstalledUICulture.TwoLetterISOLanguageName == "pt") Ini(id, geral, "Settings", "Language", "PTBR");
             if (File.Exists(Path.Combine(pasta, @"Skins\MSIWin11Dark.usf"))) Ini(id, geral, "Settings", "Skin", "MSIWin11Dark.usf");
-
             // abre com o Windows com permissão de administrador (o próprio Afterburner usa uma tarefa com esse nome)
-            if (!Reverter.TarefaExiste("MSIAfterburner"))
+            // se a tarefa foi este app que criou (pelo outro cartão), registra de novo: assim ela só sai quando os dois cartões forem desligados
+            if (!Reverter.TarefaExiste("MSIAfterburner") || Core.Find("tarefa", "MSIAfterburner", "MSIAfterburner") != null)
                 Core.Tarefa(id, "MSIAfterburner", Path.Combine(pasta, "MSIAfterburner.exe"), "/s", 0, "Abre o MSI Afterburner minimizado ao entrar no Windows (Otimizador Gabriel)");
             else Core.Log("   = o Afterburner já abre com o Windows");
+        }
+
+        // a seção [Startup] do perfil da placa é o "aplicar ao iniciar" do Afterburner: com ela, os valores entram sozinhos a cada boot
+        static void AplicarNoBoot(string id, string perfil) { Ini(id, perfil, "Startup", "Format", "2"); }
+
+        public static void Configurar(string id, Analise an)
+        {
+            Instalar(id);
+            bool estava = Rodando;
+            Fechar();
+            ComOWindows(id, an);
 
             // NVIDIA: limite de energia no máximo que a própria placa aceita (em notebook o driver não deixa mudar e fica como está)
             var perfis = PerfisDaPlaca(PrefixoGpu(an.GpuPnp));
+            foreach (var f in perfis) AplicarNoBoot(id, f);
             if (EnergiaArriscada(an)) Core.Log("   limite de energia mantido: em " + an.GpuNome + " subir arrisca o conector 12VHPWR");
             else if (an.Nvidia)
             {
@@ -365,12 +375,14 @@ namespace REIOtimizador
             Fechar();
             var perfis = PerfisDaPlaca(PrefixoGpu(an.GpuPnp));
             if (perfis.Count == 0 && !Core.Simular) throw new Exception("o Afterburner não criou o perfil da placa; abra ele uma vez e tente de novo");
-            Core.Log("   perfil " + p.Serie + ": núcleo +" + p.Nucleo + " MHz, memória +" + p.Memoria + " MHz");
+            ComOWindows(id, an);
+            Core.Log("   perfil " + p.Serie + ": núcleo +" + p.Nucleo + " MHz, memória +" + p.Memoria + " MHz (aplicado agora e a cada vez que o Windows iniciar)");
             string nuc = (p.Nucleo * 1000).ToString(), mem = (p.Memoria * 1000).ToString();
             foreach (var f in perfis)
             {
                 // quem já usa esse mesmo deslocamento fica com a curva que tem; nos outros a curva sai e o deslocamento vale para a curva desta placa
                 bool jaTem = LerIni(f, "Startup", "CoreClkBoost") == nuc;
+                AplicarNoBoot(id, f);
                 Ini(id, f, "Startup", "CoreClkBoost", nuc);
                 Ini(id, f, "Startup", "MemClkBoost", mem);
                 if (!jaTem) Ini(id, f, "Startup", "VFCurve", "");

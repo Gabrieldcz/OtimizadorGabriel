@@ -21,8 +21,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyDescription("Analisa, mede, otimiza e mede de novo o PC para jogos. Com backup e desfazer.")]
 [assembly: System.Reflection.AssemblyCompany("Gabriel")]
 [assembly: System.Reflection.AssemblyCopyright("Gabriel 2026")]
-[assembly: System.Reflection.AssemblyVersion("4.4.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("4.4.1.0")]
+[assembly: System.Reflection.AssemblyVersion("4.4.2.0")]
+[assembly: System.Reflection.AssemblyFileVersion("4.4.2.0")]
 
 namespace REIOtimizador
 {
@@ -227,7 +227,7 @@ namespace REIOtimizador
             using (var k = Root(h).OpenSubKey(path, true)) if (k != null) k.DeleteValue(name, false);
         }
 
-        static Mudanca Find(string tipo, string alvo, string nome)
+        public static Mudanca Find(string tipo, string alvo, string nome)
         {
             return Backup.FirstOrDefault(m => m.Tipo == tipo && m.Alvo == alvo && m.Nome == nome);
         }

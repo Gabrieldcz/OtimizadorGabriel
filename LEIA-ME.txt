@@ -2,13 +2,18 @@
 Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
 Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
-Versão 4.4.1: cada otimização tem um interruptor (igual ao do Windows 11):
+Versão 4.4.2: cada otimização tem um interruptor (igual ao do Windows 11):
 ligou, aplica na hora; desligou, volta só aquela. 70 otimizações em
 8 categorias no menu da esquerda: Energia & CPU, GPU & Jogos, Rede,
 Periféricos (mouse, teclado, áudio, USB), Interface, Sistema,
 Privacidade e Limpeza.
 Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
 Máximo e Completa com teste (mede antes, aplica e mede depois).
+
+Novidades da 4.4.2:
+- Overclock e limite de energia entram sozinhos a cada vez que o Windows
+  inicia (e depois de suspender), sem abrir nada nem clicar: ligar só o
+  cartão do overclock já deixa o Afterburner abrindo com o Windows.
 
 Novidades da 4.4.1:
 - Overclock automático agora tem um valor para cada modelo de placa

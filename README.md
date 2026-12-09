@@ -2,7 +2,11 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
-## Versão 4.4.1
+## Versão 4.4.2
+
+- **Tudo automático no boot**: overclock e limite de energia entram sozinhos a cada vez que o Windows inicia e depois de suspender; o cartão do overclock sozinho já deixa o Afterburner abrindo com o Windows.
+
+### Versão 4.4.1
 
 - **Overclock por modelo**: um valor para cada placa NVIDIA da RTX 5090 à GTX 1050 (47 modelos), com uns 70% do que cada uma costuma aguentar.
 - **AMD**: limite de energia conforme a série (RX 7000 +15%, 7600 XT +20%, RX 9000 +10%).
