@@ -75,6 +75,10 @@ namespace REIOtimizador
             Add("fullscreen", "Tela cheia otimizada", "Usa a tela cheia exclusiva de verdade quando o jogo pede: menos atraso de entrada.", "Claude", false, null, Otim.FullscreenOtim, false, GPU);
             Add("focojogo", "Sem notificações no jogo", "Desliga os pop-ups de notificação do Windows.", "Claude", false, null, Otim.FocoJogo, null, GPU);
             Add("msi", "Placa de vídeo em modo MSI", "Interrupções da GPU por mensagem: menos latência de driver.", "Gemini", true, (an.Nvidia || an.Amd) ? null : "sem placa de vídeo dedicada", Otim.Msi, null, GPU);
+            Add("nvidiadriver", "NVIDIA: driver mais novo", "Confere no site da NVIDIA e, se tiver driver Game Ready mais novo, baixa (uns 1 GB), confere a assinatura e instala sozinho, só driver, áudio HDMI e PhysX. As configurações do painel ficam.", "Claude", true,
+                an.Nvidia ? null : "só para placas NVIDIA", id => NvidiaExtra.Driver(id, an), null, GPU);
+            Add("nvidiaperfil", "NVIDIA: painel e Profile Inspector", "Painel NVIDIA no máximo desempenho (energia, baixa latência, cache ilimitado, filtragem de textura em desempenho, maior taxa de atualização, memória sem o estado P2) e o NVIDIA Profile Inspector instalado com esse perfil.", "Claude", false,
+                an.Nvidia ? null : "só para placas NVIDIA", id => NvidiaExtra.PerfilDesempenho(id, an), null, GPU);
             Add("nvidia", "NVIDIA: Low Latency e cache", "Modo de baixa latência ligado e cache de shaders sem limite.", "Gemini", false, an.Nvidia ? null : "só para placas NVIDIA", Otim.Nvidia, null, GPU);
             Add("nvidiamax", "NVIDIA: desempenho máximo", "Gerenciamento de energia da placa em 'Preferir desempenho máximo'.", "Claude", false, !an.Nvidia ? "só para placas NVIDIA" : an.Notebook ? "em notebook deixa a placa sempre em clock alto e acaba com a bateria" : null, Otim.NvidiaMax, null, GPU);
             string motivoAb = Afterburner.Motivo(an);

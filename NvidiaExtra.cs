@@ -1,0 +1,264 @@
+// NVIDIA: driver Game Ready mais novo (direto do site da NVIDIA, assinatura conferida), NVIDIA Profile Inspector
+// instalado com o perfil do app, e o perfil de desempenho do driver (o mesmo que o Painel de Controle NVIDIA mostra).
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Web.Script.Serialization;
+
+namespace REIOtimizador
+{
+    public static class NvidiaExtra
+    {
+        static void Tls() { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; }
+
+        static string Baixar(string url, int timeout = 60000)
+        {
+            Tls();
+            var req = (HttpWebRequest)WebRequest.Create(url);
+            req.Timeout = timeout; req.ReadWriteTimeout = timeout;
+            req.UserAgent = "OtimizadorGabriel";
+            using (var r = req.GetResponse()) using (var s = new StreamReader(r.GetResponseStream(), Encoding.UTF8)) return s.ReadToEnd();
+        }
+
+        static void BaixarArquivo(string url, string destino, string oque)
+        {
+            Tls();
+            var req = (HttpWebRequest)WebRequest.Create(url);
+            req.Timeout = 60000; req.ReadWriteTimeout = 120000;
+            req.UserAgent = "OtimizadorGabriel";
+            string tmp = destino + ".parcial";
+            using (var r = req.GetResponse())
+            using (var s = r.GetResponseStream())
+            using (var f = File.Create(tmp))
+            {
+                long total = r.ContentLength, lido = 0; int ultimo = -1;
+                var buf = new byte[1 << 20]; int n;
+                while ((n = s.Read(buf, 0, buf.Length)) > 0)
+                {
+                    f.Write(buf, 0, n); lido += n;
+                    int pct = total > 0 ? (int)(lido * 100 / total) : -1;
+                    if (pct >= 0 && pct / 10 != ultimo) { ultimo = pct / 10; Core.Log("   baixando " + oque + ": " + pct + "% (" + lido / 1048576 + " de " + total / 1048576 + " MB)"); }
+                }
+            }
+            if (File.Exists(destino)) File.Delete(destino);
+            File.Move(tmp, destino);
+        }
+
+        // assinatura válida e emitida para a NVIDIA (o arquivo não foi trocado no caminho)
+        static bool AssinadoPelaNvidia(string arq)
+        {
+            string o = Core.PS("$s = Get-AuthenticodeSignature -LiteralPath '" + arq.Replace("'", "''") + "'; $s.Status.ToString() + '|' + $s.SignerCertificate.Subject", 120000).Trim();
+            bool ok = o.StartsWith("Valid|") && o.Contains("NVIDIA Corporation");
+            Core.Log("   assinatura do arquivo: " + (ok ? "válida, da NVIDIA" : "NÃO confere (" + o + ")"));
+            return ok;
+        }
+
+        // ---------------------------------------------------------------- driver
+        // versão NVIDIA a partir da versão do Windows (32.0.16.2114 -> 621.14)
+        public static string VersaoInstalada(Analise an)
+        {
+            var d = Regex.Replace(an.GpuDriver ?? "", @"[^\d]", "");
+            if (d.Length < 5) return null;
+            string u = d.Substring(d.Length - 5);
+            return u.Substring(0, 3) + "." + u.Substring(3);
+        }
+
+        static string Normal(string s) { return Regex.Replace((s ?? "").ToLowerInvariant().Replace("nvidia", "").Replace("geforce", ""), @"[^a-z0-9]", ""); }
+
+        public class DriverNovo { public string Versao, Url, Tamanho; }
+
+        // consulta o mesmo serviço que o site de downloads da NVIDIA usa
+        public static DriverNovo UltimoDriver(Analise an)
+        {
+            var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+            string menu = Baixar("https://gfwsl.geforce.com/nvidia_web_services/controller.php?com.nvidia.services.Drivers.getMenuArrayProductOperatingSystemMetaData/" +
+                Uri.EscapeDataString("{\"pt\":\"0\",\"pst\":\"0\",\"d2\":\"0\",\"d4\":\"0\",\"d5\":\"0\",\"driverType\":\"all\",\"sa\":\"1\"}"));
+            var raiz = js.Deserialize<Dictionary<string, object>>(menu);
+            var prods = raiz["ProductNames"] as IDictionary;
+            int os = Catalogo.Build() >= 22000 ? 135 : 57;
+            string alvo = Normal(an.GpuNome), alvoSemMem = Normal(Regex.Replace(an.GpuNome ?? "", @"(?i)\b\d+\s*GB\b", ""));
+            bool note = Regex.IsMatch(an.GpuNome ?? "", @"(?i)Laptop|Mobile|Max-Q");
+            int psid = 0, pfid = 0;
+            for (int tentativa = 0; tentativa < 2 && pfid == 0; tentativa++) // exato; depois sem o "6GB" que o Windows põe no nome
+            foreach (DictionaryEntry e in prods)
+            {
+                var p = e.Value as IDictionary; if (p == null) continue;
+                if (Convert.ToInt32(p["ProductTypeID"]) != 1 || Convert.ToInt32(p["OperatingSystemID"]) != os) continue;
+                var partes = Convert.ToString(p["ProductNameMeta"]).Split('|').Select(x => x.Trim()).ToArray();
+                if (partes.Length < 2 || Normal(partes[1]) != (tentativa == 0 ? alvo : alvoSemMem)) continue;
+                if (partes[0].Contains("Notebook") != note) continue;
+                psid = Convert.ToInt32(p["ProductSeriesID"]); pfid = Convert.ToInt32(p["ProductFamilyID"]); break;
+            }
+            if (pfid == 0) return null;
+            string r = Baixar("https://gfwsl.geforce.com/services_toolkit/services/com/nvidia/services/AjaxDriverService.php?func=DriverManualLookup&psid=" + psid + "&pfid=" + pfid +
+                "&osID=" + os + "&languageCode=1033&beta=0&isWHQL=1&dltype=-1&dch=1&upCRD=0&sort1=0&numberOfResults=1");
+            var dj = js.Deserialize<Dictionary<string, object>>(r);
+            var ids = dj.ContainsKey("IDS") ? dj["IDS"] as ArrayList : null;
+            if (ids == null || ids.Count == 0) return null;
+            var info = ((IDictionary)ids[0])["downloadInfo"] as IDictionary;
+            string url = Convert.ToString(info["DownloadURL"]);
+            if (!url.StartsWith("https://us.download.nvidia.com/", StringComparison.OrdinalIgnoreCase)) return null; // só do servidor oficial
+            return new DriverNovo { Versao = Convert.ToString(info["Version"]), Url = url, Tamanho = Uri.UnescapeDataString(Convert.ToString(info["DownloadURLFileSize"])) };
+        }
+
+        static int Comparar(string a, string b)
+        {
+            Version va, vb;
+            if (!Version.TryParse(a, out va) || !Version.TryParse(b, out vb)) return 0;
+            return va.CompareTo(vb);
+        }
+
+        static void MarcarFeito(string id, string texto)
+        {
+            // não há como voltar um driver sem risco: o desfazer só tira o cartão de ativo (o Windows tem "Reverter driver")
+            Core.Registrar(new Mudanca { Item = id, Tipo = "comando", Alvo = "nvidia-driver", Nome = texto, Antes = "", Depois = texto });
+        }
+
+        public static void Driver(string id, Analise an)
+        {
+            string atual = VersaoInstalada(an);
+            DriverNovo novo;
+            try { novo = UltimoDriver(an); }
+            catch (Exception e) { throw new Exception("não deu para consultar o site da NVIDIA (" + e.Message + "). Confira a internet e tente de novo."); }
+            if (novo == null) throw new Exception("o site da NVIDIA não tem driver para " + an.GpuNome + " neste Windows");
+            Core.Log("   driver instalado: " + (atual ?? "?") + " | mais novo da NVIDIA: " + novo.Versao + " (" + novo.Tamanho + ")");
+            if (atual != null && Comparar(atual, novo.Versao) >= 0) { Core.Log("   = o driver já é o mais novo"); MarcarFeito(id, "driver NVIDIA em dia (" + atual + ")"); return; }
+            if (Core.Simular) { Core.Log("   [simulação] baixaria " + novo.Url + " e instalaria em modo silencioso (sem apagar as configurações do painel)"); MarcarFeito(id, "driver NVIDIA " + novo.Versao); return; }
+
+            string pasta = Path.Combine(Core.Base, "driver-nvidia");
+            Directory.CreateDirectory(pasta);
+            foreach (var velho in Directory.GetFiles(pasta, "*.exe")) try { File.Delete(velho); } catch { }
+            string exe = Path.Combine(pasta, novo.Versao + ".exe");
+            BaixarArquivo(novo.Url, exe, "driver " + novo.Versao);
+            if (!AssinadoPelaNvidia(exe)) { try { File.Delete(exe); } catch { } throw new Exception("o arquivo baixado não tem a assinatura da NVIDIA; nada foi instalado"); }
+
+            string ext = Path.Combine(pasta, "extraido");
+            try { if (Directory.Exists(ext)) Directory.Delete(ext, true); } catch { }
+            Directory.CreateDirectory(ext);
+            Core.Log("   extraindo o driver…");
+            Core.Run(Path.Combine(Environment.SystemDirectory, "tar.exe"), "-xf \"" + exe + "\" -C \"" + ext + "\"", 600000);
+            string setup = Path.Combine(ext, "setup.exe");
+            if (!File.Exists(setup)) throw new Exception("não deu para extrair o driver; nada foi instalado");
+            if (!AssinadoPelaNvidia(setup)) throw new Exception("o instalador extraído não tem a assinatura da NVIDIA; nada foi instalado");
+
+            // só driver, áudio HDMI e PhysX (sem NVIDIA App/telemetria); sem -clean para não apagar as configurações do painel
+            // pasta do pacote -> nome do componente no instalador da NVIDIA (o "name" do .nvi)
+            var comps = new[] { new[] { "Display.Driver", "Display.Driver" }, new[] { "HDAudio", "HDAudio.Driver" }, new[] { "PhysX", "Display.PhysX" } }
+                .Where(c => Directory.Exists(Path.Combine(ext, c[0]))).Select(c => c[1]).ToArray();
+            Core.Log("   instalando o driver " + novo.Versao + " (a tela pisca algumas vezes; leva uns minutos)…");
+            Afterburner.Fechar();
+            string o = Core.Run(setup, string.Join(" ", comps) + " -s -noreboot -noeula", 1800000);
+            int cod = Core.Codigo;
+            try { Directory.Delete(ext, true); File.Delete(exe); } catch { }
+            if (cod != 0 && cod != 1) throw new Exception("o instalador da NVIDIA terminou com erro " + cod + " (" + Regex.Replace(o ?? "", @"\s+", " ").Trim() + ")");
+            Core.Log("   driver " + novo.Versao + " instalado" + (cod == 1 ? " (pede reiniciar)" : ""));
+            MarcarFeito(id, "driver NVIDIA " + novo.Versao);
+            if (Afterburner.Instalado && Reverter.TarefaExiste("MSIAfterburner")) Afterburner.Abrir();
+        }
+
+        // ---------------------------------------------------------------- perfil de desempenho (painel NVIDIA / Profile Inspector)
+        // IDs do NvApiDriverSettings.h oficial da NVIDIA (e o CUDA P2 do Profile Inspector)
+        public static readonly string[][] PERFIL =
+        {
+            new[] { "0x1057EB71", "0x1",        "Gerenciamento de energia: preferir desempenho máximo" },
+            new[] { "0x007BA09E", "0x1",        "Modo de baixa latência: ligado (1 quadro na fila)" },
+            new[] { "0x00AC8497", "0xFFFFFFFF", "Tamanho do cache de shaders: ilimitado" },
+            new[] { "0x00CE2691", "0x14",       "Filtragem de textura - qualidade: alto desempenho" },
+            new[] { "0x00E73211", "0x1",        "Filtragem de textura - otimização de amostra anisotrópica: ligada" },
+            new[] { "0x0084CD70", "0x1",        "Filtragem de textura - otimização do filtro anisotrópico: ligada" },
+            new[] { "0x002ECAF2", "0x1",        "Filtragem de textura - otimização trilinear: ligada" },
+            new[] { "0x0064B541", "0x1",        "Taxa de atualização preferida: a mais alta disponível" },
+            new[] { "0x50166C5E", "0x0",        "CUDA - forçar estado P2: desligado (memória no clock cheio)" },
+        };
+
+        static IEnumerable<string[]> PerfilPara(Analise an) { return PERFIL.Where(x => !(an.Notebook && x[0] == "0x1057EB71")); }
+
+        public static void PerfilDesempenho(string id, Analise an)
+        {
+            if (!Core.TemTool("REI_NvDrs.exe")) throw new Exception("a ferramenta do driver NVIDIA não está disponível");
+            var itens = PerfilPara(an).ToList();
+            string o = Core.Run(Core.Tool("REI_NvDrs.exe"), "get " + string.Join(" ", itens.Select(x => x[0])), 20000);
+            if (itens.Any(x => !Regex.IsMatch(o, x[0] + @"=(0x|PADRAO)"))) throw new Exception("não deu para ler o perfil do driver NVIDIA (" + Regex.Replace(o, @"\s+", " ").Trim() + ")");
+            foreach (var x in itens)
+            {
+                string antes = Regex.Match(o, x[0] + @"=(\S+)").Groups[1].Value;
+                Core.Registrar(new Mudanca { Item = id, Tipo = "drs", Alvo = "global", Nome = x[0], Antes = antes, Depois = x[1] });
+                Core.Log("   " + x[2] + (antes == x[1] ? " (já estava)" : ""));
+            }
+            if (Core.Simular) { Core.Log("   [simulação] gravaria " + itens.Count + " opções no perfil global do driver"); }
+            else
+            {
+                string r = Core.Run(Core.Tool("REI_NvDrs.exe"), "ensure " + string.Join(" ", itens.Select(x => x[0] + "=" + x[1])), 20000);
+                if (Core.Codigo != 0) throw new Exception("o driver não aceitou parte do perfil (" + Regex.Replace(r, @"\s+", " ").Trim() + ")");
+            }
+            Inspector(id, an, itens);
+        }
+
+        // ---------------------------------------------------------------- NVIDIA Profile Inspector
+        public static string PastaInspector { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "NVIDIA Profile Inspector"); } }
+        static string Atalho { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "NVIDIA Profile Inspector.lnk"); } }
+
+        static void Inspector(string id, Analise an, List<string[]> itens)
+        {
+            string pasta = PastaInspector, exe = Path.Combine(pasta, "nvidiaProfileInspector.exe");
+            if (!File.Exists(exe))
+            {
+                if (Core.Simular) { Core.Log("   [simulação] instalaria o NVIDIA Profile Inspector (GitHub do autor) em " + pasta); return; }
+                try
+                {
+                    var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+                    var rel = js.Deserialize<Dictionary<string, object>>(Baixar("https://api.github.com/repos/Orbmu2k/nvidiaProfileInspector/releases/latest"));
+                    string url = null, versao = Convert.ToString(rel["tag_name"]);
+                    foreach (IDictionary a in (ArrayList)rel["assets"])
+                    {
+                        string u = Convert.ToString(a["browser_download_url"]);
+                        if (u.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && u.StartsWith("https://github.com/Orbmu2k/nvidiaProfileInspector/", StringComparison.OrdinalIgnoreCase)) { url = u; break; }
+                    }
+                    if (url == null) throw new Exception("a versão " + versao + " não tem o .zip");
+                    string zip = Path.Combine(Core.Base, "nvidiaProfileInspector.zip");
+                    BaixarArquivo(url, zip, "Profile Inspector " + versao);
+                    Directory.CreateDirectory(pasta);
+                    using (var z = ZipFile.OpenRead(zip))
+                        foreach (var e in z.Entries)
+                        {
+                            if (string.IsNullOrEmpty(e.Name)) continue;
+                            string dest = Path.GetFullPath(Path.Combine(pasta, e.FullName));
+                            if (!dest.StartsWith(pasta + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) continue; // nada fora da pasta
+                            Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                            e.ExtractToFile(dest, true);
+                        }
+                    try { File.Delete(zip); } catch { }
+                    if (!File.Exists(exe)) { var achado = Directory.GetFiles(pasta, "nvidiaProfileInspector.exe", SearchOption.AllDirectories).FirstOrDefault(); if (achado != null) exe = achado; }
+                    Core.Registrar(new Mudanca { Item = id, Tipo = "comando", Alvo = "cmd.exe", Nome = "remover o NVIDIA Profile Inspector", Antes = "/c rmdir /s /q \"" + pasta + "\" & del /f /q \"" + Atalho + "\"", Depois = "instalado " + versao });
+                    Core.PS("$s = (New-Object -ComObject WScript.Shell).CreateShortcut('" + Atalho.Replace("'", "''") + "'); $s.TargetPath = '" + exe.Replace("'", "''") + "'; $s.WorkingDirectory = '" + Path.GetDirectoryName(exe).Replace("'", "''") + "'; $s.Save()", 30000);
+                    Core.Log("   NVIDIA Profile Inspector " + versao + " instalado (menu Iniciar)");
+                }
+                catch (Exception e) { Core.Log("   aviso: não deu para instalar o Profile Inspector (" + e.Message + "); o perfil foi aplicado mesmo assim"); return; }
+            }
+            else Core.Log("   = NVIDIA Profile Inspector já instalado");
+
+            // o perfil do app fica ao lado, pronto para abrir/reimportar no Profile Inspector
+            try
+            {
+                var sb = new StringBuilder();
+                sb.AppendLine("<?xml version=\"1.0\" encoding=\"utf-16\"?>");
+                sb.AppendLine("<ArrayOfProfile>\r\n  <Profile>\r\n    <ProfileName>Base Profile</ProfileName>\r\n    <Executeables />\r\n    <Settings>");
+                foreach (var x in itens)
+                    sb.AppendLine("      <ProfileSetting>\r\n        <SettingNameInfo>" + System.Security.SecurityElement.Escape(x[2]) + "</SettingNameInfo>\r\n        <SettingID>" +
+                        Convert.ToUInt32(x[0], 16) + "</SettingID>\r\n        <SettingValue>" + Convert.ToUInt32(x[1], 16) + "</SettingValue>\r\n        <ValueType>Dword</ValueType>\r\n      </ProfileSetting>");
+                sb.AppendLine("    </Settings>\r\n  </Profile>\r\n</ArrayOfProfile>");
+                string nip = Path.Combine(Path.GetDirectoryName(exe), "Otimizador Gabriel.nip");
+                if (!Core.Simular) File.WriteAllText(nip, sb.ToString(), Encoding.Unicode);
+                Core.Log("   perfil salvo em " + nip);
+            }
+            catch { }
+        }
+    }
+}

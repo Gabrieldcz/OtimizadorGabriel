@@ -2,7 +2,7 @@
 cd /d %~dp0
 set T=%~dp0tools
 C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe /nologo /codepage:65001 /optimize+ /target:winexe /platform:x64 /win32manifest:app.manifest /win32icon:logo.ico /out:OtimizadorGabriel.exe ^
- /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll /r:System.Core.dll ^
+ /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll /r:System.Core.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll ^
  /resource:%T%\REI_Bench.exe,REI_Bench.exe /resource:%T%\REI_DpcIsr.exe,REI_DpcIsr.exe /resource:%T%\REI_FrameCap.exe,REI_FrameCap.exe ^
  /resource:%T%\REI_GameTuner.exe,REI_GameTuner.exe /resource:%T%\REI_NvDrs.exe,REI_NvDrs.exe /resource:%T%\REI_Timer05.exe,REI_Timer05.exe ^
  /resource:cs2_autoexec.cfg,cs2_autoexec.cfg /resource:logo_preview.png,logo.png ^
