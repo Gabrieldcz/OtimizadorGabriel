@@ -310,7 +310,12 @@ namespace REIOtimizador
         public static string BcdGet(string name)
         {
             var m = Regex.Match(Run("bcdedit.exe", "/enum {current}", 15000), "(?m)^" + name + @"\s+(\S+)");
-            return m.Success ? m.Groups[1].Value : null;
+            if (!m.Success) return null;
+            string v = m.Groups[1].Value;
+            // os nomes saem sempre em inglês, mas sim/não vêm no idioma do Windows (Sim, Ja, Oui, Sí...)
+            if (Regex.IsMatch(v, @"^(?i:yes|sim|ja|oui|s[ií]|tak|evet|da|是|はい|예)$")) return "Yes";
+            if (Regex.IsMatch(v, @"^(?i:no|n[ãa]o|nein|non|nie|hay[ıi]r|nu|否|いいえ|아니요)$")) return "No";
+            return v;
         }
 
         public static void SetBcd(string item, string name, string val)
@@ -418,7 +423,6 @@ namespace REIOtimizador
             {
                 if (falta("cpu")) using (var k = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0")) if (k != null) d["cpu"] = (k.GetValue("ProcessorNameString") ?? "?").ToString().Trim();
                 if (!d.ContainsKey("vbs")) d["vbs"] = -1;
-                if (!d.ContainsKey("discoSsd")) d["discoSsd"] = true;
                 if (falta("threads")) d["threads"] = Environment.ProcessorCount;
                 if (falta("nucleos")) d["nucleos"] = Math.Max(1, Environment.ProcessorCount / 2);
                 if (falta("ramGB")) { var m = new MEMSTATUS(); if (GlobalMemoryStatusEx(m)) d["ramGB"] = (int)Math.Round(m.ullTotalPhys / 1073741824.0); }
@@ -443,7 +447,10 @@ $bb = T { Get-CimInstance Win32_BaseBoard -ErrorAction Stop | Select-Object -Fir
 if ($bb) { $o.placa = ([string]$bb.Manufacturer + ' ' + [string]$bb.Product).Trim() }
 $o.bios = T { [string](Get-CimInstance Win32_BIOS -ErrorAction Stop | Select-Object -First 1).SMBIOSBIOSVersion } ''
 $g = @(T { Get-CimInstance Win32_VideoController -ErrorAction Stop | Where-Object { $_.PNPDeviceID -match '^PCI\\' } } @())
-$gd = $g | Where-Object { $_.PNPDeviceID -match 'VEN_10DE|VEN_1002' } | Select-Object -First 1; if (-not $gd) { $gd = $g | Select-Object -First 1 }
+$gd = $g | Where-Object { $_.PNPDeviceID -match 'VEN_10DE' } | Select-Object -First 1
+if (-not $gd) { $gd = $g | Where-Object { $_.PNPDeviceID -match 'VEN_1002' -and $_.Name -notmatch 'Radeon\(TM\) Graphics|Radeon Graphics|Vega \d' } | Select-Object -First 1 }
+if (-not $gd) { $gd = $g | Where-Object { $_.Name -match 'Arc' } | Select-Object -First 1 }
+if (-not $gd) { $gd = $g | Select-Object -First 1 }
 if ($gd) { $o.gpu = [string]$gd.Name; $o.gpuPnp = [string]$gd.PNPDeviceID; $o.gpuDriver = [string]$gd.DriverVersion }
 $m = @(T { Get-CimInstance Win32_PhysicalMemory -ErrorAction Stop } @())
 if ($m.Count -gt 0) { $o.ramGB = [int][math]::Round(($m | Measure-Object Capacity -Sum).Sum/1GB); $o.ramMHz = [int]($m | Select-Object -First 1).ConfiguredClockSpeed; $o.ramTipo = [int]($m | Select-Object -First 1).SMBIOSMemoryType; $o.ramPentes = $m.Count }
@@ -452,14 +459,15 @@ if ($os) { $o.windows = [string]$os.Caption + ' (build ' + [string]$os.BuildNumb
 $o.notebook = T { [bool](Get-CimInstance Win32_Battery -ErrorAction Stop) } $null
 $o.vbs = T { [int](Get-CimInstance -Namespace root\Microsoft\Windows\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction Stop).VirtualizationBasedSecurityStatus } -1
 $o.hypervisor = T { [bool](Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).HypervisorPresent } $false
-$o.discoSsd = T { $md = [string](Get-Partition -DriveLetter C -ErrorAction Stop | Get-Disk -ErrorAction Stop | Get-PhysicalDisk -ErrorAction Stop).MediaType; if ($md -eq '' -or $md -eq 'Unspecified') { $true } else { $md -eq 'SSD' } } $null
+$o.discoSsd = T { $pd = Get-Partition -DriveLetter C -ErrorAction Stop | Get-Disk -ErrorAction Stop | Get-PhysicalDisk -ErrorAction Stop; $md = [string]$pd.MediaType; if ($md -eq 'SSD') { $true } elseif ($md -eq 'HDD') { $false } elseif ([string]$pd.BusType -eq 'NVMe') { $true } else { $null } } $null
+$o.chassis = T { (@((Get-CimInstance Win32_SystemEnclosure -ErrorAction Stop).ChassisTypes) | ForEach-Object { [string]$_ }) -join ',' } ''
 $o.discos = @(T { Get-PhysicalDisk -ErrorAction Stop | ForEach-Object { '{0} ({1}, {2} GB)' -f $_.FriendlyName, $_.MediaType, [math]::Round($_.Size/1GB) } } @())
 $o.wsl = (Test-Path HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss) -or (Test-Path ""$env:windir\System32\wsl.exe"" -and (Test-Path HKLM:\SYSTEM\CurrentControlSet\Services\LxssManager))
 $o.docker = Test-Path 'C:\Program Files\Docker\Docker'
 $o.hyperv = Test-Path HKLM:\SYSTEM\CurrentControlSet\Servicesmms
 $o.vmp = T { (Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform -ErrorAction Stop).State -eq 'Enabled' } $null
 $o.sandbox = Test-Path ""$env:windir\System32\WindowsSandbox.exe""
-$o.impressoras = T { @(Get-CimInstance Win32_Printer -ErrorAction Stop | Where-Object { $_.Name -notmatch 'PDF|XPS|OneNote|Fax' }).Count } $null
+$o.impressoras = T { @(Get-CimInstance Win32_Printer -ErrorAction Stop | Where-Object { $_.Name -notmatch 'OneNote|Fax' }).Count } $null
 $o.plano = T { ((powercfg /getactivescheme) -join ' ') -replace '^.*\(', '' -replace '\)\s*$', '' } ''
 $o.redes = @(T { Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.Status -eq 'Up' } | ForEach-Object { '{0} - {1} ({2})' -f $_.Name, $_.InterfaceDescription, $_.LinkSpeed } } @())
 $o.ethernet = T { [bool](Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.Status -eq 'Up' -and $_.PhysicalMediaType -notmatch '802\.11|Wireless' -and $_.InterfaceDescription -notmatch 'Wi-?Fi|Wireless|WLAN|802\.11' }) } $false
@@ -494,7 +502,9 @@ $o | ConvertTo-Json -Depth 4 -Compress
             a.RamGB = I("ramGB"); a.RamMHz = I("ramMHz"); a.RamTipo = I("ramTipo");
             string tipo = a.RamTipo == 26 ? "DDR4" : a.RamTipo == 34 ? "DDR5" : a.RamTipo == 24 ? "DDR3" : "RAM";
             a.RamTexto = string.Format("{0} GB {1} a {2} MT/s ({3} pente(s))", a.RamGB, tipo, a.RamMHz, I("ramPentes"));
-            a.Windows = S("windows"); a.Notebook = B("notebook"); a.Vbs = I("vbs"); a.Hypervisor = B("hypervisor");
+            string gab = "," + S("chassis") + ",";
+            bool gabineteDesktop = Regex.IsMatch(gab, ",(3|4|5|6|7|13|15|16|17|23|24|35|36),") && !Regex.IsMatch(gab, ",(8|9|10|11|12|14|18|21|30|31|32),");
+            a.Windows = S("windows"); a.Notebook = B("notebook") && !gabineteDesktop; a.Vbs = I("vbs"); a.Hypervisor = B("hypervisor");
             a.DiscoSsd = B("discoSsd"); a.Discos = L("discos"); a.Wsl = B("wsl"); a.Docker = B("docker"); a.HyperV = B("hyperv");
             a.Vmp = B("vmp"); a.Sandbox = B("sandbox"); a.Impressoras = I("impressoras"); a.Plano = S("plano");
             foreach (var k in new[] { "notebook", "discoSsd", "vmp", "impressoras" }) { object v; if (!d.TryGetValue(k, out v) || v == null) a.Incerto.Add(k); }
@@ -503,7 +513,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
             if (GetSystemPowerStatus(ps2) && ps2.BatteryFlag != 255)
             {
                 bool temBateria = (ps2.BatteryFlag & 128) == 0;
-                if (temBateria) a.Notebook = true;
+                if (temBateria && !gabineteDesktop) a.Notebook = true; // no-break USB também aparece como bateria
                 a.Incerto.Remove("notebook");
             }
             if (a.Incerto.Contains("discoSsd")) a.DiscoSsd = true; // para o perfil "fraco"; o SysMain fica indisponível
@@ -517,7 +527,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
                 a.Recomendacoes.Add("Resizable BAR DESLIGADO (BAR1 = " + bar1 + " MiB). Ligue 'Re-Size BAR' e 'Above 4G Decoding' na BIOS.");
             if (a.Notebook) a.Recomendacoes.Add("Notebook: jogue na tomada. As otimizações de energia valem para quando está carregando.");
             // PC fraco: pouca RAM, sem SSD, poucos núcleos, ou só gráficos integrados (Intel HD/UHD/Iris, Vega, Radeon Graphics)
-            bool gpuIntegrada = Regex.IsMatch(a.GpuNome ?? "", @"(?i)Intel|UHD Graphics|HD Graphics|Iris|Vega\b|Radeon\(TM\) Graphics|Radeon Graphics") && !a.Nvidia;
+            bool gpuIntegrada = Regex.IsMatch(a.GpuNome ?? "", @"(?i)Intel|UHD Graphics|HD Graphics|Iris|Vega\b|Radeon\(TM\) Graphics|Radeon Graphics") && !a.Nvidia && !Regex.IsMatch(a.GpuNome ?? "", @"(?i)\bArc\b");
             a.Fraco = a.RamGB <= 8 || !a.DiscoSsd || a.Threads <= 4 || gpuIntegrada;
             if (a.Fraco) a.Recomendacoes.Add("PC detectado como FRACO: as otimizações mais agressivas (efeitos visuais, indexação) já vêm marcadas.");
             return a;
@@ -741,14 +751,19 @@ $o | ConvertTo-Json -Depth 4 -Compress
                 Core.Run("powercfg.exe", "-changename " + guid + " \"Otimizador Gabriel - Maximo\" \"Criado pelo Otimizador Gabriel\"", 10000);
                 Core.Registrar(new Mudanca { Item = id, Tipo = "power_criado", Alvo = guid, Nome = "plano" });
             }
+            // Ryzen X3D de dois CCDs (7900X3D, 7950X3D, 9900X3D, 9950X3D): o driver da AMD estaciona o CCD sem cache no jogo; não mexer
+            bool x3dDuplo = Regex.IsMatch(An.Cpu ?? "", @"(?i)(79|99)[05]0X3D");
+            if (x3dDuplo) Core.Log("   Ryzen X3D de dois CCDs: estacionamento de núcleos fica com o driver da AMD");
             string[][] vals = {
                 new[] { "SUB_PCIEXPRESS", "ASPM", "0" },               // PCIe sem economia
-                new[] { "SUB_PROCESSOR", "CPMINCORES", "100" },        // núcleos nunca "estacionam"
+                new[] { "SUB_PROCESSOR", "CPMINCORES", x3dDuplo ? "" : "100" }, // núcleos nunca "estacionam"
                 new[] { "SUB_PROCESSOR", "PERFBOOSTMODE", "2" },       // boost agressivo
                 new[] { "SUB_PROCESSOR", "IDLEDISABLE", "0" },         // C-states LIGADOS (desligar custou -5,8% FPS no teste E4)
                 new[] { "2a737441-1930-4402-8d77-b2bebba308a3", "48e6b7a6-50f5-4782-a5d4-53bb8f07e226", "0" }, // USB sem suspensão seletiva
-                new[] { "SUB_DISK", "DISKIDLE", "0" } };
-            foreach (var v in vals) Core.Run("powercfg.exe", string.Format("-setacvalueindex {0} {1} {2} {3}", guid, v[0], v[1], v[2]), 10000);
+                new[] { "SUB_DISK", "DISKIDLE", "0" },
+                new[] { "SUB_PROCESSOR", "PERFEPP", "0" },             // preferência de energia do processador: desempenho
+                new[] { "19cbb8fa-5279-450e-9fac-8a3d5fedd0c1", "12bbebe6-58d6-4636-95bb-3217ef867c1a", "0" } }; // Wi-Fi sem economia (picos de ping)
+            foreach (var v in vals.Where(x => x[2] != "")) Core.Run("powercfg.exe", string.Format("-setacvalueindex {0} {1} {2} {3}", guid, v[0], v[1], v[2]), 10000);
             Core.Run("powercfg.exe", "-setactive " + guid, 10000);
             Core.Log("   plano 'Otimizador Gabriel - Maximo' ativo (" + guid + ")");
         }
@@ -782,6 +797,11 @@ $o | ConvertTo-Json -Depth 4 -Compress
             string nv = v ?? "";
             if (Regex.IsMatch(nv, "SwapEffectUpgradeEnable=\\d")) nv = Regex.Replace(nv, "SwapEffectUpgradeEnable=\\d", "SwapEffectUpgradeEnable=1");
             else nv = nv + (nv.Length > 0 && !nv.EndsWith(";") ? ";" : "") + "SwapEffectUpgradeEnable=1;";
+            if (Catalogo.Build() >= 22000)
+            {
+                if (Regex.IsMatch(nv, "VRROptimizeEnable=\\d")) nv = Regex.Replace(nv, "VRROptimizeEnable=\\d", "VRROptimizeEnable=1");
+                else nv = nv + "VRROptimizeEnable=1;";
+            }
             Core.SetReg(id, "HKCU", @"Software\Microsoft\DirectX\UserGpuPreferences", "DirectXUserGlobalSettings", "String", nv, false);
             Core.SetReg(id, "HKCU", @"Software\Microsoft\GameBar", "AutoGameModeEnabled", "DWord", "1", false);
             Core.SetReg(id, "HKCU", @"Software\Microsoft\GameBar", "AllowAutoGameMode", "DWord", "1", false);
@@ -791,7 +811,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
         {
             foreach (var s in new[] { "DiagTrack", "dmwappushservice", "MapsBroker", "RetailDemo", "RemoteRegistry", "WerSvc" }) Core.SetServico(id, s, 4);
             if (An.Incerto.Contains("impressoras")) Core.Log("   Spooler mantido (não deu para conferir se há impressora)");
-            else if (An.Impressoras == 0) Core.SetServico(id, "Spooler", 4); else Core.Log("   Spooler mantido (" + An.Impressoras + " impressora(s) instalada(s))");
+            else if (An.Impressoras == 0) Core.SetServico(id, "Spooler", 4); else Core.Log("   Spooler mantido (" + An.Impressoras + " impressora(s), contando o Imprimir em PDF)");
             Core.Log("   XblAuthManager mantido (login Xbox: Forza e jogos da Microsoft precisam)");
         }
 
@@ -818,12 +838,11 @@ $o | ConvertTo-Json -Depth 4 -Compress
             Core.Run("net.exe", "start wuauserv", 30000); Core.Run("net.exe", "start bits", 30000);
             Core.Log("   cache do Windows Update limpo: " + Core.MB(t) + " liberados"); Resumo(id, t);
         }
-        public static void LimparPrefetchDns(string id)
+        public static void LimparPrefetchDns(string id) // só o DNS: apagar o prefetch deixa os próximos boots e aberturas mais lentos
         {
-            if (Core.Simular) { Core.Log("   [simulação] limparia prefetch e cache de DNS"); return; }
-            long t = Core.LimparConteudo(@"C:\Windows\Prefetch");
+            if (Core.Simular) { Core.Log("   [simulação] zeraria o cache de DNS"); return; }
             Core.Run("ipconfig.exe", "/flushdns", 15000);
-            Core.Log("   prefetch limpo (" + Core.MB(t) + ") e cache de DNS zerado"); Resumo(id, t);
+            Core.Log("   cache de DNS zerado"); if (Est != null) Est.Resumo[id] = "DNS zerado em " + DateTime.Now.ToString("dd/MM HH:mm");
         }
         public static void LimparLixeiraThumbs(string id)
         {
@@ -917,8 +936,9 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
             }
             Regra(id, regra);
             Core.Log("   regra do jogo: " + regra);
-            string q = Core.PS("if (Get-NetQosPolicy -Name 'OtimizadorGabriel_Jogo_" + exe + "' -ErrorAction SilentlyContinue) { 'EXISTE' } elseif (-not $" + (Core.Simular ? "true" : "false") + ") { New-NetQosPolicy -Name 'OtimizadorGabriel_Jogo_" + exe + "' -AppPathNameMatchCondition '" + exe + "' -DSCPAction 46 -NetworkProfile All | Out-Null; 'CRIADA' } else { 'SIM' }", 30000).Trim();
-            if (q.Contains("CRIADA")) Core.Registrar(new Mudanca { Item = id, Tipo = "qos", Alvo = "OtimizadorGabriel_Jogo_" + exe, Nome = "qos" });
+            Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Services\Tcpip\QoS", "Do not use NLA", "String", "1", true); // sem isso o Windows fora de domínio ignora a política
+            string q = Core.PS("if (Get-NetQosPolicy -Name 'OtimizadorGabriel_Jogo_" + Regex.Replace(exe, "[^a-zA-Z0-9]", "") + "' -ErrorAction SilentlyContinue) { 'EXISTE' } elseif (-not $" + (Core.Simular ? "true" : "false") + ") { New-NetQosPolicy -Name 'OtimizadorGabriel_Jogo_" + exe + "' -AppPathNameMatchCondition '" + exe + "' -DSCPAction 46 -NetworkProfile All | Out-Null; 'CRIADA' } else { 'SIM' }", 30000).Trim();
+            if (q.Contains("CRIADA")) Core.Registrar(new Mudanca { Item = id, Tipo = "qos", Alvo = "OtimizadorGabriel_Jogo_" + Regex.Replace(exe, "[^a-zA-Z0-9]", ""), Nome = "qos" });
             Core.Log("   QoS de rede (DSCP 46) para " + exe + ": " + q);
         }
 
@@ -959,7 +979,8 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
         public static void Residentes(string id)
         {
             // timer 0,5 ms (Gemini) — sempre
-            if (Core.TemTool("REI_Timer05.exe"))
+            if (Catalogo.Build() < 22000 || An.Notebook) Core.Log("   timer residente pulado: " + (An.Notebook ? "em notebook gasta bateria" : "no Windows 10 ele não chega no jogo"));
+            else if (Core.TemTool("REI_Timer05.exe"))
             {
                 Core.Tarefa(id, "OtimizadorGabriel_Timer", Core.Tool("REI_Timer05.exe"), "", 5, "Timer do Windows em 0,5 ms");
                 Core.RodarTarefa("OtimizadorGabriel_Timer");
@@ -974,7 +995,6 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
         }
         public static void Teclado(string id)
         {
-            Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Services\kbdclass\Parameters", "KeyboardDataQueueSize", "DWord", "50", true);
             Core.SetReg(id, "HKCU", @"Control Panel\Keyboard", "KeyboardDelay", "String", "0", false);   // menor atraso de repetição
             Core.SetReg(id, "HKCU", @"Control Panel\Keyboard", "KeyboardSpeed", "String", "31", false);  // repetição mais rápida
         }
@@ -1033,6 +1053,7 @@ $r -join ','", 30000).Trim();
         public static void JogosConhecidos(string id)
         {
             long aff = UsaAfinidade() ? (MascaraTotal() & ~(1L << Est.GpuIrqCpu)) : 0;
+            Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Services\Tcpip\QoS", "Do not use NLA", "String", "1", true); // sem isso o Windows fora de domínio ignora a política
             foreach (var g in JOGOS)
             {
                 string exe = g[0];
@@ -1250,6 +1271,8 @@ $r -join ','", 30000).Trim();
                     else if (string.IsNullOrEmpty(m.Antes) && !m.Existia) { if (File.Exists(m.Alvo)) File.Delete(m.Alvo); } // não havia original: remove o que criamos
                     else Core.Log("   aviso: a cópia do original de " + m.Alvo + " não existe mais; o arquivo ficou como está.");
                     return true; // erro de arquivo vira exceção
+                case "tela":
+                    return Tela.Desfazer(m);
                 case "ini":
                     bool ok = Afterburner.DesfazerIni(m);
                     Afterburner.ReabrirDepois();
@@ -1350,8 +1373,8 @@ $r -join ','", 30000).Trim();
                     else if (m.Tipo == "tarefa")
                     {
                         if (m.Alvo == "OtimizadorGabriel_Continuar") continue; // tarefa transitória: nunca recriar
-                        string q = Core.Run("schtasks.exe", "/Query /TN \"" + m.Alvo + "\"", 10000);
-                        if (q.Contains("ERRO") || q.Contains("ERROR")) { Core.Run("schtasks.exe", "/Create /F /TN \"" + m.Alvo + "\" /XML \"" + m.Depois + "\"", 20000); fix++; Core.Log("guardião: tarefa " + m.Alvo + " recriada"); }
+                        Core.Run("schtasks.exe", "/Query /TN \"" + m.Alvo + "\"", 10000);
+                        if (Core.Codigo != 0) { Core.Run("schtasks.exe", "/Create /F /TN \"" + m.Alvo + "\" /XML \"" + m.Depois + "\"", 20000); fix++; Core.Log("guardião: tarefa " + m.Alvo + " recriada"); }
                     }
                 }
                 catch (Exception e) { Core.Log("guardião: erro em " + m.Nome + ": " + e.Message); }

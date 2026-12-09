@@ -17,7 +17,6 @@ namespace REIOtimizador
     {
         const string CHAVE_AB = @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Afterburner";
         const string CHAVE_RTSS = @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\RTSS";
-        public const string RTX5070 = "VEN_10DE&DEV_2F04";
 
         static string PastaDe(string chave, string padrao)
         {
@@ -228,32 +227,86 @@ namespace REIOtimizador
             else Core.Log("   = o Afterburner já abre com o Windows");
 
             // NVIDIA: limite de energia no máximo que a própria placa aceita (em notebook o driver não deixa mudar e fica como está)
-            int lim = an.Nvidia ? LimiteMaxNvidia() : 0;
             var perfis = PerfisDaPlaca(PrefixoGpu(an.GpuPnp));
-            if (lim > 0)
+            if (EnergiaArriscada(an)) Core.Log("   limite de energia mantido: em " + an.GpuNome + " subir arrisca o conector 12VHPWR");
+            else if (an.Nvidia)
             {
-                if (perfis.Count == 0 && Core.Simular) Core.Log("   [simulação] limite de energia da placa -> " + lim + "% (máximo que ela aceita)");
-                foreach (var f in perfis) Ini(id, f, "Startup", "PowerLimit", lim.ToString());
+                int lim = LimiteMaxNvidia();
+                if (lim <= 0) Core.Log("   limite de energia: o driver não deixa aumentar nesta placa (comum em notebook); nada mudado");
+                else
+                {
+                    if (perfis.Count == 0 && Core.Simular) Core.Log("   [simulação] limite de energia da placa -> " + lim + "% (máximo que ela aceita)");
+                    foreach (var f in perfis) Ini(id, f, "Startup", "PowerLimit", lim.ToString());
+                }
             }
-            else Core.Log("   limite de energia: " + (an.Nvidia ? "o driver não deixa aumentar nesta placa (comum em notebook)" : "fica no padrão da AMD") + "; nada mudado");
+            else if (an.Amd && !an.Notebook)
+            {
+                // na AMD o Afterburner guarda o limite como deslocamento; +10% é aceito por todas as Radeon desde a RX 400
+                foreach (var f in perfis)
+                {
+                    int pad;
+                    if (!int.TryParse(LerIni(f, "Defaults", "PowerLimit"), out pad)) { Core.Log("   limite de energia: o perfil não diz o padrão desta placa; nada mudado"); continue; }
+                    Ini(id, f, "Startup", "PowerLimit", (pad + 10).ToString());
+                }
+            }
             if (perfis.Count == 0 && !Core.Simular) Core.Log("   aviso: o perfil da placa não apareceu; o Afterburner ficou configurado, mas sem mudar o limite de energia");
             if (!Core.Simular && (estava || Instalado)) Abrir();
         }
 
-        // overclock testado pelo Gabriel numa RTX 5070 (Gigabyte): +350 MHz no núcleo e +1500 MHz na memória
-        public static void OverclockGabriel(string id, Analise an)
+        // ---------------------------------------------------------------- overclock por modelo
+        // Valores em MHz no Afterburner, com margem abaixo do que a maioria das placas aguenta
+        // (o típico de cada série fica no comentário). A memória sobe mais porque quase não esquenta
+        // nem gasta energia; o núcleo é o que mais varia de placa para placa.
+        public class PerfilOc { public string Serie; public int Nucleo, Memoria; }
+
+        public static PerfilOc Perfil(Analise an)
         {
+            string n = an.GpuNome ?? "", pnp = (an.GpuPnp ?? "").ToUpperInvariant();
+            if (!an.Nvidia) return null;                                    // AMD: o Afterburner não mexe bem nos clocks das RDNA (só energia)
+            if (Regex.IsMatch(n, @"(?i)Laptop|Mobile|Max-Q|\bMX\s?\d")) return null; // notebook: sem folga de energia e temperatura
+            Match m;
+            if ((m = Regex.Match(n, @"(?i)RTX\s*50(\d)0")).Success)
+            {
+                // GDDR7: todas aguentam +2000 na memória; núcleo típico +250 a +400
+                if (pnp.Contains("DEV_2F04&SUBSYS_41A91458")) return new PerfilOc { Serie = "RTX 5070 (testado pelo Gabriel nesta placa)", Nucleo = 350, Memoria = 1500 };
+                return new PerfilOc { Serie = "RTX 50", Nucleo = 200, Memoria = 1500 };
+            }
+            if (Regex.IsMatch(n, @"(?i)RTX\s*40\d0")) return new PerfilOc { Serie = "RTX 40", Nucleo = 150, Memoria = 1000 };    // típico +200/+1500
+            if (Regex.IsMatch(n, @"(?i)RTX\s*30\d0")) return new PerfilOc { Serie = "RTX 30", Nucleo = 100, Memoria = 500 };     // típico +150/+1000 (GDDR6X corrige erro e perde FPS se passar)
+            if (Regex.IsMatch(n, @"(?i)RTX\s*20\d0")) return new PerfilOc { Serie = "RTX 20", Nucleo = 100, Memoria = 500 };     // típico +150/+800
+            if (Regex.IsMatch(n, @"(?i)GTX\s*16\d0")) return new PerfilOc { Serie = "GTX 16", Nucleo = 75, Memoria = 400 };      // típico +120/+800 (GDDR5 aguenta menos)
+            if (Regex.IsMatch(n, @"(?i)GTX\s*10[5-8]0")) return new PerfilOc { Serie = "GTX 10", Nucleo = 75, Memoria = 300 };    // típico +120/+500
+            return null;                                                     // GTX 900 ou mais velha, Quadro/RTX A: sem dados confiáveis
+        }
+
+        // placas com conector 12VHPWR de 450 W ou mais: não sobe o limite de energia (risco de derreter o cabo)
+        static bool EnergiaArriscada(Analise an) { return Regex.IsMatch(an.GpuNome ?? "", @"(?i)RTX\s*(4090|5090)"); }
+
+        public static string MotivoOc(Analise an)
+        {
+            string mb = Motivo(an); if (mb != null) return mb;
+            if (an.Notebook) return "em notebook não (pouca folga de temperatura e energia)";
+            if (an.Amd) return "nas AMD o ganho vem de baixar a tensão no Adrenalin; o Afterburner fica só com a energia";
+            if (Perfil(an) == null) return "sem dados de overclock confiáveis para " + (an.GpuNome ?? "esta placa");
+            return null;
+        }
+
+        public static void Overclock(string id, Analise an)
+        {
+            var p = Perfil(an);
+            if (p == null) throw new Exception("sem perfil de overclock para " + an.GpuNome);
             Instalar(id);
             Fechar();
             var perfis = PerfisDaPlaca(PrefixoGpu(an.GpuPnp));
             if (perfis.Count == 0 && !Core.Simular) throw new Exception("o Afterburner não criou o perfil da placa; abra ele uma vez e tente de novo");
-            if (perfis.Count == 0) Core.Log("   [simulação] núcleo +350 MHz, memória +1500 MHz");
+            Core.Log("   perfil " + p.Serie + ": núcleo +" + p.Nucleo + " MHz, memória +" + p.Memoria + " MHz");
+            string nuc = (p.Nucleo * 1000).ToString(), mem = (p.Memoria * 1000).ToString();
             foreach (var f in perfis)
             {
-                // quem já usa esse mesmo deslocamento fica com a curva que tem; nos outros a curva sai e o +350 vale para a curva desta placa
-                bool jaTem = LerIni(f, "Startup", "CoreClkBoost") == "350000";
-                Ini(id, f, "Startup", "CoreClkBoost", "350000");
-                Ini(id, f, "Startup", "MemClkBoost", "1500000");
+                // quem já usa esse mesmo deslocamento fica com a curva que tem; nos outros a curva sai e o deslocamento vale para a curva desta placa
+                bool jaTem = LerIni(f, "Startup", "CoreClkBoost") == nuc;
+                Ini(id, f, "Startup", "CoreClkBoost", nuc);
+                Ini(id, f, "Startup", "MemClkBoost", mem);
                 if (!jaTem) Ini(id, f, "Startup", "VFCurve", "");
             }
             Abrir();

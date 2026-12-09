@@ -1,0 +1,111 @@
+// Monitor na maior taxa de atualização que ele aceita na resolução atual (ex.: monitor de 144 Hz rodando a 60 Hz).
+// Reversível: guarda a taxa de cada monitor (tipo "tela") e volta para ela.
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+
+namespace REIOtimizador
+{
+    public static class Tela
+    {
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct DISPLAY_DEVICE
+        {
+            public int cb;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string DeviceName;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceString;
+            public int StateFlags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceID;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string DeviceKey;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct DEVMODE
+        {
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+            public short dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra;
+            public int dmFields;
+            public int dmPositionX, dmPositionY, dmDisplayOrientation, dmDisplayFixedOutput;
+            public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+            public short dmLogPixels;
+            public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency;
+            public int dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight;
+        }
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplayDevices(string dev, int i, ref DISPLAY_DEVICE dd, int flags);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettings(string dev, int modo, ref DEVMODE dm);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettingsEx(string dev, ref DEVMODE dm, IntPtr hwnd, int flags, IntPtr param);
+
+        const int ATTACHED = 1, ENUM_CURRENT = -1, DM_FREQ = 0x400000, CDS_UPDATEREGISTRY = 1, CDS_TEST = 2;
+
+        public class Monitor { public string Device, Nome; public int Atual, Maximo, Largura, Altura; }
+
+        static DEVMODE Novo() { var d = new DEVMODE(); d.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE)); return d; }
+
+        // monitores ligados, com a taxa atual e a maior aceita na MESMA resolução e cor
+        public static List<Monitor> Listar()
+        {
+            var r = new List<Monitor>();
+            try
+            {
+                for (int i = 0; i < 16; i++)
+                {
+                    var dd = new DISPLAY_DEVICE(); dd.cb = Marshal.SizeOf(dd);
+                    if (!EnumDisplayDevices(null, i, ref dd, 0)) break;
+                    if ((dd.StateFlags & ATTACHED) == 0) continue;
+                    var cur = Novo();
+                    if (!EnumDisplaySettings(dd.DeviceName, ENUM_CURRENT, ref cur)) continue;
+                    int max = cur.dmDisplayFrequency;
+                    var m = Novo();
+                    for (int k = 0; EnumDisplaySettings(dd.DeviceName, k, ref m); k++)
+                    {
+                        if (m.dmPelsWidth == cur.dmPelsWidth && m.dmPelsHeight == cur.dmPelsHeight && m.dmBitsPerPel == cur.dmBitsPerPel
+                            && m.dmDisplayFrequency > max && m.dmDisplayFrequency <= 1000) max = m.dmDisplayFrequency;
+                        m = Novo();
+                    }
+                    r.Add(new Monitor { Device = dd.DeviceName, Nome = dd.DeviceString, Atual = cur.dmDisplayFrequency, Maximo = max, Largura = cur.dmPelsWidth, Altura = cur.dmPelsHeight });
+                }
+            }
+            catch (Exception e) { Core.Log("   aviso: não leu os monitores (" + e.Message + ")"); }
+            return r;
+        }
+
+        // 1 = 60 Hz "padrão do hardware"; frequências de 0/1 não são reais
+        public static bool TemGanho() { return Listar().Exists(m => m.Atual > 1 && m.Maximo > m.Atual); }
+
+        static bool Mudar(string device, int hz, out string erro)
+        {
+            erro = null;
+            var dm = Novo();
+            if (!EnumDisplaySettings(device, ENUM_CURRENT, ref dm)) { erro = "não leu o modo atual"; return false; }
+            dm.dmDisplayFrequency = hz; dm.dmFields = DM_FREQ;
+            int t = ChangeDisplaySettingsEx(device, ref dm, IntPtr.Zero, CDS_TEST, IntPtr.Zero);
+            if (t != 0) { erro = "o monitor recusou " + hz + " Hz (código " + t + ")"; return false; }
+            int c = ChangeDisplaySettingsEx(device, ref dm, IntPtr.Zero, CDS_UPDATEREGISTRY, IntPtr.Zero);
+            if (c != 0) { erro = "o Windows não aplicou " + hz + " Hz (código " + c + ")"; return false; }
+            return true;
+        }
+
+        public static void TaxaMaxima(string id)
+        {
+            foreach (var m in Listar())
+            {
+                if (m.Atual <= 1 || m.Maximo <= m.Atual) { Core.Log("   = " + m.Nome + " já está em " + m.Atual + " Hz (máximo nesta resolução)"); continue; }
+                Core.Registrar(new Mudanca { Item = id, Tipo = "tela", Alvo = m.Device, Nome = m.Nome, Antes = m.Atual.ToString(), Depois = m.Maximo.ToString() });
+                if (Core.Simular) { Core.Log("   [simulação] " + m.Nome + " (" + m.Largura + "x" + m.Altura + "): " + m.Atual + " Hz -> " + m.Maximo + " Hz"); continue; }
+                string erro;
+                if (Mudar(m.Device, m.Maximo, out erro)) Core.Log("   " + m.Nome + ": " + m.Atual + " Hz -> " + m.Maximo + " Hz");
+                else Core.Log("   aviso: " + m.Nome + ": " + erro + "; ficou em " + m.Atual + " Hz");
+            }
+        }
+
+        public static bool Desfazer(Mudanca m)
+        {
+            int hz; if (!int.TryParse(m.Antes, out hz)) return true;
+            string erro;
+            if (Mudar(m.Alvo, hz, out erro)) return true;
+            Core.Log("   aviso: " + (m.Nome ?? m.Alvo) + ": " + erro); return true; // monitor trocado ou desligado: nada a voltar
+        }
+    }
+}

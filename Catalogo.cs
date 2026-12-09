@@ -43,10 +43,11 @@ namespace REIOtimizador
             Add("energia", "Plano de energia máximo", "Cria e ativa um plano próprio: CPU sem estacionar núcleos, PCIe e USB sem economia.", "Gemini+Claude", false, null, Otim.PlanoEnergia, null, ENE);
             Add("prioridade", "Prioridade para o app em foco", "O Windows dá mais tempo de CPU para o programa que está na frente (o jogo).", "Gemini", false, null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\PriorityControl", "Win32PrioritySeparation", "DWord", "38", false), null, ENE);
-            Add("timer", "Timer do sistema em 0,5 ms", "Permite ao Windows usar o timer mais preciso, o que reduz atraso de quadro.", "Gemini", true, null,
+            Add("timer", "Timer do sistema em 0,5 ms", "Permite ao Windows usar o timer mais preciso, o que reduz atraso de quadro.", "Gemini", true,
+                build > 0 && build < 22000 ? "só tem efeito no Windows 11 (no 10 o timer é de cada programa)" : null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Session Manager\kernel", "GlobalTimerResolutionRequests", "DWord", "1", true), null, ENE);
-            Add("timerestavel", "Timer estável", "Desliga o tick dinâmico do kernel: menos variação no tempo de cada quadro.", "Claude", true, null, Otim.TimerEstavel, null, ENE);
-            Add("memoria", "Kernel fixo na RAM", "Mantém o núcleo do Windows na memória e desliga a compressão de páginas.", "Gemini", true, an.RamGB > 0 && an.RamGB < 16 ? "precisa de 16 GB de RAM" : null, Otim.Memoria, null, ENE);
+            Add("timerestavel", "Timer estável", "Desliga o tick dinâmico do kernel: menos variação no tempo de cada quadro.", "Claude", true, an.Notebook ? "em notebook gasta bateria sem ganho que compense" : null, Otim.TimerEstavel, null, ENE);
+            Add("memoria", "Kernel fixo na RAM", "Mantém o núcleo do Windows na memória e desliga a compressão de páginas.", "Gemini", true, an.RamGB > 0 && an.RamGB < 16 ? "precisa de 16 GB de RAM" : null, Otim.Memoria, false, ENE);
             Add("throttling", "Sem Power Throttling", "Impede o Windows de reduzir a CPU de programas em segundo plano.", "Gemini", true, an.Notebook ? "não indicado em notebook" : an.Incerto.Contains("notebook") ? "não deu para confirmar se é notebook" : null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", "PowerThrottlingOff", "DWord", "1", true), null, ENE);
             Add("hpet", "Relógio do sistema no padrão", "Tira o HPET forçado (useplatformclock): o relógio rápido do processador volta a ser usado.", "Claude", true,
@@ -71,25 +72,31 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKCU", @"System\GameConfigStore", "GameDVR_Enabled", "DWord", "0", false);
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", "DWord", "0", false);
             }, null, GPU);
-            Add("fullscreen", "Tela cheia otimizada", "Usa a tela cheia exclusiva de verdade quando o jogo pede: menos atraso de entrada.", "Claude", false, null, Otim.FullscreenOtim, null, GPU);
+            Add("fullscreen", "Tela cheia otimizada", "Usa a tela cheia exclusiva de verdade quando o jogo pede: menos atraso de entrada.", "Claude", false, null, Otim.FullscreenOtim, false, GPU);
             Add("focojogo", "Sem notificações no jogo", "Desliga os pop-ups de notificação do Windows.", "Claude", false, null, Otim.FocoJogo, null, GPU);
             Add("msi", "Placa de vídeo em modo MSI", "Interrupções da GPU por mensagem: menos latência de driver.", "Gemini", true, (an.Nvidia || an.Amd) ? null : "sem placa de vídeo dedicada", Otim.Msi, null, GPU);
             Add("nvidia", "NVIDIA: Low Latency e cache", "Modo de baixa latência ligado e cache de shaders sem limite.", "Gemini", false, an.Nvidia ? null : "só para placas NVIDIA", Otim.Nvidia, null, GPU);
-            Add("nvidiamax", "NVIDIA: desempenho máximo", "Gerenciamento de energia da placa em 'Preferir desempenho máximo'.", "Claude", false, an.Nvidia ? null : "só para placas NVIDIA", Otim.NvidiaMax, null, GPU);
+            Add("nvidiamax", "NVIDIA: desempenho máximo", "Gerenciamento de energia da placa em 'Preferir desempenho máximo'.", "Claude", false, !an.Nvidia ? "só para placas NVIDIA" : an.Notebook ? "em notebook deixa a placa sempre em clock alto e acaba com a bateria" : null, Otim.NvidiaMax, null, GPU);
             string motivoAb = Afterburner.Motivo(an);
-            Add("afterburner", "MSI Afterburner configurado", "Instala o Afterburner se faltar, abre com o Windows minimizado e, em NVIDIA, sobe o limite de energia até o máximo que a placa aceita.", "Gabriel", false,
+            Add("afterburner", "MSI Afterburner configurado", "Instala o Afterburner se faltar, abre com o Windows minimizado e sobe o limite de energia até onde a placa aceita (menos nas 4090/5090).", "Gabriel", false,
                 motivoAb, id => Afterburner.Configurar(id, an), null, GPU);
-            Add("afterburneroc", "Overclock do Gabriel (RTX 5070)", "+350 MHz no núcleo e +1500 MHz na memória, testado numa RTX 5070. Se o jogo travar ou fechar, desligue.", "Gabriel", false,
-                motivoAb ?? ((an.GpuPnp ?? "").ToUpperInvariant().Contains(Afterburner.RTX5070) ? null : "só para RTX 5070 (o overclock muda de placa para placa)"),
-                id => Afterburner.OverclockGabriel(id, an), false, GPU);
-            Add("gamebar", "Sem Game Bar", "Win+G e o botão Xbox do controle não abrem mais a Game Bar: menos coisa rodando no jogo.", "Claude", false, null, id =>
+            var oc = Afterburner.Perfil(an);
+            Add("afterburneroc", "Overclock automático da placa", oc == null ? "Overclock no Afterburner com valores seguros para o modelo da placa de vídeo." :
+                "Para " + oc.Serie + ": núcleo +" + oc.Nucleo + " MHz e memória +" + oc.Memoria + " MHz, abaixo do que quase toda placa aguenta. Se um jogo travar, desligue.", "Gabriel", false,
+                Afterburner.MotivoOc(an), id => Afterburner.Overclock(id, an), false, GPU);
+            Add("hzmax", "Monitor na taxa máxima", "Coloca cada monitor na maior frequência que ele aceita (ex.: 144 Hz que estava em 60 Hz). É o maior ganho de fluidez que existe.", "Claude", false,
+                Tela.TemGanho() ? null : "os monitores já estão na taxa máxima", Tela.TaxaMaxima, null, GPU);
+            Add("gamebar", "Sem Game Bar", "Win+G e o botão Xbox do controle não abrem mais a Game Bar: menos coisa rodando no jogo.", "Claude", true, null, id =>
             {
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\GameBar", "UseNexusForGameBarEnabled", "DWord", "0", false);
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\GameBar", "ShowStartupPanel", "DWord", "0", false);
+                string atalhos = Convert.ToString(Ler(Registry.CurrentUser, @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "DisabledHotkeys") ?? "");
+                if (atalhos.IndexOf('G') < 0) atalhos += "G";
+                Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "DisabledHotkeys", "String", atalhos, true);
             }, null, GPU);
             Add("nvtelemetria", "NVIDIA sem telemetria", "Desliga o serviço e as tarefas de telemetria do driver NVIDIA (o que o driver não tiver é pulado).", "Claude", false, an.Nvidia ? null : "só para placas NVIDIA", Otim.NvidiaTelemetria, null, GPU);
             Add("amdulps", "AMD sem ULPS", "Tira a economia profunda da placa AMD, que causa travadinhas e tela preta ao sair do descanso.", "Claude", true,
-                !an.Amd ? "só para placas AMD" : Otim.ChavesUlps().Count == 0 ? "o driver AMD deste PC não usa ULPS" : null, Otim.AmdUlps, null, GPU);
+                !an.Amd ? "só para placas AMD" : an.Notebook ? "em notebook deixa a placa de vídeo sempre ligada" : Otim.ChavesUlps().Count == 0 ? "o driver AMD deste PC não usa ULPS" : null, Otim.AmdUlps, null, GPU);
             Add("jogosconhecidos", "Jogos conhecidos turbinados", "CS2, GTA V, Valorant, Fortnite, LoL, Apex e outros: prioridade alta e QoS de rede.", "Claude", false, null, Otim.JogosConhecidos, null, GPU);
             Add("cs2cfg", "CS2: config competitiva", "Aplica o autoexec competitivo do Gabriel (o original fica guardado).", "Gabriel", false, Otim.TemCS2() ? null : "CS2 não está instalado", Otim.ConfigCS2, null, GPU);
             Add("jogo", "Otimizar um jogo específico", "Escolha o .exe: prioridade alta, fora do núcleo da GPU, QoS de rede e pausa do HWiNFO.", "Claude", false, null, Otim.Jogo, null, GPU);
@@ -109,8 +116,7 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKCU", @"Control Panel\Mouse", "MouseThreshold1", "String", "0", false);
                 Core.SetReg(id, "HKCU", @"Control Panel\Mouse", "MouseThreshold2", "String", "0", false);
             }, null, PER);
-            Add("mouse2", "Mouse com fila menor", "Diminui a fila de entrada do mouse: menos atraso entre o movimento e a tela.", "Claude", true, null, Otim.Mouse2, null, PER);
-            Add("teclado", "Teclado de resposta rápida", "Fila de entrada menor e repetição de tecla mais rápida.", "Claude", true, null, Otim.Teclado, null, PER);
+            Add("teclado", "Teclado de resposta rápida", "Repetição de tecla no mais rápido e sem espera para começar a repetir.", "Claude", false, null, Otim.Teclado, null, PER);
             Add("audiomic", "Áudio sem abaixar sozinho", "O Windows para de baixar o som do jogo quando chega voz ou chamada.", "Claude", false, null, Otim.AudioMic, null, PER);
             Add("usb", "USB sempre acordado", "Mouse, teclado e fone não entram em economia de energia.", "Claude", true, null, Otim.UsbSempreAcordado, null, PER);
             Add("acessibilidade", "Sem atalhos de acessibilidade", "Apertar Shift 5 vezes (ou segurar) no jogo não abre mais o aviso de Teclas de Aderência e de Filtro.", "Claude", false,
@@ -132,7 +138,6 @@ namespace REIOtimizador
             Add("menurapido", "Menus mais rápidos", "Sem atraso artificial para abrir menus e para iniciar os programas do boot.", "Claude", false, null, id =>
             {
                 Core.SetReg(id, "HKCU", @"Control Panel\Desktop", "MenuShowDelay", "String", "0", false);
-                Core.SetReg(id, "HKCU", @"Control Panel\Desktop", "AutoEndTasks", "String", "1", false);
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize", "StartupDelayInMSec", "DWord", "0", false);
             }, null, INT);
             Add("barralimpa", "Barra de tarefas limpa", "Busca vira só o ícone e somem os botões de Visão de Tarefas e Chat.", "Claude", true, null, id =>
@@ -149,7 +154,7 @@ namespace REIOtimizador
             }, null, INT);
             Add("menuclassico", "Menu do botão direito completo", "Volta o menu clássico do clique direito, sem precisar de \"Mostrar mais opções\".", "Claude", true,
                 build > 0 && build < 22000 ? "só no Windows 11 (o Windows 10 já usa o menu completo)" : null, Otim.MenuClassico, null, INT);
-            Add("visualperf", "Efeitos visuais em desempenho", "Tira sombras, animações e arrasto com conteúdo. Ideal para PC fraco.", "Claude", false, null, id =>
+            Add("visualperf", "Efeitos visuais em desempenho", "Tira sombras, animações e arrasto com conteúdo. Ideal para PC fraco.", "Claude", true, null, id =>
             {
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects", "VisualFXSetting", "DWord", "2", false);
                 Core.SetReg(id, "HKCU", @"Control Panel\Desktop", "UserPreferencesMask", "Binary", Convert.ToBase64String(new byte[] { 0x90, 0x12, 0x03, 0x80, 0x10, 0x00, 0x00, 0x00 }), false);
@@ -178,6 +183,7 @@ namespace REIOtimizador
                     Core.SetReg(id, "HKCU", cd, n, "DWord", "0", false);
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications", "GlobalUserDisabled", "DWord", "1", false);
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Search", "BingSearchEnabled", "DWord", "0", false);
+                Core.SetReg(id, "HKCU", @"Software\Policies\Microsoft\Windows\Explorer", "DisableSearchBoxSuggestions", "DWord", "1", false); // Windows 11
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\Windows Search", "AllowCortana", "DWord", "0", false);
             }, null, SIS);
             Add("tarefastelem", "Tarefas de telemetria desligadas", "Desliga as tarefas agendadas que coletam e enviam dados de uso.", "Claude", false, null, Otim.TarefasTelemetria, null, SIS);
@@ -185,17 +191,23 @@ namespace REIOtimizador
             Add("indexacao", "Sem indexação de busca", "Libera disco e CPU. A busca de arquivos do Windows fica mais lenta.", "Claude", true, null,
                 id => Core.SetServico(id, "WSearch", 4), an.Fraco, SIS);
             Add("hibernacao", "Sem hibernação", "Apaga o hiberfil.sys e libera vários GB de disco.", "Claude", false, an.Notebook ? "notebook usa hibernação" : an.Incerto.Contains("notebook") ? "não deu para confirmar se é notebook" : null, Otim.Hibernacao, an.Fraco, SIS);
-            Add("desligarrapido", "Desligar mais rápido", "O Windows espera 2 s (e não 5 a 20 s) por programas travados ao desligar ou reiniciar.", "Claude", true, null, id =>
+            Add("desligarrapido", "Desligar mais rápido", "Ao desligar, o Windows espera 2 s por programas travados e 5 s por serviços (e não 5 a 20 s).", "Claude", true, null, id =>
             {
-                Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control", "WaitToKillServiceTimeout", "String", "2000", true);
+                Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control", "WaitToKillServiceTimeout", "String", "5000", true);
                 Core.SetReg(id, "HKCU", @"Control Panel\Desktop", "WaitToKillAppTimeout", "String", "2000", false);
                 Core.SetReg(id, "HKCU", @"Control Panel\Desktop", "HungAppTimeout", "String", "2000", false);
             }, null, SIS);
             Add("ultimoacesso", "Sem registrar último acesso", "O disco para de gravar a data de cada arquivo lido: menos escrita, mais rápido em HD.", "Claude", true,
                 ultimoDesligado ? "já está desligado neste PC" : null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\FileSystem", "NtfsDisableLastAccessUpdate", "DWord", "2147483649", true), null, SIS);
-            Add("updatesemreiniciar", "Update sem reiniciar sozinho", "Com você usando o PC, o Windows Update avisa e espera em vez de reiniciar no meio do jogo.", "Claude", false, null,
-                id => Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU", "NoAutoRebootWithLoggedOnUsers", "DWord", "1", false), null, SIS);
+            Add("updatesemreiniciar", "Update sem reiniciar sozinho", "Das 8h às 2h e com você usando o PC, o Windows Update avisa e espera em vez de reiniciar no meio do jogo.", "Claude", false, null,
+                id =>
+            {
+                Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU", "NoAutoRebootWithLoggedOnUsers", "DWord", "1", false);
+                Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate", "SetActiveHours", "DWord", "1", false);
+                Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate", "ActiveHoursStart", "DWord", "8", false);
+                Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate", "ActiveHoursEnd", "DWord", "2", false);
+            }, null, SIS);
             Add("updatedrivers", "Update sem trocar drivers", "O Windows Update para de instalar drivers por cima dos seus (ex.: o da placa de vídeo).", "Claude", false, null,
                 id => Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate", "ExcludeWUDriversInQualityUpdate", "DWord", "1", false), false, SIS);
             Add("reservado", "Sem armazenamento reservado", "Libera os ~7 GB que o Windows guarda para atualizações. Bom em SSD pequeno.", "Claude", false,
@@ -301,7 +313,7 @@ namespace REIOtimizador
             Add("limptemp", "Arquivos temporários", "Apaga o conteúdo das pastas TEMP do usuário e do Windows.", "Claude", false, null, Otim.LimparTemp, null, LIMP);
             Add("limpupdate", "Cache do Windows Update", "Apaga as atualizações já baixadas e instaladas.", "Claude", false, null, Otim.LimparUpdate, null, LIMP);
             Add("limplixeira", "Lixeira e miniaturas", "Esvazia a lixeira e o cache de miniaturas do Explorador.", "Claude", false, null, Otim.LimparLixeiraThumbs, null, LIMP);
-            Add("limpprefetch", "Prefetch e DNS", "Limpa o prefetch e o cache de DNS.", "Claude", false, null, Otim.LimparPrefetchDns, null, LIMP);
+            Add("limpprefetch", "Cache de DNS", "Zera o cache de DNS (resolve site que não abre depois de trocar de rede). O prefetch fica: apagar deixa o PC mais lento.", "Claude", false, null, Otim.LimparPrefetchDns, null, LIMP);
 
             return lista;
         }
