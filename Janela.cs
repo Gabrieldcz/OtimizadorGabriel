@@ -1371,6 +1371,24 @@ namespace REIOtimizador
                 {
                     est.JogoExe = @"C:\Jogos\teste\cs2.exe";
                     var lig = itens.Where(i => i.Motivo == null).ToList();
+                    // 1) uma por uma: liga sozinha, confere o backup, desfaz e confere que não sobrou nada
+                    rel.AppendLine("== uma por uma ==");
+                    int okUm = 0, totUm = 0;
+                    Func<string, int> doItem = id => { Core.CarregarBackup(); return Core.Backup.Count(m => m.Item == id || (m.Tambem != null && m.Tambem.Contains(id))); };
+                    foreach (var it in lig)
+                    {
+                        totUm++;
+                        Core.Log("> [autoteste uma por uma] " + it.Titulo);
+                        bool a = Otim.Ativar(it);
+                        if (it.Acao) { if (a) okUm++; rel.AppendLine((a ? "OK    " : "FALHOU") + " " + it.Id.PadRight(18) + " ação única (limpeza)"); continue; }
+                        int n = doItem(it.Id); bool ativa = est.Ativos.Contains(it.Id);
+                        bool d = Otim.Desativar(it);
+                        int sobra = doItem(it.Id);
+                        bool ok = a && ativa && d && sobra == 0 && !est.Ativos.Contains(it.Id) && Otim.TotalRegras == 0;
+                        if (ok) okUm++;
+                        rel.AppendLine((ok ? "OK    " : "FALHOU") + " " + it.Id.PadRight(18) + " ligou=" + a + " mudanças=" + n + " desfez=" + d + " sobrou=" + sobra + (n == 0 ? "  (nada a mudar neste PC)" : ""));
+                    }
+                    rel.AppendLine("uma por uma: " + okUm + " de " + totUm + " OK | sobrou no backup=" + Core.Backup.Count + " | regras=" + Otim.TotalRegras + "\r\n== todas juntas ==");
                     foreach (var it in lig) { Core.Log("> [autoteste] " + it.Titulo); bool ok = Otim.Ativar(it); rel.AppendLine((ok ? "OK    " : "FALHOU") + " ativar   " + it.Id); }
                     rel.AppendLine("ativas=" + est.Ativos.Count + " de " + lig.Count(i => !i.Acao) + " | backup=" + Core.Backup.Count + " | regras=" + Otim.TotalRegras);
                     Invoke(new Action(AtualizarTela));
