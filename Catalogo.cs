@@ -385,6 +385,11 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer", "AllowOnlineTips", "DWord", "0", false);
                 Core.SetReg(id, "HKLM", POL + @"\Explorer", "NoUseStoreOpenWith", "DWord", "1", false);
             }, null, PRIV);
+            Add("mapas", "Mapas sem baixar sozinhos", "O Windows para de baixar e atualizar mapas offline em segundo plano (internet e disco usados sem você pedir).", "Claude", false, null, id =>
+            {
+                Core.SetReg(id, "HKLM", POL + @"\Maps", "AutoDownloadAndUpdateMapData", "DWord", "0", false);
+                Core.SetReg(id, "HKLM", POL + @"\Maps", "AllowUntriggeredNetworkTrafficOnSettingsPage", "DWord", "0", false);
+            }, null, PRIV);
             Add("edgeleve", "Edge sem barra lateral e propagandas", "Tira a barra lateral (com o Copilot), o assistente de compras e as recomendações e avisos promocionais do Edge.", "Claude", false, null, id =>
             {
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "HubsSidebarEnabled", "DWord", "0", false);
