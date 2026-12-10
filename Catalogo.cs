@@ -390,6 +390,13 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKLM", POL + @"\Maps", "AutoDownloadAndUpdateMapData", "DWord", "0", false);
                 Core.SetReg(id, "HKLM", POL + @"\Maps", "AllowUntriggeredNetworkTrafficOnSettingsPage", "DWord", "0", false);
             }, null, PRIV);
+            Add("office", "Office sem telemetria", "Word, Excel e os outros param de mandar dados de uso para a Microsoft e de pedir avaliação e pesquisa. Os recursos online (salvar no OneDrive, corretor) continuam.", "Claude", false,
+                !Extras.TemOffice() ? "o Office não está instalado" : null, id =>
+            {
+                Core.SetReg(id, "HKCU", @"Software\Policies\Microsoft\office\common\clienttelemetry", "sendtelemetry", "DWord", "3", false);
+                Core.SetReg(id, "HKCU", @"Software\Policies\Microsoft\office\16.0\common\feedback", "enabled", "DWord", "0", false);
+                Core.SetReg(id, "HKCU", @"Software\Policies\Microsoft\office\16.0\common\feedback", "surveyenabled", "DWord", "0", false);
+            }, null, PRIV);
             Add("edgeleve", "Edge sem barra lateral e propagandas", "Tira a barra lateral (com o Copilot), o assistente de compras e as recomendações e avisos promocionais do Edge.", "Claude", false, null, id =>
             {
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "HubsSidebarEnabled", "DWord", "0", false);

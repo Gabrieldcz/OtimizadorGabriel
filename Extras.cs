@@ -30,6 +30,14 @@ namespace REIOtimizador
         public static bool TemChrome() { return Instalado(@"Google\Chrome\Application\chrome.exe"); }
         public static bool TemBrave() { return Instalado(@"BraveSoftware\Brave-Browser\Application\brave.exe"); }
 
+        // Office 2016 em diante (Microsoft 365 por clique-para-executar ou instalação MSI, 64 ou 32 bits)
+        public static bool TemOffice()
+        {
+            foreach (var p in new[] { @"SOFTWARE\Microsoft\Office\ClickToRun\Configuration", @"SOFTWARE\Microsoft\Office\16.0\Common\InstallRoot", @"SOFTWARE\WOW6432Node\Microsoft\Office\16.0\Common\InstallRoot" })
+                try { using (var k = Registry.LocalMachine.OpenSubKey(p)) if (k != null) return true; } catch { }
+            return false;
+        }
+
         // quantos layouts de teclado o usuário tem (com 1 só, Alt+Shift não troca nada)
         public static int Teclados()
         {
