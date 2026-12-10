@@ -380,6 +380,11 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer", "ShowCloudFilesInQuickAccess", "DWord", "0", false);
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "Start_TrackDocs", "DWord", "0", false);
             }, false, PRIV);
+            Add("dicasloja", "Sem dicas online e sugestões da Loja", "As Configurações param de baixar dicas da internet, e o \"Abrir com\" não oferece mais procurar um app na Microsoft Store.", "Claude", false, null, id =>
+            {
+                Core.SetReg(id, "HKLM", @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer", "AllowOnlineTips", "DWord", "0", false);
+                Core.SetReg(id, "HKLM", POL + @"\Explorer", "NoUseStoreOpenWith", "DWord", "1", false);
+            }, null, PRIV);
             Add("edgeleve", "Edge sem barra lateral e propagandas", "Tira a barra lateral (com o Copilot), o assistente de compras e as recomendações e avisos promocionais do Edge.", "Claude", false, null, id =>
             {
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "HubsSidebarEnabled", "DWord", "0", false);
