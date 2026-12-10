@@ -223,6 +223,8 @@ namespace REIOtimizador
             Add("sysmain", "Sem SysMain (Superfetch)", "Em SSD o pré-carregamento só gasta disco e CPU.", "Claude", true, an.Incerto.Contains("discoSsd") ? "não deu para confirmar se o disco é SSD" : an.DiscoSsd ? null : "em HD o SysMain ajuda", Otim.SysMain, null, SIS);
             Add("indexacao", "Sem indexação de busca", "Libera disco e CPU. A busca de arquivos do Windows fica mais lenta.", "Claude", true, null,
                 id => Core.SetServico(id, "WSearch", 4), an.Fraco, SIS);
+            Add("defender", "Antivírus mais leve nas varreduras", "A varredura agendada do Windows Defender passa a rodar com o processador em prioridade baixa: se ela começar no meio do jogo, o jogo vem primeiro. A proteção em tempo real não muda.", "Claude", false, null,
+                Extras.DefenderLeve, null, SIS);
             Add("hibernacao", "Sem hibernação", "Apaga o hiberfil.sys e libera vários GB de disco.", "Claude", false, an.Notebook ? "notebook usa hibernação" : an.Incerto.Contains("notebook") ? "não deu para confirmar se é notebook" : null, Otim.Hibernacao, an.Fraco, SIS);
             Add("desligarrapido", "Desligar mais rápido", "Ao desligar, o Windows espera 2 s por programas travados e 5 s por serviços (e não 5 a 20 s).", "Claude", true, null, id =>
             {

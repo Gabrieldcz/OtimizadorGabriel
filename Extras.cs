@@ -19,5 +19,20 @@ namespace REIOtimizador
             var v = Ler(Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management", "PagingFiles") as string[];
             return v != null && v.All(string.IsNullOrWhiteSpace);
         }
+
+        // varredura agendada do Windows Defender com CPU em prioridade baixa (Set-MpPreference -EnableLowCpuPriority)
+        public static void DefenderLeve(string id)
+        {
+            string r = Core.PS("$s = Get-MpComputerStatus -ErrorAction SilentlyContinue; $p = Get-MpPreference -ErrorAction SilentlyContinue; \"MP|$($s.AMRunningMode)|$($p.EnableLowCpuPriority)\"", 60000);
+            var linha = r.Split('\n').Select(x => x.Trim()).LastOrDefault(x => x.StartsWith("MP|")) ?? "";
+            var p = linha.Split('|');
+            if (p.Length < 3 || p[1] != "Normal") throw new Exception("o Windows Defender não é o antivírus ativo neste PC (" + (p.Length > 1 ? p[1] : "sem resposta") + ")");
+            if (p[2] == "True") { Core.Log("   = a varredura agendada já estava em prioridade baixa"); return; }
+            const string ps = "-NoProfile -NonInteractive -Command \"Set-MpPreference -EnableLowCpuPriority ${0}\"";
+            Core.Comando(id, "powershell.exe", string.Format(ps, "true"), string.Format(ps, "false"), "varredura agendada do Defender em prioridade baixa");
+            if (Core.Simular) return;
+            if (!Core.PS("(Get-MpPreference).EnableLowCpuPriority", 60000).Contains("True"))
+                throw new Exception("o Windows não aceitou a mudança (pode estar travada por política da empresa)");
+        }
     }
 }
