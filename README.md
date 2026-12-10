@@ -2,7 +2,13 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
-## Versão 4.5.1
+## Versão 4.6
+
+- Driver AMD Adrenalin mais novo automático (assinatura e placa conferidas, sem telemetria) e "AMD sem telemetria".
+- Notebook: plano de energia separado para tomada e bateria, Modo de energia em Melhor desempenho, jogos na placa dedicada e sem Power Throttling.
+- Cache de shaders preservado, sem Fault Tolerant Heap, USB sem economia no PC de mesa; MMCSS com o limite de rede no padrão.
+
+### Versão 4.5.1
 
 - Driver NVIDIA instalado antes de tudo que mexe na placa; taxa do monitor protegida depois da instalação e a cada logon.
 

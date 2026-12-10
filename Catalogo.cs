@@ -41,7 +41,9 @@ namespace REIOtimizador
 
             // ---- Energia & CPU ----
             Add("energia", "Plano de energia máximo", "Cria e ativa um plano próprio: CPU sem estacionar núcleos, PCIe e USB sem economia.", "Gemini+Claude", false, null, Otim.PlanoEnergia, null, ENE);
-            Add("prioridade", "Prioridade para o app em foco", "O Windows dá mais tempo de CPU para o programa que está na frente (o jogo).", "Gemini", false, null,
+            Add("modoenergia", "Modo de energia: melhor desempenho", "Coloca o 'Modo de energia' do Windows em Melhor desempenho. No notebook é ele que libera o turbo do processador e da placa.", "Claude", false,
+                !an.Notebook ? "no PC de mesa o plano de energia máximo já faz isso" : null, id => Jogos.ModoEnergia(id, an), null, ENE);
+            Add("prioridade", "Prioridade para o app em foco", "Garante o modo 'Programas': o Windows dá mais tempo de CPU para o programa que está na frente (o jogo).", "Gemini", false, null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\PriorityControl", "Win32PrioritySeparation", "DWord", "38", false), null, ENE);
             Add("timer", "Timer do sistema em 0,5 ms", "Permite ao Windows usar o timer mais preciso, o que reduz atraso de quadro.", "Gemini", true,
                 build > 0 && build < 22000 ? "só tem efeito no Windows 11 (no 10 o timer é de cada programa)" : null,
@@ -53,11 +55,11 @@ namespace REIOtimizador
             Add("hpet", "Relógio do sistema no padrão", "Tira o HPET forçado (useplatformclock): o relógio rápido do processador volta a ser usado.", "Claude", true,
                 hpet == null || System.Text.RegularExpressions.Regex.IsMatch(hpet, "^(No|N[ãa]o|Off|False|0)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ? "já está no padrão (HPET não forçado)" : null,
                 id => Core.Comando(id, "bcdedit.exe", "/deletevalue {current} useplatformclock", "/set {current} useplatformclock yes", "HPET deixa de ser forçado"), null, ENE);
-            Add("mmcss", "Prioridade de jogos (MMCSS)", "Jogos ganham prioridade de CPU e GPU e a rede deixa de ser limitada.", "Claude", false, null, id =>
+            Add("mmcss", "Prioridade de jogos (MMCSS)", "O Windows reserva menos CPU para tarefas de fundo e dá prioridade de CPU e GPU para jogos e áudio.", "Claude", false, null, id =>
             {
                 string sp = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile";
                 Core.SetReg(id, "HKLM", sp, "SystemResponsiveness", "DWord", "10", false);
-                Core.SetReg(id, "HKLM", sp, "NetworkThrottlingIndex", "DWord", "4294967295", false);
+                Core.SetReg(id, "HKLM", sp, "NetworkThrottlingIndex", "DWord", "10", false); // padrão: desligar o limite aumenta a latência de DPC da rede (medido por djdallmann)
                 string t = sp + @"\Tasks\Games";
                 Core.SetReg(id, "HKLM", t, "GPU Priority", "DWord", "8", false);
                 Core.SetReg(id, "HKLM", t, "Priority", "DWord", "6", false);
@@ -69,6 +71,9 @@ namespace REIOtimizador
             // o driver vem antes de tudo que mexe na placa: o resto é configurado em cima do driver novo
             Add("nvidiadriver", "NVIDIA: driver mais novo", "Confere no site da NVIDIA e, se tiver driver Game Ready mais novo, baixa (uns 1 GB), confere a assinatura e instala sozinho, só driver, áudio HDMI e PhysX. As configurações do painel ficam.", "Claude", true,
                 an.Nvidia ? null : "só para placas NVIDIA", id => NvidiaExtra.Driver(id, an), null, GPU);
+            Add("amddriver", "AMD: driver mais novo", "Confere no site da AMD e, se tiver Adrenalin mais novo, baixa (uns 1,8 GB), confere a assinatura e se o pacote é desta placa, e instala sozinho sem a telemetria. As configurações ficam.", "Claude", true,
+                !an.Amd ? "só para placas AMD" : an.Notebook ? "em notebook a AMD recomenda o driver do fabricante do notebook" : AmdExtra.Antiga(an) ? "RX 400/500 e Vega usam um driver separado da AMD; baixe pelo site da AMD" : null,
+                id => AmdExtra.Driver(id, an), null, GPU);
             Add("graficos", "HAGS e Modo de Jogo", "Agendamento de GPU por hardware, otimização de jogos em janela e Modo de Jogo.", "Gemini", true, null, Otim.Graficos, null, GPU);
             Add("gamedvr", "Sem gravação em segundo plano", "Desliga o Game DVR, que grava o jogo o tempo todo e custa FPS.", "Gemini", false, null, id =>
             {
@@ -78,6 +83,12 @@ namespace REIOtimizador
             Add("fullscreen", "Tela cheia otimizada", "Usa a tela cheia exclusiva de verdade quando o jogo pede: menos atraso de entrada.", "Claude", false, null, Otim.FullscreenOtim, false, GPU);
             Add("focojogo", "Sem notificações no jogo", "Desliga os pop-ups de notificação do Windows.", "Claude", false, null, Otim.FocoJogo, null, GPU);
             Add("msi", "Placa de vídeo em modo MSI", "Interrupções da GPU por mensagem: menos latência de driver.", "Gemini", true, (an.Nvidia || an.Amd) ? null : "sem placa de vídeo dedicada", Otim.Msi, null, GPU);
+            Add("jogosgpu", "Jogos na placa de vídeo dedicada", "Marca os jogos da Steam, Epic e Riot como 'Alto desempenho' nas configurações de gráficos do Windows: nunca rodam na placa integrada.", "Claude", false,
+                an.Gpus < 2 ? "só para PC com duas placas de vídeo (notebook com placa dedicada)" : null, id => Jogos.PlacaDedicada(id, an), null, GPU);
+            Add("throttlingjogos", "Jogos sem Power Throttling", "O Windows não reduz a CPU dos jogos da Steam, Epic e Riot, mesmo minimizados ou em segundo plano. O resto do notebook continua economizando bateria.", "Claude", false,
+                !an.Notebook ? "no PC de mesa o 'Sem Power Throttling' já vale para tudo" : null, id => Jogos.SemThrottlingNosJogos(id, an), null, GPU);
+            Add("shadercache", "Cache de shaders preservado", "A limpeza automática do Windows para de apagar o cache de shaders do DirectX: sem engasgos de recompilação depois da limpeza.", "Claude", false, null,
+                id => Core.SetReg(id, "HKLM", @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\D3D Shader Cache", "Autorun", "DWord", "0", false), null, GPU);
             Add("nvidiaperfil", "NVIDIA: painel e Profile Inspector", "Painel NVIDIA no máximo desempenho (energia, baixa latência, cache ilimitado, filtragem de textura em desempenho, maior taxa de atualização, memória sem o estado P2) e o NVIDIA Profile Inspector instalado com esse perfil.", "Claude", false,
                 an.Nvidia ? null : "só para placas NVIDIA", id => NvidiaExtra.PerfilDesempenho(id, an), null, GPU);
             Add("nvidia", "NVIDIA: Low Latency e cache", "Modo de baixa latência ligado e cache de shaders sem limite.", "Gemini", false, an.Nvidia ? null : "só para placas NVIDIA", Otim.Nvidia, null, GPU);
@@ -91,7 +102,8 @@ namespace REIOtimizador
                 Afterburner.MotivoOc(an), id => Afterburner.Overclock(id, an), null, GPU);
             Add("hzmax", "Monitor na taxa máxima", "Coloca cada monitor na maior frequência que ele aceita (ex.: 144 Hz que estava em 60 Hz). É o maior ganho de fluidez que existe.", "Claude", false,
                 Tela.TemGanho() ? null : "os monitores já estão na taxa máxima", Tela.TaxaMaxima, null, GPU);
-            Add("gamebar", "Sem Game Bar", "Win+G e o botão Xbox do controle não abrem mais a Game Bar: menos coisa rodando no jogo.", "Claude", true, null, id =>
+            Add("gamebar", "Sem Game Bar", "Win+G e o botão Xbox do controle não abrem mais a Game Bar: menos coisa rodando no jogo.", "Claude", true,
+                System.Text.RegularExpressions.Regex.IsMatch(an.Cpu ?? "", @"(?i)(79|99)[05]0X3D") ? "Ryzen X3D de dois CCDs usa a Game Bar para mandar o jogo para os núcleos com cache" : null, id =>
             {
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\GameBar", "UseNexusForGameBarEnabled", "DWord", "0", false);
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\GameBar", "ShowStartupPanel", "DWord", "0", false);
@@ -100,6 +112,8 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "DisabledHotkeys", "String", atalhos, true);
             }, null, GPU);
             Add("nvtelemetria", "NVIDIA sem telemetria", "Desliga o serviço e as tarefas de telemetria do driver NVIDIA (o que o driver não tiver é pulado).", "Claude", false, an.Nvidia ? null : "só para placas NVIDIA", Otim.NvidiaTelemetria, null, GPU);
+            Add("amdtelemetria", "AMD sem telemetria", "Desliga o AMD User Experience Program (serviço e tarefas que mandam dados de uso). FreeSync e o Adrenalin continuam iguais.", "Claude", false,
+                !an.Amd ? "só para placas AMD" : null, Otim.AmdTelemetria, null, GPU);
             Add("amdulps", "AMD sem ULPS", "Tira a economia profunda da placa AMD, que causa travadinhas e tela preta ao sair do descanso.", "Claude", true,
                 !an.Amd ? "só para placas AMD" : an.Notebook ? "em notebook deixa a placa de vídeo sempre ligada" : Otim.ChavesUlps().Count == 0 ? "o driver AMD deste PC não usa ULPS" : null, Otim.AmdUlps, null, GPU);
             Add("jogosconhecidos", "Jogos conhecidos turbinados", "CS2, GTA V, Valorant, Fortnite, LoL, Apex e outros: prioridade alta e QoS de rede.", "Claude", false, null, Otim.JogosConhecidos, null, GPU);
@@ -112,7 +126,7 @@ namespace REIOtimizador
                 id => Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", "DODownloadMode", "DWord", "0", false), null, RED);
             Add("ndu", "Sem monitor de uso de dados", "Desliga o serviço que conta os dados de cada app (conhecido por vazar memória). A tela de uso de dados para de contar.", "Claude", true, null,
                 id => Core.SetServico(id, "Ndu", 4), null, RED);
-            Add("nagle", "Rede anti-lag (Nagle)", "Envia cada pacote na hora em vez de juntar vários: menos atraso no online.", "Claude", false, null, Otim.RedeNagle, null, RED);
+            Add("nagle", "Rede anti-lag (Nagle)", "Envia cada pacote TCP na hora em vez de juntar vários. Ajuda jogos que usam TCP (MMOs, LoL); jogos de tiro usam UDP e não mudam.", "Claude", false, null, Otim.RedeNagle, null, RED);
 
             // ---- Periféricos ----
             Add("mouse", "Mouse 1:1", "Tira a aceleração do ponteiro do Windows: a mira responde igual sempre.", "Gemini", false, null, id =>
@@ -123,7 +137,7 @@ namespace REIOtimizador
             }, null, PER);
             Add("teclado", "Teclado de resposta rápida", "Repetição de tecla no mais rápido e sem espera para começar a repetir.", "Claude", false, null, Otim.Teclado, null, PER);
             Add("audiomic", "Áudio sem abaixar sozinho", "O Windows para de baixar o som do jogo quando chega voz ou chamada.", "Claude", false, null, Otim.AudioMic, null, PER);
-            Add("usb", "USB sempre acordado", "Mouse, teclado e fone não entram em economia de energia.", "Claude", true, null, Otim.UsbSempreAcordado, null, PER);
+            Add("usb", "USB sempre acordado", an.Notebook ? "Mouse, teclado e fone não entram em economia de energia." : "Mouse, teclado e fone não entram em economia de energia, nem pelo Gerenciador de Dispositivos (evita desconexões e engasgos).", "Claude", true, null, Otim.UsbSempreAcordado, null, PER);
             Add("acessibilidade", "Sem atalhos de acessibilidade", "Apertar Shift 5 vezes (ou segurar) no jogo não abre mais o aviso de Teclas de Aderência e de Filtro.", "Claude", false,
                 (aderencia & 1) == 1 ? "as Teclas de Aderência estão em uso neste PC" : null, id =>
             {
@@ -202,6 +216,7 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKCU", @"Control Panel\Desktop", "WaitToKillAppTimeout", "String", "2000", false);
                 Core.SetReg(id, "HKCU", @"Control Panel\Desktop", "HungAppTimeout", "String", "2000", false);
             }, null, SIS);
+            Add("fth", "Sem Fault Tolerant Heap", "O Windows para de deixar mais lento (de propósito) um jogo que já fechou com erro. Vale depois de reiniciar.", "Claude", true, null, Otim.SemFth, null, SIS);
             Add("ultimoacesso", "Sem registrar último acesso", "O disco para de gravar a data de cada arquivo lido: menos escrita, mais rápido em HD.", "Claude", true,
                 ultimoDesligado ? "já está desligado neste PC" : null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\FileSystem", "NtfsDisableLastAccessUpdate", "DWord", "2147483649", true), null, SIS);

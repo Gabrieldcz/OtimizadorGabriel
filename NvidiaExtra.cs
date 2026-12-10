@@ -18,7 +18,7 @@ namespace REIOtimizador
     {
         static void Tls() { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; }
 
-        static string Baixar(string url, int timeout = 60000)
+        internal static string Baixar(string url, int timeout = 60000)
         {
             Tls();
             var req = (HttpWebRequest)WebRequest.Create(url);
@@ -27,17 +27,20 @@ namespace REIOtimizador
             using (var r = req.GetResponse()) using (var s = new StreamReader(r.GetResponseStream(), Encoding.UTF8)) return s.ReadToEnd();
         }
 
-        static void BaixarArquivo(string url, string destino, string oque)
+        // referer: a AMD só entrega o arquivo para quem vem do site dela (sem ele responde 302 para uma página de erro)
+        internal static void BaixarArquivo(string url, string destino, string oque, string referer = null)
         {
             Tls();
             var req = (HttpWebRequest)WebRequest.Create(url);
             req.Timeout = 60000; req.ReadWriteTimeout = 120000;
             req.UserAgent = "OtimizadorGabriel";
+            if (referer != null) { req.Referer = referer; req.AllowAutoRedirect = false; }
             string tmp = destino + ".parcial";
-            using (var r = req.GetResponse())
+            using (var r = (HttpWebResponse)req.GetResponse())
             using (var s = r.GetResponseStream())
             using (var f = File.Create(tmp))
             {
+                if ((int)r.StatusCode != 200) throw new Exception("o servidor recusou o download (HTTP " + (int)r.StatusCode + ")");
                 long total = r.ContentLength, lido = 0; int ultimo = -1;
                 var buf = new byte[1 << 20]; int n;
                 while ((n = s.Read(buf, 0, buf.Length)) > 0)

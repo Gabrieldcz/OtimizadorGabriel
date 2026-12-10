@@ -21,8 +21,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyDescription("Analisa, mede, otimiza e mede de novo o PC para jogos. Com backup e desfazer.")]
 [assembly: System.Reflection.AssemblyCompany("Gabriel")]
 [assembly: System.Reflection.AssemblyCopyright("Gabriel 2026")]
-[assembly: System.Reflection.AssemblyVersion("4.5.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("4.5.1.0")]
+[assembly: System.Reflection.AssemblyVersion("4.6.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("4.6.0.0")]
 
 namespace REIOtimizador
 {
@@ -58,6 +58,7 @@ namespace REIOtimizador
         // dados que a análise não conseguiu ler: "não sei" nunca vira "não tem" (as otimizações que dependem deles ficam indisponíveis)
         public HashSet<string> Incerto = new HashSet<string>();
         public bool Fraco; // PC fraco: liga por padrão as otimizações mais agressivas (visual, indexação)
+        public int Gpus;
         public string GpuNome = "?", GpuPnp, GpuDriver = "", HwinfoExe, SteamPath;
         public List<string> Discos = new List<string>(), Redes = new List<string>(), Recomendacoes = new List<string>();
     }
@@ -236,7 +237,8 @@ namespace REIOtimizador
         {
             var ja = Find(m.Tipo, m.Alvo, m.Nome);
             if (ja == null) Backup.Add(m); // guarda só o valor ORIGINAL
-            else if (ja.Item != m.Item)
+            else if (ja.Item == m.Item && m.Depois != null) ja.Depois = m.Depois; // o app mudou o valor ideal: o Guardião passa a usar o novo
+            if (ja != null && ja.Item != m.Item)
             {
                 if (ja.Tambem == null) ja.Tambem = new List<string>();
                 if (!ja.Tambem.Contains(m.Item)) ja.Tambem.Add(m.Item);
@@ -451,6 +453,7 @@ $gd = $g | Where-Object { $_.PNPDeviceID -match 'VEN_10DE' } | Select-Object -Fi
 if (-not $gd) { $gd = $g | Where-Object { $_.PNPDeviceID -match 'VEN_1002' -and $_.Name -notmatch 'Radeon\(TM\) Graphics|Radeon Graphics|Vega \d' } | Select-Object -First 1 }
 if (-not $gd) { $gd = $g | Where-Object { $_.Name -match 'Arc' } | Select-Object -First 1 }
 if (-not $gd) { $gd = $g | Select-Object -First 1 }
+$o.gpus = $g.Count
 if ($gd) { $o.gpu = [string]$gd.Name; $o.gpuPnp = [string]$gd.PNPDeviceID; $o.gpuDriver = [string]$gd.DriverVersion }
 $m = @(T { Get-CimInstance Win32_PhysicalMemory -ErrorAction Stop } @())
 if ($m.Count -gt 0) { $o.ramGB = [int][math]::Round(($m | Measure-Object Capacity -Sum).Sum/1GB); $o.ramMHz = [int]($m | Select-Object -First 1).ConfiguredClockSpeed; $o.ramTipo = [int]($m | Select-Object -First 1).SMBIOSMemoryType; $o.ramPentes = $m.Count }
@@ -497,7 +500,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
             Func<string, int> I = k => { double x = Core.D(d, k); return double.IsNaN(x) ? 0 : (int)x; };
             Func<string, List<string>> L = k => { object v; var r = new List<string>(); if (d.TryGetValue(k, out v) && v is System.Collections.IEnumerable && !(v is string)) foreach (var x in (System.Collections.IEnumerable)v) r.Add(x.ToString()); else if (v is string) r.Add((string)v); return r; };
             a.Cpu = S("cpu"); a.Nucleos = I("nucleos"); a.Threads = I("threads"); a.Placa = S("placa"); a.Bios = S("bios");
-            a.GpuNome = S("gpu"); a.GpuPnp = S("gpuPnp"); a.GpuDriver = S("gpuDriver");
+            a.Gpus = I("gpus"); a.GpuNome = S("gpu"); a.GpuPnp = S("gpuPnp"); a.GpuDriver = S("gpuDriver");
             a.Nvidia = a.GpuPnp.Contains("VEN_10DE"); a.Amd = a.GpuPnp.Contains("VEN_1002");
             a.RamGB = I("ramGB"); a.RamMHz = I("ramMHz"); a.RamTipo = I("ramTipo");
             string tipo = a.RamTipo == 26 ? "DDR4" : a.RamTipo == 34 ? "DDR5" : a.RamTipo == 24 ? "DDR3" : "RAM";
@@ -525,7 +528,12 @@ $o | ConvertTo-Json -Depth 4 -Compress
             string rebar = S("rebar"); int bar1;
             if (int.TryParse(rebar, out bar1) && bar1 > 0 && bar1 <= 256)
                 a.Recomendacoes.Add("Resizable BAR DESLIGADO (BAR1 = " + bar1 + " MiB). Ligue 'Re-Size BAR' e 'Above 4G Decoding' na BIOS.");
-            if (a.Notebook) a.Recomendacoes.Add("Notebook: jogue na tomada. As otimizações de energia valem para quando está carregando.");
+            if (a.Notebook)
+            {
+                a.Recomendacoes.Add("Notebook: jogue na tomada. As otimizações de energia valem para quando está carregando.");
+                a.Recomendacoes.Add("Notebook: no app do fabricante (Armoury Crate, Legion Space/Vantage, Omen, MSI Center, Acer NitroSense) use o modo Turbo/Desempenho e, se existir, o modo 'só placa dedicada' (MUX / Ultimate / dGPU). Dá uns 5 a 10% de FPS.");
+                if (a.Nvidia) a.Recomendacoes.Add("Notebook NVIDIA: no NVIDIA App deixe o Battery Boost e o Whisper Mode desligados (eles travam o FPS).");
+            }
             // PC fraco: pouca RAM, sem SSD, poucos núcleos, ou só gráficos integrados (Intel HD/UHD/Iris, Vega, Radeon Graphics)
             bool gpuIntegrada = Regex.IsMatch(a.GpuNome ?? "", @"(?i)Intel|UHD Graphics|HD Graphics|Iris|Vega\b|Radeon\(TM\) Graphics|Radeon Graphics") && !a.Nvidia && !Regex.IsMatch(a.GpuNome ?? "", @"(?i)\bArc\b");
             a.Fraco = a.RamGB <= 8 || !a.DiscoSsd || a.Threads <= 4 || gpuIntegrada;
@@ -746,7 +754,8 @@ $o | ConvertTo-Json -Depth 4 -Compress
             if (Core.Simular) { Core.Log("   [simulação] criaria/ativaria o plano 'Otimizador Gabriel - Maximo' (atual: " + An.Plano + ")"); return; }
             if (!ex.Success)
             {
-                string o = Core.Run("powercfg.exe", "-duplicatescheme " + HIGH_PERF + " " + guid, 15000);
+                // notebook: copia do Equilibrado (Modern Standby só aceita ele, e o "Modo de energia" que libera o turbo do fabricante só existe nele)
+                string o = An.Notebook ? "" : Core.Run("powercfg.exe", "-duplicatescheme " + HIGH_PERF + " " + guid, 15000);
                 if (!o.Contains(guid)) Core.Run("powercfg.exe", "-duplicatescheme " + BALANCED + " " + guid, 15000);
                 Core.Run("powercfg.exe", "-changename " + guid + " \"Otimizador Gabriel - Maximo\" \"Criado pelo Otimizador Gabriel\"", 10000);
                 Core.Registrar(new Mudanca { Item = id, Tipo = "power_criado", Alvo = guid, Nome = "plano" });
@@ -754,16 +763,22 @@ $o | ConvertTo-Json -Depth 4 -Compress
             // Ryzen X3D de dois CCDs (7900X3D, 7950X3D, 9900X3D, 9950X3D): o driver da AMD estaciona o CCD sem cache no jogo; não mexer
             bool x3dDuplo = Regex.IsMatch(An.Cpu ?? "", @"(?i)(79|99)[05]0X3D");
             if (x3dDuplo) Core.Log("   Ryzen X3D de dois CCDs: estacionamento de núcleos fica com o driver da AMD");
+            bool nb = An.Notebook;
+            // { subgrupo, configuração, na tomada, na bateria }  ("" = não mexe). PC de mesa: bateria igual à tomada (no-break não vira economia)
             string[][] vals = {
-                new[] { "SUB_PCIEXPRESS", "ASPM", "0" },               // PCIe sem economia
-                new[] { "SUB_PROCESSOR", "CPMINCORES", x3dDuplo ? "" : "100" }, // núcleos nunca "estacionam"
-                new[] { "SUB_PROCESSOR", "PERFBOOSTMODE", "2" },       // boost agressivo
-                new[] { "SUB_PROCESSOR", "IDLEDISABLE", "0" },         // C-states LIGADOS (desligar custou -5,8% FPS no teste E4)
-                new[] { "2a737441-1930-4402-8d77-b2bebba308a3", "48e6b7a6-50f5-4782-a5d4-53bb8f07e226", "0" }, // USB sem suspensão seletiva
-                new[] { "SUB_DISK", "DISKIDLE", "0" },
-                new[] { "SUB_PROCESSOR", "PERFEPP", "0" },             // preferência de energia do processador: desempenho
-                new[] { "19cbb8fa-5279-450e-9fac-8a3d5fedd0c1", "12bbebe6-58d6-4636-95bb-3217ef867c1a", "0" } }; // Wi-Fi sem economia (picos de ping)
-            foreach (var v in vals.Where(x => x[2] != "")) Core.Run("powercfg.exe", string.Format("-setacvalueindex {0} {1} {2} {3}", guid, v[0], v[1], v[2]), 10000);
+                new[] { "SUB_PCIEXPRESS", "ASPM", "0", nb ? "2" : "0" },               // PCIe sem economia
+                new[] { "SUB_PROCESSOR", "CPMINCORES", x3dDuplo || nb ? "" : "100", "" }, // núcleos nunca "estacionam" (notebook: fica com o Windows)
+                new[] { "SUB_PROCESSOR", "PERFBOOSTMODE", "2", nb ? "4" : "2" },       // boost agressivo (bateria: agressivo eficiente)
+                new[] { "SUB_PROCESSOR", "IDLEDISABLE", "0", "0" },         // C-states LIGADOS (desligar custou -5,8% FPS no teste E4)
+                new[] { "2a737441-1930-4402-8d77-b2bebba308a3", "48e6b7a6-50f5-4782-a5d4-53bb8f07e226", "0", nb ? "1" : "0" }, // USB sem suspensão seletiva
+                new[] { "SUB_DISK", "DISKIDLE", "0", nb ? "" : "0" },
+                new[] { "SUB_PROCESSOR", "PERFEPP", nb ? "10" : "0", nb ? "70" : "0" }, // preferência de energia do processador: desempenho
+                new[] { "19cbb8fa-5279-450e-9fac-8a3d5fedd0c1", "12bbebe6-58d6-4636-95bb-3217ef867c1a", "0", nb ? "2" : "0" } }; // Wi-Fi sem economia (picos de ping)
+            foreach (var v in vals)
+            {
+                if (v[2] != "") Core.Run("powercfg.exe", string.Format("-setacvalueindex {0} {1} {2} {3}", guid, v[0], v[1], v[2]), 10000);
+                if (v[3] != "") Core.Run("powercfg.exe", string.Format("-setdcvalueindex {0} {1} {2} {3}", guid, v[0], v[1], v[3]), 10000);
+            }
             Core.Run("powercfg.exe", "-setactive " + guid, 10000);
             Core.Log("   plano 'Otimizador Gabriel - Maximo' ativo (" + guid + ")");
         }
@@ -989,10 +1004,6 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
         }
 
         // ===== Periféricos =====
-        public static void Mouse2(string id)
-        {
-            Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Services\mouclass\Parameters", "MouseDataQueueSize", "DWord", "50", true); // fila menor = menos atraso de entrada
-        }
         public static void Teclado(string id)
         {
             Core.SetReg(id, "HKCU", @"Control Panel\Keyboard", "KeyboardDelay", "String", "0", false);   // menor atraso de repetição
@@ -1006,6 +1017,20 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
         public static void UsbSempreAcordado(string id)
         {
             Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Services\USB", "DisableSelectiveSuspend", "DWord", "1", true); // mouse/teclado/fone não "dormem"
+            if (An.Notebook) return; // no notebook a economia dos aparelhos fica (bateria)
+            // "Permitir que o computador desligue este dispositivo para economizar energia" (Gerenciador de Dispositivos), só nos que estão ligados
+            string lig = Core.PS("Get-CimInstance -Namespace root\\wmi -ClassName MSPower_DeviceEnable -ErrorAction SilentlyContinue | Where-Object { $_.Enable -and $_.InstanceName -match '^(USB\\\\ROOT_HUB|USB\\\\VID_|HID\\\\)' } | ForEach-Object { $_.InstanceName }", 30000);
+            var nomes = lig.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0 && !x.Contains("'")).ToList();
+            if (nomes.Count == 0) { Core.Log("   = economia dos aparelhos USB já está desligada"); return; }
+            Func<bool, string> cmd = on => "-NoProfile -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(
+                "$n=@('" + string.Join("','", nomes) + "'); Get-CimInstance -Namespace root\\wmi -ClassName MSPower_DeviceEnable | Where-Object { $n -contains $_.InstanceName } | ForEach-Object { $_.Enable=$" + (on ? "true" : "false") + "; Set-CimInstance -InputObject $_ }"));
+            Core.Comando(id, "powershell.exe", cmd(false), cmd(true), nomes.Count + " aparelho(s) USB sem 'desligar para economizar energia'");
+        }
+        public static void SemFth(string id)
+        {
+            Core.SetReg(id, "HKLM", @"SOFTWARE\Microsoft\FTH", "Enabled", "DWord", "0", true);
+            // zera a lista de programas já marcados (sem volta e sem necessidade de voltar: o Windows remarca se o programa voltar a falhar)
+            if (!Core.Simular) Core.Run("rundll32.exe", "fthsvc.dll,FthSysprepSpecialize", 20000);
         }
         // ===== Rede =====
         public static void RedeNagle(string id)
@@ -1084,6 +1109,7 @@ $r -join ','", 30000).Trim();
         // ===== otimizações da 4.3 que precisam conferir o PC antes =====
 
         // NVIDIA: serviço e tarefas de telemetria do driver (drivers novos já não têm; o que não existir é pulado)
+        public static void AmdTelemetria(string id) { AmdExtra.Telemetria(id); }
         public static void NvidiaTelemetria(string id)
         {
             Core.SetServico(id, "NvTelemetryContainer", 4);
