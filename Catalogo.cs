@@ -139,6 +139,11 @@ namespace REIOtimizador
                 id => Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", "DODownloadMode", "DWord", "0", false), null, RED);
             Add("ndu", "Sem monitor de uso de dados", "Desliga o serviço que conta os dados de cada app (conhecido por vazar memória). A tela de uso de dados para de contar.", "Claude", true, null,
                 id => Core.SetServico(id, "Ndu", 4), null, RED);
+            Add("dnsseguro", "DNS só pela rede certa", "O Windows para de mandar cada consulta de DNS por todas as conexões ao mesmo tempo e de perguntar nomes para a rede local (LLMNR), uma porta conhecida para roubo de senha em Wi-Fi público.", "Claude", false, null, id =>
+            {
+                Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows NT\DNSClient", "DisableSmartNameResolution", "DWord", "1", false);
+                Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows NT\DNSClient", "EnableMulticast", "DWord", "0", false);
+            }, false, RED);
             Add("nagle", "Rede anti-lag (Nagle)", "Envia cada pacote TCP na hora em vez de juntar vários. Ajuda jogos que usam TCP (MMOs, LoL); jogos de tiro usam UDP e não mudam.", "Claude", false, null, Otim.RedeNagle, null, RED);
 
             // ---- Periféricos ----
