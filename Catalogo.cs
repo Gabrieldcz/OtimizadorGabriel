@@ -73,7 +73,7 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKLM", t, "Scheduling Category", "String", "High", false);
                 Core.SetReg(id, "HKLM", t, "SFIO Priority", "String", "High", false);
             }, null, ENE);
-            Add("despertar", "PC não liga sozinho de madrugada", "A manutenção automática do Windows para de acordar o PC do descanso (ventoinha ligando de madrugada, notebook esquentando na mochila). Ela continua rodando com o PC ligado e parado.", "Claude", false, null,
+            Add("despertar", "PC sem acordar de madrugada", "A manutenção automática do Windows para de acordar o PC do descanso (ventoinha ligando de madrugada, notebook esquentando na mochila). Ela continua rodando com o PC ligado e parado.", "Claude", false, null,
                 id => Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\Task Scheduler\Maintenance", "WakeUp", "DWord", "0", false), null, ENE);
 
             // ---- GPU & Jogos ----
@@ -239,7 +239,7 @@ namespace REIOtimizador
             Add("sysmain", "Sem SysMain (Superfetch)", "Em SSD o pré-carregamento só gasta disco e CPU.", "Claude", true, an.Incerto.Contains("discoSsd") ? "não deu para confirmar se o disco é SSD" : an.DiscoSsd ? null : "em HD o SysMain ajuda", Otim.SysMain, null, SIS);
             Add("indexacao", "Sem indexação de busca", "Libera disco e CPU. A busca de arquivos do Windows fica mais lenta.", "Claude", true, null,
                 id => Core.SetServico(id, "WSearch", 4), an.Fraco, SIS);
-            Add("defender", "Antivírus mais leve nas varreduras", "A varredura agendada do Windows Defender passa a rodar com o processador em prioridade baixa: se ela começar no meio do jogo, o jogo vem primeiro. A proteção em tempo real não muda.", "Claude", false, null,
+            Add("defender", "Defender leve nas varreduras", "A varredura agendada do Windows Defender passa a rodar com o processador em prioridade baixa: se ela começar no meio do jogo, o jogo vem primeiro. A proteção em tempo real não muda.", "Claude", false, null,
                 Extras.DefenderLeve, null, SIS);
             int wsearch; int.TryParse(Convert.ToString(Ler(Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Services\WSearch", "Start")), out wsearch);
             Add("indexeducada", "Indexação que espera o jogo", "Para quem deixa a busca do Windows ligada: a indexação respeita o modo de energia e para de trabalhar enquanto você joga ou está na bateria.", "Claude", false,
@@ -252,7 +252,7 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKCU", @"Control Panel\Desktop", "WaitToKillAppTimeout", "String", "2000", false);
                 Core.SetReg(id, "HKCU", @"Control Panel\Desktop", "HungAppTimeout", "String", "2000", false);
             }, null, SIS);
-            Add("reabrirapps", "Sem reabrir programas ao ligar", "O Windows para de reabrir sozinho os programas que estavam abertos antes de reiniciar: o boot fica mais leve e nada abre por cima do jogo.", "Claude", false, null,
+            Add("reabrirapps", "Sem reabrir apps ao ligar", "O Windows para de reabrir sozinho os programas que estavam abertos antes de reiniciar: o boot fica mais leve e nada abre por cima do jogo.", "Claude", false, null,
                 id => Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows NT\CurrentVersion\Winlogon", "RestartApps", "DWord", "0", false), null, SIS);
             Add("fth","Sem Fault Tolerant Heap", "O Windows para de deixar mais lento (de propósito) um jogo que já fechou com erro. Vale depois de reiniciar.", "Claude", true, null, Otim.SemFth, null, SIS);
             Add("paginacao", "Memória virtual ligada", "Quando a memória virtual foi desligada (dica antiga de \"otimização\"), jogos grandes fecham sozinhos ao encher a RAM. Volta para o tamanho automático do Windows.", "Claude", true,
@@ -373,14 +373,14 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "StartupBoostEnabled", "DWord", "0", false);
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "BackgroundModeEnabled", "DWord", "0", false);
             }, null, PRIV);
-            Add("recentes", "Explorador sem recentes e nuvem", "O Explorador e o Iniciar param de guardar e mostrar os arquivos abertos por último, e o Explorador para de buscar arquivos do Office.com na internet a cada vez que abre.", "Claude", false, null, id =>
+            Add("recentes", "Sem arquivos recentes", "O Explorador e o Iniciar param de guardar e mostrar os arquivos abertos por último, e o Explorador para de buscar arquivos do Office.com na internet a cada vez que abre.", "Claude", false, null, id =>
             {
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer", "ShowRecent", "DWord", "0", false);
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer", "ShowFrequent", "DWord", "0", false);
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer", "ShowCloudFilesInQuickAccess", "DWord", "0", false);
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "Start_TrackDocs", "DWord", "0", false);
             }, false, PRIV);
-            Add("dicasloja", "Sem dicas online e sugestões da Loja", "As Configurações param de baixar dicas da internet, e o \"Abrir com\" não oferece mais procurar um app na Microsoft Store.", "Claude", false, null, id =>
+            Add("dicasloja", "Sem dicas online nem Loja", "As Configurações param de baixar dicas da internet, e o \"Abrir com\" não oferece mais procurar um app na Microsoft Store.", "Claude", false, null, id =>
             {
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\Explorer", "AllowOnlineTips", "DWord", "0", false);
                 Core.SetReg(id, "HKLM", POL + @"\Explorer", "NoUseStoreOpenWith", "DWord", "1", false);
@@ -397,14 +397,14 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKCU", @"Software\Policies\Microsoft\office\16.0\common\feedback", "enabled", "DWord", "0", false);
                 Core.SetReg(id, "HKCU", @"Software\Policies\Microsoft\office\16.0\common\feedback", "surveyenabled", "DWord", "0", false);
             }, null, PRIV);
-            Add("edgeleve", "Edge sem barra lateral e propagandas", "Tira a barra lateral (com o Copilot), o assistente de compras e as recomendações e avisos promocionais do Edge.", "Claude", false, null, id =>
+            Add("edgeleve", "Edge sem barra e propaganda", "Tira a barra lateral (com o Copilot), o assistente de compras e as recomendações e avisos promocionais do Edge.", "Claude", false, null, id =>
             {
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "HubsSidebarEnabled", "DWord", "0", false);
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "EdgeShoppingAssistantEnabled", "DWord", "0", false);
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "ShowRecommendationsEnabled", "DWord", "0", false);
             }, null, PRIV);
             bool chrome = Extras.TemChrome(), brave = Extras.TemBrave();
-            Add("navegadoresfundo", "Chrome e Brave sem rodar escondidos", "Igual ao do Edge: o navegador fecha de verdade quando você fecha a janela, em vez de ficar gastando memória e CPU durante o jogo. O navegador passa a mostrar \"gerenciado pela organização\".", "Claude", false,
+            Add("navegadoresfundo", "Chrome e Brave fecham de vez", "Igual ao do Edge: o navegador fecha de verdade quando você fecha a janela, em vez de ficar gastando memória e CPU durante o jogo. O navegador passa a mostrar \"gerenciado pela organização\".", "Claude", false,
                 !chrome && !brave ? "nem Chrome nem Brave estão instalados" : null, id =>
             {
                 if (chrome) Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Google\Chrome", "BackgroundModeEnabled", "DWord", "0", false);
@@ -416,8 +416,8 @@ namespace REIOtimizador
             Add("limpupdate", "Cache do Windows Update", "Apaga as atualizações já baixadas e instaladas.", "Claude", false, null, Otim.LimparUpdate, null, LIMP);
             Add("limplixeira", "Lixeira e miniaturas", "Esvazia a lixeira e o cache de miniaturas do Explorador.", "Claude", false, null, Otim.LimparLixeiraThumbs, null, LIMP);
             Add("limpprefetch", "Cache de DNS", "Zera o cache de DNS (resolve site que não abre depois de trocar de rede). O prefetch fica: apagar deixa o PC mais lento.", "Claude", false, null, Otim.LimparPrefetchDns, null, LIMP);
-            Add("limpentrega", "Cache de atualizações compartilhadas", "Apaga as atualizações que o Windows guarda para repassar a outros PCs (Otimização de Entrega). Pode passar de alguns GB.", "Claude", false, null, Extras.LimparEntrega, null, LIMP);
-            Add("limpdumps", "Despejos de memória e relatórios de erro", "Apaga os arquivos que o Windows grava quando um programa ou o PC trava (MEMORY.DMP sozinho pode ter o tamanho da RAM).", "Claude", false, null, Extras.LimparDumps, null, LIMP);
+            Add("limpentrega", "Atualizações compartilhadas", "Apaga as atualizações que o Windows guarda para repassar a outros PCs (Otimização de Entrega). Pode passar de alguns GB.", "Claude", false, null, Extras.LimparEntrega, null, LIMP);
+            Add("limpdumps", "Despejos de memória e erros", "Apaga os arquivos que o Windows grava quando um programa ou o PC trava (MEMORY.DMP sozinho pode ter o tamanho da RAM).", "Claude", false, null, Extras.LimparDumps, null, LIMP);
             Add("limpdrivers", "Instaladores de driver antigos", "Apaga as pastas C:\\NVIDIA e C:\\AMD, onde os instaladores de driver se extraem e ficam esquecidos (1 a 2 GB cada). O driver instalado não é tocado.", "Claude", false, null, Extras.LimparDrivers, null, LIMP);
             Add("limplogs", "Logs antigos do Windows", "Apaga os registros de manutenção e do Windows Update com mais de 7 dias (em alguns PCs passam de 1 GB). Os da última semana ficam.", "Claude", false, null, Extras.LimparLogs, null, LIMP);
 
