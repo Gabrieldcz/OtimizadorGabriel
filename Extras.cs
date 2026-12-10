@@ -74,6 +74,23 @@ namespace REIOtimizador
             Core.Log("   cache da Otimização de Entrega apagado: " + Core.MB(t) + " liberados"); Resumo(id, t);
         }
 
+        static long ApagarArquivo(string f) { try { if (!File.Exists(f)) return 0; long s = new FileInfo(f).Length; File.Delete(f); return s; } catch { return 0; } }
+
+        // despejos de memória e relatórios de erro (só servem para quem vai analisar um travamento)
+        public static void LimparDumps(string id)
+        {
+            if (Core.Simular) { Core.Log("   [simulação] apagaria os despejos de memória e relatórios de erro"); return; }
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), comum = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+            long t = ApagarArquivo(Path.Combine(Win, "MEMORY.DMP"));
+            foreach (var d in new[] { Path.Combine(Win, "Minidump"), Path.Combine(local, "CrashDumps"),
+                Path.Combine(comum, @"Microsoft\Windows\WER\ReportArchive"), Path.Combine(comum, @"Microsoft\Windows\WER\ReportQueue"),
+                Path.Combine(local, @"Microsoft\Windows\WER\ReportArchive"), Path.Combine(local, @"Microsoft\Windows\WER\ReportQueue") })
+                t += Core.LimparConteudo(d);
+            string lkr = Path.Combine(Win, "LiveKernelReports"); // travamentos da placa de vídeo: só os .dmp
+            try { if (Directory.Exists(lkr)) foreach (var f in Directory.GetFiles(lkr, "*.dmp", SearchOption.AllDirectories)) t += ApagarArquivo(f); } catch { }
+            Core.Log("   despejos de memória e relatórios de erro apagados: " + Core.MB(t) + " liberados"); Resumo(id, t);
+        }
+
         // varredura agendada do Windows Defender com CPU em prioridade baixa (Set-MpPreference -EnableLowCpuPriority)
         public static void DefenderLeve(string id)
         {
