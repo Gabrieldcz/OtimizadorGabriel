@@ -180,11 +180,13 @@ namespace REIOtimizador
         {
             new[] { "0x1057EB71", "0x1",        "Gerenciamento de energia: preferir desempenho máximo" },
             new[] { "0x007BA09E", "0x1",        "Modo de baixa latência: ligado (1 quadro na fila)" },
+            new[] { "0x10835000", "0x1",        "Modo de baixa latência: Ultra (o driver entrega o quadro na hora certa, em DX9/DX11)" },
+            new[] { "0x0005F543", "0x2",        "Modo de baixa latência: Ultra no painel NVIDIA" },
             new[] { "0x00AC8497", "0xFFFFFFFF", "Tamanho do cache de shaders: ilimitado" },
             new[] { "0x00CE2691", "0x14",       "Filtragem de textura - qualidade: alto desempenho" },
             new[] { "0x00E73211", "0x1",        "Filtragem de textura - otimização de amostra anisotrópica: ligada" },
             new[] { "0x0084CD70", "0x1",        "Filtragem de textura - otimização do filtro anisotrópico: ligada" },
-            new[] { "0x002ECAF2", "0x1",        "Filtragem de textura - otimização trilinear: ligada" },
+            new[] { "0x002ECAF2", "0x0",        "Filtragem de textura - otimização trilinear: ligada" }, // neste ID 0 = ligada, 1 = desligada
             new[] { "0x0064B541", "0x1",        "Taxa de atualização preferida: a mais alta disponível" },
             new[] { "0x50166C5E", "0x0",        "CUDA - forçar estado P2: desligado (memória no clock cheio)" },
         };

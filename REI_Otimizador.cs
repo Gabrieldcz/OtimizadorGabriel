@@ -21,8 +21,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyDescription("Analisa, mede, otimiza e mede de novo o PC para jogos. Com backup e desfazer.")]
 [assembly: System.Reflection.AssemblyCompany("Gabriel")]
 [assembly: System.Reflection.AssemblyCopyright("Gabriel 2026")]
-[assembly: System.Reflection.AssemblyVersion("4.7.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("4.7.0.0")]
+[assembly: System.Reflection.AssemblyVersion("4.8.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("4.8.0.0")]
 
 namespace REIOtimizador
 {
@@ -467,7 +467,7 @@ $o.chassis = T { (@((Get-CimInstance Win32_SystemEnclosure -ErrorAction Stop).Ch
 $o.discos = @(T { Get-PhysicalDisk -ErrorAction Stop | ForEach-Object { '{0} ({1}, {2} GB)' -f $_.FriendlyName, $_.MediaType, [math]::Round($_.Size/1GB) } } @())
 $o.wsl = (Test-Path HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss) -or (Test-Path ""$env:windir\System32\wsl.exe"" -and (Test-Path HKLM:\SYSTEM\CurrentControlSet\Services\LxssManager))
 $o.docker = Test-Path 'C:\Program Files\Docker\Docker'
-$o.hyperv = Test-Path HKLM:\SYSTEM\CurrentControlSet\Servicesmms
+$o.hyperv = Test-Path HKLM:\SYSTEM\CurrentControlSet\Services\vmms
 $o.vmp = T { (Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform -ErrorAction Stop).State -eq 'Enabled' } $null
 $o.sandbox = Test-Path ""$env:windir\System32\WindowsSandbox.exe""
 $o.impressoras = T { @(Get-CimInstance Win32_Printer -ErrorAction Stop | Where-Object { $_.Name -notmatch 'OneNote|Fax' }).Count } $null
@@ -806,7 +806,14 @@ $o | ConvertTo-Json -Depth 4 -Compress
                 Core.Registrar(new Mudanca { Item = id, Tipo = "mmagent", Alvo = "mmagent", Nome = "MemoryCompression", Antes = p[0], Depois = "False", Reboot = true });
                 Core.Registrar(new Mudanca { Item = id, Tipo = "mmagent", Alvo = "mmagent", Nome = "PageCombining", Antes = p[1], Depois = "False", Reboot = true });
                 if (Core.Simular) Core.Log("   [simulação] compressão de memória " + p[0] + " -> False, combinação de páginas " + p[1] + " -> False");
-                else { Core.PS("Disable-MMAgent -MemoryCompression; Disable-MMAgent -PageCombining", 30000); Core.Log("   compressão de memória e combinação de páginas desligadas"); }
+                else
+                {
+                    string r = Core.PS("$s = Get-Service SysMain -ErrorAction SilentlyContinue; if ($s -and $s.Status -ne 'Running') { Set-Service SysMain -StartupType Manual -ErrorAction SilentlyContinue; Start-Service SysMain -ErrorAction SilentlyContinue; $volta = $true }; " +
+                        "Disable-MMAgent -MemoryCompression -ErrorAction SilentlyContinue; Disable-MMAgent -PageCombining -ErrorAction SilentlyContinue; $m = Get-MMAgent; " +
+                        "if ($volta) { Stop-Service SysMain -Force -ErrorAction SilentlyContinue; Set-Service SysMain -StartupType Disabled -ErrorAction SilentlyContinue }; \"$($m.MemoryCompression)|$($m.PageCombining)\"", 60000).Trim();
+                    if (r.EndsWith("False|False")) Core.Log("   compressão de memória e combinação de páginas desligadas");
+                    else throw new Exception("o Windows não deixou desligar a compressão de memória (" + r + ")");
+                }
             }
         }
 
@@ -926,7 +933,7 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
             Core.SetReg(id, "HKLM", path, "MSISupported", "DWord", "1", true);
         }
 
-        static readonly string[][] DRS = { new[] { "0x007BA09E", "0x1" }, new[] { "0x00AC8497", "0xFFFFFFFF" } };
+        static readonly string[][] DRS = { new[] { "0x007BA09E", "0x1" }, new[] { "0x10835000", "0x1" }, new[] { "0x0005F543", "0x2" }, new[] { "0x00AC8497", "0xFFFFFFFF" } }; // baixa latência Ultra + cache ilimitado
         public static void Nvidia(string id)
         {
             if (!Core.TemTool("REI_NvDrs.exe")) return;
@@ -938,7 +945,7 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
                 string antes = m.Success ? m.Groups[1].Value : "?";
                 Core.Registrar(new Mudanca { Item = id, Tipo = "drs", Alvo = "global", Nome = x[0], Antes = antes, Depois = x[1] });
             }
-            if (Core.Simular) { Core.Log("   [simulação] NVIDIA: " + o.Replace("\r\n", " ").Trim() + " -> Low Latency 1, cache ilimitado"); return; }
+            if (Core.Simular) { Core.Log("   [simulação] NVIDIA: " + o.Replace("\r\n", " ").Trim() + " -> Low Latency Ultra, cache ilimitado"); return; }
             string r = Core.Run(Core.Tool("REI_NvDrs.exe"), "ensure " + string.Join(" ", DRS.Select(x => x[0] + "=" + x[1])), 20000);
             foreach (var l in r.Split('\n').Where(l => l.Trim().Length > 0)) Core.Log("   NVIDIA " + l.Trim());
         }
@@ -1077,6 +1084,7 @@ $r -join ','", 30000).Trim();
             new[]{"RainbowSix.exe","R6"}, new[]{"eldenring.exe","Elden Ring"}, new[]{"dota2.exe","Dota 2"},
             new[]{"RocketLeague.exe","Rocket League"}, new[]{"Overwatch.exe","Overwatch"}, new[]{"TslGame.exe","PUBG"}, new[]{"deadlock.exe","Deadlock"}
         };
+        static readonly HashSet<string> SEM_ANTICHEAT_KERNEL = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "cs2.exe", "dota2.exe", "deadlock.exe", "Minecraft.Windows.exe" };
         static readonly HashSet<string> JOGOS_QOS = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "cs2.exe","VALORANT-Win64-Shipping.exe","FortniteClient-Win64-Shipping.exe","r5apex.exe","League of Legends.exe","RainbowSix.exe","Overwatch.exe","dota2.exe"
         };
@@ -1088,7 +1096,8 @@ $r -join ','", 30000).Trim();
             {
                 string exe = g[0];
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\" + exe + @"\PerfOptions", "CpuPriorityClass", "DWord", "3", false);
-                Regra(id, exe + ";priority=high" + (aff != 0 ? string.Format(";affinity=0x{0:X}", aff) : ""));
+                // a prioridade alta já vem do Windows (IFEO acima); o GameTuner só entra para a afinidade e nunca em jogo com anti-cheat de kernel
+                if (aff != 0 && SEM_ANTICHEAT_KERNEL.Contains(exe)) Regra(id, exe + ";priority=high" + string.Format(";affinity=0x{0:X}", aff));
                 if (JOGOS_QOS.Contains(exe))
                 {
                     string nm = "OtimizadorGabriel_Jogo_" + Regex.Replace(exe, "[^a-zA-Z0-9]", "");

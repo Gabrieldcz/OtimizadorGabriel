@@ -13,6 +13,10 @@ namespace REIOtimizador
 
         static List<Item> lista;
 
+        static bool ServicoExiste(string nome) { using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + nome)) return k != null; }
+        static bool Insider() { try { using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\WindowsSelfHost\Applicability")) return k != null && !string.IsNullOrEmpty(k.GetValue("BranchName") as string); } catch { return false; } }
+        // Intel 12ª geração em diante e Core Ultra (núcleos P e E)
+        public static bool IntelHibrido(Analise an) { return System.Text.RegularExpressions.Regex.IsMatch(an.Cpu ?? "", @"(?i)Intel.*(i[3579]-1[2-4]\d{3}|Core\(TM\) Ultra|Core Ultra|Core\(TM\) [3579] \d{3})"); }
         static void Add(string id, string titulo, string descricao, string origem, bool reboot, string motivo, Action<string> f, bool? marcado = null, string categoria = SIS)
         {
             lista.Add(new Item { Id = id, Titulo = titulo, Descricao = descricao, Origem = origem, Reboot = reboot, Motivo = motivo, Marcado = marcado, Categoria = categoria, Acao = categoria == LIMP, Aplicar = () => f(id) });
@@ -53,12 +57,12 @@ namespace REIOtimizador
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Session Manager\kernel", "GlobalTimerResolutionRequests", "DWord", "1", true), null, ENE);
             Add("timerestavel", "Timer estável", "Desliga o tick dinâmico do kernel: menos variação no tempo de cada quadro.", "Claude", true, an.Notebook ? "em notebook gasta bateria sem ganho que compense" : null, Otim.TimerEstavel, null, ENE);
             Add("memoria", "Kernel fixo na RAM", "Mantém o núcleo do Windows na memória e desliga a compressão de páginas.", "Gemini", true, an.RamGB > 0 && an.RamGB < 16 ? "precisa de 16 GB de RAM" : null, Otim.Memoria, false, ENE);
-            Add("throttling", "Sem Power Throttling", "Impede o Windows de reduzir a CPU de programas em segundo plano.", "Gemini", true, an.Notebook ? "não indicado em notebook" : an.Incerto.Contains("notebook") ? "não deu para confirmar se é notebook" : null,
+            Add("throttling", "Sem Power Throttling", "Impede o Windows de reduzir a CPU de programas em segundo plano.", "Gemini", true, an.Notebook ? "não indicado em notebook" : IntelHibrido(an) ? "Intel com núcleos P e E: o Windows usa o Power Throttling para mandar o que está em segundo plano para os núcleos E (use 'Jogos sem Power Throttling')" : an.Incerto.Contains("notebook") ? "não deu para confirmar se é notebook" : null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", "PowerThrottlingOff", "DWord", "1", true), null, ENE);
             Add("hpet", "Relógio do sistema no padrão", "Tira o HPET forçado (useplatformclock): o relógio rápido do processador volta a ser usado.", "Claude", true,
                 hpet == null || System.Text.RegularExpressions.Regex.IsMatch(hpet, "^(No|N[ãa]o|Off|False|0)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ? "já está no padrão (HPET não forçado)" : null,
                 id => Core.Comando(id, "bcdedit.exe", "/deletevalue {current} useplatformclock", "/set {current} useplatformclock yes", "HPET deixa de ser forçado"), null, ENE);
-            Add("mmcss", "Prioridade de jogos (MMCSS)", "O Windows reserva menos CPU para tarefas de fundo e dá prioridade de CPU e GPU para jogos e áudio.", "Claude", false, null, id =>
+            Add("mmcss", "Prioridade de jogos (MMCSS)", "O Windows reserva menos CPU para tarefas de fundo enquanto um jogo ou áudio está rodando.", "Claude", false, null, id =>
             {
                 string sp = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile";
                 Core.SetReg(id, "HKLM", sp, "SystemResponsiveness", "DWord", "10", false);
@@ -83,20 +87,20 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKCU", @"System\GameConfigStore", "GameDVR_Enabled", "DWord", "0", false);
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", "DWord", "0", false);
             }, null, GPU);
-            Add("fullscreen", "Tela cheia otimizada", "Usa a tela cheia exclusiva de verdade quando o jogo pede: menos atraso de entrada.", "Claude", false, null, Otim.FullscreenOtim, false, GPU);
+            Add("fullscreen", "Tela cheia otimizada", "Usa a tela cheia exclusiva de verdade quando o jogo pede. Ajuda jogos antigos (DX9/DX11) que ficam com atraso na tela cheia otimizada.", "Claude", false, null, Otim.FullscreenOtim, false, GPU);
             Add("focojogo", "Sem notificações no jogo", "Desliga os pop-ups de notificação do Windows.", "Claude", false, null, Otim.FocoJogo, null, GPU);
             Add("msi", "Placa de vídeo em modo MSI", "Interrupções da GPU por mensagem: menos latência de driver.", "Gemini", true, (an.Nvidia || an.Amd) ? null : "sem placa de vídeo dedicada", Otim.Msi, null, GPU);
             Add("jogosgpu", "Jogos na placa de vídeo dedicada", "Marca os jogos da Steam, Epic e Riot como 'Alto desempenho' nas configurações de gráficos do Windows: nunca rodam na placa integrada.", "Claude", false,
                 an.Gpus < 2 ? "só para PC com duas placas de vídeo (notebook com placa dedicada)" : null, id => Jogos.PlacaDedicada(id, an), null, GPU);
             Add("throttlingjogos", "Jogos sem Power Throttling", "O Windows não reduz a CPU dos jogos da Steam, Epic e Riot, mesmo minimizados ou em segundo plano. O resto do notebook continua economizando bateria.", "Claude", false,
-                !an.Notebook ? "no PC de mesa o 'Sem Power Throttling' já vale para tudo" : null, id => Jogos.SemThrottlingNosJogos(id, an), null, GPU);
+                !an.Notebook && !IntelHibrido(an) ? "no PC de mesa o 'Sem Power Throttling' já vale para tudo" : null, id => Jogos.SemThrottlingNosJogos(id, an), null, GPU);
             Add("shadercache", "Cache de shaders preservado", "A limpeza automática do Windows para de apagar o cache de shaders do DirectX: sem engasgos de recompilação depois da limpeza.", "Claude", false, null,
                 id => Core.SetReg(id, "HKLM", @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\D3D Shader Cache", "Autorun", "DWord", "0", false), null, GPU);
             Add("nvidiaperfil", "NVIDIA: painel e Profile Inspector", "Painel NVIDIA no máximo desempenho (energia, baixa latência, cache ilimitado, filtragem de textura em desempenho, maior taxa de atualização, memória sem o estado P2) e o NVIDIA Profile Inspector instalado com esse perfil.", "Claude", false,
                 an.Nvidia ? null : "só para placas NVIDIA", id => NvidiaExtra.PerfilDesempenho(id, an), null, GPU);
             Add("nvidiadlss", "NVIDIA: DLSS mais novo em todo jogo", "Todo jogo com DLSS passa a usar a versão mais nova que o driver tem e o modelo transformer: imagem mais nítida, então dá para usar um modo de DLSS mais rápido (mais FPS) sem perder qualidade.", "Claude", false,
                 !an.Nvidia ? "só para placas NVIDIA" : !NvidiaExtra.Rtx(an) ? "só para placas RTX (as GTX não têm DLSS)" : null, id => NvidiaExtra.Dlss(id, an), null, GPU);
-            Add("nvidia", "NVIDIA: Low Latency e cache", "Modo de baixa latência ligado e cache de shaders sem limite.", "Gemini", false, an.Nvidia ? null : "só para placas NVIDIA", Otim.Nvidia, null, GPU);
+            Add("nvidia", "NVIDIA: Low Latency Ultra e cache", "Modo de baixa latência Ultra (menos atraso em jogos sem NVIDIA Reflex) e cache de shaders sem limite.", "Gemini", false, an.Nvidia ? null : "só para placas NVIDIA", Otim.Nvidia, null, GPU);
             Add("nvidiamax", "NVIDIA: desempenho máximo", "Gerenciamento de energia da placa em 'Preferir desempenho máximo'.", "Claude", false, !an.Nvidia ? "só para placas NVIDIA" : an.Notebook ? "em notebook deixa a placa sempre em clock alto e acaba com a bateria" : null, Otim.NvidiaMax, null, GPU);
             string motivoAb = Afterburner.Motivo(an);
             Add("afterburner", "MSI Afterburner configurado", "Instala o Afterburner se faltar, abre com o Windows minimizado e sobe o limite de energia até onde a placa aceita (menos nas 4090/5090).", "Gabriel", false,
@@ -192,12 +196,13 @@ namespace REIOtimizador
             }, an.Fraco, INT);
 
             // ---- Sistema ----
+            bool anticheatVbs = ServicoExiste("vgk") || ServicoExiste("FACEIT") || ServicoExiste("FACEITService");
             Add("vbs", "Sem VBS/HVCI", "Desliga a virtualização de segurança e o hipervisor: maior ganho de CPU e RAM.", "Gemini", true,
-                precisaHyper ? "WSL2, Docker ou Hyper-V precisam dele" : an.Incerto.Contains("vmp") ? "não deu para confirmar se WSL2, Docker ou Hyper-V estão em uso" : (an.Vbs == 0 && !an.Hypervisor ? "já está desligado" : null), Otim.Vbs, null, SIS);
+                precisaHyper ? "WSL2, Docker ou Hyper-V precisam dele" : anticheatVbs ? "Valorant/LoL (Vanguard) e FACEIT podem recusar abrir com a Integridade de Memória desligada" : an.Incerto.Contains("vmp") ? "não deu para confirmar se WSL2, Docker ou Hyper-V estão em uso" : (an.Vbs == 0 && !an.Hypervisor ? "já está desligado" : null), Otim.Vbs, null, SIS);
             Add("fastboot", "Sem Inicialização Rápida", "Cada boot começa limpo, sem reaproveitar o estado de drivers do desligamento.", "Gemini", false, null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled", "DWord", "0", false), null, SIS);
             Add("servicos", "Serviços inúteis desligados", "Telemetria, mapas, relatório de erros, registro remoto e (sem impressora) o Spooler.", "Gemini+Claude", true, null, Otim.Servicos, null, SIS);
-            Add("servicos2", "Mais serviços sem uso", "Fax, geolocalização, controle dos pais, Insider e assistente de compatibilidade.", "Claude", false, null, id =>
+            Add("servicos2", "Mais serviços sem uso", "Fax, geolocalização, controle dos pais, Insider e assistente de compatibilidade.", "Claude", false, Insider() ? "este PC está no Windows Insider, que usa esses serviços" : null, id =>
             {
                 Core.SetServico(id, "Fax", 4); Core.SetServico(id, "lfsvc", 4); Core.SetServico(id, "WpcMonSvc", 4);
                 Core.SetServico(id, "wisvc", 4); Core.SetServico(id, "PcaSvc", 4);
@@ -248,7 +253,7 @@ namespace REIOtimizador
 
             // ---- Privacidade & Debloat (só registro e políticas: vale no Windows 10 e no 11; o que é de um só, o outro ignora) ----
             const string POL = @"SOFTWARE\Policies\Microsoft\Windows";
-            Add("telemetria", "Telemetria no mínimo", "Diagnóstico no nível mínimo, sem pedidos de feedback nem envio de logs extras.", "Claude", false, null, id =>
+            Add("telemetria", "Telemetria no mínimo", "Diagnóstico no nível mínimo, sem pedidos de feedback nem envio de logs extras.", "Claude", false, Insider() ? "o Windows Insider precisa da telemetria completa" : null, id =>
             {
                 Core.SetReg(id, "HKLM", POL + @"\DataCollection", "AllowTelemetry", "DWord", "0", false);
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataCollection", "AllowTelemetry", "DWord", "0", false);
