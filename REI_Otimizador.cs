@@ -217,7 +217,7 @@ namespace REIOtimizador
                 case RegistryValueKind.Binary: v = Convert.FromBase64String(val); break;
                 case RegistryValueKind.DWord: v = unchecked((int)long.Parse(val)); break;
                 case RegistryValueKind.QWord: v = long.Parse(val); break;
-                case RegistryValueKind.MultiString: v = val.Split('\n'); break;
+                case RegistryValueKind.MultiString: v = val == "" ? new string[0] : val.Split('\n'); break; // lista vazia volta vazia (não com uma linha em branco)
                 default: v = val; break;
             }
             using (var k = Root(h).CreateSubKey(path)) k.SetValue(name, v, rk);
@@ -251,8 +251,7 @@ namespace REIOtimizador
             string k0, v0; bool ex = RegGet(h, path, name, out k0, out v0);
             Registrar(new Mudanca { Item = item, Tipo = "reg", Alvo = h + "\\" + path, Nome = name, Kind = ex ? k0 : kind, Antes = v0, Existia = ex, Depois = val, Reboot = reboot });
             var m = Find("reg", h + "\\" + path, name); m.Depois = val; m.Kind = m.Existia ? m.Kind : kind; SalvarBackup();
-            if (ex && k0 == kind && Reverter.MesmoValor(k0, v0, val)) { Log("   = " + name + " já estava em " + val); return; }
-            if (Simular) { Log("   [simulação] " + name + ": " + (ex ? v0 : "(não existe)") + " -> " + val); return; }
+            if (ex && k0 == kind && Reverter.MesmoValor(k0, v0, val)) { Log("   = " + name + " já estava em " + val); return; }            if (Simular) { Log("   [simulação] " + name + ": " + (ex ? v0 : "(não existe)") + " -> " + val); return; }
             try { RegSetRaw(h, path, name, kind, val); Log("   " + name + ": " + (ex ? v0 : "(não existia)") + " -> " + val); }
             catch (Exception e) { Log("   ERRO " + name + ": " + e.Message); }
         }
