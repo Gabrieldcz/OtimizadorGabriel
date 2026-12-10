@@ -50,6 +50,30 @@ namespace REIOtimizador
             return true;
         }
 
+        // ===== Limpeza (apaga de verdade; não tem desfazer) =====
+        static void Resumo(string id, long bytes)
+        {
+            if (Otim.Est != null) Otim.Est.Resumo[id] = "Liberou " + Core.MB(bytes) + " em " + DateTime.Now.ToString("dd/MM HH:mm");
+        }
+        static long Tamanho(string dir)
+        {
+            long t = 0;
+            try { if (Directory.Exists(dir)) foreach (var f in new DirectoryInfo(dir).GetFiles("*", SearchOption.AllDirectories)) t += f.Length; } catch { }
+            return t;
+        }
+        static string Win { get { return Environment.GetFolderPath(Environment.SpecialFolder.Windows); } }
+
+        // cache da Otimização de Entrega: atualizações já instaladas guardadas para repassar a outros PCs
+        public static void LimparEntrega(string id)
+        {
+            if (Core.Simular) { Core.Log("   [simulação] apagaria o cache da Otimização de Entrega"); return; }
+            string dir = Path.Combine(Win, @"ServiceProfiles\NetworkService\AppData\Local\Microsoft\Windows\DeliveryOptimization\Cache");
+            long antes = Tamanho(dir);
+            Core.PS("Delete-DeliveryOptimizationCache -Force -ErrorAction SilentlyContinue", 120000);
+            long t = Math.Max(0, antes - Tamanho(dir));
+            Core.Log("   cache da Otimização de Entrega apagado: " + Core.MB(t) + " liberados"); Resumo(id, t);
+        }
+
         // varredura agendada do Windows Defender com CPU em prioridade baixa (Set-MpPreference -EnableLowCpuPriority)
         public static void DefenderLeve(string id)
         {

@@ -416,6 +416,7 @@ namespace REIOtimizador
             Add("limpupdate", "Cache do Windows Update", "Apaga as atualizações já baixadas e instaladas.", "Claude", false, null, Otim.LimparUpdate, null, LIMP);
             Add("limplixeira", "Lixeira e miniaturas", "Esvazia a lixeira e o cache de miniaturas do Explorador.", "Claude", false, null, Otim.LimparLixeiraThumbs, null, LIMP);
             Add("limpprefetch", "Cache de DNS", "Zera o cache de DNS (resolve site que não abre depois de trocar de rede). O prefetch fica: apagar deixa o PC mais lento.", "Claude", false, null, Otim.LimparPrefetchDns, null, LIMP);
+            Add("limpentrega", "Cache de atualizações compartilhadas", "Apaga as atualizações que o Windows guarda para repassar a outros PCs (Otimização de Entrega). Pode passar de alguns GB.", "Claude", false, null, Extras.LimparEntrega, null, LIMP);
 
             return lista;
         }
