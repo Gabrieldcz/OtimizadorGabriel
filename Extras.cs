@@ -103,6 +103,20 @@ namespace REIOtimizador
             Core.Log("   instaladores de driver apagados: " + Core.MB(t) + " liberados"); Resumo(id, t);
         }
 
+        // logs de manutenção do Windows com mais de 7 dias (o de hoje fica: pode estar em uso e ajuda se algo der errado)
+        public static void LimparLogs(string id)
+        {
+            if (Core.Simular) { Core.Log("   [simulação] apagaria os logs antigos do Windows"); return; }
+            var limite = DateTime.Now.AddDays(-7);
+            long t = 0;
+            foreach (var d in new[] { @"Logs\CBS", @"Logs\DISM", @"Logs\WindowsUpdate" })
+            {
+                string dir = Path.Combine(Win, d);
+                try { if (Directory.Exists(dir)) foreach (var f in new DirectoryInfo(dir).GetFiles()) if (f.LastWriteTime < limite && f.Extension.ToLowerInvariant() != ".ini") t += ApagarArquivo(f.FullName); } catch { }
+            }
+            Core.Log("   logs antigos do Windows apagados: " + Core.MB(t) + " liberados"); Resumo(id, t);
+        }
+
         // varredura agendada do Windows Defender com CPU em prioridade baixa (Set-MpPreference -EnableLowCpuPriority)
         public static void DefenderLeve(string id)
         {

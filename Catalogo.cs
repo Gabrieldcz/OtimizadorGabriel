@@ -419,6 +419,7 @@ namespace REIOtimizador
             Add("limpentrega", "Cache de atualizações compartilhadas", "Apaga as atualizações que o Windows guarda para repassar a outros PCs (Otimização de Entrega). Pode passar de alguns GB.", "Claude", false, null, Extras.LimparEntrega, null, LIMP);
             Add("limpdumps", "Despejos de memória e relatórios de erro", "Apaga os arquivos que o Windows grava quando um programa ou o PC trava (MEMORY.DMP sozinho pode ter o tamanho da RAM).", "Claude", false, null, Extras.LimparDumps, null, LIMP);
             Add("limpdrivers", "Instaladores de driver antigos", "Apaga as pastas C:\\NVIDIA e C:\\AMD, onde os instaladores de driver se extraem e ficam esquecidos (1 a 2 GB cada). O driver instalado não é tocado.", "Claude", false, null, Extras.LimparDrivers, null, LIMP);
+            Add("limplogs", "Logs antigos do Windows", "Apaga os registros de manutenção e do Windows Update com mais de 7 dias (em alguns PCs passam de 1 GB). Os da última semana ficam.", "Claude", false, null, Extras.LimparLogs, null, LIMP);
 
             return lista;
         }
