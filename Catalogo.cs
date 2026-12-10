@@ -373,6 +373,13 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "StartupBoostEnabled", "DWord", "0", false);
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "BackgroundModeEnabled", "DWord", "0", false);
             }, null, PRIV);
+            bool chrome = Extras.TemChrome(), brave = Extras.TemBrave();
+            Add("navegadoresfundo", "Chrome e Brave sem rodar escondidos", "Igual ao do Edge: o navegador fecha de verdade quando você fecha a janela, em vez de ficar gastando memória e CPU durante o jogo. O navegador passa a mostrar \"gerenciado pela organização\".", "Claude", false,
+                !chrome && !brave ? "nem Chrome nem Brave estão instalados" : null, id =>
+            {
+                if (chrome) Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Google\Chrome", "BackgroundModeEnabled", "DWord", "0", false);
+                if (brave) Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\BraveSoftware\Brave", "BackgroundModeEnabled", "DWord", "0", false);
+            }, null, PRIV);
 
             // ---- Limpeza (apaga de verdade; não tem desfazer) ----
             Add("limptemp", "Arquivos temporários", "Apaga o conteúdo das pastas TEMP do usuário e do Windows.", "Claude", false, null, Otim.LimparTemp, null, LIMP);

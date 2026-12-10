@@ -20,6 +20,16 @@ namespace REIOtimizador
             return v != null && v.All(string.IsNullOrWhiteSpace);
         }
 
+        // navegador instalado para todos (Program Files) ou só para o usuário (AppData\Local)
+        public static bool Instalado(string relativo)
+        {
+            foreach (var raiz in new[] { Environment.GetEnvironmentVariable("ProgramFiles"), Environment.GetEnvironmentVariable("ProgramFiles(x86)"), Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData) })
+                if (!string.IsNullOrEmpty(raiz) && File.Exists(Path.Combine(raiz, relativo))) return true;
+            return false;
+        }
+        public static bool TemChrome() { return Instalado(@"Google\Chrome\Application\chrome.exe"); }
+        public static bool TemBrave() { return Instalado(@"BraveSoftware\Brave-Browser\Application\brave.exe"); }
+
         // quantos layouts de teclado o usuário tem (com 1 só, Alt+Shift não troca nada)
         public static int Teclados()
         {
