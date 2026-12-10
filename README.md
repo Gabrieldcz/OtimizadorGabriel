@@ -2,7 +2,12 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
-## Versão 4.8
+## Versão 4.9
+
+- **20 funções novas**, cada uma conferindo antes se serve para o PC: PC sem acordar de madrugada, memória virtual e TRIM ligados de volta quando foram desligados, Defender com varredura em prioridade baixa, indexação que espera o jogo, sem reabrir programas ao ligar, DNS só pela rede certa (opcional), Alt+Shift sem trocar o teclado no jogo, sem janela ao ligar pen drive, Alt+Tab só com janelas, Chrome e Brave sem rodar escondidos, Edge sem barra lateral e propagandas, Explorador sem recentes e nuvem (opcional), sem dicas online, mapas sem baixar sozinhos, Office sem telemetria e 4 limpezas (atualizações compartilhadas, despejos de memória, instaladores de driver e logs antigos).
+- **Autoteste opção por opção**: cada função é ligada sozinha, conferida e desfeita antes do teste com todas juntas.
+
+### Versão 4.8
 
 - Revisão completa: Low Latency Ultra na NVIDIA, trilinear corrigido, detecção do Hyper-V corrigida, VBS protegido com Vanguard/FACEIT, Intel híbrido com Power Throttling só nos jogos, GameTuner longe de jogos com anti-cheat de kernel.
 
@@ -139,6 +144,7 @@ Fonte em C# 5 / .NET Framework 4.8 (já vem no Windows 10/11):
 | `Debloat.cs` | apps que vêm com o Windows (lista e remoção) |
 | `Inicializacao.cs` | programas que abrem com o Windows (lista e liga/desliga) |
 | `Sensores.cs` | uso de CPU, RAM e GPU ao vivo |
+| `Extras.cs` | detecções e limpezas das funções novas da 4.9 |
 | `Componentes.cs` | botões, cartões, interruptores, gráficos, medidor, avisos e menu desenhados à mão no tema escuro |
 | `tools/*.cpp` | ferramentas de medição em C++, embutidas no executável |
 

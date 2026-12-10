@@ -2,13 +2,31 @@
 Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
 Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
-Versão 4.8: cada otimização tem um interruptor (igual ao do Windows 11):
-ligou, aplica na hora; desligou, volta só aquela. 72 otimizações em
+Versão 4.9: cada otimização tem um interruptor (igual ao do Windows 11):
+ligou, aplica na hora; desligou, volta só aquela. 98 otimizações e
+8 limpezas em
 8 categorias no menu da esquerda: Energia & CPU, GPU & Jogos, Rede,
 Periféricos (mouse, teclado, áudio, USB), Interface, Sistema,
 Privacidade e Limpeza.
 Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
 Máximo e Completa com teste (mede antes, aplica e mede depois).
+
+Novidades da 4.9 (20 funções novas):
+- Energia: o PC não liga mais sozinho de madrugada para a manutenção.
+- Sistema: memória virtual e TRIM do SSD ligados de volta quando outro
+  "otimizador" desligou; varredura do Defender em prioridade baixa (o
+  jogo vem primeiro); indexação que para enquanto você joga; o Windows
+  não reabre os programas de antes ao ligar.
+- Rede (opcional): DNS só pela rede certa e sem LLMNR.
+- Periféricos: Alt+Shift não troca o teclado no meio do jogo; ligar pen
+  drive não abre janela por cima do jogo.
+- Interface: Alt+Tab só com janelas, sem as abas do Edge.
+- Privacidade: Chrome e Brave sem rodar escondidos; Edge sem barra
+  lateral e propagandas; Explorador sem recentes e nuvem (opcional);
+  sem dicas online; mapas sem baixar sozinhos; Office sem telemetria.
+- Limpeza: atualizações compartilhadas, despejos de memória, instaladores
+  de driver antigos (C:\NVIDIA e C:\AMD) e logs antigos do Windows.
+- Cada função foi testada sozinha (liga, confere, desfaz) e todas juntas.
 
 Novidades da 4.8 (revisão completa):
 - NVIDIA: modo de baixa latência agora no Ultra (o driver entrega cada
