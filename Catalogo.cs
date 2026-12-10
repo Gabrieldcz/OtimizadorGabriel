@@ -236,7 +236,9 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKCU", @"Control Panel\Desktop", "WaitToKillAppTimeout", "String", "2000", false);
                 Core.SetReg(id, "HKCU", @"Control Panel\Desktop", "HungAppTimeout", "String", "2000", false);
             }, null, SIS);
-            Add("fth", "Sem Fault Tolerant Heap", "O Windows para de deixar mais lento (de propósito) um jogo que já fechou com erro. Vale depois de reiniciar.", "Claude", true, null, Otim.SemFth, null, SIS);
+            Add("reabrirapps", "Sem reabrir programas ao ligar", "O Windows para de reabrir sozinho os programas que estavam abertos antes de reiniciar: o boot fica mais leve e nada abre por cima do jogo.", "Claude", false, null,
+                id => Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows NT\CurrentVersion\Winlogon", "RestartApps", "DWord", "0", false), null, SIS);
+            Add("fth","Sem Fault Tolerant Heap", "O Windows para de deixar mais lento (de propósito) um jogo que já fechou com erro. Vale depois de reiniciar.", "Claude", true, null, Otim.SemFth, null, SIS);
             Add("paginacao", "Memória virtual ligada", "Quando a memória virtual foi desligada (dica antiga de \"otimização\"), jogos grandes fecham sozinhos ao encher a RAM. Volta para o tamanho automático do Windows.", "Claude", true,
                 !Extras.PaginacaoDesligada() ? "a memória virtual já está ligada neste PC" : null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management", "PagingFiles", "MultiString", @"?:\pagefile.sys", true), null, SIS);
