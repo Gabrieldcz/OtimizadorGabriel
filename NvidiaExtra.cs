@@ -189,12 +189,32 @@ namespace REIOtimizador
             new[] { "0x50166C5E", "0x0",        "CUDA - forçar estado P2: desligado (memória no clock cheio)" },
         };
 
+        // DLSS sempre com a DLL mais nova que o driver tem e o modelo transformer (mais nítido: dá para usar um modo de DLSS mais rápido)
+        public static bool Rtx(Analise an) { return Regex.IsMatch(an.GpuNome ?? "", @"(?i)RTX"); }
+        public static bool Rtx4050(Analise an) { return Regex.IsMatch(an.GpuNome ?? "", @"(?i)RTX\s*(PRO\s*)?[45]0\d0|RTX\s*[45]\d{3}"); }
+        public static void Dlss(string id, Analise an)
+        {
+            bool nova = Rtx4050(an);
+            var itens = new List<string[]> {
+                new[] { "0x10E41E01", "0x1", "DLSS: usar a versão mais nova instalada no driver" },
+                new[] { "0x10E41E02", "0x1", "DLSS Ray Reconstruction: versão mais nova" },
+                // RTX 40/50: o driver escolhe o melhor preset transformer para cada modo; RTX 20/30: preset K (os mais novos custam 20% de FPS nelas)
+                new[] { "0x10E41DF3", nova ? "0xFFFFFF" : "0xB", nova ? "DLSS: preset recomendado (transformer mais novo)" : "DLSS: preset K (transformer)" },
+                new[] { "0x00634291", nova ? "0x1" : "0x2", "DLSS: preset forçado ativo" } };
+            if (nova)
+            {
+                itens.Add(new[] { "0x10E41E03", "0x1", "DLSS Frame Generation: versão mais nova" });
+                itens.Add(new[] { "0x10E41DF7", "0xFFFFFF", "DLSS Ray Reconstruction: preset recomendado" });
+            }
+            AplicarDrs(id, itens);
+        }
+
         static IEnumerable<string[]> PerfilPara(Analise an) { return PERFIL.Where(x => !(an.Notebook && x[0] == "0x1057EB71")); }
 
-        public static void PerfilDesempenho(string id, Analise an)
+        // grava opções no perfil global do driver, guardando o valor de antes de cada uma (o Guardião reaplica no logon)
+        public static void AplicarDrs(string id, List<string[]> itens)
         {
             if (!Core.TemTool("REI_NvDrs.exe")) throw new Exception("a ferramenta do driver NVIDIA não está disponível");
-            var itens = PerfilPara(an).ToList();
             string o = Core.Run(Core.Tool("REI_NvDrs.exe"), "get " + string.Join(" ", itens.Select(x => x[0])), 20000);
             if (itens.Any(x => !Regex.IsMatch(o, x[0] + @"=(0x|PADRAO)"))) throw new Exception("não deu para ler o perfil do driver NVIDIA (" + Regex.Replace(o, @"\s+", " ").Trim() + ")");
             foreach (var x in itens)
@@ -209,6 +229,12 @@ namespace REIOtimizador
                 string r = Core.Run(Core.Tool("REI_NvDrs.exe"), "ensure " + string.Join(" ", itens.Select(x => x[0] + "=" + x[1])), 20000);
                 if (Core.Codigo != 0) throw new Exception("o driver não aceitou parte do perfil (" + Regex.Replace(r, @"\s+", " ").Trim() + ")");
             }
+        }
+
+        public static void PerfilDesempenho(string id, Analise an)
+        {
+            var itens = PerfilPara(an).ToList();
+            AplicarDrs(id, itens);
             Inspector(id, an, itens);
         }
 

@@ -2,13 +2,29 @@
 Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
 Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
-Versão 4.6: cada otimização tem um interruptor (igual ao do Windows 11):
+Versão 4.7: cada otimização tem um interruptor (igual ao do Windows 11):
 ligou, aplica na hora; desligou, volta só aquela. 72 otimizações em
 8 categorias no menu da esquerda: Energia & CPU, GPU & Jogos, Rede,
 Periféricos (mouse, teclado, áudio, USB), Interface, Sistema,
 Privacidade e Limpeza.
 Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
 Máximo e Completa com teste (mede antes, aplica e mede depois).
+
+Novidades da 4.7:
+- NVIDIA RTX: todo jogo com DLSS usa a versão mais nova do driver e o
+  modelo transformer (mais nítido: dá para usar um modo de DLSS mais
+  rápido sem perder qualidade). RTX 20/30 ficam no preset K, que não
+  pesa nelas.
+- Configs de desempenho dentro dos jogos: Fortnite (modo Desempenho),
+  Apex, Minecraft, GTA V, Rocket League, Marvel Rivals e Deadlock. Só
+  com o jogo fechado, só no arquivo de opções do próprio jogo, e o
+  original fica guardado. Valorant, LoL, CoD, Overwatch e PUBG ficam
+  de fora de propósito (sincronizam com a conta ou têm anti-cheat que
+  não gosta).
+- Ryzen: o app baixa e instala o AMD Chipset Software mais novo (antes
+  do plano de energia). Ryzen X3D de dois CCDs ficam no plano
+  Equilibrado, que é onde o driver da AMD manda o jogo para o cache.
+- Dicas novas no Início: RAM com 1 pente só (canal único) e PBO.
 
 Novidades da 4.6:
 - AMD: o app baixa o driver Adrenalin mais novo direto do site da AMD,

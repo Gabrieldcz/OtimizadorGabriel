@@ -21,8 +21,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyDescription("Analisa, mede, otimiza e mede de novo o PC para jogos. Com backup e desfazer.")]
 [assembly: System.Reflection.AssemblyCompany("Gabriel")]
 [assembly: System.Reflection.AssemblyCopyright("Gabriel 2026")]
-[assembly: System.Reflection.AssemblyVersion("4.6.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("4.6.0.0")]
+[assembly: System.Reflection.AssemblyVersion("4.7.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("4.7.0.0")]
 
 namespace REIOtimizador
 {
@@ -528,6 +528,10 @@ $o | ConvertTo-Json -Depth 4 -Compress
             string rebar = S("rebar"); int bar1;
             if (int.TryParse(rebar, out bar1) && bar1 > 0 && bar1 <= 256)
                 a.Recomendacoes.Add("Resizable BAR DESLIGADO (BAR1 = " + bar1 + " MiB). Ligue 'Re-Size BAR' e 'Above 4G Decoding' na BIOS.");
+            if (I("ramPentes") == 1 && !a.Notebook)
+                a.Recomendacoes.Add("Só 1 pente de RAM: a memória está em canal único (metade da velocidade). Um segundo pente igual é um dos maiores ganhos de FPS que existe em jogo que pesa no processador.");
+            if (Regex.IsMatch(a.Cpu ?? "", @"(?i)Ryzen") && !a.Notebook)
+                a.Recomendacoes.Add("Ryzen: na BIOS, ligar o PBO (Precision Boost Overdrive) dá alguns % de desempenho a mais com segurança; o app não mexe na BIOS.");
             if (a.Notebook)
             {
                 a.Recomendacoes.Add("Notebook: jogue na tomada. As otimizações de energia valem para quando está carregando.");
@@ -755,7 +759,8 @@ $o | ConvertTo-Json -Depth 4 -Compress
             if (!ex.Success)
             {
                 // notebook: copia do Equilibrado (Modern Standby só aceita ele, e o "Modo de energia" que libera o turbo do fabricante só existe nele)
-                string o = An.Notebook ? "" : Core.Run("powercfg.exe", "-duplicatescheme " + HIGH_PERF + " " + guid, 15000);
+                // Ryzen X3D de dois CCDs: o driver 3D V-Cache só manda o jogo para o CCD com cache no plano Equilibrado
+                string o = An.Notebook || Regex.IsMatch(An.Cpu ?? "", @"(?i)(79|99)[05]0X3D") ? "" : Core.Run("powercfg.exe", "-duplicatescheme " + HIGH_PERF + " " + guid, 15000);
                 if (!o.Contains(guid)) Core.Run("powercfg.exe", "-duplicatescheme " + BALANCED + " " + guid, 15000);
                 Core.Run("powercfg.exe", "-changename " + guid + " \"Otimizador Gabriel - Maximo\" \"Criado pelo Otimizador Gabriel\"", 10000);
                 Core.Registrar(new Mudanca { Item = id, Tipo = "power_criado", Alvo = guid, Nome = "plano" });

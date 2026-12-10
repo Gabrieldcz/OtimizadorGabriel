@@ -40,6 +40,9 @@ namespace REIOtimizador
             bool ultimoDesligado = ultimoAcesso is int && (((int)ultimoAcesso) & 1) == 1;
 
             // ---- Energia & CPU ----
+            // o chipset vem antes do plano de energia: o instalador da AMD pode trocar o plano ativo
+            Add("chipsetamd", "AMD: chipset mais novo", "Para processador Ryzen: baixa do site da AMD o Chipset Software mais novo (plano de energia e drivers do processador, inclusive o do 3D V-Cache dos X3D), confere a assinatura e instala sozinho.", "Claude", true,
+                !System.Text.RegularExpressions.Regex.IsMatch(an.Cpu ?? "", @"(?i)\bAMD\b|Ryzen|Athlon|Threadripper") ? "só para processador AMD" : null, id => ChipsetAmd.Atualizar(id, an), null, ENE);
             Add("energia", "Plano de energia máximo", "Cria e ativa um plano próprio: CPU sem estacionar núcleos, PCIe e USB sem economia.", "Gemini+Claude", false, null, Otim.PlanoEnergia, null, ENE);
             Add("modoenergia", "Modo de energia: melhor desempenho", "Coloca o 'Modo de energia' do Windows em Melhor desempenho. No notebook é ele que libera o turbo do processador e da placa.", "Claude", false,
                 !an.Notebook ? "no PC de mesa o plano de energia máximo já faz isso" : null, id => Jogos.ModoEnergia(id, an), null, ENE);
@@ -91,6 +94,8 @@ namespace REIOtimizador
                 id => Core.SetReg(id, "HKLM", @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\D3D Shader Cache", "Autorun", "DWord", "0", false), null, GPU);
             Add("nvidiaperfil", "NVIDIA: painel e Profile Inspector", "Painel NVIDIA no máximo desempenho (energia, baixa latência, cache ilimitado, filtragem de textura em desempenho, maior taxa de atualização, memória sem o estado P2) e o NVIDIA Profile Inspector instalado com esse perfil.", "Claude", false,
                 an.Nvidia ? null : "só para placas NVIDIA", id => NvidiaExtra.PerfilDesempenho(id, an), null, GPU);
+            Add("nvidiadlss", "NVIDIA: DLSS mais novo em todo jogo", "Todo jogo com DLSS passa a usar a versão mais nova que o driver tem e o modelo transformer: imagem mais nítida, então dá para usar um modo de DLSS mais rápido (mais FPS) sem perder qualidade.", "Claude", false,
+                !an.Nvidia ? "só para placas NVIDIA" : !NvidiaExtra.Rtx(an) ? "só para placas RTX (as GTX não têm DLSS)" : null, id => NvidiaExtra.Dlss(id, an), null, GPU);
             Add("nvidia", "NVIDIA: Low Latency e cache", "Modo de baixa latência ligado e cache de shaders sem limite.", "Gemini", false, an.Nvidia ? null : "só para placas NVIDIA", Otim.Nvidia, null, GPU);
             Add("nvidiamax", "NVIDIA: desempenho máximo", "Gerenciamento de energia da placa em 'Preferir desempenho máximo'.", "Claude", false, !an.Nvidia ? "só para placas NVIDIA" : an.Notebook ? "em notebook deixa a placa sempre em clock alto e acaba com a bateria" : null, Otim.NvidiaMax, null, GPU);
             string motivoAb = Afterburner.Motivo(an);
@@ -117,6 +122,8 @@ namespace REIOtimizador
             Add("amdulps", "AMD sem ULPS", "Tira a economia profunda da placa AMD, que causa travadinhas e tela preta ao sair do descanso.", "Claude", true,
                 !an.Amd ? "só para placas AMD" : an.Notebook ? "em notebook deixa a placa de vídeo sempre ligada" : Otim.ChavesUlps().Count == 0 ? "o driver AMD deste PC não usa ULPS" : null, Otim.AmdUlps, null, GPU);
             Add("jogosconhecidos", "Jogos conhecidos turbinados", "CS2, GTA V, Valorant, Fortnite, LoL, Apex e outros: prioridade alta e QoS de rede.", "Claude", false, null, Otim.JogosConhecidos, null, GPU);
+            Add("configjogos", "Configs de desempenho nos jogos", "Fortnite (modo Desempenho), Apex, Minecraft, GTA V, Rocket League, Marvel Rivals e Deadlock: tira o que mais pesa e quase não se vê (sombras pesadas, desfoque, V-Sync). O original de cada jogo fica guardado.", "Claude", false, null,
+                id => ConfigJogos.Aplicar(id, an), null, GPU);
             Add("cs2cfg", "CS2: config competitiva", "Aplica o autoexec competitivo do Gabriel (o original fica guardado).", "Gabriel", false, Otim.TemCS2() ? null : "CS2 não está instalado", Otim.ConfigCS2, null, GPU);
             Add("jogo", "Otimizar um jogo específico", "Escolha o .exe: prioridade alta, fora do núcleo da GPU, QoS de rede e pausa do HWiNFO.", "Claude", false, null, Otim.Jogo, null, GPU);
 

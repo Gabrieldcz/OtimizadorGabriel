@@ -2,7 +2,11 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
-## Versão 4.6
+## Versão 4.7
+
+- DLSS mais novo (modelo transformer) em todo jogo nas RTX, configs de desempenho em 7 jogos, chipset AMD automático, X3D de dois CCDs no plano Equilibrado e dicas de RAM em canal único e PBO.
+
+### Versão 4.6
 
 - Driver AMD Adrenalin mais novo automático (assinatura e placa conferidas, sem telemetria) e "AMD sem telemetria".
 - Notebook: plano de energia separado para tomada e bateria, Modo de energia em Melhor desempenho, jogos na placa dedicada e sem Power Throttling.

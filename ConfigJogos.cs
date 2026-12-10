@@ -1,0 +1,102 @@
+// Configs de desempenho dentro dos jogos: só nos arquivos que o próprio jogo grava pelo menu de opções
+// (nada de executável, .pak ou .dll), só com o jogo fechado, só trocando chaves que já existem, com o original guardado.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace REIOtimizador
+{
+    public static class ConfigJogos
+    {
+        // ---- trocas de valor (só se a chave já existe no arquivo)
+        static string Ini(string s, string chave, string valor)
+        { return Regex.Replace(s, @"(?im)^(" + Regex.Escape(chave) + @")=[^\r\n]*", m => m.Groups[1].Value + "=" + valor); }
+        static string Kv(string s, string chave, string valor) // formato Source/Respawn: "chave"   "valor"
+        { return Regex.Replace(s, "(\"" + Regex.Escape(chave) + "\"\\s+\")[^\"]*(\")", m => m.Groups[1].Value + valor + m.Groups[2].Value); }
+        static string Dois(string s, string chave, string valor) // formato Minecraft: chave:valor
+        { return Regex.Replace(s, @"(?m)^(" + Regex.Escape(chave) + @"):[^\r\n]*", m => m.Groups[1].Value + ":" + valor); }
+        static string Xml(string s, string tag, string valor) // formato GTA V: <Tag value="x" />
+        { return Regex.Replace(s, "(<" + Regex.Escape(tag) + "\\s+value=\")[^\"]*(\")", m => m.Groups[1].Value + valor + m.Groups[2].Value); }
+        static string Teto(string s, string chave, int max) // Minecraft: só baixa se estiver acima
+        {
+            return Regex.Replace(s, @"(?m)^(" + Regex.Escape(chave) + @"):(\d+)", m => { int v = int.Parse(m.Groups[2].Value); return m.Groups[1].Value + ":" + Math.Min(v, max); });
+        }
+
+        static string Docs { get { return Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments); } }
+        static string Local { get { return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData); } }
+        static string Roaming { get { return Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData); } }
+
+        class Jogo { public string Nome; public string[] Processos; public Func<IEnumerable<string>> Arquivos; public Func<string, string> Trocar; }
+
+        static List<Jogo> Lista(Analise an)
+        {
+            return new List<Jogo> {
+                new Jogo { Nome = "Fortnite", Processos = new[] { "FortniteClient-Win64-Shipping", "FortniteLauncher" },
+                    Arquivos = () => new[] { Path.Combine(Local, @"FortniteGame\Saved\Config\WindowsClient\GameUserSettings.ini") },
+                    Trocar = s => {
+                        // modo Desempenho (o que os profissionais usam): DX11 com nível de recursos móvel
+                        s = Ini(s, "PreferredRHI", "dx11"); s = Ini(s, "PreferredFeatureLevel", "es31");
+                        s = Ini(s, "bUseVSync", "False"); s = Ini(s, "bMotionBlur", "False");
+                        foreach (var k in new[] { "sg.ShadowQuality", "sg.PostProcessQuality", "sg.EffectsQuality", "sg.FoliageQuality", "sg.GlobalIlluminationQuality", "sg.ReflectionQuality" }) s = Ini(s, k, "0");
+                        return s; } },
+                new Jogo { Nome = "Apex Legends", Processos = new[] { "r5apex", "r5apex_dx12" },
+                    Arquivos = () => new[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @"Saved Games\Respawn\Apex\local\videoconfig.txt") },
+                    Trocar = s => {
+                        foreach (var k in new[] { "setting.mat_vsync_mode", "setting.dvs_enable", "setting.ssao_enabled", "setting.csm_enabled", "setting.shadow_enable", "setting.volumetric_lighting", "setting.r_decals", "setting.mat_depthfeather_enable", "setting.particle_cpu_level" }) s = Kv(s, k, "0");
+                        return Kv(s, "setting.mat_forceaniso", "4"); } },
+                new Jogo { Nome = "Minecraft Java", Processos = new[] { "javaw", "Minecraft" },
+                    Arquivos = () => new[] { Path.Combine(Roaming, @".minecraft\options.txt") },
+                    Trocar = s => {
+                        s = Dois(s, "enableVsync", "false"); s = Dois(s, "maxFps", "260"); s = Dois(s, "graphicsMode", "0"); s = Dois(s, "particles", "2");
+                        s = Dois(s, "entityShadows", "false"); s = Dois(s, "ao", "false"); s = Dois(s, "biomeBlendRadius", "0");
+                        s = Teto(s, "renderDistance", 12); return Teto(s, "simulationDistance", 8); } },
+                new Jogo { Nome = "GTA V", Processos = new[] { "GTA5", "GTA5_Enhanced", "PlayGTAV" },
+                    Arquivos = () => new[] { Path.Combine(Docs, @"Rockstar Games\GTA V\settings.xml"), Path.Combine(Docs, @"Rockstar Games\GTAV Enhanced\settings.xml") },
+                    Trocar = s => {
+                        foreach (var k in new[] { "GrassQuality", "MSAA", "PostFX", "SSAO", "Tessellation" }) s = Xml(s, k, "0");
+                        s = Xml(s, "MotionBlurStrength", "0.000000"); return Xml(s, "AnisotropicFiltering", "16"); } },
+                new Jogo { Nome = "Rocket League", Processos = new[] { "RocketLeague" },
+                    Arquivos = () => new[] { Path.Combine(Docs, @"My Games\Rocket League\TAGame\Config\TASystemSettings.ini") },
+                    Trocar = s => { foreach (var k in new[] { "MotionBlur", "DepthOfField", "Bloom", "LensFlares", "LightShafts", "Distortion", "AmbientOcclusion", "UseVsync" }) s = Ini(s, k, "False"); return s; } },
+                new Jogo { Nome = "Marvel Rivals", Processos = new[] { "Marvel-Win64-Shipping", "MarvelRivals_Launcher" },
+                    Arquivos = () => new[] { Path.Combine(Local, @"Marvel\Saved\Config\Windows\GameUserSettings.ini") },
+                    Trocar = s => {
+                        foreach (var k in new[] { "sg.GlobalIlluminationQuality", "sg.ShadowQuality", "sg.ReflectionQuality", "sg.EffectsQuality", "sg.PostProcessQuality" }) s = Ini(s, k, "0");
+                        return Ini(s, "bUseVSync", "False"); } },
+                new Jogo { Nome = "Deadlock", Processos = new[] { "deadlock" },
+                    Arquivos = () => Jogos.Pastas(an).Where(p => Path.GetFileName(p).Equals("Deadlock", StringComparison.OrdinalIgnoreCase)).Select(p => Path.Combine(p, @"game\citadel\cfg\video.txt")),
+                    Trocar = s => { foreach (var k in new[] { "setting.r_citadel_motion_blur", "r_citadel_motion_blur", "setting.r_depth_of_field", "r_depth_of_field" }) s = Kv(s, k, "0"); return s; } },
+            };
+        }
+
+        public static void Aplicar(string id, Analise an)
+        {
+            int feitos = 0;
+            foreach (var j in Lista(an))
+                foreach (var f in j.Arquivos().Where(File.Exists))
+                {
+                    if (j.Processos.Any(p => Process.GetProcessesByName(p).Length > 0)) { Core.Log("   " + j.Nome + " está aberto: feche o jogo e ative de novo (ele regrava o arquivo ao sair)"); continue; }
+                    string antes = File.ReadAllText(f), depois = j.Trocar(antes);
+                    if (depois == antes) { Core.Log("   = " + j.Nome + ": já está com a config de desempenho"); continue; }
+                    string bk = Path.Combine(Core.Base, "jogos-original", Regex.Replace(j.Nome, @"\W", "") + "_" + Math.Abs(f.ToLowerInvariant().GetHashCode()) + Path.GetExtension(f));
+                    bool pendente = Core.Backup.Any(m => m.Tipo == "arquivo" && m.Alvo == f);
+                    if (!Core.Simular && (!pendente || !File.Exists(bk)))
+                        try { Directory.CreateDirectory(Path.GetDirectoryName(bk)); File.Copy(f, bk, true); }
+                        catch (Exception e) { Core.Log("   " + j.Nome + ": não deu para guardar o original (" + e.Message + "); pulado"); continue; }
+                    Core.Registrar(new Mudanca { Item = id, Tipo = "arquivo", Alvo = f, Nome = "jogo:" + j.Nome, Antes = bk, Existia = true });
+                    if (Core.Simular) { Core.Log("   [simulação] " + j.Nome + ": config de desempenho em " + f); feitos++; continue; }
+                    File.WriteAllText(f, depois, new UTF8Encoding(false));
+                    Core.Log("   " + j.Nome + ": config de desempenho aplicada (original guardado)"); feitos++;
+                }
+            if (feitos == 0) Core.Log("   nenhum dos jogos suportados tem config para mudar neste PC (o arquivo aparece depois de abrir o jogo uma vez)");
+            // aviso: mods no GTA V (ASI, scripts) dão ban no GTA Online
+            foreach (var p in Jogos.Pastas(an).Where(p => Regex.IsMatch(Path.GetFileName(p), "(?i)^Grand Theft Auto V")))
+                if (File.Exists(Path.Combine(p, "dinput8.dll")) || Directory.GetFiles(p, "*.asi").Length > 0)
+                    Core.Log("   ATENÇÃO: o GTA V tem mods (ASI/dinput8). Não entre no GTA Online com eles: dá ban.");
+        }
+    }
+}
