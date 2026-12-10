@@ -73,6 +73,8 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKLM", t, "Scheduling Category", "String", "High", false);
                 Core.SetReg(id, "HKLM", t, "SFIO Priority", "String", "High", false);
             }, null, ENE);
+            Add("despertar", "PC não liga sozinho de madrugada", "A manutenção automática do Windows para de acordar o PC do descanso (ventoinha ligando de madrugada, notebook esquentando na mochila). Ela continua rodando com o PC ligado e parado.", "Claude", false, null,
+                id => Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\Task Scheduler\Maintenance", "WakeUp", "DWord", "0", false), null, ENE);
 
             // ---- GPU & Jogos ----
             // o driver vem antes de tudo que mexe na placa: o resto é configurado em cima do driver novo
