@@ -20,6 +20,18 @@ namespace REIOtimizador
             return v != null && v.All(string.IsNullOrWhiteSpace);
         }
 
+        // quantos layouts de teclado o usuário tem (com 1 só, Alt+Shift não troca nada)
+        public static int Teclados()
+        {
+            try { using (var k = Registry.CurrentUser.OpenSubKey(@"Keyboard Layout\Preload")) return k == null ? 0 : k.GetValueNames().Length; } catch { return 0; }
+        }
+        public static bool AtalhoIdiomaDesligado()
+        {
+            foreach (var n in new[] { "Hotkey", "Language Hotkey", "Layout Hotkey" })
+                if (Convert.ToString(Ler(Registry.CurrentUser, @"Keyboard Layout\Toggle", n)) != "3") return false;
+            return true;
+        }
+
         // varredura agendada do Windows Defender com CPU em prioridade baixa (Set-MpPreference -EnableLowCpuPriority)
         public static void DefenderLeve(string id)
         {

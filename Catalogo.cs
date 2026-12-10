@@ -163,7 +163,13 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKCU", @"Control Panel\Accessibility\Keyboard Response", "Flags", "String", "122", false);
                 Core.SetReg(id, "HKCU", @"Control Panel\Accessibility\ToggleKeys", "Flags", "String", "58", false);
             }, null, PER);
-            Add("discord", "Discord leve", "Sem aceleração de hardware, prioridade baixa e longe do núcleo da GPU.", "Gemini+Claude", false, an.Discord ? null : "Discord não está instalado", Otim.Discord, null, PER);
+            Add("idioma", "Sem trocar de teclado no jogo", "Alt+Shift e Ctrl+Shift (comuns no jogo) não trocam mais o idioma do teclado sem querer. Para trocar, use Windows+Espaço. Vale depois de sair e entrar na conta.", "Claude", true,
+                Extras.Teclados() < 2 ? "só tem um teclado instalado neste PC" : Extras.AtalhoIdiomaDesligado() ? "os atalhos já estão desligados" : null, id =>
+            {
+                foreach (var n in new[] { "Hotkey", "Language Hotkey", "Layout Hotkey" })
+                    Core.SetReg(id, "HKCU", @"Keyboard Layout\Toggle", n, "String", "3", true);
+            }, null, PER);
+            Add("discord","Discord leve", "Sem aceleração de hardware, prioridade baixa e longe do núcleo da GPU.", "Gemini+Claude", false, an.Discord ? null : "Discord não está instalado", Otim.Discord, null, PER);
 
             // ---- Interface ----
             Add("visual", "Sem transparência e animações", "Desliga a transparência e as animações da barra de tarefas e janelas.", "Gemini", false, null, id =>
