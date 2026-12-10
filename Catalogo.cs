@@ -199,6 +199,9 @@ namespace REIOtimizador
             }, null, INT);
             Add("menuclassico", "Menu do botão direito completo", "Volta o menu clássico do clique direito, sem precisar de \"Mostrar mais opções\".", "Claude", true,
                 build > 0 && build < 22000 ? "só no Windows 11 (o Windows 10 já usa o menu completo)" : null, Otim.MenuClassico, null, INT);
+            Add("alttab", "Alt+Tab só com janelas", "O Alt+Tab mostra só as janelas abertas, sem as abas do Edge no meio: voltar para o jogo é um toque só.", "Claude", false,
+                build > 0 && build < 19042 ? "o Alt+Tab deste Windows já mostra só janelas" : null,
+                id => Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "MultiTaskingAltTabFilter", "DWord", "3", false), null, INT);
             Add("visualperf", "Efeitos visuais em desempenho", "Tira sombras, animações e arrasto com conteúdo. Ideal para PC fraco.", "Claude", true, null, id =>
             {
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects", "VisualFXSetting", "DWord", "2", false);
