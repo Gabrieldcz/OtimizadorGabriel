@@ -169,7 +169,9 @@ namespace REIOtimizador
                 foreach (var n in new[] { "Hotkey", "Language Hotkey", "Layout Hotkey" })
                     Core.SetReg(id, "HKCU", @"Keyboard Layout\Toggle", n, "String", "3", true);
             }, null, PER);
-            Add("discord","Discord leve", "Sem aceleração de hardware, prioridade baixa e longe do núcleo da GPU.", "Gemini+Claude", false, an.Discord ? null : "Discord não está instalado", Otim.Discord, null, PER);
+            Add("autoplay", "Sem janela ao ligar pen drive", "Ligar pen drive, celular ou cartão não abre mais a janela de Reprodução Automática por cima do jogo (e um pen drive não roda nada sozinho).", "Claude", false, null,
+                id => Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\AutoplayHandlers", "DisableAutoplay", "DWord", "1", false), null, PER);
+            Add("discord", "Discord leve", "Sem aceleração de hardware, prioridade baixa e longe do núcleo da GPU.", "Gemini+Claude", false, an.Discord ? null : "Discord não está instalado", Otim.Discord, null, PER);
 
             // ---- Interface ----
             Add("visual", "Sem transparência e animações", "Desliga a transparência e as animações da barra de tarefas e janelas.", "Gemini", false, null, id =>
