@@ -373,6 +373,12 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "StartupBoostEnabled", "DWord", "0", false);
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "BackgroundModeEnabled", "DWord", "0", false);
             }, null, PRIV);
+            Add("edgeleve", "Edge sem barra lateral e propagandas", "Tira a barra lateral (com o Copilot), o assistente de compras e as recomendações e avisos promocionais do Edge.", "Claude", false, null, id =>
+            {
+                Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "HubsSidebarEnabled", "DWord", "0", false);
+                Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "EdgeShoppingAssistantEnabled", "DWord", "0", false);
+                Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "ShowRecommendationsEnabled", "DWord", "0", false);
+            }, null, PRIV);
             bool chrome = Extras.TemChrome(), brave = Extras.TemBrave();
             Add("navegadoresfundo", "Chrome e Brave sem rodar escondidos", "Igual ao do Edge: o navegador fecha de verdade quando você fecha a janela, em vez de ficar gastando memória e CPU durante o jogo. O navegador passa a mostrar \"gerenciado pela organização\".", "Claude", false,
                 !chrome && !brave ? "nem Chrome nem Brave estão instalados" : null, id =>
