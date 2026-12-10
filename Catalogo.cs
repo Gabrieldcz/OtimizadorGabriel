@@ -48,7 +48,7 @@ namespace REIOtimizador
             Add("chipsetamd", "AMD: chipset mais novo", "Para processador Ryzen: baixa do site da AMD o Chipset Software mais novo (plano de energia e drivers do processador, inclusive o do 3D V-Cache dos X3D), confere a assinatura e instala sozinho.", "Claude", true,
                 !System.Text.RegularExpressions.Regex.IsMatch(an.Cpu ?? "", @"(?i)\bAMD\b|Ryzen|Athlon|Threadripper") ? "só para processador AMD" : null, id => ChipsetAmd.Atualizar(id, an), null, ENE);
             Add("energia", "Plano de energia máximo", "Cria e ativa um plano próprio: CPU sem estacionar núcleos, PCIe e USB sem economia.", "Gemini+Claude", false, null, Otim.PlanoEnergia, null, ENE);
-            Add("modoenergia", "Modo de energia: melhor desempenho", "Coloca o 'Modo de energia' do Windows em Melhor desempenho. No notebook é ele que libera o turbo do processador e da placa.", "Claude", false,
+            Add("modoenergia", "Modo de energia: máximo", "Coloca o 'Modo de energia' do Windows em Melhor desempenho. No notebook é ele que libera o turbo do processador e da placa.", "Claude", false,
                 !an.Notebook ? "no PC de mesa o plano de energia máximo já faz isso" : null, id => Jogos.ModoEnergia(id, an), null, ENE);
             Add("prioridade", "Prioridade para o app em foco", "Garante o modo 'Programas': o Windows dá mais tempo de CPU para o programa que está na frente (o jogo).", "Gemini", false, null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\PriorityControl", "Win32PrioritySeparation", "DWord", "38", false), null, ENE);
@@ -100,9 +100,9 @@ namespace REIOtimizador
                 id => Core.SetReg(id, "HKLM", @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\D3D Shader Cache", "Autorun", "DWord", "0", false), null, GPU);
             Add("nvidiaperfil", "NVIDIA: painel e Profile Inspector", "Painel NVIDIA no máximo desempenho (energia, baixa latência, cache ilimitado, filtragem de textura em desempenho, maior taxa de atualização, memória sem o estado P2) e o NVIDIA Profile Inspector instalado com esse perfil.", "Claude", false,
                 an.Nvidia ? null : "só para placas NVIDIA", id => NvidiaExtra.PerfilDesempenho(id, an), null, GPU);
-            Add("nvidiadlss", "NVIDIA: DLSS mais novo em todo jogo", "Todo jogo com DLSS passa a usar a versão mais nova que o driver tem e o modelo transformer: imagem mais nítida, então dá para usar um modo de DLSS mais rápido (mais FPS) sem perder qualidade.", "Claude", false,
+            Add("nvidiadlss", "NVIDIA: DLSS mais novo", "Todo jogo com DLSS passa a usar a versão mais nova que o driver tem e o modelo transformer: imagem mais nítida, então dá para usar um modo de DLSS mais rápido (mais FPS) sem perder qualidade.", "Claude", false,
                 !an.Nvidia ? "só para placas NVIDIA" : !NvidiaExtra.Rtx(an) ? "só para placas RTX (as GTX não têm DLSS)" : null, id => NvidiaExtra.Dlss(id, an), null, GPU);
-            Add("nvidia", "NVIDIA: Low Latency Ultra e cache", "Modo de baixa latência Ultra (menos atraso em jogos sem NVIDIA Reflex) e cache de shaders sem limite.", "Gemini", false, an.Nvidia ? null : "só para placas NVIDIA", Otim.Nvidia, null, GPU);
+            Add("nvidia", "NVIDIA: Low Latency Ultra", "Modo de baixa latência Ultra (menos atraso em jogos sem NVIDIA Reflex) e cache de shaders sem limite.", "Gemini", false, an.Nvidia ? null : "só para placas NVIDIA", Otim.Nvidia, null, GPU);
             Add("nvidiamax", "NVIDIA: desempenho máximo", "Gerenciamento de energia da placa em 'Preferir desempenho máximo'.", "Claude", false, !an.Nvidia ? "só para placas NVIDIA" : an.Notebook ? "em notebook deixa a placa sempre em clock alto e acaba com a bateria" : null, Otim.NvidiaMax, null, GPU);
             string motivoAb = Afterburner.Motivo(an);
             Add("afterburner", "MSI Afterburner configurado", "Instala o Afterburner se faltar, abre com o Windows minimizado e sobe o limite de energia até onde a placa aceita (menos nas 4090/5090).", "Gabriel", false,
@@ -128,14 +128,14 @@ namespace REIOtimizador
             Add("amdulps", "AMD sem ULPS", "Tira a economia profunda da placa AMD, que causa travadinhas e tela preta ao sair do descanso.", "Claude", true,
                 !an.Amd ? "só para placas AMD" : an.Notebook ? "em notebook deixa a placa de vídeo sempre ligada" : Otim.ChavesUlps().Count == 0 ? "o driver AMD deste PC não usa ULPS" : null, Otim.AmdUlps, null, GPU);
             Add("jogosconhecidos", "Jogos conhecidos turbinados", "CS2, GTA V, Valorant, Fortnite, LoL, Apex e outros: prioridade alta e QoS de rede.", "Claude", false, null, Otim.JogosConhecidos, null, GPU);
-            Add("configjogos", "Configs de desempenho nos jogos", "Fortnite (modo Desempenho), Apex, Minecraft, GTA V, Rocket League, Marvel Rivals e Deadlock: tira o que mais pesa e quase não se vê (sombras pesadas, desfoque, V-Sync). O original de cada jogo fica guardado.", "Claude", false, null,
+            Add("configjogos", "Configs leves nos jogos", "Fortnite (modo Desempenho), Apex, Minecraft, GTA V, Rocket League, Marvel Rivals e Deadlock: tira o que mais pesa e quase não se vê (sombras pesadas, desfoque, V-Sync). O original de cada jogo fica guardado.", "Claude", false, null,
                 id => ConfigJogos.Aplicar(id, an), null, GPU);
             Add("cs2cfg", "CS2: config competitiva", "Aplica o autoexec competitivo do Gabriel (o original fica guardado).", "Gabriel", false, Otim.TemCS2() ? null : "CS2 não está instalado", Otim.ConfigCS2, null, GPU);
             Add("jogo", "Otimizar um jogo específico", "Escolha o .exe: prioridade alta, fora do núcleo da GPU, QoS de rede e pausa do HWiNFO.", "Claude", false, null, Otim.Jogo, null, GPU);
 
             // ---- Rede ----
             Add("rede", "Placa de rede sem economia", "Rede com fio sem moderação de interrupção nem economia de energia; TCP enxuto.", "Gemini", true, an.EthernetAtiva ? null : "sem cabo de rede conectado", Otim.Rede, null, RED);
-            Add("entregaotim", "Atualizações sem usar sua internet", "O Windows para de enviar atualizações a outros PCs pela sua internet (upload no jogo).", "Claude", false, null,
+            Add("entregaotim", "Update sem usar sua internet", "O Windows para de enviar atualizações a outros PCs pela sua internet (upload no jogo).", "Claude", false, null,
                 id => Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", "DODownloadMode", "DWord", "0", false), null, RED);
             Add("ndu", "Sem monitor de uso de dados", "Desliga o serviço que conta os dados de cada app (conhecido por vazar memória). A tela de uso de dados para de contar.", "Claude", true, null,
                 id => Core.SetServico(id, "Ndu", 4), null, RED);
@@ -225,7 +225,7 @@ namespace REIOtimizador
                 Core.SetServico(id, "Fax", 4); Core.SetServico(id, "lfsvc", 4); Core.SetServico(id, "WpcMonSvc", 4);
                 Core.SetServico(id, "wisvc", 4); Core.SetServico(id, "PcaSvc", 4);
             }, null, SIS);
-            Add("telemetria2", "Sem anúncios nem apps de fundo", "Desliga sugestões, apps em segundo plano e a busca na web do Menu Iniciar.", "Claude", false, null, id =>
+            Add("telemetria2", "Sem apps de fundo", "Desliga sugestões, apps em segundo plano e a busca na web do Menu Iniciar.", "Claude", false, null, id =>
             {
                 string cd = @"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
                 foreach (var n in new[] { "SubscribedContent-338388Enabled", "SubscribedContent-338389Enabled", "SubscribedContent-310093Enabled", "SubscribedContent-338393Enabled", "SilentInstalledAppsEnabled", "SystemPaneSuggestionsEnabled", "SoftLandingEnabled", "RotatingLockScreenOverlayEnabled" })
@@ -348,7 +348,7 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKLM", POL + @"\AppCompat", "DisableUAR", "DWord", "1", false);
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\SQMClient\Windows", "CEIPEnable", "DWord", "0", false);
             }, null, PRIV);
-            Add("vozonline", "Sem reconhecimento de voz online", "Sua voz não é mais enviada para a Microsoft (o ditado online para; o comando de voz local continua).", "Claude", false, null,
+            Add("vozonline", "Sem voz online", "Sua voz não é mais enviada para a Microsoft (o ditado online para; o comando de voz local continua).", "Claude", false, null,
                 id => Core.SetReg(id, "HKCU", @"Software\Microsoft\Speech_OneCore\Settings\OnlineSpeechPrivacy", "HasAccepted", "DWord", "0", false), null, PRIV);
             Add("buscanuvem", "Busca sem nuvem e destaques", "A busca do Windows mostra só o que está no PC: sem destaques do dia nem resultados da conta online.", "Claude", false, null, id =>
             {
