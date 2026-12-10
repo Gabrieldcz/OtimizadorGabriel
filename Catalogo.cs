@@ -234,6 +234,10 @@ namespace REIOtimizador
             Add("paginacao", "Memória virtual ligada", "Quando a memória virtual foi desligada (dica antiga de \"otimização\"), jogos grandes fecham sozinhos ao encher a RAM. Volta para o tamanho automático do Windows.", "Claude", true,
                 !Extras.PaginacaoDesligada() ? "a memória virtual já está ligada neste PC" : null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management", "PagingFiles", "MultiString", @"?:\pagefile.sys", true), null, SIS);
+            object trim = Ler(Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Control\FileSystem", "DisableDeleteNotification");
+            Add("trim", "SSD com TRIM ligado", "Liga o TRIM quando ele foi desligado: sem ele o SSD fica mais lento com o tempo e se desgasta mais.", "Claude", false,
+                !an.DiscoSsd ? "sem SSD neste PC" : !(trim is int && (int)trim != 0) ? "o TRIM já está ligado" : null,
+                id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\FileSystem", "DisableDeleteNotification", "DWord", "0", false), null, SIS);
             Add("ultimoacesso", "Sem registrar último acesso", "O disco para de gravar a data de cada arquivo lido: menos escrita, mais rápido em HD.", "Claude", true,
                 ultimoDesligado ? "já está desligado neste PC" : null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\FileSystem", "NtfsDisableLastAccessUpdate", "DWord", "2147483649", true), null, SIS);
