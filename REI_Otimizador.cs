@@ -495,6 +495,7 @@ $o.discord = Test-Path ""$env:APPDATA\discord\settings.json""
 $hw = Get-Process HWiNFO64 -ErrorAction SilentlyContinue | Select-Object -First 1
 $o.hwinfo = if ($hw -and $hw.Path) { $hw.Path } elseif (Test-Path 'C:\Program Files\HWiNFO64\HWiNFO64.exe') { 'C:\Program Files\HWiNFO64\HWiNFO64.exe' } else { '' }
 $o.steam = T { [string](Get-ItemProperty HKCU:\Software\Valve\Steam -ErrorAction Stop).SteamPath } ''
+$o.erroDispositivos = @(T { Get-CimInstance Win32_PnPEntity -ErrorAction Stop | Where-Object { $_.Name -match 'NVIDIA Platform Controllers and Framework|Dynamic Tuning' -and $_.ConfigManagerErrorCode -ne 0 } | ForEach-Object { [string]$_.Name } } @())
 $o.rebar = T { if ([string]$o.gpuPnp -match 'VEN_10DE' -and (Get-Command nvidia-smi -ErrorAction Stop)) { $q = (nvidia-smi -q -d MEMORY) -join ""`n""; $mt = [regex]::Match($q, 'BAR1 Memory Usage\s+Total\s*:\s*(\d+)'); if ($mt.Success) { $mt.Groups[1].Value } else { '' } } else { '' } } ''
 '<<<JSON'
 $o | ConvertTo-Json -Depth 4 -Compress
@@ -562,6 +563,9 @@ $o | ConvertTo-Json -Depth 4 -Compress
                 else if ((a.Nvidia || a.Amd) && a.Gpus >= 2 && cls == "0302")
                     a.Recomendacoes.Add("Este notebook não tem MUX: a tela interna sempre passa pela placa integrada. Para tirar esse atraso, ligue um monitor externo na saída ligada à placa dedicada (veja no manual qual HDMI/USB-C é).");
                 if (a.Nvidia) a.Recomendacoes.Add("Notebook NVIDIA: no NVIDIA App deixe o Battery Boost e o Whisper Mode desligados (eles travam o FPS).");
+                // NVIDIA: sem o Dynamic Boost (dispositivo NVPCF) "o desempenho pode cair"; Intel: o DTT nunca deve ficar desligado ou com erro
+                foreach (var dev in L("erroDispositivos"))
+                    a.Recomendacoes.Add(dev + " está com erro no Gerenciador de Dispositivos: " + (Regex.IsMatch(dev, "(?i)NVIDIA") ? "sem ele o Dynamic Boost não passa energia da CPU para a placa de vídeo e o FPS cai." : "sem ele o notebook não controla direito a temperatura e a potência da CPU.") + " Reinstale o driver do chipset/placa pelo site do fabricante do notebook.");
                 if (psOk && ps2.ACLineStatus == 0) a.Recomendacoes.Add("O notebook está na BATERIA agora: a CPU e a placa de vídeo rodam com o freio puxado. Ligue na tomada antes de jogar ou de testar.");
             }
             // Microsoft: com a Economia de energia ligada, o Windows não deixa trocar o modo de energia e segura a CPU
