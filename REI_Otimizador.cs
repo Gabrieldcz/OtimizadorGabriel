@@ -566,7 +566,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
                     a.Recomendacoes.Add("Este notebook não tem MUX: a tela interna sempre passa pela placa integrada. Para tirar esse atraso, ligue um monitor externo na saída ligada à placa dedicada (veja no manual qual HDMI/USB-C é).");
                 if (a.Nvidia) a.Recomendacoes.Add("Notebook NVIDIA: no NVIDIA App deixe o Battery Boost e o Whisper Mode desligados (eles travam o FPS).");
                 // NVIDIA: sem o Dynamic Boost (dispositivo NVPCF) "o desempenho pode cair"; Intel: o DTT nunca deve ficar desligado ou com erro
-                foreach (var dev in L("erroDispositivos"))
+                foreach (var dev in L("erroDispositivos").Distinct())
                     a.Recomendacoes.Add(dev + " está com erro no Gerenciador de Dispositivos: " + (Regex.IsMatch(dev, "(?i)NVIDIA") ? "sem ele o Dynamic Boost não passa energia da CPU para a placa de vídeo e o FPS cai." : "sem ele o notebook não controla direito a temperatura e a potência da CPU.") + " Reinstale o driver do chipset/placa pelo site do fabricante do notebook.");
                 if (psOk && ps2.ACLineStatus == 0) a.Recomendacoes.Add("O notebook está na BATERIA agora: a CPU e a placa de vídeo rodam com o freio puxado. Ligue na tomada antes de jogar ou de testar.");
             }
@@ -579,7 +579,8 @@ $o | ConvertTo-Json -Depth 4 -Compress
                 {
                     var fl = Regex.Match(Core.Run(Core.Tool("REI_NvDrs.exe"), "get 0x10835002", 15000) ?? "", @"0x10835002=0x([0-9A-Fa-f]+)");
                     int lim = fl.Success ? Convert.ToInt32(fl.Groups[1].Value, 16) : 0;
-                    if (lim > 0 && lim < 1000) a.Recomendacoes.Add("O driver NVIDIA está limitando TODOS os jogos a " + lim + " FPS (Taxa máxima de quadros no perfil global). Se não foi você, tire esse limite no Painel de Controle NVIDIA ou no NVIDIA App.");
+                    bool doApp = Core.Backup.Any(m => m.Item == "gsync" && m.Nome == "0x10835002"); // o limite do item G-SYNC é de propósito
+                    if (lim > 0 && lim < 1000 && !doApp) a.Recomendacoes.Add("O driver NVIDIA está limitando TODOS os jogos a " + lim + " FPS (Taxa máxima de quadros no perfil global). Se não foi você, tire esse limite no Painel de Controle NVIDIA ou no NVIDIA App.");
                 }
                 catch { }
             // PC fraco: pouca RAM, sem SSD, poucos núcleos, ou só gráficos integrados (Intel HD/UHD/Iris, Vega, Radeon Graphics)
@@ -587,7 +588,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
             // AMD: APU é "Radeon(TM) Graphics", "Radeon 780M/890M/8060S Graphics" ou "(RX) Vega 8/11 Graphics"; placa tem RX, Pro, VII, R9 ou HD 4 dígitos.
             string gn = a.GpuNome ?? "";
             bool gpuIntegrada = !a.Nvidia && ((Regex.IsMatch(gn, @"(?i)Intel|UHD Graphics|HD Graphics|Iris") && !Regex.IsMatch(gn, @"(?i)\bArc\b.*\b[AB]\d{3}"))
-                || Regex.IsMatch(gn, @"(?i)Vega \d+ Graphics") || (Regex.IsMatch(gn, @"(?i)Vega\b|Radeon") && !Regex.IsMatch(gn, @"(?i)\bRX\b|\bPro\b|\bVII\b|\bR9\b|\bHD \d{4}\b")));
+                || Regex.IsMatch(gn, @"(?i)Vega \d+ Graphics") || (Regex.IsMatch(gn, @"(?i)Vega\b|Radeon") && !Regex.IsMatch(gn, @"(?i)\bRX\b|Pro\b|\bVII\b|\bR[579] \d{3}|\bHD \d{4}\b|Radeon(\(TM\))? \d{3}(?![0-9MS])")));
             // canal único em integrada: o vídeo usa a RAM do sistema, então cai quase pela metade (medido: +79% a +83% de FPS com canal duplo numa APU).
             // A Intel muda até o nome: Iris Xe em canal único aparece como "UHD Graphics"; Core Ultra H sem 16 GB em canal duplo aparece como "Intel Graphics".
             if (gpuIntegrada && a.Notebook && (I("ramPentes") == 1
@@ -599,7 +600,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
             {
                 long jan = Extras.MaiorJanelaMiB(S("gpuPdo"));
                 Core.Log("Maior janela de memória da placa de vídeo: " + (jan > 0 ? jan + " MiB" : "não lida"));
-                if (jan > 0 && jan <= 256)
+                if (jan > 0 && jan <= 256 && !AmdExtra.Antiga(a)) // RX 400/500/Vega não têm ReBAR
                     a.Recomendacoes.Add("Resizable BAR DESLIGADO (a placa de vídeo só mostra " + jan + " MB de memória ao processador). Ligue 'Above 4G Decoding' e 'Re-Size BAR' na BIOS, com o CSM desligado."
                         + (Regex.IsMatch(gn, @"(?i)\bArc\b") ? " Na Intel Arc isso é obrigatório: a Intel diz que sem ReBAR ela perde desempenho em todos os jogos." : ""));
             }
@@ -706,7 +707,9 @@ $o | ConvertTo-Json -Depth 4 -Compress
             if (Cs2Bench.EhCs2(exePath))
             {
                 var auto = Cs2Bench.Medir(fase, etapa, aviso);
-                if (auto != null) return auto;
+                if (auto != null || Cancelado) return auto ?? new Dictionary<string, double>();
+                aviso("O teste automático do CS2 não deu certo (o motivo está no registro). Segue no modo F10: atenção, ANTES e DEPOIS só se comparam se os dois forem do mesmo jeito.");
+                Thread.Sleep(8000);
             }
             for (int rod = 1; rod <= 2 && !Cancelado; rod++)
             {
@@ -730,6 +733,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
             aviso("");
             var res = new Dictionary<string, double>();
             foreach (var kv in acc) { res[kv.Key] = kv.Value.Average(); res[kv.Key + "__r"] = kv.Value.Max() - kv.Value.Min(); }
+            if (res.Count > 0 && Cs2Bench.EhCs2(exePath)) res["auto_cs2"] = 0; // medido com F10: não se compara com o automático
             return res;
         }
     }
