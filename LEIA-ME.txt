@@ -2,14 +2,29 @@
 Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
 Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
-Versão 4.9: cada otimização tem um interruptor (igual ao do Windows 11):
-ligou, aplica na hora; desligou, volta só aquela. 98 otimizações e
+Versão 5.0: cada otimização tem um interruptor (igual ao do Windows 11):
+ligou, aplica na hora; desligou, volta só aquela. 99 otimizações e
 8 limpezas em
 8 categorias no menu da esquerda: Energia & CPU, GPU & Jogos, Rede,
 Periféricos (mouse, teclado, áudio, USB), Interface, Sistema,
 Privacidade e Limpeza.
 Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
 Máximo e Completa com teste (mede antes, aplica e mede depois).
+
+Novidades da 5.0 (8 horas de testes no PC de verdade):
+- Teste de desempenho: o botão "Usar o CS2 (mede sozinho)" abre o jogo,
+  entra num mapa com bots, prende a câmera no mesmo lugar e mede sozinho
+  (sem F10). Mostra também se quem limita o FPS é o processador ou a
+  placa de vídeo.
+- Novo: "NVIDIA: G-SYNC no ponto certo" (só aparece com monitor G-SYNC).
+- Resizable BAR conferido também em placas AMD e Intel Arc.
+- Notebook: avisa bateria, Economia de energia na tomada, Dynamic Boost
+  ou Intel DTT com erro, MUX e memória em canal único.
+- NVIDIA: otimização encadeada no automático (forçada ligada piorou os
+  mínimos no CS2); "desempenho máximo" saiu do Recomendado.
+- Medido no CS2: plano de energia do app +10% de FPS contra o
+  Equilibrado, Game DVR desligado +3%, prioridade do jogo deixa os
+  quadros mais estáveis.
 
 Novidades da 4.9 (20 funções novas):
 - Energia: o PC não liga mais sozinho de madrugada para a manutenção.

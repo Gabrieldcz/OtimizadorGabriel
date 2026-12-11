@@ -2,7 +2,23 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
-## Versão 4.9
+## Versão 5.0
+
+Rodada de 8 horas de pesquisa e testes A/B num PC real (Ryzen 7 5700X + RTX 5070). Cada teste no CS2 usa a mesma cena (Mirage, câmera presa, 10 bots) na ordem A B B A B A A B. O ganho só conta acima do ruído e com todos os pares na mesma direção.
+
+- **Teste de FPS automático no CS2**: no Teste de desempenho, "Usar o CS2 (mede sozinho)" abre o jogo, entra no mapa com bots, prende a câmera e mede 3 trechos de 25 s, sem F10. Também mede o uso da placa de vídeo e diz quem limita o FPS: o processador ou a placa.
+- **Novo item "NVIDIA: G-SYNC no ponto certo"**: V-Sync no driver + limite 3 FPS abaixo do Hz, só quando o monitor tem G-SYNC/VRR.
+- **Resizable BAR em qualquer placa**: AMD e Intel Arc agora também são conferidas (antes era só NVIDIA).
+- **Notebook**: avisos de bateria, Economia de energia ligada na tomada, Dynamic Boost (NVIDIA) ou Intel DTT com erro, MUX/Advanced Optimus e memória em canal único com vídeo integrado.
+- **Vídeo integrado reconhecido direito**: Core Ultra, Arc 140V, Radeon 780M/890M/8060S e Ryzen com "RX Vega 11 Graphics".
+- **NVIDIA**: otimização encadeada no automático (forçada ligada piorou o 1% low em 3,9%); "desempenho máximo" saiu do Recomendado (piorou o 0,1% low em 9%); aviso de limite de FPS global esquecido.
+- **Plano de energia**: preferência de energia e teto também nos núcleos de desempenho (Intel híbrido); Intel Arc sem forçar a economia do PCIe desligada.
+- **Afterburner**: sensores no máximo 1 vez por segundo e sem a checagem de acessibilidade.
+- **VRR do Windows** liberado desde o Windows 10 1903.
+- **Confirmado no teste**: plano do app +10% de FPS contra o Equilibrado, núcleos acordados +4%, Game DVR desligado +3%, prioridade do jogo (GameTuner) P99 3,8% melhor, overclock +10–11% na placa (no CS2 deste PC quem limita é o processador). Neutros: Modo de Jogo, tela cheia exclusiva forçada, timer de 0,5 ms com FPS livre, Power Throttling no PC de mesa, filtragem de textura em desempenho.
+- **Revisão do código novo**: o teste do CS2 tira o limite de FPS do driver só durante a medição e devolve depois, guarda o fps_max da pessoa, abre a Steam sem administrador e avisa quando ANTES e DEPOIS foram medidos de jeitos diferentes.
+
+### Versão 4.9
 
 - **20 funções novas**, cada uma conferindo antes se serve para o PC: PC sem acordar de madrugada, memória virtual e TRIM ligados de volta quando foram desligados, Defender com varredura em prioridade baixa, indexação que espera o jogo, sem reabrir programas ao ligar, DNS só pela rede certa (opcional), Alt+Shift sem trocar o teclado no jogo, sem janela ao ligar pen drive, Alt+Tab só com janelas, Chrome e Brave sem rodar escondidos, Edge sem barra lateral e propagandas, Explorador sem recentes e nuvem (opcional), sem dicas online, mapas sem baixar sozinhos, Office sem telemetria e 4 limpezas (atualizações compartilhadas, despejos de memória, instaladores de driver e logs antigos).
 - **Autoteste opção por opção**: cada função é ligada sozinha, conferida e desfeita antes do teste com todas juntas.
@@ -144,7 +160,9 @@ Fonte em C# 5 / .NET Framework 4.8 (já vem no Windows 10/11):
 | `Debloat.cs` | apps que vêm com o Windows (lista e remoção) |
 | `Inicializacao.cs` | programas que abrem com o Windows (lista e liga/desliga) |
 | `Sensores.cs` | uso de CPU, RAM e GPU ao vivo |
-| `Extras.cs` | detecções e limpezas das funções novas da 4.9 |
+| `Extras.cs` | detecções e limpezas das funções novas da 4.9 e leitura do Resizable BAR |
+| `Cs2Bench.cs` | teste de FPS automático no CS2 (console de rede + REI_FrameCap) |
+| `UsoGpu.cs` | uso da placa de vídeo pelo contador do Windows (qualquer marca) |
 | `Componentes.cs` | botões, cartões, interruptores, gráficos, medidor, avisos e menu desenhados à mão no tema escuro |
 | `tools/*.cpp` | ferramentas de medição em C++, embutidas no executável |
 
