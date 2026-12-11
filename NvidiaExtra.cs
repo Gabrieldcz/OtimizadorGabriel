@@ -178,7 +178,6 @@ namespace REIOtimizador
         // IDs do NvApiDriverSettings.h oficial da NVIDIA (e o CUDA P2 do Profile Inspector)
         public static readonly string[][] PERFIL =
         {
-            new[] { "0x1057EB71", "0x1",        "Gerenciamento de energia: preferir desempenho máximo" },
             new[] { "0x007BA09E", "0x1",        "Modo de baixa latência: ligado (1 quadro na fila)" },
             new[] { "0x10835000", "0x1",        "Modo de baixa latência: Ultra (o driver entrega o quadro na hora certa, em DX9/DX11)" },
             new[] { "0x0005F543", "0x2",        "Modo de baixa latência: Ultra no painel NVIDIA" },
@@ -211,7 +210,8 @@ namespace REIOtimizador
             AplicarDrs(id, itens);
         }
 
-        static IEnumerable<string[]> PerfilPara(Analise an) { return PERFIL.Where(x => !(an.Notebook && x[0] == "0x1057EB71")); }
+        // "preferir desempenho máximo" saiu do perfil: medido no CS2 (11/12/2026), não muda o FPS médio e piora o 0,1% low em ~9% (item nvidiamax, opcional)
+        static IEnumerable<string[]> PerfilPara(Analise an) { return PERFIL; }
 
         // grava opções no perfil global do driver, guardando o valor de antes de cada uma (o Guardião reaplica no logon)
         public static void AplicarDrs(string id, List<string[]> itens)
