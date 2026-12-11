@@ -72,7 +72,7 @@ namespace REIOtimizador
             Console2 nc = null;
             try
             {
-                aviso("TESTE DO CS2 (" + fase + "): o app vai abrir o CS2 sozinho num mapa com bots e medir 3 trechos de 25 s. Não mexa no PC até ele fechar o jogo (uns 3 minutos).");
+                aviso("TESTE DO CS2 (" + fase + "): o app vai abrir o CS2 sozinho num mapa com bots e medir 3 trechos de 25 s. Se a Steam perguntar sobre as opções de inicialização, confirme. Depois não mexa no PC até ele fechar o jogo (uns 4 minutos).");
                 etapa("Abrindo o CS2 pela Steam (" + fase + ")…");
                 Process.Start(new ProcessStartInfo(steam, "-applaunch 730 -insecure -novid -netconport " + PORTA + " +engine_no_focus_sleep 0 +fps_max 0 +map de_mirage") { UseShellExecute = false });
                 nc = new Console2();
