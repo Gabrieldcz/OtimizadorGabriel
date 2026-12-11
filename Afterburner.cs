@@ -218,6 +218,12 @@ namespace REIOtimizador
             Ini(id, geral, "Settings", "StartWithWindows", "1");
             Ini(id, geral, "Settings", "StartMinimized", "1");
             Ini(id, geral, "Settings", "RestoreAfterSuspendedMode", "1"); // volta o overclock depois de suspender/hibernar
+            // leitura de sensores custa CPU a cada ciclo (Unwinder: custo = tempo de leitura / período); abaixo de 1 s só pesa no jogo
+            int poll;
+            if (int.TryParse(LerIni(geral, "Settings", "HwPollPeriod"), out poll) && poll < 1000) Ini(id, geral, "Settings", "HwPollPeriod", "1000");
+            // ReadMe do Afterburner: a checagem de acessibilidade usa uma API da AMD que dá engasgos periódicos nos jogos
+            int acc;
+            if (int.TryParse(LerIni(geral, "Settings", "AccessibilityCheckingPeriod"), out acc) && acc != 0) Ini(id, geral, "Settings", "AccessibilityCheckingPeriod", "0");
             if (CultureInfo.InstalledUICulture.TwoLetterISOLanguageName == "pt") Ini(id, geral, "Settings", "Language", "PTBR");
             if (File.Exists(Path.Combine(pasta, @"Skins\MSIWin11Dark.usf"))) Ini(id, geral, "Settings", "Skin", "MSIWin11Dark.usf");
             // abre com o Windows com permissão de administrador (o próprio Afterburner usa uma tarefa com esse nome)
