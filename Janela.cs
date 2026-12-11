@@ -38,7 +38,7 @@ namespace REIOtimizador
         PainelNivel nivel; Grafico gCpu, gRam, gGpu;
         Bloco bRecomendado, bJogos, bMaximo, bCompleta;
         // teste
-        Cartao cComo, cRes; TextBox txtJogo; Botao btnEscolher, btnLimparJogo, btnAntes, btnDepois, btnCancelar, btnCs2; Label lblComo, lblJogo, lblAviso; ListView lvRes;
+        Cartao cComo, cRes; TextBox txtJogo; Botao btnEscolher, btnLimparJogo, btnAntes, btnDepois, btnCancelar, btnCs2; string cs2Exe; Label lblComo, lblJogo, lblAviso; ListView lvRes;
         // backup e registro
         Cartao cBackup; Label lblBackup; Botao btnDesfazerTudo, btnPasta, btnPonto, btnRelatorio; TextBox txtLog;
 
@@ -789,7 +789,7 @@ namespace REIOtimizador
             btnEscolher.Click += (s, e) => { var x = EscolherExe("Escolha o .exe do jogo para o teste"); if (x != null) txtJogo.Text = x; };
             btnLimparJogo.Click += (s, e) => txtJogo.Text = "";
             btnCs2 = new Botao("Usar o CS2 (mede sozinho)", EstiloBotao.Secundario) { Size = new Size(Tema.P(230), Tema.P(38)), Visible = false };
-            btnCs2.Click += (s, e) => { var x = Cs2Bench.Exe(); if (x != null) txtJogo.Text = x; };
+            btnCs2.Click += (s, e) => { if (!string.IsNullOrEmpty(cs2Exe)) txtJogo.Text = cs2Exe; };
             btnAntes.Click += (s, e) => Medir(true);
             btnDepois.Click += (s, e) => Medir(false);
             cComo.Controls.AddRange(new Control[] { lblComo, lblJogo, txtJogo, btnEscolher, btnLimparJogo, btnAntes, btnDepois, btnCs2 });
@@ -847,7 +847,8 @@ namespace REIOtimizador
             btnDepois.Location = new Point(cComo.Width - Tema.P(16) - btnDepois.Width, Tema.P(166));
             btnAntes.Location = new Point(btnDepois.Left - Tema.P(10) - btnAntes.Width, Tema.P(166));
             btnCs2.Location = new Point(Tema.P(16), Tema.P(166));
-            if (!btnCs2.Visible && Otim.An != null) { string cs = null; try { cs = Cs2Bench.Exe(); } catch { } btnCs2.Visible = cs != null && btnAntes.Left - Tema.P(26) > btnCs2.Width; }
+            if (cs2Exe == null && Otim.An != null) { try { cs2Exe = Cs2Bench.Exe() ?? ""; } catch { cs2Exe = ""; } } // procura uma vez só
+            btnCs2.Visible = !string.IsNullOrEmpty(cs2Exe) && btnAntes.Left - Tema.P(26) > btnCs2.Width;
             y += cComo.Height + Tema.P(14);
             if (lblAviso.Visible) { lblAviso.SetBounds(x0, y, w, Tema.P(70)); y += lblAviso.Height + Tema.P(14); }
             cRes.SetBounds(x0, y, w, Math.Max(Tema.P(120), p.ClientSize.Height - p.Padding.Bottom - y));
@@ -1006,6 +1007,9 @@ namespace REIOtimizador
         {
             lvRes.BeginUpdate(); lvRes.Items.Clear();
             Linhas("JOGO: " + (est.JogoExe == null ? "" : Path.GetFileName(est.JogoExe)), MetJogo, est.JogoAntes, est.JogoDepois);
+            double ma, md;
+            if (est.JogoAntes != null && est.JogoDepois != null && est.JogoAntes.TryGetValue("auto_cs2", out ma) && est.JogoDepois.TryGetValue("auto_cs2", out md) && ma != md)
+                lvRes.Items.Add(new ListViewItem(new[] { "   Atenção: ANTES e DEPOIS do jogo foram medidos de jeitos diferentes (automático x F10); o ganho do jogo não vale", "", "", "" }) { ForeColor = Tema.Vermelho });
             // quem limita o FPS: com a placa de vídeo folgada, o processador é o gargalo (overclock da placa não muda nada nesse jogo)
             double uso; var ult = est.JogoDepois != null && est.JogoDepois.ContainsKey("gpu_uso_pct") ? est.JogoDepois : est.JogoAntes;
             if (ult != null && ult.TryGetValue("gpu_uso_pct", out uso) && !double.IsNaN(uso))
@@ -1096,6 +1100,11 @@ namespace REIOtimizador
                 est = Core.CarregarEstado();
                 Core.CarregarBackup();
                 Otim.Est = est;
+                // 5.0: o perfil NVIDIA não inclui mais "preferir desempenho máximo" (no CS2 piorou o 0,1% low em 9%).
+                // Quem ativou o perfil numa versão antiga ainda tinha esse valor no backup, e o guardião o reaplicava: volta ao original.
+                if (!Core.Simular && !est.Ativos.Contains("nvidiamax"))
+                    foreach (var m in Core.Backup.Where(x => x.Tipo == "drs" && x.Item == "nvidiaperfil" && x.Nome == "0x1057EB71").ToList())
+                        if (Reverter.Desfazer(m)) { Core.Backup.Remove(m); Core.SalvarBackup(); Core.Log("Perfil NVIDIA: 'preferir desempenho máximo' voltou ao valor original (" + m.Antes + ")."); }
                 if (est.ReinicioPendente && est.BootRef != BootAtual()) { est.ReinicioPendente = false; Core.SalvarEstado(est); }
                 // backup da versão 3 (sem a lista de ativas): o que tem valor guardado está ligado
                 if (est.Ativos.Count == 0 && Core.Backup.Count > 0)
@@ -1356,7 +1365,7 @@ namespace REIOtimizador
             Action<string[][], Dictionary<string, double>, Dictionary<string, double>> L = (mets, a, d) =>
             {
                 if (a == null) return;
-                foreach (var m in mets) { double va, vd; if (a.TryGetValue(m[1], out va) && d != null && d.TryGetValue(m[1], out vd)) sb.AppendLine(string.Format("  {0,-32} {1,10:F2} -> {2,10:F2}   {3}", m[0], va, vd, Ganho(va, vd, m[2] == "1", Ruido(a, d, m[1])))); }
+                foreach (var m in mets) { double va, vd; if (a.TryGetValue(m[1], out va) && d != null && d.TryGetValue(m[1], out vd)) sb.AppendLine(string.Format("  {0,-32} {1,10:F2} -> {2,10:F2}   {3}", m[0], va, vd, (m[2] == "2" ? "" : Ganho(va, vd, m[2] == "1", Ruido(a, d, m[1]))))); }
             };
             L(MetJogo, est.JogoAntes, est.JogoDepois); L(MetSis, est.SistemaAntes, est.SistemaDepois);
             sb.AppendLine("  (≈ ... (ruído) = diferença menor que a variação entre repetições do mesmo teste: não conta como ganho)");
