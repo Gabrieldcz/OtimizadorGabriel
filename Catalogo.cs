@@ -47,7 +47,7 @@ namespace REIOtimizador
             // o chipset vem antes do plano de energia: o instalador da AMD pode trocar o plano ativo
             Add("chipsetamd", "AMD: chipset mais novo", "Para processador Ryzen: baixa do site da AMD o Chipset Software mais novo (plano de energia e drivers do processador, inclusive o do 3D V-Cache dos X3D), confere a assinatura e instala sozinho.", "Claude", true,
                 !System.Text.RegularExpressions.Regex.IsMatch(an.Cpu ?? "", @"(?i)\bAMD\b|Ryzen|Athlon|Threadripper") ? "só para processador AMD" : null, id => ChipsetAmd.Atualizar(id, an), null, ENE);
-            Add("energia", "Plano de energia máximo", "Cria e ativa um plano próprio: CPU sem estacionar núcleos, PCIe e USB sem economia.", "Gemini+Claude", false, null, Otim.PlanoEnergia, null, ENE);
+            Add("energia", "Plano de energia máximo", "Cria e ativa um plano próprio: CPU sem estacionar núcleos, PCIe e USB sem economia. No CS2: +10% de FPS contra o Equilibrado; núcleos acordados deram +4%.", "Gemini+Claude", false, null, Otim.PlanoEnergia, null, ENE);
             Add("modoenergia", "Modo de energia: máximo", "Coloca o 'Modo de energia' do Windows em Melhor desempenho. No notebook é ele que libera o turbo do processador e da placa.", "Claude", false,
                 !an.Notebook ? "no PC de mesa o plano de energia máximo já faz isso" : null, id => Jogos.ModoEnergia(id, an), null, ENE);
             Add("prioridade", "Prioridade para o app em foco", "Garante o modo 'Programas': o Windows dá mais tempo de CPU para o programa que está na frente (o jogo).", "Gemini", false, null,
@@ -84,7 +84,7 @@ namespace REIOtimizador
                 !an.Amd ? "só para placas AMD" : an.Notebook ? "em notebook a AMD recomenda o driver do fabricante do notebook" : AmdExtra.Antiga(an) ? "RX 400/500 e Vega usam um driver separado da AMD; baixe pelo site da AMD" : null,
                 id => AmdExtra.Driver(id, an), null, GPU);
             Add("graficos", "HAGS e Modo de Jogo", "Agendamento de GPU por hardware, otimização de jogos em janela e Modo de Jogo.", "Gemini", true, null, Otim.Graficos, null, GPU);
-            Add("gamedvr", "Sem gravação em segundo plano", "Desliga o Game DVR, que grava o jogo o tempo todo e custa FPS.", "Gemini", false, null, id =>
+            Add("gamedvr", "Sem gravação em segundo plano", "Desliga o Game DVR, que grava o jogo o tempo todo e custa FPS (no CS2, ligado custou cerca de 3%).", "Gemini", false, null, id =>
             {
                 Core.SetReg(id, "HKCU", @"System\GameConfigStore", "GameDVR_Enabled", "DWord", "0", false);
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", "DWord", "0", false);
@@ -131,7 +131,7 @@ namespace REIOtimizador
                 !an.Amd ? "só para placas AMD" : null, Otim.AmdTelemetria, null, GPU);
             Add("amdulps", "AMD sem ULPS", "Tira a economia profunda da placa AMD, que causa travadinhas e tela preta ao sair do descanso.", "Claude", true,
                 !an.Amd ? "só para placas AMD" : an.Notebook ? "em notebook deixa a placa de vídeo sempre ligada" : Otim.ChavesUlps().Count == 0 ? "o driver AMD deste PC não usa ULPS" : null, Otim.AmdUlps, null, GPU);
-            Add("jogosconhecidos", "Jogos conhecidos turbinados", "CS2, GTA V, Valorant, Fortnite, LoL, Apex e outros: prioridade alta e QoS de rede.", "Claude", false, null, Otim.JogosConhecidos, null, GPU);
+            Add("jogosconhecidos", "Jogos conhecidos turbinados", "CS2, GTA V, Valorant, Fortnite, LoL, Apex e outros: prioridade alta e QoS de rede. No CS2, tirar isso piorou o P99 em 3,8%.", "Claude", false, null, Otim.JogosConhecidos, null, GPU);
             Add("configjogos", "Configs leves nos jogos", "Fortnite (modo Desempenho), Apex, Minecraft, GTA V, Rocket League, Marvel Rivals e Deadlock: tira o que mais pesa e quase não se vê (sombras pesadas, desfoque, V-Sync). O original de cada jogo fica guardado.", "Claude", false, null,
                 id => ConfigJogos.Aplicar(id, an), null, GPU);
             Add("cs2cfg", "CS2: config competitiva", "Aplica o autoexec competitivo do Gabriel (o original fica guardado).", "Gabriel", false, Otim.TemCS2() ? null : "CS2 não está instalado", Otim.ConfigCS2, null, GPU);
