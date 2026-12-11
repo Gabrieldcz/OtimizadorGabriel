@@ -417,6 +417,23 @@ namespace REIOtimizador
         class POWERSTATUS { public byte ACLineStatus, BatteryFlag, BatteryLifePercent, SystemStatusFlag; public int BatteryLifeTime, BatteryFullLifeTime; }
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GetSystemPowerStatus([System.Runtime.InteropServices.In, System.Runtime.InteropServices.Out] POWERSTATUS p);
 
+        // classe PCI da placa ("0300" VGA, "0302" 3D controller) pelos CompatibleIDs do dispositivo; "" se não deu para ler
+        static string ClassePci(string pnp)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(pnp)) return "";
+                using (var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\" + pnp))
+                {
+                    var ids = k == null ? null : k.GetValue("CompatibleIDs") as string[];
+                    if (ids == null) return "";
+                    foreach (var id in ids) { var m = Regex.Match(id, @"(?i)PCI\\CC_(03\d\d)$"); if (m.Success) return m.Groups[1].Value; }
+                }
+            }
+            catch { }
+            return "";
+        }
+
         // completa o que o PowerShell não trouxe, lendo direto do Windows (funciona mesmo com o PowerShell bloqueado)
         static void AnaliseBasica(Dictionary<string, object> d)
         {
@@ -536,7 +553,14 @@ $o | ConvertTo-Json -Depth 4 -Compress
             if (a.Notebook)
             {
                 a.Recomendacoes.Add("Notebook: jogue na tomada. As otimizações de energia valem para quando está carregando.");
-                a.Recomendacoes.Add("Notebook: no app do fabricante (Armoury Crate, Legion Space/Vantage, Omen, MSI Center, Acer NitroSense) use o modo Turbo/Desempenho e, se existir, o modo 'só placa dedicada' (MUX / Ultimate / dGPU). Dá uns 5 a 10% de FPS.");
+                a.Recomendacoes.Add("Notebook: no app do fabricante (Armoury Crate, Legion Space/Vantage, Omen, MSI Center, Acer NitroSense) use o modo Turbo/Desempenho para jogar.");
+                // NVIDIA: placa "3D controller" (PCI classe 0302) não tem saída de vídeo, então não há MUX; "VGA" (0300) pode ter.
+                // No modo híbrido cada quadro é copiado para a integrada, o que custa desempenho e latência (NVIDIA, Advanced Optimus).
+                string cls = ClassePci(a.GpuPnp);
+                if ((a.Nvidia || a.Amd) && a.Gpus >= 2 && cls == "0300")
+                    a.Recomendacoes.Add("Seu notebook pode ter MUX: no app do fabricante (MSI Center > GPU, Armoury Crate > Ultimate, Legion > modo de GPU, Omen > só dedicada) escolha o modo 'só placa dedicada' para jogar na tomada. Sai a cópia de cada quadro pela placa integrada, que custa FPS e atraso.");
+                else if ((a.Nvidia || a.Amd) && a.Gpus >= 2 && cls == "0302")
+                    a.Recomendacoes.Add("Este notebook não tem MUX: a tela interna sempre passa pela placa integrada. Para tirar esse atraso, ligue um monitor externo na saída ligada à placa dedicada (veja no manual qual HDMI/USB-C é).");
                 if (a.Nvidia) a.Recomendacoes.Add("Notebook NVIDIA: no NVIDIA App deixe o Battery Boost e o Whisper Mode desligados (eles travam o FPS).");
                 if (psOk && ps2.ACLineStatus == 0) a.Recomendacoes.Add("O notebook está na BATERIA agora: a CPU e a placa de vídeo rodam com o freio puxado. Ligue na tomada antes de jogar ou de testar.");
             }
