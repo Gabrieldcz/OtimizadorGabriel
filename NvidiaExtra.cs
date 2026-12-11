@@ -210,6 +210,35 @@ namespace REIOtimizador
             AplicarDrs(id, itens);
         }
 
+        // G-SYNC/VRR ligado no monitor principal? (NvAPI_Disp_GetVRRInfo; null = não deu para saber)
+        static bool? vrr;
+        public static bool? VrrLigado()
+        {
+            if (vrr.HasValue) return vrr;
+            try
+            {
+                if (!File.Exists(Core.Tool("REI_NvDrs.exe"))) return null;
+                var m = Regex.Match(Core.Run(Core.Tool("REI_NvDrs.exe"), "vrr", 15000) ?? "", @"VRR enabled=(\d)");
+                if (m.Success) vrr = m.Groups[1].Value == "1";
+            }
+            catch { }
+            return vrr;
+        }
+
+        // Blur Busters (G-SYNC 101, medido com câmera): G-SYNC + V-Sync no driver + limite uns FPS abaixo do Hz = sem tearing e sem o atraso do V-Sync
+        public static void GSync(string id)
+        {
+            var mons = Tela.Listar();
+            string prim = System.Windows.Forms.Screen.PrimaryScreen.DeviceName;
+            var m = mons.FirstOrDefault(x => x.Device == prim) ?? mons.FirstOrDefault();
+            if (m == null || m.Atual < 60) throw new Exception("não deu para ler a taxa do monitor principal");
+            int lim = m.Atual - Math.Max(3, m.Atual / 40); // 60→57, 144→141, 240→234
+            Core.Log("   monitor principal a " + m.Atual + " Hz: limite do driver em " + lim + " FPS");
+            AplicarDrs(id, new List<string[]> {
+                new[] { "0x00A879CF", "0x47814940", "V-Sync no driver: ligado (com G-SYNC ele só segura o tearing, sem atraso)" },
+                new[] { "0x10835002", lim.ToString(), "Taxa máxima de quadros: " + lim + " FPS (o FPS fica sempre dentro do G-SYNC)" } });
+        }
+
         // "preferir desempenho máximo" saiu do perfil: medido no CS2 (11/12/2026), não muda o FPS médio e piora o 0,1% low em ~9% (item nvidiamax, opcional)
         static IEnumerable<string[]> PerfilPara(Analise an) { return PERFIL; }
 

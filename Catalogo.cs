@@ -113,6 +113,10 @@ namespace REIOtimizador
                 Afterburner.MotivoOc(an), id => Afterburner.Overclock(id, an), null, GPU);
             Add("hzmax", "Monitor na taxa máxima", "Coloca cada monitor na maior frequência que ele aceita (ex.: 144 Hz que estava em 60 Hz). É o maior ganho de fluidez que existe.", "Claude", false,
                 Tela.TemGanho() ? null : "os monitores já estão na taxa máxima", Tela.TaxaMaxima, null, GPU);
+            var gs = an.Nvidia ? NvidiaExtra.VrrLigado() : null;
+            Add("gsync", "NVIDIA: G-SYNC no ponto certo", "Com o G-SYNC ligado, põe o V-Sync no driver e limita o FPS 3 abaixo da taxa do monitor: imagem sem rasgos e sem o atraso do V-Sync (método medido com câmera pelo Blur Busters). Não aumenta o FPS; deixa o quadro mais estável.", "Claude", false,
+                !an.Nvidia ? "só para placas NVIDIA" : gs == null ? "não deu para confirmar se o G-SYNC está ligado" : gs == false ? "o G-SYNC não está ligado neste monitor (sem ele, o V-Sync forçado só atrasa)" : null,
+                NvidiaExtra.GSync, false, GPU);
             Add("gamebar", "Sem Game Bar", "Win+G e o botão Xbox do controle não abrem mais a Game Bar: menos coisa rodando no jogo.", "Claude", true,
                 System.Text.RegularExpressions.Regex.IsMatch(an.Cpu ?? "", @"(?i)(79|99)[05]0X3D") ? "Ryzen X3D de dois CCDs usa a Game Bar para mandar o jogo para os núcleos com cache" : null, id =>
             {

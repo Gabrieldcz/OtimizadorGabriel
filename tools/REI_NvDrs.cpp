@@ -36,8 +36,31 @@ static_assert(sizeof(NvSetting) == 12320, "layout NVDRS_SETTING_V1");
 static const uint32_t SETTING_VER = (uint32_t)sizeof(NvSetting) | (1u << 16);
 static const int NVAPI_SETTING_NOT_FOUND = -160;
 
+// NV_GET_VRR_INFO_V1 (nvapi.h): version + bits (0 VRREnabled, 1 VRRPossible, 2 VRRRequested, 3 IndicatorEnabled, 4 DisplayInVRRMode) + reservedEx[4]
+struct NvVrrInfo { uint32_t version; uint32_t bits; uint32_t reservedEx[4]; };
+typedef int (__cdecl* PrimId_t)(uint32_t*);
+typedef int (__cdecl* Vrr_t)(uint32_t, NvVrrInfo*);
+
+// "vrr": diz se o G-SYNC/VRR está ligado no monitor principal (IDs de nvapi_interface.h, repositório NVIDIA/nvapi)
+static int Vrr(QI_t qi) {
+    auto Init = (Init_t)qi(0x0150E828); auto Prim = (PrimId_t)qi(0x1E9D8A31); auto Get = (Vrr_t)qi(0xDF8FDA57);
+    if (!Init || !Prim || !Get) { printf("VRR ERRO funcoes NVAPI\n"); return 3; }
+    int r = Init(); if (r) { printf("VRR ERRO NvAPI_Initialize=%d\n", r); return 4; }
+    uint32_t disp = 0; if ((r = Prim(&disp))) { printf("VRR ERRO GetGDIPrimaryDisplayId=%d\n", r); return 4; }
+    NvVrrInfo v; memset(&v, 0, sizeof(v)); v.version = (uint32_t)sizeof(v) | (1u << 16);
+    if ((r = Get(disp, &v))) { printf("VRR ERRO GetVRRInfo=%d\n", r); return 4; }
+    printf("VRR enabled=%u possible=%u requested=%u inmode=%u\n", v.bits & 1, (v.bits >> 1) & 1, (v.bits >> 2) & 1, (v.bits >> 4) & 1);
+    return 0;
+}
+
 int main(int argc, char** argv) {
-    if (argc < 3) { fprintf(stderr, "uso: REI_NvDrs.exe get|ensure|reset ID[=valor] ...\n"); return 2; }
+    if (argc == 2 && strcmp(argv[1], "vrr") == 0) {
+        HMODULE hv = LoadLibraryW(L"nvapi64.dll");
+        auto q = hv ? (QI_t)GetProcAddress(hv, "nvapi_QueryInterface") : nullptr;
+        if (!q) { printf("VRR ERRO nvapi64.dll\n"); return 3; }
+        return Vrr(q);
+    }
+    if (argc < 3) { fprintf(stderr, "uso: REI_NvDrs.exe get|ensure|reset ID[=valor] ... | vrr\n"); return 2; }
     bool ensure = strcmp(argv[1], "ensure") == 0, reset = strcmp(argv[1], "reset") == 0;
     HMODULE h = LoadLibraryW(L"nvapi64.dll");
     if (!h) { printf("ERRO nvapi64.dll ausente\n"); return 3; }
