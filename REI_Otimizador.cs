@@ -582,10 +582,10 @@ $o | ConvertTo-Json -Depth 4 -Compress
                 catch { }
             // PC fraco: pouca RAM, sem SSD, poucos núcleos, ou só gráficos integrados (Intel HD/UHD/Iris, Vega, Radeon Graphics)
             // Intel: integrada é tudo menos as Arc de placa (A380/A770/B580...); o "Arc Graphics" do Core Ultra e o "Arc 140V" são integrados.
-            // AMD: APU é "Radeon(TM) Graphics", "Radeon 780M/890M/8060S Graphics" ou Vega; placa tem RX, Pro, VII, R9 ou HD 4 dígitos.
+            // AMD: APU é "Radeon(TM) Graphics", "Radeon 780M/890M/8060S Graphics" ou "(RX) Vega 8/11 Graphics"; placa tem RX, Pro, VII, R9 ou HD 4 dígitos.
             string gn = a.GpuNome ?? "";
             bool gpuIntegrada = !a.Nvidia && ((Regex.IsMatch(gn, @"(?i)Intel|UHD Graphics|HD Graphics|Iris") && !Regex.IsMatch(gn, @"(?i)\bArc\b.*\b[AB]\d{3}"))
-                || (Regex.IsMatch(gn, @"(?i)Vega\b|Radeon") && !Regex.IsMatch(gn, @"(?i)\bRX\b|\bPro\b|\bVII\b|\bR9\b|\bHD \d{4}\b")));
+                || Regex.IsMatch(gn, @"(?i)Vega \d+ Graphics") || (Regex.IsMatch(gn, @"(?i)Vega\b|Radeon") && !Regex.IsMatch(gn, @"(?i)\bRX\b|\bPro\b|\bVII\b|\bR9\b|\bHD \d{4}\b")));
             // canal único em integrada: o vídeo usa a RAM do sistema, então cai quase pela metade (medido: +79% a +83% de FPS com canal duplo numa APU).
             // A Intel muda até o nome: Iris Xe em canal único aparece como "UHD Graphics"; Core Ultra H sem 16 GB em canal duplo aparece como "Intel Graphics".
             if (gpuIntegrada && a.Notebook && (I("ramPentes") == 1
