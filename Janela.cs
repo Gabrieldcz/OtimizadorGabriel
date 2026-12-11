@@ -38,7 +38,7 @@ namespace REIOtimizador
         PainelNivel nivel; Grafico gCpu, gRam, gGpu;
         Bloco bRecomendado, bJogos, bMaximo, bCompleta;
         // teste
-        Cartao cComo, cRes; TextBox txtJogo; Botao btnEscolher, btnLimparJogo, btnAntes, btnDepois, btnCancelar; Label lblComo, lblJogo, lblAviso; ListView lvRes;
+        Cartao cComo, cRes; TextBox txtJogo; Botao btnEscolher, btnLimparJogo, btnAntes, btnDepois, btnCancelar, btnCs2; Label lblComo, lblJogo, lblAviso; ListView lvRes;
         // backup e registro
         Cartao cBackup; Label lblBackup; Botao btnDesfazerTudo, btnPasta, btnPonto, btnRelatorio; TextBox txtLog;
 
@@ -780,7 +780,7 @@ namespace REIOtimizador
             cComo = new Cartao("Como medir");
             lblComo = Rotulo("1. Clique em Medir ANTES (leva uns 2 minutos; não use o PC enquanto mede).\n2. Ative as otimizações e reinicie se o app pedir.\n3. Clique em Medir DEPOIS. Ganho dentro da variação normal aparece como \"≈ (ruído)\".", Tema.Corpo, Tema.Texto, false);
             lblComo.Location = new Point(Tema.P(16), Tema.P(38));
-            lblJogo = Rotulo("Opcional: jogo para medir FPS (você aperta F10 na mesma cena, 2 rodadas de 60 s)", Tema.Pequena, Tema.Suave);
+            lblJogo = Rotulo("Opcional: jogo para medir FPS (você aperta F10 na mesma cena, 2 rodadas de 60 s; com o CS2 o app mede sozinho)", Tema.Pequena, Tema.Suave);
             txtJogo = new TextBox { BackColor = Tema.Fundo, ForeColor = Tema.Texto, BorderStyle = BorderStyle.FixedSingle, Font = Tema.Corpo };
             btnEscolher = new Botao("Escolher…", EstiloBotao.Secundario) { Icone = "" };
             btnLimparJogo = new Botao("Limpar", EstiloBotao.Fantasma) { Width = Tema.P(80) };
@@ -788,9 +788,11 @@ namespace REIOtimizador
             btnDepois = new Botao("Medir DEPOIS", EstiloBotao.Primario) { Size = new Size(Tema.P(160), Tema.P(38)) };
             btnEscolher.Click += (s, e) => { var x = EscolherExe("Escolha o .exe do jogo para o teste"); if (x != null) txtJogo.Text = x; };
             btnLimparJogo.Click += (s, e) => txtJogo.Text = "";
+            btnCs2 = new Botao("Usar o CS2 (mede sozinho)", EstiloBotao.Secundario) { Size = new Size(Tema.P(230), Tema.P(38)), Visible = false };
+            btnCs2.Click += (s, e) => { var x = Cs2Bench.Exe(); if (x != null) txtJogo.Text = x; };
             btnAntes.Click += (s, e) => Medir(true);
             btnDepois.Click += (s, e) => Medir(false);
-            cComo.Controls.AddRange(new Control[] { lblComo, lblJogo, txtJogo, btnEscolher, btnLimparJogo, btnAntes, btnDepois });
+            cComo.Controls.AddRange(new Control[] { lblComo, lblJogo, txtJogo, btnEscolher, btnLimparJogo, btnAntes, btnDepois, btnCs2 });
 
             lblAviso = Rotulo("", new Font("Segoe UI Semibold", 11f), Color.Black, false);
             lblAviso.BackColor = Tema.Amarelo; lblAviso.Padding = new Padding(Tema.P(12)); lblAviso.Visible = false;
@@ -844,6 +846,8 @@ namespace REIOtimizador
             txtJogo.SetBounds(Tema.P(16), yj + Tema.P(3), btnEscolher.Left - Tema.P(26), Tema.P(26));
             btnDepois.Location = new Point(cComo.Width - Tema.P(16) - btnDepois.Width, Tema.P(166));
             btnAntes.Location = new Point(btnDepois.Left - Tema.P(10) - btnAntes.Width, Tema.P(166));
+            btnCs2.Location = new Point(Tema.P(16), Tema.P(166));
+            if (!btnCs2.Visible && Otim.An != null) { string cs = null; try { cs = Cs2Bench.Exe(); } catch { } btnCs2.Visible = cs != null && btnAntes.Left - Tema.P(26) > btnCs2.Width; }
             y += cComo.Height + Tema.P(14);
             if (lblAviso.Visible) { lblAviso.SetBounds(x0, y, w, Tema.P(70)); y += lblAviso.Height + Tema.P(14); }
             cRes.SetBounds(x0, y, w, Math.Max(Tema.P(120), p.ClientSize.Height - p.Padding.Bottom - y));

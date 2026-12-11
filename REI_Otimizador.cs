@@ -1,4 +1,4 @@
-// Otimizador Gabriel 4.0 — motor: analisa o PC, mede, aplica cada otimização com backup e desfaz uma a uma ou tudo.
+﻿// Otimizador Gabriel 4.0 — motor: analisa o PC, mede, aplica cada otimização com backup e desfaz uma a uma ou tudo.
 // C# 5 / .NET Framework 4.8 (vem em todo Windows 10/11). Ferramentas nativas embutidas como recursos.
 // Argumentos: --guardiao (reaplica em silêncio no logon) | --continuar (pós-reinício) | --simular (não altera nada)
 using System;
@@ -681,6 +681,12 @@ $o | ConvertTo-Json -Depth 4 -Compress
             var acc = new Dictionary<string, List<double>>();
             string exe = Path.GetFileName(exePath);
             if (!Core.TemTool("REI_FrameCap.exe")) return new Dictionary<string, double>();
+            // CS2: o app abre o jogo e mede sozinho numa cena fixa; se não der, cai no modo F10
+            if (Cs2Bench.EhCs2(exePath))
+            {
+                var auto = Cs2Bench.Medir(fase, etapa, aviso);
+                if (auto != null) return auto;
+            }
             for (int rod = 1; rod <= 2 && !Cancelado; rod++)
             {
                 aviso(string.Format("TESTE DO JOGO ({0}) - rodada {1} de 2: abra {2}, vá até a MESMA cena/benchmark e aperte F10. Grava 60 s e toca um bip; aí aperte F10 de novo para a rodada 2.", fase, rod, exe));
@@ -1246,7 +1252,9 @@ $r -join ','", 30000).Trim();
         public static List<string> CS2CfgDirs()
         {
             var dirs = new List<string>(); var libs = new List<string>();
-            string steam = string.IsNullOrEmpty(An.SteamPath) ? null : An.SteamPath.Replace('/', '\\');
+            string sp = An != null ? An.SteamPath : null;
+            if (string.IsNullOrEmpty(sp)) try { using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam")) sp = k == null ? null : k.GetValue("SteamPath") as string; } catch { }
+            string steam = string.IsNullOrEmpty(sp) ? null : sp.Replace('/', '\\');
             if (!string.IsNullOrEmpty(steam)) libs.Add(steam);
             try
             {
@@ -1518,6 +1526,9 @@ $r -join ','", 30000).Trim();
             if (!Core.Simular) ProtegerPasta(@"C:\ProgramData\OtimizadorGabriel");
             // nenhum erro inesperado vira a janela de exceção do .NET: vai para o log e o app segue
             AppDomain.CurrentDomain.UnhandledException += (s, e) => Core.Log("ERRO inesperado: " + e.ExceptionObject);
+            // teste da medição automática do CS2 sem interface: --cs2bench=arquivo.json
+            var cb = args.FirstOrDefault(x => x.StartsWith("--cs2bench="));
+            if (cb != null) { Core.ExtrairFerramentas(); var r = Cs2Bench.Medir("CLI", e => Core.Log(e), e => { if (e != "") Core.Log(e); }); File.WriteAllText(cb.Substring(11), r == null ? "null" : Core.Json.Serialize(r)); return r == null ? 1 : 0; }
             if (args.Contains("--guardiao")) { try { Core.ExtrairFerramentas(); Reverter.Guardiao(); } catch (Exception e) { Core.Log("guardião: " + e.Message); } return 0; }
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
             Application.ThreadException += (s, e) => Core.Log("ERRO na interface (ignorado): " + e.Exception.Message + " | " + e.Exception.StackTrace);
