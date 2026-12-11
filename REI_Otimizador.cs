@@ -1007,7 +1007,7 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
             Core.SetReg(id, "HKLM", path, "MSISupported", "DWord", "1", true);
         }
 
-        static readonly string[][] DRS = { new[] { "0x007BA09E", "0x1" }, new[] { "0x10835000", "0x1" }, new[] { "0x0005F543", "0x2" }, new[] { "0x00AC8497", "0xFFFFFFFF" } }; // baixa latência Ultra + cache ilimitado
+        static readonly string[][] DRS = { new[] { "0x007BA09E", "0x1" }, new[] { "0x10835000", "0x1" }, new[] { "0x0005F543", "0x2" }, new[] { "0x00AC8497", "0xFFFFFFFF" }, new[] { "0x20C1221E", "0x0" } }; // baixa latência Ultra + cache ilimitado + otimização encadeada no automático (forçar ligada piorou o 1% low em 3,9% no CS2)
         public static void Nvidia(string id)
         {
             if (!Core.TemTool("REI_NvDrs.exe")) return;
@@ -1019,7 +1019,7 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
                 string antes = m.Success ? m.Groups[1].Value : "?";
                 Core.Registrar(new Mudanca { Item = id, Tipo = "drs", Alvo = "global", Nome = x[0], Antes = antes, Depois = x[1] });
             }
-            if (Core.Simular) { Core.Log("   [simulação] NVIDIA: " + o.Replace("\r\n", " ").Trim() + " -> Low Latency Ultra, cache ilimitado"); return; }
+            if (Core.Simular) { Core.Log("   [simulação] NVIDIA: " + o.Replace("\r\n", " ").Trim() + " -> Low Latency Ultra, cache ilimitado, otimização encadeada automática"); return; }
             string r = Core.Run(Core.Tool("REI_NvDrs.exe"), "ensure " + string.Join(" ", DRS.Select(x => x[0] + "=" + x[1])), 20000);
             foreach (var l in r.Split('\n').Where(l => l.Trim().Length > 0)) Core.Log("   NVIDIA " + l.Trim());
         }
