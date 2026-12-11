@@ -94,6 +94,7 @@ namespace REIOtimizador
                 for (int i = 0; i < 45 && !Testes.Cancelado; i++) Thread.Sleep(1000);
 
                 var acc = new Dictionary<string, List<double>>();
+                var gpu = new UsoGpu(); bool gpuOk = gpu.Iniciar();
                 for (int rod = 1; rod <= 3 && !Testes.Cancelado; rod++)
                 {
                     etapa(string.Format("Medindo o CS2 ({0}, trecho {1}/3)…", fase, rod));
@@ -111,9 +112,11 @@ namespace REIOtimizador
                     }
                     Core.Log(string.Format("CS2 trecho {0}: {1:F1} FPS médio, 1% low {2:F1}", rod, Core.D(d, "avg_fps"), Core.D(d, "one_pct_low_fps")));
                 }
+                double usoGpu = gpuOk ? gpu.Parar() : double.NaN; gpu.Dispose();
                 if (acc.Count == 0) return null;
                 var res = new Dictionary<string, double>();
                 foreach (var kv in acc) { res[kv.Key] = kv.Value.Average(); res[kv.Key + "__r"] = kv.Value.Max() - kv.Value.Min(); }
+                if (!double.IsNaN(usoGpu)) { res["gpu_uso_pct"] = usoGpu; Core.Log(string.Format("CS2: placa de vídeo em {0:F0}% de uso durante a medição", usoGpu)); }
                 return res;
             }
             catch (Exception e) { Core.Log("teste automático do CS2 falhou: " + e.Message); return null; }

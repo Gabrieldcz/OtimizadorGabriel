@@ -964,7 +964,7 @@ namespace REIOtimizador
         }
 
         // nome, chave, maior é melhor?
-        static readonly string[][] MetJogo = { new[] { "FPS médio", "avg_fps", "1" }, new[] { "1% low (quedas)", "one_pct_low_fps", "1" }, new[] { "0,1% low (travadas)", "point_one_pct_low_fps", "1" }, new[] { "Frametime P99 (ms)", "p99_frametime_ms", "0" }, new[] { "Pior quadro (ms)", "max_frametime_ms", "0" } };
+        static readonly string[][] MetJogo = { new[] { "FPS médio", "avg_fps", "1" }, new[] { "1% low (quedas)", "one_pct_low_fps", "1" }, new[] { "0,1% low (travadas)", "point_one_pct_low_fps", "1" }, new[] { "Frametime P99 (ms)", "p99_frametime_ms", "0" }, new[] { "Pior quadro (ms)", "max_frametime_ms", "0" }, new[] { "Uso da placa de vídeo (%)", "gpu_uso_pct", "2" } };
         static readonly string[][] MetSis = { new[] { "Latência cache L3 (ns)", "l3_latency_ns", "0" }, new[] { "Latência da RAM (ns)", "dram_latency_ns", "0" }, new[] { "Banda da RAM (GB/s)", "dram_read_bw_gbs", "1" }, new[] { "Timer: atraso médio (ms)", "timer_1ms_avg_ms", "0" }, new[] { "Timer: variação (ms)", "timer_1ms_sd_ms", "0" }, new[] { "Timer: pior atraso (ms)", "timer_1ms_max_ms", "0" }, new[] { "Interrupções DPC+ISR (ms/10s)", "dpcisr_total_ms", "0" }, new[] { "Maior DPC/ISR (µs)", "dpc_max_us", "0" }, new[] { "GPU: banda VRAM (GB/s)", "gddr7_stream_bw_gbs", "1" }, new[] { "GPU: FP32 (TFLOPS)", "gpu_fp32_tflops", "1" } };
 
         // ganho só conta se a diferença for maior que a variação entre repetições (senão: empate/ruído)
@@ -993,7 +993,7 @@ namespace REIOtimizador
             foreach (var m in mets)
             {
                 double va, vd; if (!a.TryGetValue(m[1], out va)) continue; if (d == null || !d.TryGetValue(m[1], out vd)) vd = double.NaN;
-                string gg = Ganho(va, vd, m[2] == "1", Ruido(a, d, m[1]));
+                string gg = m[2] == "2" ? "" : Ganho(va, vd, m[2] == "1", Ruido(a, d, m[1])); // "2" = informativo, sem melhor/pior
                 var li = new ListViewItem(new[] { "   " + m[0], va.ToString("F2"), double.IsNaN(vd) ? "–" : vd.ToString("F2"), gg }) { UseItemStyleForSubItems = false };
                 foreach (ListViewItem.ListViewSubItem si in li.SubItems) si.ForeColor = Tema.Texto;
                 li.SubItems[1].ForeColor = li.SubItems[2].ForeColor = Tema.Suave;
@@ -1006,6 +1006,10 @@ namespace REIOtimizador
         {
             lvRes.BeginUpdate(); lvRes.Items.Clear();
             Linhas("JOGO: " + (est.JogoExe == null ? "" : Path.GetFileName(est.JogoExe)), MetJogo, est.JogoAntes, est.JogoDepois);
+            // quem limita o FPS: com a placa de vídeo folgada, o processador é o gargalo (overclock da placa não muda nada nesse jogo)
+            double uso; var ult = est.JogoDepois != null && est.JogoDepois.ContainsKey("gpu_uso_pct") ? est.JogoDepois : est.JogoAntes;
+            if (ult != null && ult.TryGetValue("gpu_uso_pct", out uso) && !double.IsNaN(uso))
+                lvRes.Items.Add(new ListViewItem(new[] { uso >= 95 ? "   Quem limita o FPS: a placa de vídeo (está no máximo)" : uso < 85 ? "   Quem limita o FPS: o processador (a placa de vídeo tem folga)" : "   Quem limita o FPS: os dois estão perto do limite", "", "", "" }) { ForeColor = Tema.Suave });
             Linhas("SISTEMA", MetSis, est.SistemaAntes, est.SistemaDepois);
             if (lvRes.Items.Count == 0) lvRes.Items.Add(new ListViewItem(new[] { "Nenhuma medição ainda. Clique em Medir ANTES.", "", "", "" }) { ForeColor = Tema.Suave });
             lvRes.EndUpdate();
