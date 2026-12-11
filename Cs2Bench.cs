@@ -56,27 +56,82 @@ namespace REIOtimizador
             public void Dispose() { vivo = false; try { c.Close(); } catch { } }
         }
 
-        static void Fechar(Console2 nc)
+        // fecha o jogo que o app abriu; se o console nunca respondeu, espera um pouco porque a Steam pode abrir o jogo atrasada
+        static void Fechar(Console2 nc, bool conectou, DateTime inicio)
         {
-            if (nc != null) { nc.Enviar("quit"); nc.Dispose(); }
-            Thread.Sleep(5000);
-            foreach (var p in Process.GetProcessesByName("cs2")) try { p.Kill(); } catch { }
+            if (nc != null && conectou) nc.Enviar("quit");
+            if (nc != null) nc.Dispose();
+            for (int i = 0; i < (conectou ? 5 : 30); i++)
+            {
+                Thread.Sleep(1000);
+                if (conectou && Process.GetProcessesByName("cs2").Length == 0) return;
+            }
+            foreach (var p in Process.GetProcessesByName("cs2"))
+                try { if (conectou || p.StartTime >= inicio) p.Kill(); } catch { }
         }
 
-        // devolve as métricas no mesmo formato do teste manual; null = não deu (aí o app cai no modo F10)
+        // valor atual de uma variável do console ("fps_max" responde algo como  fps_max = 400)
+        static string Valor(Console2 nc, string nome)
+        {
+            int ini = nc.Texto().Length; nc.Enviar(nome); Thread.Sleep(700);
+            string t = nc.Texto(); t = t.Length > ini ? t.Substring(ini) : "";
+            var m = System.Text.RegularExpressions.Regex.Match(t, System.Text.RegularExpressions.Regex.Escape(nome) + @"\s*=\s*(-?[\d.]+)");
+            return m.Success ? m.Groups[1].Value : null;
+        }
+
+        // limite de FPS e V-Sync forçados no driver NVIDIA (ex.: item G-SYNC) prendem o FPS do teste: saem durante a medição e voltam no fim
+        static readonly string[] DRS_LIMITE = { "0x10835002", "0x00A879CF" };
+        static Dictionary<string, string> TirarLimitesNvidia()
+        {
+            var antes = new Dictionary<string, string>();
+            if (!Core.TemTool("REI_NvDrs.exe") || (Otim.An != null && !Otim.An.Nvidia)) return antes; // sem análise (modo --cs2bench) pergunta direto ao driver
+            string o = Core.Run(Core.Tool("REI_NvDrs.exe"), "get " + string.Join(" ", DRS_LIMITE), 20000);
+            foreach (var id in DRS_LIMITE)
+            {
+                var m = System.Text.RegularExpressions.Regex.Match(o, id + @"=(\S+)");
+                if (!m.Success || m.Groups[1].Value.StartsWith("PADRAO") || m.Groups[1].Value == "0x0") continue;
+                antes[id] = m.Groups[1].Value;
+            }
+            if (antes.Count == 0) return antes;
+            Core.Log("teste do CS2: tirando por enquanto o limite de FPS/V-Sync do driver NVIDIA (" + string.Join(", ", antes.Select(x => x.Key + "=" + x.Value)) + ")");
+            Core.Run(Core.Tool("REI_NvDrs.exe"), "reset " + string.Join(" ", antes.Keys), 20000);
+            return antes;
+        }
+        static void VoltarLimitesNvidia(Dictionary<string, string> antes)
+        {
+            if (antes == null || antes.Count == 0) return;
+            string r = Core.Run(Core.Tool("REI_NvDrs.exe"), "ensure " + string.Join(" ", antes.Select(x => x.Key + "=" + x.Value)), 20000);
+            Core.Log("teste do CS2: limite do driver NVIDIA de volta (" + r.Trim().Replace("\r\n", " ") + ")");
+        }
+
+        // Steam fechada: abre pelo Explorer, sem herdar o administrador do app (senão a Steam e o jogo ficam como administrador)
+        static bool GarantirSteam(string steam)
+        {
+            if (Process.GetProcessesByName("steam").Length > 0) return true;
+            Process.Start(new ProcessStartInfo("explorer.exe", "\"" + steam + "\"") { UseShellExecute = false });
+            for (int i = 0; i < 90 && !Testes.Cancelado; i++) { Thread.Sleep(1000); if (Process.GetProcessesByName("steam").Length > 0) { Thread.Sleep(15000); return true; } }
+            return false;
+        }
+
+        // devolve as métricas no mesmo formato do teste manual (com "auto_cs2" = 1); null = não deu (aí o app cai no modo F10)
         public static Dictionary<string, double> Medir(string fase, Action<string> etapa, Action<string> aviso)
         {
             string steam = Steam();
             if (steam == null) { Core.Log("teste automático do CS2: Steam não encontrada; usando o modo F10"); return null; }
-            if (Process.GetProcessesByName("cs2").Length > 0) { Core.Log("teste automático do CS2: o jogo já está aberto; feche para o app abrir do jeito certo. Usando o modo F10"); return null; }
-            Console2 nc = null;
+            if (Process.GetProcessesByName("cs2").Length > 0) { aviso("Feche o CS2 para o app abrir e medir do jeito certo (ele já está aberto)."); Thread.Sleep(6000); Core.Log("teste automático do CS2: o jogo já estava aberto"); return null; }
+            Console2 nc = null; bool conectou = false; DateTime inicio = DateTime.Now.AddSeconds(-2);
+            UsoGpu gpu = null; Dictionary<string, string> limites = null; string fpsAntes = null, sonoAntes = null;
             try
             {
                 aviso("TESTE DO CS2 (" + fase + "): o app vai abrir o CS2 sozinho num mapa com bots e medir 3 trechos de 25 s. Se a Steam perguntar sobre as opções de inicialização, confirme. Depois não mexa no PC até ele fechar o jogo (uns 4 minutos).");
                 etapa("Abrindo o CS2 pela Steam (" + fase + ")…");
-                Process.Start(new ProcessStartInfo(steam, "-applaunch 730 -insecure -novid -netconport " + PORTA + " +engine_no_focus_sleep 0 +fps_max 0 +map de_mirage") { UseShellExecute = false });
+                if (!GarantirSteam(steam)) { Core.Log("teste automático do CS2: a Steam não abriu"); return null; }
+                limites = TirarLimitesNvidia();
+                inicio = DateTime.Now.AddSeconds(-2);
+                Process.Start(new ProcessStartInfo(steam, "-applaunch 730 -insecure -novid -netconport " + PORTA + " +map de_mirage") { UseShellExecute = false });
                 nc = new Console2();
                 if (!nc.Conectar(180)) { Core.Log("teste automático do CS2: o console do jogo não respondeu"); return null; }
+                conectou = true;
                 etapa("Carregando o mapa…");
                 var fim = DateTime.Now.AddSeconds(240);
                 while (!nc.Texto().Contains("CSGO_GAME_UI_STATE_INGAME"))
@@ -85,7 +140,9 @@ namespace REIOtimizador
                     Thread.Sleep(2000);
                 }
                 Thread.Sleep(5000);
-                foreach (var c in new[] { "sv_cheats 1", "mp_warmup_end", "mp_ignore_round_win_conditions 1", "mp_roundtime 60", "mp_freezetime 0",
+                // fps_max e engine_no_focus_sleep ficam salvos na config do jogo: guarda o valor da pessoa e devolve no fim
+                fpsAntes = Valor(nc, "fps_max"); sonoAntes = Valor(nc, "engine_no_focus_sleep"); Core.Log("CS2: fps_max da pessoa = " + (fpsAntes ?? "?") + ", engine_no_focus_sleep = " + (sonoAntes ?? "?") + " (voltam no fim)");
+                foreach (var c in new[] { "fps_max 0", "engine_no_focus_sleep 0", "sv_cheats 1", "mp_warmup_end", "mp_ignore_round_win_conditions 1", "mp_roundtime 60", "mp_freezetime 0",
                                           "mp_autoteambalance 0", "mp_limitteams 0", "bot_quota_mode normal", "bot_quota 10", "bot_difficulty 2",
                                           "mp_respawn_on_death_ct 1", "mp_respawn_on_death_t 1", "mp_respawn_immunitytime 0", "jointeam 3 1" }) nc.Enviar(c);
                 Thread.Sleep(3000);
@@ -94,13 +151,13 @@ namespace REIOtimizador
                 for (int i = 0; i < 45 && !Testes.Cancelado; i++) Thread.Sleep(1000);
 
                 var acc = new Dictionary<string, List<double>>();
-                var gpu = new UsoGpu(); bool gpuOk = gpu.Iniciar();
+                gpu = new UsoGpu(); bool gpuOk = gpu.Iniciar();
                 for (int rod = 1; rod <= 3 && !Testes.Cancelado; rod++)
                 {
                     etapa(string.Format("Medindo o CS2 ({0}, trecho {1}/3)…", fase, rod));
                     nc.Enviar(POS); nc.Enviar(ANG); Thread.Sleep(2000);
                     string jf = Path.Combine(Core.Base, string.Format("cs2_{0}_{1}.json", fase, rod));
-                    if (File.Exists(jf)) File.Delete(jf);
+                    try { if (File.Exists(jf)) File.Delete(jf); } catch { }
                     Core.Run(Core.Tool("REI_FrameCap.exe"), "--process cs2.exe --duration 25 --warmup 0 --wait 10 --json \"" + jf + "\"", 120000);
                     if (!File.Exists(jf)) { Core.Log("trecho " + rod + " sem quadros"); continue; }
                     Dictionary<string, object> d;
@@ -112,15 +169,25 @@ namespace REIOtimizador
                     }
                     Core.Log(string.Format("CS2 trecho {0}: {1:F1} FPS médio, 1% low {2:F1}", rod, Core.D(d, "avg_fps"), Core.D(d, "one_pct_low_fps")));
                 }
-                double usoGpu = gpuOk ? gpu.Parar() : double.NaN; gpu.Dispose();
-                if (acc.Count == 0) return null;
+                double usoGpu = gpuOk ? gpu.Parar() : double.NaN;
+                if (Testes.Cancelado || acc.Count == 0) return null; // cancelado no meio: resultado parcial não vale
                 var res = new Dictionary<string, double>();
                 foreach (var kv in acc) { res[kv.Key] = kv.Value.Average(); res[kv.Key + "__r"] = kv.Value.Max() - kv.Value.Min(); }
                 if (!double.IsNaN(usoGpu)) { res["gpu_uso_pct"] = usoGpu; Core.Log(string.Format("CS2: placa de vídeo em {0:F0}% de uso durante a medição", usoGpu)); }
+                res["auto_cs2"] = 1;
                 return res;
             }
             catch (Exception e) { Core.Log("teste automático do CS2 falhou: " + e.Message); return null; }
-            finally { etapa("Fechando o CS2…"); Fechar(nc); aviso(""); }
+            finally
+            {
+                if (gpu != null) { gpu.Parar(); gpu.Dispose(); }
+                etapa("Fechando o CS2…");
+                if (conectou && fpsAntes != null) nc.Enviar("fps_max " + fpsAntes);
+                if (conectou && sonoAntes != null) nc.Enviar("engine_no_focus_sleep " + sonoAntes);
+                Fechar(nc, conectou, inicio);
+                VoltarLimitesNvidia(limites);
+                aviso("");
+            }
         }
     }
 }
