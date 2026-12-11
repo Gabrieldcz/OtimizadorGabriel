@@ -778,6 +778,9 @@ $o | ConvertTo-Json -Depth 4 -Compress
                 new[] { "2a737441-1930-4402-8d77-b2bebba308a3", "48e6b7a6-50f5-4782-a5d4-53bb8f07e226", "0", nb ? "1" : "0" }, // USB sem suspensão seletiva
                 new[] { "SUB_DISK", "DISKIDLE", "0", nb ? "" : "0" },
                 new[] { "SUB_PROCESSOR", "PERFEPP", nb ? "10" : "0", nb ? "70" : "0" }, // preferência de energia do processador: desempenho
+                new[] { "SUB_PROCESSOR", "36687f9e-e3a5-4dbf-b1dc-15eb381c6864", nb ? "10" : "0", nb ? "70" : "0" }, // idem nos núcleos de classe 1 (PERFEPP1: P-cores do Intel híbrido; sem isto ficam no padrão do Equilibrado)
+                new[] { "SUB_PROCESSOR", "PROCTHROTTLEMAX", "100", "" },    // na tomada, ninguém limita o teto da CPU
+                new[] { "SUB_PROCESSOR", "bc5038f7-23e0-4960-96da-33abaf5935ed", "100", "" }, // PROCTHROTTLEMAX1
                 new[] { "19cbb8fa-5279-450e-9fac-8a3d5fedd0c1", "12bbebe6-58d6-4636-95bb-3217ef867c1a", "0", nb ? "2" : "0" } }; // Wi-Fi sem economia (picos de ping)
             foreach (var v in vals)
             {
