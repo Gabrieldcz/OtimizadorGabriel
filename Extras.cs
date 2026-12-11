@@ -2,6 +2,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
 namespace REIOtimizador
@@ -130,6 +131,40 @@ namespace REIOtimizador
             if (Core.Simular) return;
             if (!Core.PS("(Get-MpPreference).EnableLowCpuPriority", 60000).Contains("True"))
                 throw new Exception("o Windows não aceitou a mudança (pode estar travada por política da empresa)");
+        }
+            // ===== Resizable BAR de qualquer marca, sem BIOS e sem programa do fabricante =====
+        // O Windows guarda as faixas de memória da placa em HARDWARE\RESOURCEMAP\PnP Manager\PnpManager, valor "<PDO>.Translated"
+        // (REG_RESOURCE_LIST, que o RegistryKey do .NET não lê). Sem ReBAR a maior janela é 256 MB; com ReBAR ela cobre a VRAM inteira.
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegOpenKeyEx(UIntPtr hKey, string sub, int opt, int sam, out UIntPtr res);
+        [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegQueryValueEx(UIntPtr hKey, string nome, IntPtr res, out int tipo, byte[] dados, ref int tam);
+        [DllImport("advapi32.dll")] static extern int RegCloseKey(UIntPtr hKey);
+
+        // maior janela de memória da placa, em MiB (0 = não deu para ler)
+        public static long MaiorJanelaMiB(string pdo)
+        {
+            if (string.IsNullOrEmpty(pdo)) return 0;
+            UIntPtr k;
+            if (RegOpenKeyEx(new UIntPtr(0x80000002u), @"HARDWARE\RESOURCEMAP\PnP Manager\PnpManager", 0, 0x20019, out k) != 0) return 0;
+            try
+            {
+                int tipo, tam = 0;
+                RegQueryValueEx(k, pdo + ".Translated", IntPtr.Zero, out tipo, null, ref tam);
+                if (tam < 20) return 0;
+                var b = new byte[tam];
+                if (RegQueryValueEx(k, pdo + ".Translated", IntPtr.Zero, out tipo, b, ref tam) != 0 || tipo != 8) return 0;
+                long maior = 0; uint n = BitConverter.ToUInt32(b, 16);
+                for (int i = 0; i < n && 20 + i * 20 + 20 <= tam; i++)
+                {
+                    int o = 20 + i * 20; int t = b[o]; int fl = BitConverter.ToUInt16(b, o + 2); long len = BitConverter.ToUInt32(b, o + 12);
+                    if (t == 3) { }
+                    else if (t == 7) len = (fl & 0x800) != 0 ? len << 32 : (fl & 0x400) != 0 ? len << 16 : len << 8;
+                    else continue;
+                    maior = Math.Max(maior, len);
+                }
+                return maior >> 20;
+            }
+            catch { return 0; }
+            finally { RegCloseKey(k); }
         }
     }
 }

@@ -472,6 +472,7 @@ if (-not $gd) { $gd = $g | Where-Object { $_.Name -match 'Arc' } | Select-Object
 if (-not $gd) { $gd = $g | Select-Object -First 1 }
 $o.gpus = $g.Count
 if ($gd) { $o.gpu = [string]$gd.Name; $o.gpuPnp = [string]$gd.PNPDeviceID; $o.gpuDriver = [string]$gd.DriverVersion }
+$o.gpuPdo = T { [string](Get-PnpDeviceProperty -InstanceId $o.gpuPnp -KeyName DEVPKEY_Device_PDOName -ErrorAction Stop).Data } ''
 $m = @(T { Get-CimInstance Win32_PhysicalMemory -ErrorAction Stop } @())
 if ($m.Count -gt 0) { $o.ramGB = [int][math]::Round(($m | Measure-Object Capacity -Sum).Sum/1GB); $o.ramMHz = [int]($m | Select-Object -First 1).ConfiguredClockSpeed; $o.ramTipo = [int]($m | Select-Object -First 1).SMBIOSMemoryType; $o.ramPentes = $m.Count }
 $os = T { Get-CimInstance Win32_OperatingSystem -ErrorAction Stop } $null
@@ -545,7 +546,8 @@ $o | ConvertTo-Json -Depth 4 -Compress
             if ((tipo == "DDR4" && a.RamMHz > 0 && a.RamMHz <= 2666) || (tipo == "DDR5" && a.RamMHz > 0 && a.RamMHz <= 4800))
                 a.Recomendacoes.Add(string.Format("RAM a {0} MT/s: provavelmente o XMP/EXPO está DESLIGADO na BIOS. Ligar costuma dar o maior ganho de FPS mínimo que existe.", a.RamMHz));
             string rebar = S("rebar"); int bar1;
-            if (int.TryParse(rebar, out bar1) && bar1 > 0 && bar1 <= 256)
+            bool bar1Ok = int.TryParse(rebar, out bar1) && bar1 > 0;
+            if (bar1Ok && bar1 <= 256)
                 a.Recomendacoes.Add("Resizable BAR DESLIGADO (BAR1 = " + bar1 + " MiB). Ligue 'Re-Size BAR' e 'Above 4G Decoding' na BIOS.");
             if (I("ramPentes") == 1 && !a.Notebook)
                 a.Recomendacoes.Add("Só 1 pente de RAM: a memória está em canal único (metade da velocidade). Um segundo pente igual é um dos maiores ganhos de FPS que existe em jogo que pesa no processador.");
@@ -592,6 +594,15 @@ $o | ConvertTo-Json -Depth 4 -Compress
                     || (Regex.IsMatch(a.Cpu ?? "", @"(?i)i[357]-1[1-4]\d{2,3}(G7|U|P|H)") && Regex.IsMatch(gn, @"(?i)UHD"))
                     || (Regex.IsMatch(a.Cpu ?? "", @"(?i)Core\(TM\) Ultra \d+ \d{3}H") && Regex.IsMatch(gn, @"(?i)^Intel\(R\) Graphics$"))))
                 a.Recomendacoes.Add("A memória está em canal único e o vídeo integrado usa essa memória: ele roda com bem menos força (numa APU medida, o canal duplo deu cerca de +80% de FPS). Se o notebook tiver slot livre, um 2º pente igual ao atual liga o canal duplo.");
+            // AMD e Intel Arc não têm nvidia-smi: lê a maior janela de memória da placa direto do Windows (256 MB = ReBAR desligado)
+            if (!bar1Ok && !gpuIntegrada)
+            {
+                long jan = Extras.MaiorJanelaMiB(S("gpuPdo"));
+                Core.Log("Maior janela de memória da placa de vídeo: " + (jan > 0 ? jan + " MiB" : "não lida"));
+                if (jan > 0 && jan <= 256)
+                    a.Recomendacoes.Add("Resizable BAR DESLIGADO (a placa de vídeo só mostra " + jan + " MB de memória ao processador). Ligue 'Above 4G Decoding' e 'Re-Size BAR' na BIOS, com o CSM desligado."
+                        + (Regex.IsMatch(gn, @"(?i)\bArc\b") ? " Na Intel Arc isso é obrigatório: a Intel diz que sem ReBAR ela perde desempenho em todos os jogos." : ""));
+            }
             a.Fraco = a.RamGB <= 8 || !a.DiscoSsd || a.Threads <= 4 || gpuIntegrada;
             if (a.Fraco) a.Recomendacoes.Add("PC detectado como FRACO: as otimizações mais agressivas (efeitos visuais, indexação) já vêm marcadas.");
             return a;
