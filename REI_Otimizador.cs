@@ -513,7 +513,8 @@ $o | ConvertTo-Json -Depth 4 -Compress
             foreach (var k in new[] { "notebook", "discoSsd", "vmp", "impressoras" }) { object v; if (!d.TryGetValue(k, out v) || v == null) a.Incerto.Add(k); }
             // notebook também pelo próprio Windows (bateria), que funciona mesmo sem o WMI
             var ps2 = new POWERSTATUS();
-            if (GetSystemPowerStatus(ps2) && ps2.BatteryFlag != 255)
+            bool psOk = GetSystemPowerStatus(ps2);
+            if (psOk && ps2.BatteryFlag != 255)
             {
                 bool temBateria = (ps2.BatteryFlag & 128) == 0;
                 if (temBateria && !gabineteDesktop) a.Notebook = true; // no-break USB também aparece como bateria
@@ -537,7 +538,20 @@ $o | ConvertTo-Json -Depth 4 -Compress
                 a.Recomendacoes.Add("Notebook: jogue na tomada. As otimizações de energia valem para quando está carregando.");
                 a.Recomendacoes.Add("Notebook: no app do fabricante (Armoury Crate, Legion Space/Vantage, Omen, MSI Center, Acer NitroSense) use o modo Turbo/Desempenho e, se existir, o modo 'só placa dedicada' (MUX / Ultimate / dGPU). Dá uns 5 a 10% de FPS.");
                 if (a.Nvidia) a.Recomendacoes.Add("Notebook NVIDIA: no NVIDIA App deixe o Battery Boost e o Whisper Mode desligados (eles travam o FPS).");
+                if (psOk && ps2.ACLineStatus == 0) a.Recomendacoes.Add("O notebook está na BATERIA agora: a CPU e a placa de vídeo rodam com o freio puxado. Ligue na tomada antes de jogar ou de testar.");
             }
+            // Microsoft: com a Economia de energia ligada, o Windows não deixa trocar o modo de energia e segura a CPU
+            if (psOk && ps2.SystemStatusFlag == 1 && ps2.ACLineStatus == 1)
+                a.Recomendacoes.Add("A Economia de energia do Windows está LIGADA mesmo na tomada. Desligue em Configurações > Sistema > Energia, senão ela segura o desempenho.");
+            // limite de FPS no perfil global do driver (FRL_FPS do NVAPI); o Whisper Mode também usa esse limite
+            if (a.Nvidia && Core.TemTool("REI_NvDrs.exe"))
+                try
+                {
+                    var fl = Regex.Match(Core.Run(Core.Tool("REI_NvDrs.exe"), "get 0x10835002", 15000) ?? "", @"0x10835002=0x([0-9A-Fa-f]+)");
+                    int lim = fl.Success ? Convert.ToInt32(fl.Groups[1].Value, 16) : 0;
+                    if (lim > 0 && lim < 1000) a.Recomendacoes.Add("O driver NVIDIA está limitando TODOS os jogos a " + lim + " FPS (Taxa máxima de quadros no perfil global). Se não foi você, tire esse limite no Painel de Controle NVIDIA ou no NVIDIA App.");
+                }
+                catch { }
             // PC fraco: pouca RAM, sem SSD, poucos núcleos, ou só gráficos integrados (Intel HD/UHD/Iris, Vega, Radeon Graphics)
             bool gpuIntegrada = Regex.IsMatch(a.GpuNome ?? "", @"(?i)Intel|UHD Graphics|HD Graphics|Iris|Vega\b|Radeon\(TM\) Graphics|Radeon Graphics") && !a.Nvidia && !Regex.IsMatch(a.GpuNome ?? "", @"(?i)\bArc\b");
             a.Fraco = a.RamGB <= 8 || !a.DiscoSsd || a.Threads <= 4 || gpuIntegrada;
