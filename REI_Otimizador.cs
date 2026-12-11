@@ -581,7 +581,17 @@ $o | ConvertTo-Json -Depth 4 -Compress
                 }
                 catch { }
             // PC fraco: pouca RAM, sem SSD, poucos núcleos, ou só gráficos integrados (Intel HD/UHD/Iris, Vega, Radeon Graphics)
-            bool gpuIntegrada = Regex.IsMatch(a.GpuNome ?? "", @"(?i)Intel|UHD Graphics|HD Graphics|Iris|Vega\b|Radeon\(TM\) Graphics|Radeon Graphics") && !a.Nvidia && !Regex.IsMatch(a.GpuNome ?? "", @"(?i)\bArc\b");
+            // Intel: integrada é tudo menos as Arc de placa (A380/A770/B580...); o "Arc Graphics" do Core Ultra e o "Arc 140V" são integrados.
+            // AMD: APU é "Radeon(TM) Graphics", "Radeon 780M/890M/8060S Graphics" ou Vega; placa tem RX, Pro, VII, R9 ou HD 4 dígitos.
+            string gn = a.GpuNome ?? "";
+            bool gpuIntegrada = !a.Nvidia && ((Regex.IsMatch(gn, @"(?i)Intel|UHD Graphics|HD Graphics|Iris") && !Regex.IsMatch(gn, @"(?i)\bArc\b.*\b[AB]\d{3}"))
+                || (Regex.IsMatch(gn, @"(?i)Vega\b|Radeon") && !Regex.IsMatch(gn, @"(?i)\bRX\b|\bPro\b|\bVII\b|\bR9\b|\bHD \d{4}\b")));
+            // canal único em integrada: o vídeo usa a RAM do sistema, então cai quase pela metade (medido: +79% a +83% de FPS com canal duplo numa APU).
+            // A Intel muda até o nome: Iris Xe em canal único aparece como "UHD Graphics"; Core Ultra H sem 16 GB em canal duplo aparece como "Intel Graphics".
+            if (gpuIntegrada && a.Notebook && (I("ramPentes") == 1
+                    || (Regex.IsMatch(a.Cpu ?? "", @"(?i)i[357]-1[1-4]\d{2,3}(G7|U|P|H)") && Regex.IsMatch(gn, @"(?i)UHD"))
+                    || (Regex.IsMatch(a.Cpu ?? "", @"(?i)Core\(TM\) Ultra \d+ \d{3}H") && Regex.IsMatch(gn, @"(?i)^Intel\(R\) Graphics$"))))
+                a.Recomendacoes.Add("A memória está em canal único e o vídeo integrado usa essa memória: ele roda com bem menos força (numa APU medida, o canal duplo deu cerca de +80% de FPS). Se o notebook tiver slot livre, um 2º pente igual ao atual liga o canal duplo.");
             a.Fraco = a.RamGB <= 8 || !a.DiscoSsd || a.Threads <= 4 || gpuIntegrada;
             if (a.Fraco) a.Recomendacoes.Add("PC detectado como FRACO: as otimizações mais agressivas (efeitos visuais, indexação) já vêm marcadas.");
             return a;
@@ -819,6 +829,8 @@ $o | ConvertTo-Json -Depth 4 -Compress
             bool nb = An.Notebook;
             // { subgrupo, configuração, na tomada, na bateria }  ("" = não mexe). PC de mesa: bateria igual à tomada (no-break não vira economia)
             string[][] vals = {
+                // Intel Arc de placa: a Intel pede a economia do PCIe ligada (consumo parado); não muda FPS, então fica o valor do Windows
+                Regex.IsMatch(An.GpuNome ?? "", @"(?i)\bArc\b.*\b[AB]\d{3}") ? null :
                 new[] { "SUB_PCIEXPRESS", "ASPM", "0", nb ? "2" : "0" },               // PCIe sem economia
                 new[] { "SUB_PROCESSOR", "CPMINCORES", x3dDuplo || nb ? "" : "100", "" }, // núcleos nunca "estacionam" (notebook: fica com o Windows)
                 new[] { "SUB_PROCESSOR", "PERFBOOSTMODE", "2", nb ? "4" : "2" },       // boost agressivo (bateria: agressivo eficiente)
@@ -830,7 +842,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
                 new[] { "SUB_PROCESSOR", "PROCTHROTTLEMAX", "100", "" },    // na tomada, ninguém limita o teto da CPU
                 new[] { "SUB_PROCESSOR", "bc5038f7-23e0-4960-96da-33abaf5935ed", "100", "" }, // PROCTHROTTLEMAX1
                 new[] { "19cbb8fa-5279-450e-9fac-8a3d5fedd0c1", "12bbebe6-58d6-4636-95bb-3217ef867c1a", "0", nb ? "2" : "0" } }; // Wi-Fi sem economia (picos de ping)
-            foreach (var v in vals)
+            foreach (var v in vals.Where(x => x != null))
             {
                 if (v[2] != "") Core.Run("powercfg.exe", string.Format("-setacvalueindex {0} {1} {2} {3}", guid, v[0], v[1], v[2]), 10000);
                 if (v[3] != "") Core.Run("powercfg.exe", string.Format("-setdcvalueindex {0} {1} {2} {3}", guid, v[0], v[1], v[3]), 10000);
