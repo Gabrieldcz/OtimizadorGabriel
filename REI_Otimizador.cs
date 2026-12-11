@@ -841,7 +841,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
             string nv = v ?? "";
             if (Regex.IsMatch(nv, "SwapEffectUpgradeEnable=\\d")) nv = Regex.Replace(nv, "SwapEffectUpgradeEnable=\\d", "SwapEffectUpgradeEnable=1");
             else nv = nv + (nv.Length > 0 && !nv.EndsWith(";") ? ";" : "") + "SwapEffectUpgradeEnable=1;";
-            if (Catalogo.Build() >= 22000)
+            if (Catalogo.Build() >= 18362) // "Taxa de atualização variável" existe desde o Windows 10 1903
             {
                 if (Regex.IsMatch(nv, "VRROptimizeEnable=\\d")) nv = Regex.Replace(nv, "VRROptimizeEnable=\\d", "VRROptimizeEnable=1");
                 else nv = nv + "VRROptimizeEnable=1;";
