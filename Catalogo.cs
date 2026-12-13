@@ -100,7 +100,7 @@ namespace REIOtimizador
                 id => Core.SetReg(id, "HKLM", @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\D3D Shader Cache", "Autorun", "DWord", "0", false), null, GPU);
             Add("nvidiaperfil", "NVIDIA: painel e Profile Inspector", "Painel NVIDIA no máximo desempenho (baixa latência, cache ilimitado, filtragem de textura em desempenho, maior taxa de atualização, memória sem o estado P2) e o NVIDIA Profile Inspector instalado com esse perfil.", "Claude", false,
                 an.Nvidia ? null : "só para placas NVIDIA", id => NvidiaExtra.PerfilDesempenho(id, an), null, GPU);
-            Add("nvidiadlss", "NVIDIA: DLSS mais novo", "Todo jogo com DLSS passa a usar a versão mais nova que o driver tem e o modelo transformer: imagem mais nítida, então dá para usar um modo de DLSS mais rápido (mais FPS) sem perder qualidade.", "Claude", false,
+            Add("nvidiadlss", "NVIDIA: DLSS mais novo", "Todo jogo com DLSS passa a usar a versão mais nova que o driver tem e o modelo transformer: imagem bem mais nítida, mas mais pesada. No mesmo modo de DLSS o FPS cai; para ganhar, baixe um degrau no jogo (ex.: Qualidade para Equilibrado). Fica fora dos botões de 1 clique.", "Claude", false,
                 !an.Nvidia ? "só para placas NVIDIA" : !NvidiaExtra.Rtx(an) ? "só para placas RTX (as GTX não têm DLSS)" : null, id => NvidiaExtra.Dlss(id, an), null, GPU);
             Add("nvidia", "NVIDIA: Low Latency Ultra", "Modo de baixa latência Ultra (menos atraso em jogos sem NVIDIA Reflex), cache de shaders sem limite e otimização encadeada no automático (forçada ligada, piorou os mínimos no CS2).", "Gemini", false, an.Nvidia ? null : "só para placas NVIDIA", Otim.Nvidia, null, GPU);
             Add("nvidiamax", "NVIDIA: desempenho máximo", "Gerenciamento de energia da placa em 'Preferir desempenho máximo'. Opcional: no teste do CS2 não subiu o FPS e deixou os piores quadros (0,1% low) uns 9% mais baixos.", "Claude", false, !an.Nvidia ? "só para placas NVIDIA" : an.Notebook ? "em notebook deixa a placa sempre em clock alto e acaba com a bateria" : null, Otim.NvidiaMax, false, GPU);
@@ -431,7 +431,14 @@ namespace REIOtimizador
         // o que a otimização completa liga: tudo que se aplica ao PC e vem marcado por padrão (limpeza fica de fora)
         public static List<Item> Recomendados(List<Item> todos)
         {
-            return todos.Where(i => i.Motivo == null && !i.Acao && i.Id != "jogo" && (i.Marcado ?? true)).ToList();
+            return todos.Where(i => i.Motivo == null && !i.Acao && i.Id != "jogo" && !Arriscado(i.Id) && (i.Marcado ?? true)).ToList();
         }
+
+        // nunca entram num botão de 1 clique (Recomendado, Só jogos, Máximo), só ligando um por um:
+        // nvidiamax: no CS2 deixou o 0,1% low 9% pior; gsync: limita o FPS 3 abaixo da taxa do monitor de propósito;
+        // nvidiadlss: o modelo transformer é mais pesado que o antigo, então no mesmo modo de DLSS o FPS cai;
+        // fullscreen: troca o modo de tela de todos os jogos sem ganho medido; memoria: tira a compressão de memória sem ganho medido
+        static readonly HashSet<string> ARRISCADOS = new HashSet<string> { "nvidiamax", "gsync", "nvidiadlss", "fullscreen", "memoria" };
+        public static bool Arriscado(string id) { return ARRISCADOS.Contains(id); }
     }
 }
