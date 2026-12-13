@@ -15,7 +15,7 @@ namespace REIOtimizador
 {
     public partial class Janela : Form
     {
-        public const string Versao = "5.0";
+        public const string Versao = "5.1";
 
         Analise an; Estado est; List<Item> itens = new List<Item>();
         bool continuar, ocupado, pontoFeito;
@@ -313,15 +313,15 @@ namespace REIOtimizador
             lblUmClique = Rotulo("OTIMIZAR COM 1 CLIQUE", Tema.PequenaB, Tema.Suave);
             bRecomendado = new Bloco("Recomendado", "Liga tudo que é seguro e faz sentido para este PC.", "", true);
             bJogos = new Bloco("Só jogos", "Energia, GPU, rede e periféricos. Não mexe no resto do Windows.", "", false);
-            bMaximo = new Bloco("Máximo", "Liga tudo que se aplica a este PC, inclusive o mais agressivo.", "", false);
+            bMaximo = new Bloco("Máximo", "Liga tudo que pode dar FPS neste PC, inclusive o mais agressivo. O que no teste deixou o jogo pior fica de fora.", "", false);
             bCompleta = new Bloco("Completa com teste", "Mede antes, aplica o recomendado e mede de novo.", "", false);
             bRecomendado.Click += (s, e) => AtivarVarios(Catalogo.Recomendados(itens), "recomendado");
             bJogos.Click += (s, e) =>
             {
                 var cats = new HashSet<string> { Catalogo.ENE, Catalogo.GPU, Catalogo.RED, Catalogo.PER };
-                AtivarVarios(itens.Where(i => (cats.Contains(i.Categoria) || i.Id == "residentes") && i.Id != "jogo" && !i.Acao).ToList(), "só jogos");
+                AtivarVarios(itens.Where(i => (cats.Contains(i.Categoria) || i.Id == "residentes") && i.Id != "jogo" && !i.Acao && !Catalogo.Arriscado(i.Id)).ToList(), "só jogos");
             };
-            bMaximo.Click += (s, e) => AtivarVarios(itens.Where(i => !i.Acao && i.Id != "jogo").ToList(), "máximo");
+            bMaximo.Click += (s, e) => AtivarVarios(itens.Where(i => !i.Acao && i.Id != "jogo" && !Catalogo.Arriscado(i.Id)).ToList(), "máximo");
             bCompleta.Click += (s, e) => Completa();
             foreach (var b in new[] { bRecomendado, bJogos, bMaximo, bCompleta }) b.Enabled = false;
 
@@ -1405,6 +1405,7 @@ namespace REIOtimizador
                         if (ok) okUm++;
                         rel.AppendLine((ok ? "OK    " : "FALHOU") + " " + it.Id.PadRight(18) + " ligou=" + a + " mudanças=" + n + " desfez=" + d + " sobrou=" + sobra + (n == 0 ? "  (nada a mudar neste PC)" : ""));
                     }
+                    rel.AppendLine("botões de 1 clique: recomendado=" + Catalogo.Recomendados(itens).Count + " | máximo=" + itens.Count(i => !i.Acao && i.Id != "jogo" && !Catalogo.Arriscado(i.Id)) + " | arriscados no recomendado=" + Catalogo.Recomendados(itens).Count(i => Catalogo.Arriscado(i.Id)));
                     rel.AppendLine("uma por uma: " + okUm + " de " + totUm + " OK | sobrou no backup=" + Core.Backup.Count + " | regras=" + Otim.TotalRegras + "\r\n== todas juntas ==");
                     foreach (var it in lig) { Core.Log("> [autoteste] " + it.Titulo); bool ok = Otim.Ativar(it); rel.AppendLine((ok ? "OK    " : "FALHOU") + " ativar   " + it.Id); }
                     rel.AppendLine("ativas=" + est.Ativos.Count + " de " + lig.Count(i => !i.Acao) + " | backup=" + Core.Backup.Count + " | regras=" + Otim.TotalRegras);

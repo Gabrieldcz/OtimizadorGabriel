@@ -2,6 +2,10 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
+## Versão 5.1
+
+Os botões Recomendado, Só jogos e Máximo não ligam mais o que pode deixar o jogo pior: "NVIDIA: desempenho máximo" (0,1% low 9% pior no CS2), "G-SYNC no ponto certo" (limita o FPS de propósito), "DLSS mais novo" (o modelo transformer é mais pesado), "Tela cheia otimizada" e "Kernel fixo na RAM" (sem ganho medido). Eles continuam no app para ligar um por um.
+
 ## Versão 5.0
 
 Rodada de 8 horas de pesquisa e testes A/B num PC real (Ryzen 7 5700X + RTX 5070). Cada teste no CS2 usa a mesma cena (Mirage, câmera presa, 10 bots) na ordem A B B A B A A B. O ganho só conta acima do ruído e com todos os pares na mesma direção.
