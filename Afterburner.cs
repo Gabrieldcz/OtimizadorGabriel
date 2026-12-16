@@ -189,18 +189,67 @@ namespace REIOtimizador
         {
             if (Instalado) { Core.Log("   = MSI Afterburner já instalado em " + Pasta); return; }
             string wg = Winget();
-            if (wg == null) throw new Exception("o Afterburner não está instalado e este Windows não tem o winget. Instale pelo site da MSI e ligue de novo.");
             bool tinhaRtss = PastaDe(CHAVE_RTSS, "RivaTuner Statistics Server") != null;
-            if (Core.Simular) { Core.Log("   [simulação] instalaria o MSI Afterburner pelo winget (Guru3D.Afterburner)"); return; }
-            Core.Log("   instalando o MSI Afterburner pelo winget (baixa uns 60 MB, pode levar alguns minutos)…");
-            string o = Core.Run(wg, "install --id Guru3D.Afterburner -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity", 900000);
-            if (!Instalado) throw new Exception("o winget não conseguiu instalar o Afterburner (" + Regex.Replace(o ?? "", @"\s+", " ").Trim() + ")");
+            if (Core.Simular) { Core.Log("   [simulação] instalaria o MSI Afterburner (Guru3D.Afterburner)"); return; }
+            string o = "";
+            if (wg != null) Core.Log("   instalando o MSI Afterburner pelo winget (baixa uns 60 MB, pode levar alguns minutos)…");
+            if (wg != null) o = Core.Run(wg, "install --id Guru3D.Afterburner -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity", 900000);
+            if (!Instalado)
+            {
+                Core.Log(wg == null ? "   este Windows não tem o winget; baixando direto" : "   o winget não conseguiu; baixando direto");
+                try { InstalarDireto(); }
+                catch (Exception e) { throw new Exception("não deu para instalar o Afterburner (" + e.Message + "). Confira a internet e ligue de novo."); }
+                if (!Instalado) throw new Exception("o instalador do Afterburner rodou, mas ele não apareceu no PC");
+            }
             Core.Log("   MSI Afterburner instalado em " + Pasta);
             // o desfazer desinstala só o que este app instalou
             Core.Registrar(new Mudanca { Item = id, Tipo = "comando", Alvo = Path.Combine(Pasta, "uninstall.exe"), Nome = "desinstalar o MSI Afterburner", Antes = "/S", Depois = "winget install Guru3D.Afterburner" });
             string rtss = PastaDe(CHAVE_RTSS, "RivaTuner Statistics Server");
             if (!tinhaRtss && rtss != null)
                 Core.Registrar(new Mudanca { Item = id, Tipo = "comando", Alvo = Path.Combine(rtss, "uninstall.exe"), Nome = "desinstalar o RivaTuner", Antes = "/S", Depois = "instalado junto com o Afterburner" });
+        }
+
+        // Segunda via: o mesmo instalador que o winget usaria. Endereço e SHA-256 vêm do repositório oficial da Microsoft (winget-pkgs);
+        // se o arquivo baixado não bater com o SHA-256, não roda.
+        const string MANIFESTO = "https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/g/Guru3D/Afterburner/";
+        internal static string BaixarInstalador(string pasta)
+        {
+            string versao = "4.6.6";
+            try
+            {
+                var vs = Regex.Matches(NvidiaExtra.Baixar("https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/g/Guru3D/Afterburner"), "\"name\":\\s*\"(\\d+(?:\\.\\d+)+)\"")
+                    .Cast<Match>().Select(m => new Version(m.Groups[1].Value)).ToList();
+                if (vs.Count > 0) versao = vs.Max().ToString();
+            }
+            catch { } // o GitHub limita consultas por hora: segue com a versão conhecida
+            string y = NvidiaExtra.Baixar(MANIFESTO + versao + "/Guru3D.Afterburner.installer.yaml");
+            Func<string, string> campo = c => { var m = Regex.Match(y, @"(?m)^[\s-]*" + c + @":\s*(\S.*?)\s*$"); return m.Success ? m.Groups[1].Value.Trim('\'', '"') : null; };
+            string url = campo("InstallerUrl"), sha = campo("InstallerSha256"), dentro = campo("RelativeFilePath");
+            if (url == null || sha == null || !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) throw new Exception("o endereço oficial mudou de formato");
+            if (Directory.Exists(pasta)) Directory.Delete(pasta, true);
+            Directory.CreateDirectory(pasta);
+            string arq = Path.Combine(pasta, dentro == null ? "instalador.exe" : "instalador.zip");
+            NvidiaExtra.BaixarArquivo(url.Replace("[", "%5B").Replace("]", "%5D"), arq, "MSI Afterburner " + versao);
+            string lido;
+            using (var h = System.Security.Cryptography.SHA256.Create()) using (var f = File.OpenRead(arq)) lido = BitConverter.ToString(h.ComputeHash(f)).Replace("-", "");
+            if (!lido.Equals(sha, StringComparison.OrdinalIgnoreCase)) { File.Delete(arq); throw new Exception("o arquivo baixado não é o original (SHA-256 diferente)"); }
+            Core.Log("   SHA-256 conferido com o repositório oficial do winget");
+            if (dentro == null) return arq;
+            string exe = Path.Combine(pasta, "instalador.exe");
+            using (var z = System.IO.Compression.ZipFile.OpenRead(arq))
+            {
+                var e = z.Entries.FirstOrDefault(x => x.FullName.Replace('\\', '/').Equals(dentro.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase));
+                if (e == null) throw new Exception("o pacote não trouxe o instalador");
+                using (var de = e.Open()) using (var para = File.Create(exe)) de.CopyTo(para);
+            }
+            File.Delete(arq);
+            return exe;
+        }
+        static void InstalarDireto()
+        {
+            string pasta = Path.Combine(Core.Base, "afterburner-instalador");
+            try { Core.Run(BaixarInstalador(pasta), "/S", 600000); for (int i = 0; i < 20 && !Instalado; i++) Thread.Sleep(1000); }
+            finally { try { Directory.Delete(pasta, true); } catch { } }
         }
 
         // perfis da placa (um por placa igual instalada); o Afterburner cria na primeira vez que abre
