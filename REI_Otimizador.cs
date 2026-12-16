@@ -167,7 +167,7 @@ namespace REIOtimizador
                             if (h1 == h2) continue;
                             // a antiga pode estar rodando (GameTuner/Timer): fecha antes de trocar
                             foreach (var p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(res)))
-                                try { if (p.MainModule.FileName.Equals(dst, StringComparison.OrdinalIgnoreCase)) { p.Kill(); p.WaitForExit(3000); fechadas.Add(res); } } catch { }
+                                try { if (p.MainModule.FileName.Equals(dst, StringComparison.OrdinalIgnoreCase)) { Fechar(p); fechadas.Add(res); } } catch { }
                         }
                         using (var f = File.Create(dst)) s.CopyTo(f);
                     }
@@ -363,6 +363,17 @@ namespace REIOtimizador
             Log("   tarefa " + nome + ": " + (Codigo != 0 ? "ERRO " + o.Trim() : "registrada"));
         }
 
+        // o GameTuner recebe um aviso e sai sozinho, devolvendo a prioridade de quem ele freou; só mata se não sair
+        static void Fechar(Process p)
+        {
+            if (p.ProcessName == "REI_GameTuner")
+                try { using (var e = EventWaitHandle.OpenExisting(@"Global\REI_GameTuner_Sair")) e.Set(); if (p.WaitForExit(4000)) return; } catch { }
+            p.Kill(); p.WaitForExit(3000);
+        }
+        public static void FecharResidente(string nome)
+        {
+            foreach (var p in Process.GetProcessesByName(nome)) try { if (p.MainModule.FileName.StartsWith(Bin, StringComparison.OrdinalIgnoreCase)) Fechar(p); } catch { }
+        }
         public static void RodarTarefa(string nome) { if (!Simular) Run("schtasks.exe", "/Run /TN \"" + nome + "\"", 15000); }
 
         // comando reversível (ex.: powercfg /h off  <->  /h on)
@@ -778,7 +789,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
                 return regras;
             }
         }
-        static void Regra(string id, string r)
+        public static void Regra(string id, string r)
         {
             if (!Regras.ContainsKey(id)) Regras[id] = new List<string>();
             if (!Regras[id].Contains(r)) Regras[id].Add(r);
@@ -794,7 +805,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
             var ini = new StringBuilder("# Gerado pelo Otimizador Gabriel. Formato: exe;priority=;affinity=;pause=;resume_task=\r\n");
             foreach (var r in Regras.Values.SelectMany(x => x).Distinct()) ini.Append(r).Append("\r\n");
             try { File.WriteAllText(Core.Tool("REI_GameTuner.ini"), ini.ToString(), new UTF8Encoding(false)); } catch (Exception e) { Core.Log("   ERRO ao gravar regras do GameTuner: " + e.Message); }
-            foreach (var p in Process.GetProcessesByName("REI_GameTuner")) try { if (p.MainModule.FileName.StartsWith(Core.Bin, StringComparison.OrdinalIgnoreCase)) p.Kill(); } catch { }
+            Core.FecharResidente("REI_GameTuner");
             if (TotalRegras == 0) return;
             if (id != null) Core.Tarefa(id, "OtimizadorGabriel_GameTuner", Core.Tool("REI_GameTuner.exe"), "", 15, "Prioridade/afinidade do jogo e do Discord");
             Thread.Sleep(500);
@@ -979,14 +990,17 @@ $o | ConvertTo-Json -Depth 4 -Compress
             Core.Log("   lixeira esvaziada e cache de miniaturas limpo (" + Core.MB(t) + ")"); Resumo(id, t);
         }
 
+        // até 4 threads: a placa de rede continua juntando pacotes. Uma interrupção por pacote gasta o processador que o jogo precisa
+        public static bool CpuPequena(Analise an) { return an.Threads > 0 && an.Threads <= 4; }
         public static void Rede(string id)
         {
+            if (CpuPequena(An)) Core.Log("   processador de " + An.Threads + " threads: a placa de rede continua juntando pacotes, para não roubar CPU do jogo");
             Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Services\AFD\Parameters", "FastSendDatagramThreshold", "DWord", "1500", true);
             Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Services\AFD\Parameters", "FastCopyReceiveThreshold", "DWord", "1500", true);
             string sim = Core.Simular ? "$true" : "$false";
             string ps = @"
 $sim = " + sim + @"
-$alvo = [ordered]@{ '*InterruptModeration'='0'; '*EEE'='0'; '*FlowControl'='0'; '*LsoV2IPv4'='0'; '*LsoV2IPv6'='0'; 'EnableGreenEthernet'='0'; 'PowerSavingMode'='0'; 'AdvancedEEE'='0'; 'GigaLite'='0'; '*ReceiveBuffers'='2048'; '*TransmitBuffers'='1024' }
+$alvo = [ordered]@{ " + (CpuPequena(An) ? "" : "'*InterruptModeration'='0'; '*LsoV2IPv4'='0'; '*LsoV2IPv6'='0';") + @" '*EEE'='0'; '*FlowControl'='0'; 'EnableGreenEthernet'='0'; 'PowerSavingMode'='0'; 'AdvancedEEE'='0'; 'GigaLite'='0'; '*ReceiveBuffers'='2048'; '*TransmitBuffers'='1024' }
 foreach ($a in Get-NetAdapter -Physical | Where-Object { $_.Status -eq 'Up' -and $_.PhysicalMediaType -notmatch '802\.11|Wireless' -and $_.InterfaceDescription -notmatch 'Wi-?Fi|Wireless|WLAN|802\.11' }) {
   $mudou = $false
   foreach ($kw in $alvo.Keys) {
@@ -1460,7 +1474,7 @@ $r -join ','", 30000).Trim();
                 if (ok) Core.Log("   desfeito: " + m.Tipo + " " + m.Nome);
                 else { falhas.Insert(0, m); Core.Log("   NÃO voltou: " + m.Tipo + " " + m.Nome + " (continua no backup)"); }
             }
-            foreach (var n in new[] { "REI_GameTuner", "REI_Timer05" }) foreach (var pr in Process.GetProcessesByName(n)) try { if (pr.MainModule.FileName.StartsWith(Core.Bin, StringComparison.OrdinalIgnoreCase)) pr.Kill(); } catch { }
+            foreach (var n in new[] { "REI_GameTuner", "REI_Timer05" }) Core.FecharResidente(n);
             string bf = Path.Combine(Core.Base, "backup.json");
             if (File.Exists(bf)) File.Move(bf, Path.Combine(Core.Base, "backup_desfeito_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".json"));
             try { File.Delete(bf + ".bak"); } catch { }
@@ -1529,6 +1543,7 @@ $r -join ','", 30000).Trim();
                 catch { }
             var drs = Core.Backup.Where(m => m.Tipo == "drs").Select(m => m.Nome + "=" + m.Depois).ToArray();
             if (drs.Length > 0) { string o = Core.Run(Core.Tool("REI_NvDrs.exe"), "ensure " + string.Join(" ", drs), 20000); if (o.Contains("CORRIGIDO")) { fix++; Core.Log("guardião: NVIDIA " + o.Trim()); } }
+            try { fix += OcSeguro.Vigiar(); } catch (Exception e) { Core.Log("guardião: overclock: " + e.Message); }
             File.WriteAllText(Path.Combine(Core.Base, "guardiao_ultimo.txt"), DateTime.Now.ToString("s") + " | corrigidos=" + fix, Encoding.UTF8);
         }
     }

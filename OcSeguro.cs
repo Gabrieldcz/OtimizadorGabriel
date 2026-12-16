@@ -1,0 +1,165 @@
+// Overclock que se confere: (1) lê na placa se o valor entrou, (2) testa a estabilidade na hora e baixa se a placa errar,
+// (3) a cada logon vê se o driver de vídeo caiu desde a última vez e, se caiu, baixa mais um degrau sozinho.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Diagnostics.Eventing.Reader;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+
+namespace REIOtimizador
+{
+    public static class OcSeguro
+    {
+        // ---------------------------------------------------------------- leitura na placa (NVIDIA)
+        // O deslocamento que o driver informa vem zerado com o Afterburner novo; o que vale é o clock máximo do estado P0
+        // menos o clock máximo de fábrica (conferido na RTX 5070 em 16/12/2026: fábrica 0/0, overclock +345/+1500).
+        [DllImport("nvml.dll")] static extern int nvmlInit_v2();
+        [DllImport("nvml.dll")] static extern int nvmlDeviceGetCount_v2(out uint n);
+        [DllImport("nvml.dll")] static extern int nvmlDeviceGetHandleByIndex_v2(uint i, out IntPtr d);
+        [DllImport("nvml.dll")] static extern int nvmlDeviceGetMaxClockInfo(IntPtr d, int tipo, out uint mhz);
+        [DllImport("nvapi64.dll", EntryPoint = "nvapi_QueryInterface", CallingConvention = CallingConvention.Cdecl)] static extern IntPtr NvApi(uint id);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int FInit();
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int FEnum([Out] IntPtr[] h, out int n);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int FPstates(IntPtr h, byte[] b);
+
+        // false = esta placa ou este driver não deixa ler (não quer dizer que não entrou)
+        public static bool Ler(out int nucleo, out int memoria)
+        {
+            nucleo = memoria = 0;
+            try
+            {
+                uint n, g, m; IntPtr d;
+                if (nvmlInit_v2() != 0 || nvmlDeviceGetCount_v2(out n) != 0 || n != 1) return false; // duas NVIDIA: não dá para saber qual é qual
+                if (nvmlDeviceGetHandleByIndex_v2(0, out d) != 0 || nvmlDeviceGetMaxClockInfo(d, 0, out g) != 0 || nvmlDeviceGetMaxClockInfo(d, 2, out m) != 0 || g == 0 || m == 0) return false;
+                IntPtr p0 = NvApi(0x0150E828), p1 = NvApi(0xE5AC921F), p2 = NvApi(0x6FF81213);
+                if (p0 == IntPtr.Zero || p1 == IntPtr.Zero || p2 == IntPtr.Zero) return false;
+                ((FInit)Marshal.GetDelegateForFunctionPointer(p0, typeof(FInit)))();
+                var h = new IntPtr[64]; int q;
+                if (((FEnum)Marshal.GetDelegateForFunctionPointer(p1, typeof(FEnum)))(h, out q) != 0 || q < 1) return false;
+                foreach (int v in new[] { 3, 2, 1 })
+                {
+                    var b = new byte[v == 1 ? 7316 : 7416];
+                    BitConverter.GetBytes((uint)(b.Length | (v << 16))).CopyTo(b, 0);
+                    if (((FPstates)Marshal.GetDelegateForFunctionPointer(p2, typeof(FPstates)))(h[0], b) != 0) continue;
+                    int estados = BitConverter.ToInt32(b, 8), clocks = BitConverter.ToInt32(b, 12);
+                    for (int s = 0; s < estados && s < 16; s++)
+                    {
+                        int o = 20 + s * 456;
+                        if (BitConverter.ToInt32(b, o) != 0) continue; // só o P0 (desempenho máximo)
+                        bool achouN = false, achouM = false;
+                        for (int c = 0; c < clocks && c < 8; c++)
+                        {
+                            int k = o + 8 + c * 44, dom = BitConverter.ToInt32(b, k), delta = BitConverter.ToInt32(b, k + 12) / 1000;
+                            bool faixa = BitConverter.ToInt32(b, k + 4) == 1; // 0 = clock único, 1 = faixa (mínimo e máximo)
+                            int max = BitConverter.ToInt32(b, k + (faixa ? 28 : 24)) / 1000;
+                            if (dom == 0) { nucleo = delta != 0 ? delta : max - (int)g; achouN = true; }
+                            if (dom == 4) { memoria = delta != 0 ? delta : max - (int)m; achouM = true; }
+                        }
+                        return achouN && achouM;
+                    }
+                    return false;
+                }
+            }
+            catch { } // sem nvml/nvapi (AMD, driver muito antigo)
+            return false;
+        }
+
+        // o núcleo anda em degraus de 15 MHz (às vezes dois); a memória é quase exata
+        static bool Bate(int lido, int quer, int folga) { return Math.Abs(lido - quer) <= folga; }
+
+        // espera o Afterburner aplicar; null = não deu para ler nesta placa
+        public static bool? Entrou(int nucleo, int memoria, int segundos)
+        {
+            int n, m;
+            if (!Ler(out n, out m)) return null;
+            for (int i = 0; i <= segundos; i++)
+            {
+                if (Ler(out n, out m) && Bate(n, nucleo, 45) && Bate(m, memoria, 60)) return true;
+                Thread.Sleep(1000);
+            }
+            return false;
+        }
+
+        // ---------------------------------------------------------------- teste de estabilidade
+        public class Teste { public int Codigo; public double Banda; public string Texto; }
+        public static Teste Testar(int segundos)
+        {
+            string o = Core.Run(Core.Tool("REI_OcTeste.exe"), segundos.ToString(), (segundos + 60) * 1000) ?? "";
+            var t = new Teste { Codigo = Core.Codigo, Texto = o.Trim() };
+            var m = Regex.Match(o, @"banda=([\d.]+)"); if (m.Success) double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out t.Banda);
+            if (!o.Contains("ok=")) t.Codigo = 3;
+            return t;
+        }
+
+        // ---------------------------------------------------------------- vigia
+        static string Arq { get { return Path.Combine(Core.Base, "overclock.txt"); } } // "degrau|data": 100, 75, 50, 25 ou 0 (% do valor do modelo)
+        public static void Anotar(int degrau) { try { if (!Core.Simular) File.WriteAllText(Arq, degrau + "|" + DateTime.Now.ToString("o"), Encoding.UTF8); } catch { } }
+        public static bool LerNota(out int degrau, out DateTime desde)
+        {
+            degrau = 100; desde = DateTime.MinValue;
+            try
+            {
+                if (!File.Exists(Arq)) return false;
+                var p = File.ReadAllText(Arq).Trim().Split('|');
+                return p.Length == 2 && int.TryParse(p[0], out degrau) && DateTime.TryParse(p[1], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out desde);
+            }
+            catch { return false; }
+        }
+
+        // quedas do driver de vídeo no registro do Windows: 4101 (parou e foi recuperado), 153 da NVIDIA quando é TDR, e tela azul de vídeo
+        public static int Quedas(DateTime desde)
+        {
+            int n = 0; string q = desde.ToUniversalTime().ToString("o");
+            string xp = "*[System[TimeCreated[@SystemTime>'" + q + "'] and (EventID=4101 or EventID=153 or EventID=1001)]]";
+            try
+            {
+                using (var r = new EventLogReader(new EventLogQuery("System", PathType.LogName, xp)))
+                    for (EventRecord e = r.ReadEvent(); e != null; e = r.ReadEvent())
+                        using (e)
+                        {
+                            string texto = string.Join(" ", e.Properties.Select(p => Convert.ToString(p.Value)));
+                            if (e.Id == 4101 && e.ProviderName == "Display") n++;
+                            else if (e.Id == 153 && e.ProviderName == "nvlddmkm" && texto.IndexOf("TDR", StringComparison.OrdinalIgnoreCase) >= 0) n++;
+                            else if (e.Id == 1001 && e.ProviderName == "Microsoft-Windows-WER-SystemErrorReporting" && Regex.IsMatch(texto, @"(?i)0x0*(113|116|117|119|141)\b")) n++;
+                        }
+            }
+            catch (Exception e) { Core.Log("overclock: não leu o registro de eventos (" + e.Message + ")"); }
+            return n;
+        }
+
+        public static int Abaixo(int degrau) { return degrau > 75 ? 75 : degrau > 50 ? 50 : degrau > 25 ? 25 : 0; }
+
+        // roda no logon, junto com o Guardião. Devolve quantas correções fez.
+        public static int Vigiar()
+        {
+            int degrau; DateTime desde;
+            if (!LerNota(out degrau, out desde) || !Core.Backup.Any(m => m.Tipo == "ini" && m.Item == "afterburneroc")) return 0;
+            int quedas = Quedas(desde), fez = 0;
+            if (quedas > 0 && degrau > 0)
+            {
+                int novo = Abaixo(degrau);
+                Core.Log("overclock: o driver de vídeo caiu " + quedas + " vez(es) desde " + desde.ToString("dd/MM HH:mm") + "; baixando de " + degrau + "% para " + novo + "%");
+                Afterburner.Fechar();
+                Afterburner.MudarDegrau(degrau, novo);
+                Anotar(novo); Afterburner.Abrir(); fez++;
+            }
+            else if (degrau > 0)
+            {
+                // o Afterburner pode ter sido fechado antes de aplicar: abre de novo
+                int n, m, qn, qm;
+                if (Afterburner.ValoresGravados(out qn, out qm) && Ler(out n, out m) && (qn != 0 || qm != 0) && !(Bate(n, qn, 45) && Bate(m, qm, 60)))
+                {
+                    Afterburner.Fechar(); Afterburner.Abrir(); fez++;
+                    Core.Log("overclock: não estava valendo na placa; Afterburner reaberto" + (Entrou(qn, qm, 25) == true ? " e agora está" : ", mas ainda não entrou"));
+                }
+            }
+            return fez;
+        }
+    }
+}
