@@ -1241,7 +1241,7 @@ $r -join ','", 30000).Trim();
             new[]{"DeadByDaylight-Win64-Shipping.exe","Dead by Daylight"}, new[]{"DeadByDaylight-EGS-Shipping.exe","Dead by Daylight"}, new[]{"aces.exe","War Thunder"},
             new[]{"GenshinImpact.exe","Genshin Impact"}, new[]{"eurotrucks2.exe","Euro Truck 2"}, new[]{"amtrucks.exe","American Truck"},
             new[]{"ForzaHorizon6.exe","Forza Horizon 6"}, new[]{"ForzaHorizon4.exe","Forza Horizon 4"}, new[]{"left4dead2.exe","Left 4 Dead 2"}, new[]{"crossfire.exe","CrossFire"},
-            new[]{"gta_sa.exe","GTA San Andreas"}, new[]{"BeamNG.drive.x64.exe","BeamNG"},
+            new[]{"gta_sa.exe","GTA San Andreas"}, new[]{"BeamNG.drive.x64.exe","BeamNG"}, new[]{"FarmingSimulator2019Game.exe","Farming Simulator"}, new[]{"FarmingSimulator2022Game.exe","Farming Simulator"}, new[]{"FarmingSimulator2025Game.exe","Farming Simulator"},
             // só nomes próprios: executável genérico (game.exe, client.exe) pegaria programa errado
             new[]{"ProjectZomboid64.exe","Project Zomboid"}, new[]{"acs.exe","Assetto Corsa"}, new[]{"AC2-Win64-Shipping.exe","Assetto Corsa Competizione"}, new[]{"SkyrimSE.exe","Skyrim"}, new[]{"Fallout4.exe","Fallout 4"}, new[]{"valheim.exe","Valheim"},
             new[]{"ArkAscended.exe","ARK Ascended"}, new[]{"ShooterGame.exe","ARK"}, new[]{"7DaysToDie.exe","7 Days to Die"}, new[]{"HogwartsLegacy.exe","Hogwarts Legacy"}, new[]{"GoW.exe","God of War"}, new[]{"nightreign.exe","Elden Ring Nightreign"}, new[]{"MonsterHunterWilds.exe","Monster Hunter Wilds"},

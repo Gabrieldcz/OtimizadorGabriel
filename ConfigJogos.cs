@@ -92,6 +92,7 @@ namespace REIOtimizador
             l.Add(Assetto(s => AssettoPerfil(s, fraco)));
             l.Add(Zomboid(s => ZomboidPerfil(s, fraco)));
             l.Add(Beam(s => BeamPerfil(s, fraco)));
+            l.AddRange(Farming((s, ano) => FarmPerfil(s, fraco)));
             l.AddRange(Assassins(s => AssassinsPerfil(s, fraco)));
             l.Add(new Jogo { Nome = "Skyrim Special Edition", Processos = new[] { "SkyrimSE", "SkyrimSELauncher" }, Trocar = s => SkyrimPerfil(s, fraco),
                 Arquivos = () => new[] { "Skyrim Special Edition", "Skyrim Special Edition GOG" }.Select(p => Path.Combine(Docs, @"My Games\" + p + @"\SkyrimPrefs.ini")) });
@@ -340,6 +341,29 @@ namespace REIOtimizador
             if (!Regex.IsMatch(s, @"(?m)^uncappedFPS=true")) // já sem limite na versão 41; na 42 o jogo volta isso para false sozinho ao abrir
                 s = Regex.Replace(s, @"(?m)^frameRate=(\d{2,3})(?=\r?$)", m => int.Parse(m.Groups[1].Value) < 244 ? "frameRate=244" : m.Value);
             return Regex.Replace(s, @"(?m)^vsync=true(?=\r?$)", "vsync=false");
+        }
+        // Farming Simulator 22 e 25. Escalas do menu do jogo: distâncias de 0,5 a 2, luzes com sombra de 1 a 10, retrovisores de 0 a 7
+        // (nos presets baixo e médio o próprio jogo usa 0). Só desce; ajuste que não está no arquivo fica como está.
+        static string FarmTeto(string s, string chave, double max)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            return Regex.Replace(s, "(<" + chave + ">)(\\d+(?:\\.\\d+)?)(?=</" + chave + ">)", m => double.Parse(m.Groups[2].Value, inv) > max ? m.Groups[1].Value + (m.Groups[2].Value.Contains(".") ? max.ToString("0.000000", inv) : max.ToString("0", inv)) : m.Value);
+        }
+        internal static string FarmPerfil(string s, bool fraco)
+        {
+            s = FarmTeto(FarmTeto(s, "foliageViewDistanceCoeff", fraco ? 0.7 : 1.5), "maxNumShadowLights", fraco ? 1 : 5);
+            return fraco ? FarmTeto(FarmTeto(FarmTeto(s, "viewDistanceCoeff", 1), "lodDistanceCoeff", 0.8), "maxNumMirrors", 0) : s;
+        }
+        // o jogo só aceita valores da lista dele: 240 está no código do 22; no 25 só o 120 foi confirmado
+        internal static string FarmLivre(string s, int teto)
+        {
+            s = Regex.Replace(s, "(<vsync\\b[^>]*>)true(?=</vsync>)", "${1}false");
+            return Regex.Replace(s, "(<frameLimit>)(\\d{2,3})(?=</frameLimit>)", m => int.Parse(m.Groups[2].Value) < teto ? m.Groups[1].Value + teto : m.Value);
+        }
+        static IEnumerable<Jogo> Farming(Func<string, int, string> trocar)
+        {
+            return new[] { 2022, 2025 }.Select(ano => new Jogo { Nome = "Farming Simulator " + ano % 100, Processos = new[] { "FarmingSimulator" + ano + "Game", "FarmingSimulator" + ano }, Trocar = s => trocar(s, ano),
+                Arquivos = () => new[] { "game.xml", "gameSettings.xml" }.Select(a => Path.Combine(Docs, @"My Games\FarmingSimulator" + ano, a)) });
         }
         // BeamNG.drive: nomes e valores da tabela de presets do próprio jogo (settingsPresets.json); só desce, nunca sobe. Textura e resolução não mudam.
         static string BeamTeto(string s, string chave, string max)
@@ -780,6 +804,7 @@ namespace REIOtimizador
             l.Add(Assetto(s => NaSecao(NaSecao(s, "VIDEO", "VSYNC", 0), "VIDEO", "FPS_CAP_MS", 0))); // 0 = sem limite, como o próprio jogo grava
             l.Add(Zomboid(ZomboidLivre));
             l.Add(Beam(BeamLivre));
+            l.AddRange(Farming((s, ano) => FarmLivre(s, ano == 2022 ? 240 : 120)));
             l.AddRange(Assassins(s => NaSecao(NaSecao(s, "Graphics", "VSyncMode", 0), "Graphics", "IsFpsLimitEnabled", 0)));
             // a qualidade deste fica de fora: os índices de [Scalability_Custom] não são documentados
             l.Add(new Jogo { Nome = "Assassin's Creed Black Flag Resynced", Processos = new[] { "ACBlackFlag", "ACBlackFlag_plus" }, Trocar = s => NaSecao(NaSecao(s, "Feature", "framerate_limiter", 0), "Display", "VSyncMode", 0),

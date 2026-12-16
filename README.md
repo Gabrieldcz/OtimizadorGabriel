@@ -4,6 +4,7 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 
 ## Próxima versão
 
+- **Farming Simulator 22 e 25** em "Configs leves" e "FPS destravado", com as escalas do menu do próprio jogo: grama, luzes com sombra e, no PC fraco, distância e retrovisores. O limite de FPS sobe até 240 no 22 e até 120 no 25.
 - **Aviso de disco com erro** agora diz qual é o disco e ignora pen drive, HD externo e disco virtual que já foram tirados. Antes eles geravam alarme falso.
 
 ## Versão 5.6
