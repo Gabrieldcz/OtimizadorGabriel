@@ -54,6 +54,18 @@ namespace REIOtimizador
             {
                 if (SteamGravando(an)) r.Add("A Steam está gravando seus jogos o tempo todo em segundo plano, e isso ocupa placa de vídeo e disco. Se não usa os clipes, desligue em Steam > Configurações > Gravação de jogo > Gravação desativada.");
             });
+            ver("sobreposição da NVIDIA", () =>
+            {
+                bool aberta = System.Diagnostics.Process.GetProcessesByName("NVIDIA Overlay").Length > 0; // com a sobreposição desligada no app, este processo não existe
+                string d = DicaNvidia(aberta, aberta ? LerOuVazio(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"NVIDIA Corporation\NVIDIA Overlay\ShareSettings.json")) : "");
+                if (d != null) r.Add(d);
+            });
+            ver("tomada", () =>
+            {
+                if (an.Notebook && System.Windows.Forms.SystemInformation.PowerStatus.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Offline)
+                    r.Add("O notebook está na bateria. Fora da tomada o próprio notebook corta a energia da placa de vídeo e do processador, e o FPS cai muito. Para jogar ou medir, ligue o carregador original.");
+            });
+            ver("cabo de rede", () => { string d = DicaCabo(an.Redes); if (d != null) r.Add(d); });
             ver("programas pesados", () =>
             {
                 string d = Pesados.Dica(Pesados.Medir(), an.Threads, an.RamGB, Jogos.Pastas(an).Where(p => p.IndexOf("wallpaper_engine", StringComparison.OrdinalIgnoreCase) < 0).Concat(Jogos.Avulsos().Select(Path.GetDirectoryName))); if (d != null) r.Add(d);
@@ -82,6 +94,25 @@ namespace REIOtimizador
             if (!Directory.Exists(u)) return false;
             var f = Directory.GetDirectories(u).Select(d => new FileInfo(Path.Combine(d, @"config\localconfig.vdf"))).Where(x => x.Exists).OrderByDescending(x => x.LastWriteTimeUtc).FirstOrDefault();
             return f != null && GravaSempre(File.ReadAllText(f.FullName));
+        }
+        static string LerOuVazio(string f) { try { return File.ReadAllText(f); } catch { return ""; } }
+
+        // O NVIDIA App grava na hora em ShareSettings.json se o Replay Instantâneo está ligado ("irEnabled").
+        public static string DicaNvidia(bool aberta, string json)
+        {
+            if (!aberta) return null;
+            if (System.Text.RegularExpressions.Regex.IsMatch(json ?? "", "\"irEnabled\"\\s*:\\s*true"))
+                return "O Replay Instantâneo da NVIDIA está ligado: a placa grava o jogo o tempo todo. Se não usa os clipes, aperte Alt+Z no jogo e desligue o Replay Instantâneo.";
+            return "A sobreposição da NVIDIA (Alt+Z) está ligada. Os filtros de jogo dela já custaram até 15% de FPS em teste do Tom's Hardware (dezembro de 2024), mesmo sem usar nenhum. Se não usa, desligue em NVIDIA App > Configurações > Recursos > Sobreposição.";
+        }
+
+        // Placa gigabit presa em 100 Mbps: quase sempre cabo com um par rompido ou mal encaixado (100 Mbps só precisa de dois dos quatro pares).
+        public static string DicaCabo(IEnumerable<string> redes)
+        {
+            foreach (var x in redes ?? new string[0])
+                if (System.Text.RegularExpressions.Regex.IsMatch(x, @"(?i)gigabit|\bGbE\b|2\.5G|\b5G|10G|I21[0-9]|I22[0-9]") && System.Text.RegularExpressions.Regex.IsMatch(x, @"\(100 Mbps\)") && !System.Text.RegularExpressions.Regex.IsMatch(x, @"(?i)Wi-?Fi|Wireless|802\.11"))
+                    return "A placa de rede é gigabit, mas o cabo está ligando a só 100 Mbps, e os downloads de jogo ficam até 10 vezes mais lentos. Encaixe de novo as duas pontas e troque a porta do roteador. Se continuar, é o cabo ou um roteador que só vai a 100.";
+            return null;
         }
         public static bool GravaSempre(string vdf) { return System.Text.RegularExpressions.Regex.IsMatch(vdf, "\"BackgroundRecordMode\"\\s+\"1\""); }
     }
