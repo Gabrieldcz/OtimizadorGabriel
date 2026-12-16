@@ -114,24 +114,59 @@ namespace REIOtimizador
         static List<Jogo> Cs2Res(Analise an) { return Cs2(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = Res960 }).ToList(); }
         public static void Cs2Resolucao(string id, Analise an) { Aplicar(id, an, Cs2Res(an)); }
 
-        // Duas otimizações no mesmo arquivo de jogo e uma delas foi desligada: volta o original e refaz só as que continuam ligadas.
+        static string Ler(string f, out Encoding enc)
+        {
+            using (var sr = new StreamReader(f, new UTF8Encoding(false), true)) { string s = sr.ReadToEnd(); enc = sr.CurrentEncoding; return s; }
+        }
+        static Analise An() // a pessoa pode desfazer antes de o exame do PC terminar: só a pasta da Steam importa aqui
+        {
+            if (Otim.An != null) return Otim.An;
+            var a = new Analise();
+            try { using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam")) a.SteamPath = k == null ? null : k.GetValue("SteamPath") as string; } catch { }
+            return a;
+        }
+        static List<Jogo> Da(string id) { var an = An(); return id == "configjogos" ? Lista(an) : id == "cs2leve" ? Cs2(an) : id == "cs2res" ? Cs2Res(an) : id == "fpslivre" ? Destravar(an) : new List<Jogo>(); }
+        static Jogo DoArquivo(string id, string f) { return Da(id).FirstOrDefault(x => x.Arquivos().Any(y => string.Equals(y, f, StringComparison.OrdinalIgnoreCase))); }
+
+        // Troca só as linhas que o app mudou (de -> para) no arquivo de agora: tecla, sensibilidade e o que mais a pessoa mexeu depois ficam.
+        // Linha que não está mais como o app deixou foi mudada pela pessoa: também fica. null = não dá para comparar linha a linha.
+        static string Costurar(string atual, string de, string para)
+        {
+            string[] a = atual.Split('\n'), d = de.Split('\n'), p = para.Split('\n');
+            if (d.Length != p.Length) return null;
+            var at = a.Select(x => x.Trim()).ToArray(); var dt = d.Select(x => x.Trim()).ToArray();
+            for (int i = 0; i < d.Length; i++)
+            {
+                if (d[i] == p[i]) continue;
+                if (d[i].Length > 500) return null; // arquivo numa linha só
+                var c = Enumerable.Range(0, a.Length).Where(k => at[k] == dt[i]).ToList();
+                if (c.Count > 1 && i > 0) { var viz = c.Where(k => k > 0 && (at[k - 1] == dt[i - 1] || at[k - 1] == p[i - 1].Trim())).ToList(); if (viz.Count > 0) c = viz; }
+                if (c.Count != 1) continue;
+                string ponta = a[c[0]].Substring(0, a[c[0]].Length - a[c[0]].TrimStart().Length);
+                a[c[0]] = ponta + p[i].Trim() + (a[c[0]].EndsWith("\r") ? "\r" : "");
+            }
+            return string.Join("\n", a);
+        }
+
+        // Desliga uma otimização de jogo. "donas" = as outras que mexem no mesmo arquivo e continuam ligadas.
+        public static bool Voltar(Mudanca m, List<string> donas)
+        {
+            if (!File.Exists(m.Alvo)) { Core.Log("   " + m.Nome + ": o arquivo não existe mais (jogo removido); nada para voltar"); return true; }
+            if (string.IsNullOrEmpty(m.Antes) || !File.Exists(m.Antes)) { Core.Log("   aviso: a cópia do original de " + m.Alvo + " não existe mais; o arquivo ficou como está."); return donas.Count == 0; }
+            var jogo = new[] { "fpslivre", "configjogos", "cs2leve" }.Select(id => DoArquivo(id, m.Alvo)).FirstOrDefault(x => x != null);
+            if (jogo != null && jogo.Processos.Any(p => Process.GetProcessesByName(p).Length > 0)) { Core.Log("   " + jogo.Nome + " está aberto: feche o jogo e tente de novo (ele regrava o arquivo ao sair)"); return false; }
+            Encoding enc; string para = Ler(m.Antes, out enc), marca = m.Antes + ".app", s = null;
+            foreach (var id in donas) { var j = DoArquivo(id, m.Alvo); if (j != null) para = j.Trocar(para); }
+            if (File.Exists(marca)) { Encoding e2; string de = Ler(marca, out e2); s = Costurar(Ler(m.Alvo, out enc), de, para); }
+            File.WriteAllText(m.Alvo, s ?? para, enc);
+            if (donas.Count > 0) { File.WriteAllText(marca, para, enc); Core.Log("   " + m.Nome + ": voltou só a parte desta; continua valendo " + string.Join(" e ", donas)); return true; }
+            foreach (var f in new[] { m.Antes, marca }) try { File.Delete(f); } catch { } // já usada: a próxima vez guarda uma nova
+            return true;
+        }
         public static bool Refazer(Mudanca m)
         {
-            if (string.IsNullOrEmpty(m.Antes) || !File.Exists(m.Antes)) return false;
             var donas = new List<string> { m.Item }; if (m.Tambem != null) donas.AddRange(m.Tambem);
-            string s; Encoding enc;
-            using (var sr = new StreamReader(m.Antes, new UTF8Encoding(false), true)) { s = sr.ReadToEnd(); enc = sr.CurrentEncoding; }
-            foreach (var id in donas.Distinct())
-            {
-                var l = id == "configjogos" ? Lista(Otim.An) : id == "cs2leve" ? Cs2(Otim.An) : id == "cs2res" ? Cs2Res(Otim.An) : id == "fpslivre" ? Destravar(Otim.An) : null;
-                var j = l == null ? null : l.FirstOrDefault(x => x.Arquivos().Any(f => string.Equals(f, m.Alvo, StringComparison.OrdinalIgnoreCase)));
-                if (j == null) return false;
-                if (j.Processos.Any(p => Process.GetProcessesByName(p).Length > 0)) { Core.Log("   " + j.Nome + " está aberto: feche o jogo e tente de novo"); return false; }
-                s = j.Trocar(s);
-            }
-            File.WriteAllText(m.Alvo, s, enc);
-            Core.Log("   " + m.Nome + ": voltou só a parte desta; continua valendo " + string.Join(" e ", donas.Distinct()));
-            return true;
+            return Voltar(m, donas.Distinct().ToList());
         }
 
         public static void Aplicar(string id, Analise an) { Aplicar(id, an, Lista(an)); }
@@ -208,6 +243,9 @@ namespace REIOtimizador
                         catch (Exception e) { Core.Log("   " + j.Nome + ": não deu para guardar o original (" + e.Message + "); pulado"); continue; }
                     Core.Registrar(new Mudanca { Item = id, Tipo = "arquivo", Alvo = f, Nome = "jogo:" + j.Nome, Antes = bk, Existia = true });
                     if (Core.Simular) { Core.Log("   [simulação] " + j.Nome + ": config de desempenho em " + f); feitos++; continue; }
+                    // a marca é o original com tudo que o app mudou: é ela que diz, na hora de desfazer, quais linhas são do app
+                    string marca = bk + ".app"; Encoding e1; bool soma = pendente && File.Exists(marca);
+                    if (soma || !pendente) File.WriteAllText(marca, j.Trocar(Ler(soma ? marca : bk, out e1)), enc);
                     File.WriteAllText(f, depois, enc);
                     Core.Log("   " + j.Nome + ": config de desempenho aplicada (original guardado)"); feitos++;
                 }

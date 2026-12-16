@@ -1444,6 +1444,7 @@ $r -join ','", 30000).Trim();
                     Core.Run("schtasks.exe", "/Change /TN \"" + m.Alvo + "\" /ENABLE", 10000);
                     return Core.Codigo == 0 || !TarefaExiste(m.Alvo); // a tarefa sumiu (atualização do Windows): nada a voltar
                 case "arquivo":
+                    if ((m.Nome ?? "").StartsWith("jogo:")) return ConfigJogos.Voltar(m, new List<string>());
                     if (m.Nome == "discord") { foreach (var pr in Process.GetProcessesByName("Discord")) try { pr.Kill(); } catch { } Thread.Sleep(2000); }
                     if (!string.IsNullOrEmpty(m.Antes) && File.Exists(m.Antes))
                     {
