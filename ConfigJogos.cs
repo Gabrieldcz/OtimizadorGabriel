@@ -49,7 +49,7 @@ namespace REIOtimizador
 
         static List<Jogo> Lista(Analise an)
         {
-            return new List<Jogo> {
+            var l = new List<Jogo> {
                 new Jogo { Nome = "Fortnite", Processos = new[] { "FortniteClient-Win64-Shipping", "FortniteLauncher" },
                     Arquivos = () => new[] { Path.Combine(Local, @"FortniteGame\Saved\Config\WindowsClient\GameUserSettings.ini") },
                     Trocar = s => {
@@ -85,12 +85,33 @@ namespace REIOtimizador
                     Arquivos = () => Jogos.Pastas(an).Where(p => Path.GetFileName(p).Equals("Deadlock", StringComparison.OrdinalIgnoreCase)).Select(p => Path.Combine(p, @"game\citadel\cfg\video.txt")),
                     Trocar = s => { foreach (var k in new[] { "setting.r_citadel_motion_blur", "r_citadel_motion_blur", "setting.r_depth_of_field", "r_depth_of_field" }) s = Kv(s, k, "0"); return s; } },
             };
+            l.AddRange(Source1(an, s => Source1Leve(s, an.Fraco)));
+            return l;
         }
 
         // CS2: só a imagem; resolução, tela cheia, V-Sync e Reflex ficam como a pessoa deixou.
         // Medido em 16/12/2026 com a placa presa em 600 MHz, 1080p, 3 rodadas: médio 193 FPS, leve 268, leve com CMAA2 273 (1% low de 90 para 119). O FSR e o filtro bilinear não se separaram do ruído: ficam fora. Outra sessão: médio 186 (92), leve 262 (116).
         static readonly string[][] CS2 = { new[] { "shaderquality", "0" }, new[] { "r_texturefilteringquality", "1" }, new[] { "msaa_samples", "0" }, new[] { "r_csgo_cmaa_enable", "1" },
             new[] { "videocfg_shadow_quality", "0" }, new[] { "videocfg_texture_detail", "0" }, new[] { "videocfg_particle_detail", "0" }, new[] { "videocfg_ao_detail", "0" }, new[] { "videocfg_hdr_detail", "3" } };
+        // Source antiga (Left 4 Dead 1 e 2, Portal 2, Alien Swarm...): jogo\<mod>\cfg\video.txt, com "VideoConfig" e chaves "setting.mat_*"
+        static List<Jogo> Source1(Analise an, Func<string, string> trocar)
+        {
+            var l = new List<Jogo>();
+            foreach (var p in Jogos.Pastas(an))
+                try
+                {
+                    var arqs = Directory.GetDirectories(p).Select(d => Path.Combine(d, @"cfg\video.txt")).Where(f => File.Exists(f) && File.ReadAllText(f).IndexOf("setting.mat_queue_mode", StringComparison.Ordinal) >= 0).ToArray();
+                    if (arqs.Length > 0) l.Add(new Jogo { Nome = Path.GetFileName(p.TrimEnd('\\')), Processos = Directory.GetFiles(p, "*.exe").Select(Path.GetFileNameWithoutExtension).ToArray(), Arquivos = () => arqs, Trocar = trocar });
+                }
+                catch (Exception e) { Core.Log("   aviso: " + p + ": " + e.Message); }
+            return l;
+        }
+        // 0 = desenhar o jogo com um núcleo só; -1 = o jogo usa os que tiver. Antisserrilhado (2x a 8x) só sai em PC fraco
+        static string Source1Leve(string s, bool fraco)
+        {
+            s = Regex.Replace(s, "(\"setting\\.mat_queue_mode\"\\s+)\"0\"", "$1\"-1\"");
+            return fraco ? Regex.Replace(s, "(\"setting\\.mat_antialias\"\\s+)\"[2-9]\\d*\"", "$1\"1\"") : s;
+        }
         static List<Jogo> Cs2(Analise an)
         {
             return new List<Jogo> { new Jogo { Nome = "CS2", Processos = new[] { "cs2" },
@@ -354,6 +375,7 @@ namespace REIOtimizador
             l.Add(new Jogo { Nome = "Dota 2", Processos = new[] { "dota2" }, Arquivos = () => Jogos.Pastas(an).Where(p => Path.GetFileName(p.TrimEnd('\\', '/')).Equals("dota 2 beta", StringComparison.OrdinalIgnoreCase)).Select(p => Path.Combine(p, @"game\dota\cfg\video.txt")),
                 Trocar = s => Kv(s, "setting.mat_vsync", "0") });
             l.AddRange(Cs2(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = s => Kv(s, "setting.mat_vsync", "0") }));
+            l.AddRange(Source1(an, s => Kv(s, "setting.mat_vsync", "0")));
             foreach (var j in Lista(an))
             {
                 if (j.Nome == "Apex Legends") j.Trocar = s => Kv(s, "setting.mat_vsync_mode", "0");

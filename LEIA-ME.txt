@@ -29,6 +29,9 @@ Novidades da 5.3 (jogos e limpeza):
   Chill, limite de FPS, V-Sync e suavização forçados; em PC fraco segura a
   tesselação em 8x. Relê cada opção do driver e volta tudo ao desligar.
   Testado com um driver simulado, ainda não numa Radeon de verdade.
+- "FPS destravado" e "Configs leves" agora pegam os jogos da Source antiga
+  (Left 4 Dead 2, Portal 2 e afins): tira o V-Sync e, se o jogo estiver preso em
+  um núcleo só, solta. Testado com o arquivo de configuração, não dentro do jogo.
 - Novo na tela Início: mostra quais programas estão pesando por trás dos jogos,
   com o consumo medido no seu PC (processador em média e memória).
 - "Soltar o freio do PC" acha mais três: memória virtual no HD com o Windows no
