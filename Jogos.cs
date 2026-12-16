@@ -121,7 +121,7 @@ namespace REIOtimizador
             var exes = Executaveis(an);
             if (exes.Count == 0) { Core.Log("   nenhum jogo da Steam, Epic ou Riot encontrado; instale os jogos e ative de novo"); return; }
             foreach (var e in exes)
-                Core.Comando(id, "powercfg.exe", "/powerthrottling disable /path \"" + e + "\"", "/powerthrottling reset /path \"" + e + "\"", "sem Power Throttling: " + Path.GetFileName(e));
+                Core.Comando(id, "powercfg.exe", "/powerthrottling disable /path \"" + e + "\"", "/powerthrottling reset /path \"" + e + "\"", "sem Power Throttling: " + e); // caminho inteiro: há vários javaw.exe, e o Roblox muda de pasta a cada versão
         }
 
         // ---------------------------------------------------------------- "Modo de energia" do Windows 11 (notebook)
