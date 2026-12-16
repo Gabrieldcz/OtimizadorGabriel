@@ -15,7 +15,7 @@ namespace REIOtimizador
 {
     public partial class Janela : Form
     {
-        public const string Versao = "5.2.1";
+        public const string Versao = "5.2.2";
 
         Analise an; Estado est; List<Item> itens = new List<Item>();
         bool continuar, ocupado, pontoFeito;
@@ -319,9 +319,9 @@ namespace REIOtimizador
             bJogos.Click += (s, e) =>
             {
                 var cats = new HashSet<string> { Catalogo.ENE, Catalogo.GPU, Catalogo.RED, Catalogo.PER };
-                AtivarVarios(itens.Where(i => (cats.Contains(i.Categoria) || i.Id == "residentes") && i.Id != "jogo" && !i.Acao && !Catalogo.Arriscado(i.Id)).ToList(), "só jogos");
+                AtivarVarios(itens.Where(i => (cats.Contains(i.Categoria) || i.Id == "residentes") && Catalogo.UmClique(i)).ToList(), "só jogos");
             };
-            bMaximo.Click += (s, e) => AtivarVarios(itens.Where(i => !i.Acao && i.Id != "jogo" && !Catalogo.Arriscado(i.Id)).ToList(), "máximo");
+            bMaximo.Click += (s, e) => AtivarVarios(itens.Where(Catalogo.UmClique).ToList(), "máximo");
             bCompleta.Click += (s, e) => Completa();
             foreach (var b in new[] { bRecomendado, bJogos, bMaximo, bCompleta }) b.Enabled = false;
 
@@ -1408,7 +1408,7 @@ namespace REIOtimizador
                         if (ok) okUm++;
                         rel.AppendLine((ok ? "OK    " : "FALHOU") + " " + it.Id.PadRight(18) + " ligou=" + a + " mudanças=" + n + " desfez=" + d + " sobrou=" + sobra + (n == 0 ? "  (nada a mudar neste PC)" : ""));
                     }
-                    rel.AppendLine("botões de 1 clique: recomendado=" + Catalogo.Recomendados(itens).Count + " | máximo=" + itens.Count(i => !i.Acao && i.Id != "jogo" && !Catalogo.Arriscado(i.Id)) + " | arriscados no recomendado=" + Catalogo.Recomendados(itens).Count(i => Catalogo.Arriscado(i.Id)));
+                    rel.AppendLine("botões de 1 clique: recomendado=" + Catalogo.Recomendados(itens).Count + " | máximo=" + itens.Count(Catalogo.UmClique) + " | arriscados no recomendado=" + Catalogo.Recomendados(itens).Count(i => Catalogo.Arriscado(i.Id)));
                     rel.AppendLine("uma por uma: " + okUm + " de " + totUm + " OK | sobrou no backup=" + Core.Backup.Count + " | regras=" + Otim.TotalRegras + "\r\n== todas juntas ==");
                     foreach (var it in lig) { Core.Log("> [autoteste] " + it.Titulo); bool ok = Otim.Ativar(it); rel.AppendLine((ok ? "OK    " : "FALHOU") + " ativar   " + it.Id); }
                     rel.AppendLine("ativas=" + est.Ativos.Count + " de " + lig.Count(i => !i.Acao) + " | backup=" + Core.Backup.Count + " | regras=" + Otim.TotalRegras);

@@ -459,6 +459,9 @@ namespace REIOtimizador
         // nvidiamax: no CS2 deixou o 0,1% low 9% pior; gsync: limita o FPS 3 abaixo da taxa do monitor de propósito;
         // nvidiadlss: o modelo transformer é mais pesado que o antigo, então no mesmo modo de DLSS o FPS cai;
         // fullscreen: troca o modo de tela de todos os jogos sem ganho medido; memoria: tira a compressão de memória sem ganho medido
+        // Máximo e Só jogos: estes dependem do PC (disco, PC fraco) e só entram onde já vêm marcados
+        static readonly HashSet<string> DEPENDE = new HashSet<string> { "fastboot", "hibernacao", "cs2leve" };
+        public static bool UmClique(Item i) { return !i.Acao && i.Id != "jogo" && !Arriscado(i.Id) && (i.Marcado != false || !DEPENDE.Contains(i.Id)); }
         static readonly HashSet<string> ARRISCADOS = new HashSet<string> { "nvidiamax", "gsync", "nvidiadlss", "fullscreen", "memoria", "freiofundo", "cs2res", "cs2reflex" };
         public static bool Arriscado(string id) { return ARRISCADOS.Contains(id); }
     }
