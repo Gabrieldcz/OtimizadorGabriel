@@ -13,6 +13,11 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 - **Aplicar de novo** guarda o que você mudou no jogo desde a última vez, e desligar devolve isso.
 - **FPS destravado** também em Rainbow Six Siege, Dota 2, Euro/American Truck, FiveM e BlueStacks. No Valorant e no Overwatch o app só lê a config e avisa onde tirar o limite no menu do jogo.
 - **Limpezas novas**: componentes antigos do Windows, desfragmentação/TRIM e cache de servidores do FiveM.
+- **Programas pesando** (novo): o Início mostra o que gasta processador e memória por trás do jogo, e a página Inicialização mostra quanto cada programa pesou ao ligar o PC, medido pelo próprio Windows.
+- **Left 4 Dead 2, Portal 2 e outros da Source antiga** entram no FPS destravado e nas configs leves.
+- **Soltar o freio** acha memória virtual no HD ou pequena demais e jogo em modo de compatibilidade.
+- **Cache da Steam, Epic e Discord** (limpeza nova): 1 GB no PC de teste, sem tocar em login nem conversas.
+- **Os residentes do app são leves**: ajustador e timer juntos usam 1,5 MB de memória e 0,2% de um núcleo.
 - **Serviços do Windows agrupados** (novo): menos processos em PC com até 12 GB de RAM.
 
 ## Versão 5.2.2
