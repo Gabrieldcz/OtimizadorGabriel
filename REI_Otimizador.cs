@@ -1445,6 +1445,7 @@ $r -join ','", 30000).Trim();
                     return Core.PS("Get-NetQosPolicy -Name '" + m.Alvo + "' -ErrorAction SilentlyContinue | Remove-NetQosPolicy -Confirm:$false -ErrorAction Stop; '" + OK + "'", 30000).Contains(OK);
                 case "comando":
                     if (string.IsNullOrEmpty(m.Antes)) return true;
+                    if (m.Nome == "desinstalar o MSI Afterburner" || m.Nome == "desinstalar o RivaTuner") { Afterburner.FabricaAgora(); Afterburner.Fechar(); }
                     Core.Run(m.Alvo, m.Antes, 20000); return Core.Codigo == 0;
                 case "schtask_off":
                     Core.Run("schtasks.exe", "/Change /TN \"" + m.Alvo + "\" /ENABLE", 10000);
@@ -1559,6 +1560,7 @@ $r -join ','", 30000).Trim();
                 {
                     if (m.Tipo == "reg")
                     {
+                        if (m.Alvo.Contains("\\StartupApproved\\")) continue; // quem religou um programa na Inicialização quis assim
                         string h = m.Alvo.Substring(0, 4), p = m.Alvo.Substring(5), k, v;
                         bool ex = Core.RegGet(h, p, m.Nome, out k, out v);
                         if (!ex || !MesmoValor(k, v, m.Depois)) { Core.RegSetRaw(h, p, m.Nome, ex ? k : (m.Kind ?? "DWord"), m.Depois); fix++; Core.Log("guardião: corrigido " + m.Alvo + "\\" + m.Nome); }
@@ -1661,6 +1663,7 @@ $r -join ','", 30000).Trim();
             {
                 if (!nova) { TrazerParaFrente(); return 0; }
                 Application.Run(new Janela(args));
+                Afterburner.Concluir();
             }
             return 0;
         }

@@ -134,7 +134,22 @@ namespace REIOtimizador
         // Perfil que volta a ficar vazio não diz nada à placa: ela seguiria com o overclock até reiniciar.
         // Então o Afterburner abre uma vez com os valores de fábrica, a placa volta na hora, e só depois o perfil fica vazio de novo.
         static readonly List<string[]> vazios = new List<string[]>();
-        static void PlacaDeFabrica()
+        static readonly object placa = new object();
+        static void PlacaDeFabrica() { lock (placa) VoltarPlaca(); }
+        // antes de desinstalar o Afterburner ou fechar o app: depois não haveria quem devolvesse a placa
+        public static void FabricaAgora()
+        {
+            if (Core.Simular) return;
+            if (reabrir != null) { reabrir.Dispose(); reabrir = null; }
+            try { PlacaDeFabrica(); } catch (Exception e) { Core.Log("   aviso: a placa de vídeo volta aos valores de fábrica quando o PC reiniciar (" + e.Message + ")"); }
+        }
+        public static void Concluir()
+        {
+            if (reabrir == null) return;
+            FabricaAgora();
+            if (Instalado && !Rodando && Reverter.TarefaExiste("MSIAfterburner")) Abrir();
+        }
+        static void VoltarPlaca()
         {
             List<string[]> v; lock (vazios) { v = vazios.ToList(); vazios.Clear(); }
             if (v.Count == 0 || !Instalado) return;
@@ -186,7 +201,14 @@ namespace REIOtimizador
         // ---------------------------------------------------------------- instalação
         static void Instalar(string id)
         {
-            if (Instalado) { Core.Log("   = MSI Afterburner já instalado em " + Pasta); return; }
+            if (Instalado)
+            {
+                Core.Log("   = MSI Afterburner já instalado em " + Pasta);
+                // se foi este app que instalou para o outro cartão, os dois passam a ser donos: só sai quando os dois forem desligados
+                foreach (var m in Core.Backup.Where(x => x.Tipo == "comando" && (x.Nome == "desinstalar o MSI Afterburner" || x.Nome == "desinstalar o RivaTuner")).ToList())
+                    Core.Registrar(new Mudanca { Item = id, Tipo = m.Tipo, Alvo = m.Alvo, Nome = m.Nome });
+                return;
+            }
             string wg = Winget();
             bool tinhaRtss = PastaDe(CHAVE_RTSS, "RivaTuner Statistics Server") != null;
             if (Core.Simular) { Core.Log("   [simulação] instalaria o MSI Afterburner (Guru3D.Afterburner)"); return; }
