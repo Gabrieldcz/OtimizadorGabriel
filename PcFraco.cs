@@ -19,6 +19,30 @@ namespace REIOtimizador
             return Core.RegGet("HKLM", path, nome, out k, out v) && k == "DWord" && int.TryParse(v, out n) ? n : padrao;
         }
 
+        // Quem costuma gastar CPU, disco e memória por trás do jogo. Fora da lista de propósito: voz e gravação (Discord, OBS), música,
+        // antivírus e tudo da Riot (o Vanguard vigia quem mexe nos processos dela).
+        static readonly string[] FUNDO = { "chrome.exe", "brave.exe", "msedge.exe", "firefox.exe", "opera.exe", "vivaldi.exe", "msedgewebview2.exe",
+            "steamwebhelper.exe", "epicgameslauncher.exe", "epicwebhelper.exe", "eadesktop.exe", "eabackgroundservice.exe", "ubisoftconnect.exe", "upc.exe", "uplaywebcore.exe",
+            "battle.net.exe", "galaxyclient.exe", "galaxyclient helper.exe", "whatsapp.exe", "whatsapp.root.exe", "telegram.exe", "ms-teams.exe", "slack.exe",
+            "onedrive.exe", "dropbox.exe", "googledrivefs.exe", "creative cloud.exe", "adobeipcbroker.exe", "searchindexer.exe", "searchprotocolhost.exe", "compattelrunner.exe",
+            "qbittorrent.exe", "utorrent.exe", "phoneexperiencehost.exe", "widgets.exe", "widgetservice.exe" };
+        // Onde o fundo fica enquanto o jogo roda: o último núcleo (até 4 núcleos) ou os dois últimos. Em Intel híbrido são os econômicos;
+        // em Ryzen X3D de dois blocos, o bloco sem o cache. Mais de 64 threads: só prioridade.
+        // Medido em 16/12/2026 com 4 núcleos e fundo pesado: só prioridade +7% de FPS; confinado no último núcleo, +37% e o dobro de 1% low.
+        public static long NucleosDoFundo(int threads, int nucleos)
+        {
+            if (threads < 2 || threads > 62 || nucleos < 1) return 0;
+            int porNucleo = threads >= 2 * nucleos ? 2 : 1, n = Math.Min(threads - 1, porNucleo * (nucleos <= 4 ? 1 : 2));
+            return ((1L << n) - 1) << (threads - n);
+        }
+        public static void FreioFundo(string id)
+        {
+            string jogo = string.IsNullOrEmpty(Otim.Est.JogoExe) ? "" : ";jogos=" + System.IO.Path.GetFileName(Otim.Est.JogoExe).ToLowerInvariant();
+            long nucleos = NucleosDoFundo(Otim.An.Threads, Otim.An.Nucleos);
+            Otim.Regra(id, "@fundo;freio=" + string.Join(",", FUNDO) + jogo + ";classe=belownormal;eco=1" + (nucleos != 0 ? string.Format(";nucleos=0x{0:X}", nucleos) : ""));
+            Core.Log("   com um jogo na frente, " + FUNDO.Length + " programas de fundo conhecidos cedem CPU, disco e memória; saiu do jogo, tudo volta");
+        }
+
         // Economia de memória oficial dos navegadores: com até 8 GB no nível máximo, acima disso no equilibrado.
         // Políticas documentadas pelo Google (Chrome 108/126) e pela Microsoft (Edge 88); conferido que o Brave tem as mesmas.
         public static void NavegadorLeve(string id, Analise an)

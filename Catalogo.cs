@@ -109,7 +109,7 @@ namespace REIOtimizador
                 motivoAb, id => Afterburner.Configurar(id, an), null, GPU);
             var oc = Afterburner.Perfil(an);
             Add("afterburneroc", "Overclock automático da placa", oc == null ? "Overclock no Afterburner com valores seguros para o modelo da placa de vídeo." :
-                (oc.Porcento ? "Valores da " + oc.Serie + ": " + (oc.Nucleo > 0 ? "núcleo +" + oc.Nucleo + "% e " : "") + "memória +" + oc.Memoria + "% sobre o clock de fábrica (onde a Radeon ganha de verdade)." : "Valores da " + oc.Serie + ": núcleo +" + oc.Nucleo + " MHz e memória +" + oc.Memoria + " MHz, uns 70% do que essa placa costuma aguentar.") + " Entra sozinho a cada vez que o Windows inicia. Se um jogo travar, desligue.", "Gabriel", false,
+                (oc.Porcento ? "Valores da " + oc.Serie + ": " + (oc.Nucleo > 0 ? "núcleo +" + oc.Nucleo + "% e " : "") + "memória +" + oc.Memoria + "% sobre o clock de fábrica (onde a Radeon ganha de verdade)." : "Valores da " + oc.Serie + ": núcleo +" + oc.Nucleo + " MHz e memória +" + oc.Memoria + " MHz, uns 70% do que essa placa costuma aguentar.") + " O app confere na placa se entrou, testa por 30 segundos e, se a placa errar ou o driver cair num jogo, baixa sozinho.", "Gabriel", false,
                 Afterburner.MotivoOc(an), id => Afterburner.Overclock(id, an), null, GPU);
             Add("hzmax", "Monitor na taxa máxima", "Coloca cada monitor na maior frequência que ele aceita (ex.: 144 Hz que estava em 60 Hz). É o maior ganho de fluidez que existe.", "Claude", false,
                 Tela.TemGanho() ? null : "os monitores já estão na taxa máxima", Tela.TaxaMaxima, null, GPU);
@@ -138,7 +138,7 @@ namespace REIOtimizador
             Add("jogo", "Otimizar um jogo específico", "Escolha o .exe: prioridade alta, fora do núcleo da GPU, QoS de rede e pausa do HWiNFO.", "Claude", false, null, Otim.Jogo, null, GPU);
 
             // ---- Rede ----
-            Add("rede", "Placa de rede sem economia", "Rede com fio sem moderação de interrupção nem economia de energia; TCP enxuto.", "Gemini", true, an.EthernetAtiva ? null : "sem cabo de rede conectado", Otim.Rede, null, RED);
+            Add("rede", "Placa de rede sem economia", Otim.CpuPequena(an) ? "Rede com fio sem economia de energia e TCP enxuto. Neste processador a placa continua juntando pacotes, para não gastar a CPU do jogo." : "Rede com fio sem moderação de interrupção nem economia de energia; TCP enxuto.", "Gemini", true, an.EthernetAtiva ? null : "sem cabo de rede conectado", Otim.Rede, null, RED);
             Add("entregaotim", "Update sem usar sua internet", "O Windows para de enviar atualizações a outros PCs pela sua internet (upload no jogo).", "Claude", false, null,
                 id => Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", "DODownloadMode", "DWord", "0", false), null, RED);
             Add("ndu", "Sem monitor de uso de dados", "Desliga o serviço que conta os dados de cada app (conhecido por vazar memória). A tela de uso de dados para de contar.", "Claude", true, null,
@@ -175,6 +175,7 @@ namespace REIOtimizador
             }, null, PER);
             Add("autoplay", "Sem janela ao ligar pen drive", "Ligar pen drive, celular ou cartão não abre mais a janela de Reprodução Automática por cima do jogo (e um pen drive não roda nada sozinho).", "Claude", false, null,
                 id => Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\AutoplayHandlers", "DisableAutoplay", "DWord", "1", false), null, PER);
+            Add("freiofundo", "Jogo na frente, resto devagar", "Enquanto o jogo está na tela, navegador, launchers e programas de nuvem cedem a vez no processador, no disco e na memória. Saiu do jogo, tudo volta ao normal. Não fecha nada e não toca no jogo, no Discord nem no OBS.", "Claude", false, null, PcFraco.FreioFundo, false, PER);
             Add("discord", "Discord leve", "Sem aceleração de hardware, prioridade baixa e longe do núcleo da GPU.", "Gemini+Claude", false, an.Discord ? null : "Discord não está instalado", Otim.Discord, null, PER);
 
             // ---- Interface ----
@@ -222,7 +223,7 @@ namespace REIOtimizador
             Add("vbs", "Sem VBS/HVCI", "Desliga a virtualização de segurança e o hipervisor: maior ganho de CPU e RAM.", "Gemini", true,
                 precisaHyper ? "WSL2, Docker ou Hyper-V precisam dele" : anticheatVbs ? "Valorant/LoL (Vanguard) e FACEIT podem recusar abrir com a Integridade de Memória desligada" : an.Incerto.Contains("vmp") ? "não deu para confirmar se WSL2, Docker ou Hyper-V estão em uso" : (an.Vbs == 0 && !an.Hypervisor ? "já está desligado" : null), Otim.Vbs, null, SIS);
             Add("fastboot", "Sem Inicialização Rápida", "Cada boot começa limpo, sem reaproveitar o estado de drivers do desligamento.", "Gemini", false, null,
-                id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled", "DWord", "0", false), null, SIS);
+                id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled", "DWord", "0", false), an.DiscoSsd, SIS); // em HD ligar do zero demora bem mais
             Add("servicos", "Serviços inúteis desligados", "Telemetria, mapas, relatório de erros, registro remoto e (sem impressora) o Spooler.", "Gemini+Claude", true, null, Otim.Servicos, null, SIS);
             Add("servicos2", "Mais serviços sem uso", "Fax, geolocalização, controle dos pais, Insider e assistente de compatibilidade.", "Claude", false, Insider() ? "este PC está no Windows Insider, que usa esses serviços" : null, id =>
             {
@@ -249,7 +250,7 @@ namespace REIOtimizador
             Add("indexeducada", "Indexação que espera o jogo", "Para quem deixa a busca do Windows ligada: a indexação respeita o modo de energia e para de trabalhar enquanto você joga ou está na bateria.", "Claude", false,
                 wsearch == 4 ? "a indexação está desligada neste PC" : null,
                 id => Core.SetReg(id, "HKLM", @"SOFTWARE\Microsoft\Windows Search\Gather\Windows\SystemIndex", "RespectPowerModes", "DWord", "1", false), null, SIS);
-            Add("hibernacao", "Sem hibernação", "Apaga o hiberfil.sys e libera vários GB de disco.", "Claude", false, an.Notebook ? "notebook usa hibernação" : an.Incerto.Contains("notebook") ? "não deu para confirmar se é notebook" : null, Otim.Hibernacao, an.Fraco, SIS);
+            Add("hibernacao", "Sem hibernação", "Apaga o hiberfil.sys e libera vários GB de disco.", "Claude", false, an.Notebook ? "notebook usa hibernação" : an.Incerto.Contains("notebook") ? "não deu para confirmar se é notebook" : null, Otim.Hibernacao, an.Fraco && an.DiscoSsd, SIS); // sem hiberfil.sys não existe Inicialização Rápida
             Add("desligarrapido", "Desligar mais rápido", "Ao desligar, o Windows espera 2 s por programas travados e 5 s por serviços (e não 5 a 20 s).", "Claude", true, null, id =>
             {
                 Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control", "WaitToKillServiceTimeout", "String", "5000", true);

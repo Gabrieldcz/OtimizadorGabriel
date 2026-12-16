@@ -2,9 +2,13 @@
 //   * aplica prioridade e afinidade provadas em A/B (CS2: High + sem CPU 4 = nucleo das interrupcoes da GPU)
 //   * fecha programas que comprovadamente pioram 1%/0,1% low (HWiNFO64) e os reabre quando o jogo fecha.
 // Config: REI_GameTuner.ini (mesma pasta). Linha: exe;priority=high;affinity=0xFFEF;pause=HWiNFO64.exe;resume_task=REI_HWiNFO64_Monitor
+// Linha especial "@fundo;freio=chrome.exe,steamwebhelper.exe;jogos=meujogo.exe": enquanto um JOGO esta na frente (pasta de jogo da
+//   Steam/Epic/Riot/Xbox/EA/Ubisoft ou exe da lista), os programas da lista ficam com prioridade baixa de CPU, disco e memoria.
+//   Saiu do jogo (Alt+Tab ou fechou): cada um volta para a prioridade que tinha. O jogo em si nunca e tocado.
 // Log: C:\PC_Opt_Run\LOGS\REI_GameTuner.log
 #include <windows.h>
 #include <tlhelp32.h>
+#include <shellapi.h>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -26,6 +30,79 @@ static void logf(const char* fmt, ...) {
     va_list ap; va_start(ap, fmt); vfprintf(f, fmt, ap); va_end(ap); fputc('\n', f); fclose(f);
 }
 
+// ---------------- freio dos programas de fundo
+struct Freio { bool on = false; std::set<std::wstring> freio, jogos; };
+static Freio g_freio; static DWORD g_freio_classe = BELOW_NORMAL_PRIORITY_CLASS; static DWORD_PTR g_freio_nucleos = 0; static bool g_freio_eco = false;
+struct Guardado { std::wstring exe; DWORD classe; ULONG mem; ULONG io; ULONGLONG nasc; DWORD_PTR aff; PROCESS_POWER_THROTTLING_STATE eco; };
+static std::map<DWORD, Guardado> g_freados;
+typedef LONG (NTAPI* NtSIP)(HANDLE, ULONG, PVOID, ULONG);
+typedef LONG (NTAPI* NtQIP)(HANDLE, ULONG, PVOID, ULONG, PULONG);
+static const ULONG PROC_IO_PRIORITY = 33;
+
+static std::wstring lower(std::wstring s) { for (auto& c : s) c = towlower(c); return s; }
+
+static ULONGLONG nascimento(HANDLE h) { FILETIME a, b, c, d; if (!GetProcessTimes(h, &a, &b, &c, &d)) return 0; return ((ULONGLONG)a.dwHighDateTime << 32) | a.dwLowDateTime; }
+
+// a janela da frente e de um jogo?
+static bool jogo_na_frente() {
+    QUERY_USER_NOTIFICATION_STATE q; // tela cheia exclusiva: e jogo, esteja instalado onde estiver
+    if (SUCCEEDED(SHQueryUserNotificationState(&q)) && q == QUNS_RUNNING_D3D_FULL_SCREEN) return true;
+    HWND w = GetForegroundWindow(); DWORD pid = 0; if (!w) return false;
+    GetWindowThreadProcessId(w, &pid); if (!pid) return false;
+    HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid); if (!h) return false;
+    wchar_t p[1024]; DWORD n = 1024; bool ok = QueryFullProcessImageNameW(h, 0, p, &n); CloseHandle(h); if (!ok) return false;
+    std::wstring f = lower(p), exe = f.substr(f.find_last_of(L'\\') + 1);
+    if (g_freio.jogos.count(exe)) return true;
+    if (g_freio.freio.count(exe) || f.find(L"wallpaper_engine") != std::wstring::npos || f.find(L"\\launcher\\") != std::wstring::npos || f.find(L"\\riot client\\") != std::wstring::npos) return false;
+    for (const wchar_t* s : { L"\\steamapps\\common\\", L"\\epic games\\", L"\\riot games\\", L"\\xboxgames\\", L"\\ea games\\", L"\\ubisoft game launcher\\games\\", L"\\gog galaxy\\games\\" })
+        if (f.find(s) != std::wstring::npos) return true;
+    return false;
+}
+
+static void mem_prio(HANDLE h, ULONG v) { MEMORY_PRIORITY_INFORMATION m{ v }; SetProcessInformation(h, ProcessMemoryPriority, &m, sizeof(m)); }
+
+static void frear(const std::multimap<std::wstring, DWORD>& procs, NtSIP set, NtQIP get) {
+    int novos = 0;
+    for (auto& nome : g_freio.freio) {
+        auto r = procs.equal_range(nome);
+        for (auto it = r.first; it != r.second; ++it) {
+            if (g_freados.count(it->second)) continue;
+            HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, it->second); if (!h) continue;
+            Guardado g; g.exe = nome; g.classe = GetPriorityClass(h); g.nasc = nascimento(h);
+            MEMORY_PRIORITY_INFORMATION m{ MEMORY_PRIORITY_NORMAL }; GetProcessInformation(h, ProcessMemoryPriority, &m, sizeof(m)); g.mem = m.MemoryPriority;
+            ULONG io = 2; if (get) get(h, PROC_IO_PRIORITY, &io, sizeof(io), nullptr); g.io = io;
+            // quem ja esta em prioridade ociosa (aba escondida do navegador) continua assim
+            if (g.classe && g.classe != IDLE_PRIORITY_CLASS) SetPriorityClass(h, g_freio_classe);
+            mem_prio(h, MEMORY_PRIORITY_LOW);
+            ULONG baixa = 1; if (set && io > 1) set(h, PROC_IO_PRIORITY, &baixa, sizeof(baixa));
+            // so prioridade recupera pouco (o Windows poe a thread do jogo na fila de um nucleo ocupado); confinar em poucos nucleos resolve
+            DWORD_PTR sm = 0; g.aff = 0;
+            if (g_freio_nucleos && GetProcessAffinityMask(h, &g.aff, &sm) && (g.aff & g_freio_nucleos)) SetProcessAffinityMask(h, g.aff & g_freio_nucleos); else g.aff = 0;
+            g.eco = PROCESS_POWER_THROTTLING_STATE{ 1, 0, 0 };
+            if (g_freio_eco) { GetProcessInformation(h, ProcessPowerThrottling, &g.eco, sizeof(g.eco)); g.eco.Version = 1; PROCESS_POWER_THROTTLING_STATE e = g.eco; e.ControlMask |= 1; e.StateMask |= 1; SetProcessInformation(h, ProcessPowerThrottling, &e, sizeof(e)); }
+            CloseHandle(h); g_freados[it->second] = g; novos++;
+        }
+    }
+    if (novos) logf("jogo na frente: %d processo(s) de fundo com prioridade baixa", novos);
+}
+
+static void soltar(NtSIP set) {
+    int n = 0;
+    for (auto& kv : g_freados) {
+        HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, kv.first); if (!h) continue;
+        if (nascimento(h) == kv.second.nasc) { // mesmo processo (o numero pode ter sido reaproveitado pelo Windows)
+            if (kv.second.classe && GetPriorityClass(h) == g_freio_classe) SetPriorityClass(h, kv.second.classe);
+            mem_prio(h, kv.second.mem); ULONG io = kv.second.io; if (set) set(h, PROC_IO_PRIORITY, &io, sizeof(io)); n++;
+            DWORD_PTR pm = 0, sm = 0; // so devolve os nucleos se ninguem mexeu neles depois
+            if (kv.second.aff && GetProcessAffinityMask(h, &pm, &sm) && pm == (kv.second.aff & g_freio_nucleos)) SetProcessAffinityMask(h, kv.second.aff);
+            if (g_freio_eco) SetProcessInformation(h, ProcessPowerThrottling, &kv.second.eco, sizeof(kv.second.eco));
+        }
+        CloseHandle(h);
+    }
+    if (n) logf("saiu do jogo: %d processo(s) de volta ao normal", n);
+    g_freados.clear();
+}
+
 static std::wstring trim(const std::wstring& s) { size_t a = s.find_first_not_of(L" \t\r\n"), b = s.find_last_not_of(L" \t\r\n"); return a == std::wstring::npos ? L"" : s.substr(a, b - a + 1); }
 static std::string narrow(const std::wstring& w) { std::string s; for (wchar_t c : w) s += (c < 128 ? (char)c : '?'); return s; }
 
@@ -33,9 +110,23 @@ static void load_config() {
     wchar_t path[MAX_PATH]; GetModuleFileNameW(nullptr, path, MAX_PATH);
     std::wstring ini = path; ini = ini.substr(0, ini.find_last_of(L'\\') + 1) + L"REI_GameTuner.ini";
     FILE* f = _wfopen(ini.c_str(), L"r, ccs=UTF-8"); if (!f) { logf("ERRO: nao achei REI_GameTuner.ini"); return; }
-    wchar_t line[1024];
-    while (fgetws(line, 1024, f)) {
+    wchar_t line[4096];
+    while (fgetws(line, 4096, f)) {
         std::wstring l = trim(line); if (l.empty() || l[0] == L'#') continue;
+        if (l.rfind(L"@fundo", 0) == 0) {
+            g_freio.on = true; size_t a = 0;
+            while (a < l.size()) {
+                size_t b = l.find(L';', a); std::wstring tok = trim(l.substr(a, b == std::wstring::npos ? std::wstring::npos : b - a));
+                if (tok == L"classe=idle") g_freio_classe = IDLE_PRIORITY_CLASS;
+                if (tok == L"eco=1") g_freio_eco = true;
+                if (tok.rfind(L"nucleos=", 0) == 0) g_freio_nucleos = (DWORD_PTR)wcstoull(tok.substr(8).c_str(), nullptr, 0);
+                std::set<std::wstring>* alvo = tok.rfind(L"freio=", 0) == 0 ? &g_freio.freio : tok.rfind(L"jogos=", 0) == 0 ? &g_freio.jogos : nullptr;
+                if (alvo) { std::wstring v = tok.substr(6); size_t c = 0; while (c <= v.size()) { size_t d = v.find(L',', c); std::wstring x = lower(trim(v.substr(c, d == std::wstring::npos ? std::wstring::npos : d - c))); if (!x.empty()) alvo->insert(x); if (d == std::wstring::npos) break; c = d + 1; } }
+                if (b == std::wstring::npos) break; a = b + 1;
+            }
+            logf("freio do fundo: %zu programa(s)", g_freio.freio.size());
+            continue;
+        }
         Rule r; size_t p = 0; bool first = true;
         while (p <= l.size()) {
             size_t q = l.find(L';', p); std::wstring tok = trim(l.substr(p, q == std::wstring::npos ? std::wstring::npos : q - p));
@@ -60,8 +151,13 @@ static void run_task(const std::wstring& task) {
 int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     HANDLE mtx = CreateMutexW(nullptr, TRUE, L"Global\\REI_GameTuner_Singleton");
     if (!mtx || GetLastError() == ERROR_ALREADY_EXISTS) return 0;
-    SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
-    load_config(); if (g_rules.empty()) return 1;
+    // o freio precisa agir mesmo com a CPU toda ocupada pelo jogo (ele acorda a cada 2 s e trabalha menos de 1 ms)
+    SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS);
+    HANDLE sair = CreateEventW(nullptr, TRUE, FALSE, L"Global\\REI_GameTuner_Sair");
+    if (sair) ResetEvent(sair);
+    load_config(); if (g_rules.empty() && !g_freio.on) return 1;
+    HMODULE nt = GetModuleHandleW(L"ntdll.dll");
+    NtSIP ntset = (NtSIP)(void*)GetProcAddress(nt, "NtSetInformationProcess"); NtQIP ntget = (NtQIP)(void*)GetProcAddress(nt, "NtQueryInformationProcess");
     logf("REI_GameTuner iniciado (%zu regra(s))", g_rules.size());
     std::set<DWORD> tuned;
     for (;;) {
@@ -71,6 +167,10 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
             PROCESSENTRY32W pe{}; pe.dwSize = sizeof(pe);
             if (Process32FirstW(snap, &pe)) do { std::wstring n = pe.szExeFile; for (auto& c : n) c = towlower(c); procs.insert({n, pe.th32ProcessID}); } while (Process32NextW(snap, &pe));
             CloseHandle(snap);
+        }
+        if (g_freio.on) {
+            if (jogo_na_frente()) frear(procs, ntset, ntget);
+            else if (!g_freados.empty()) soltar(ntset);
         }
         std::set<DWORD> alive;
         for (auto& r : g_rules) {
@@ -105,6 +205,8 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
             }
         }
         for (auto it = tuned.begin(); it != tuned.end();) { if (!alive.count(*it)) it = tuned.erase(it); else ++it; }
-        Sleep(2000);
+        // o app pede para sair por este evento: antes de fechar, devolve a prioridade de quem estava freado
+        if (!sair) Sleep(2000);
+        else if (WaitForSingleObject(sair, 2000) == WAIT_OBJECT_0) { soltar(ntset); logf("REI_GameTuner encerrado pelo app"); return 0; }
     }
 }
