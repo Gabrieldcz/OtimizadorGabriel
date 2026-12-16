@@ -132,6 +132,17 @@ namespace REIOtimizador
             Core.Log("   citizen leve pronta: " + novos.Count + " arquivos" + (tinha > 0 ? " (" + tinha + " da sua citizen anterior ficaram guardados)" : ""));
         }
 
+        // cópia dos mapas, carros e roupas de cada servidor visitado; o FiveM baixa de novo ao entrar. game-storage (o jogo) e nui-storage (logins) ficam.
+        public static void LimparCache(string id)
+        {
+            if (Core.Simular) { Core.Log("   [simulação] apagaria o cache de servidores do FiveM"); return; }
+            string app = App(); if (app == null) { Core.Log("   o FiveM não está neste PC; nada para limpar"); return; }
+            if (Aberto()) throw new Exception("feche o FiveM e limpe de novo");
+            long t = 0; string dados = Path.Combine(app, "data");
+            if (Directory.Exists(dados)) foreach (var p in Directory.GetDirectories(dados, "server-cache*")) t += Core.LimparConteudo(p);
+            Core.Log("   cache de servidores do FiveM: " + Core.MB(t) + " liberados"); Otim.Resumo(id, t);
+        }
+
         public static bool Desfazer(Mudanca m)
         {
             if (Aberto()) { Core.Log("   o FiveM está aberto: feche e tente de novo"); return false; }

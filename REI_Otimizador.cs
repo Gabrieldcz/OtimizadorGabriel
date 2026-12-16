@@ -992,7 +992,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
         public static void SysMain(string id) { Core.SetServico(id, "SysMain", 4); } // Superfetch
 
         // ===== Limpeza (apaga de verdade; não tem desfazer) =====
-        static void Resumo(string id, long bytes)
+        internal static void Resumo(string id, long bytes)
         {
             if (Est != null) Est.Resumo[id] = "Liberou " + Core.MB(bytes) + " em " + DateTime.Now.ToString("dd/MM HH:mm");
         }
