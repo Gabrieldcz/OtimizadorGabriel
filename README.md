@@ -5,6 +5,7 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 ## Próxima versão
 
 - **Assetto Corsa** nas configs leves e no FPS destravado. Espelhos, resolução e detalhe do mundo ficam como estão.
+- **Skyrim Special Edition e Fallout 4** nas configs leves. A trava de 60 FPS deles fica, porque sem ela a física quebra.
 - A simulação e a auditoria não fecham mais o MSI Afterburner.
 
 ## Versão 5.4

@@ -90,6 +90,9 @@ namespace REIOtimizador
             l.Add(Cyberpunk(s => CyberpunkPerfil(s, fraco)));
             l.Add(Rust(an, s => RustPerfil(s, fraco)));
             l.Add(Assetto(s => AssettoPerfil(s, fraco)));
+            l.Add(new Jogo { Nome = "Skyrim Special Edition", Processos = new[] { "SkyrimSE", "SkyrimSELauncher" }, Trocar = s => SkyrimPerfil(s, fraco),
+                Arquivos = () => new[] { "Skyrim Special Edition", "Skyrim Special Edition GOG" }.Select(p => Path.Combine(Docs, @"My Games\" + p + @"\SkyrimPrefs.ini")) });
+            l.Add(new Jogo { Nome = "Fallout 4", Processos = new[] { "Fallout4", "Fallout4Launcher" }, Trocar = s => FalloutPerfil(s, fraco), Arquivos = () => new[] { Path.Combine(Docs, @"My Games\Fallout4\Fallout4Prefs.ini") } });
             l.Add(Forza(s => ForzaPerfil(s, fraco)));
             l.Add(WarThunder(an, s => Regex.Replace(Regex.Replace(s, @"(?m)^(\s*motionBlur:b=)yes", "${1}no"), @"(?m)^(\s*ssaa:r=)(?:[2-9]|1\.\d*[1-9])\S*", "${1}1"))); // ssaa acima de 1 desenha o jogo maior que a tela
             l.AddRange(Source1(an, s => Source1Leve(s, fraco)));
@@ -297,10 +300,26 @@ namespace REIOtimizador
         internal static string AssettoPerfil(string s, bool fraco)
         {
             //                        seção, chave, fraco, outros
-            foreach (var t in new[] { "VIDEO SHADOW_MAP_SIZE 1024 2048", "VIDEO AASAMPLES 2 4", "CUBEMAP FACES_PER_FRAME 1 2", "CUBEMAP SIZE 512 1024", "MIRROR SIZE 512 1024", "MIRROR HQ 0 0",
-                "EFFECTS SMOKE 2 4", "EFFECTS RENDER_SMOKE_IN_MIRROR 0 0", "EFFECTS MOTION_BLUR 0 0", "POST_PROCESS QUALITY 1 3", "POST_PROCESS GLARE 1 3", "POST_PROCESS DOF 0 0", "POST_PROCESS HEAT_SHIMMER 0 0", "POST_PROCESS RAYS_OF_GOD 0 1" })
-            { var p = t.Split(' '); s = NaSecao(s, p[0], p[1], int.Parse(p[fraco ? 2 : 3])); }
+            return PorSecao(s, fraco, new[] { "VIDEO SHADOW_MAP_SIZE 1024 2048", "VIDEO AASAMPLES 2 4", "CUBEMAP FACES_PER_FRAME 1 2", "CUBEMAP SIZE 512 1024", "MIRROR SIZE 512 1024", "MIRROR HQ 0 0",
+                "EFFECTS SMOKE 2 4", "EFFECTS RENDER_SMOKE_IN_MIRROR 0 0", "EFFECTS MOTION_BLUR 0 0", "POST_PROCESS QUALITY 1 3", "POST_PROCESS GLARE 1 3", "POST_PROCESS DOF 0 0", "POST_PROCESS HEAT_SHIMMER 0 0", "POST_PROCESS RAYS_OF_GOD 0 1" });
+        }
+        static string PorSecao(string s, bool fraco, string[] tetos)
+        {
+            foreach (var t in tetos) { var p = t.Split(' '); s = NaSecao(s, p[0], p[1], int.Parse(p[fraco ? 2 : 3])); }
             return s;
+        }
+        // Skyrim e Fallout 4: a física deles é presa a 60 FPS, então a trava fica (iVSyncPresentInterval / iPresentInterval) e o FPS destravado não entra aqui
+        internal static string SkyrimPerfil(string s, bool fraco)
+        {
+            return PorSecao(s, fraco, new[] { "Display fShadowDistance 3000 8000", "Display iShadowMapResolution 1024 2048", "Display iNumFocusShadow 1 4", "Display bVolumetricLightingEnable 0 1", "Display iVolumetricLightingQuality 0 1",
+                "Display bScreenSpaceReflectionEnabled 0 1", "Display bSAOEnable 0 1", "Display bEnableImprovedSnow 0 1", "Imagespace bLensFlare 0 1", "Grass fGrassStartFadeDistance 3000 7000",
+                "LOD fLODFadeOutMultObjects 5 15", "LOD fLODFadeOutMultItems 3 8", "LOD fLODFadeOutMultActors 6 12" });
+        }
+        internal static string FalloutPerfil(string s, bool fraco)
+        {
+            return PorSecao(s, fraco, new[] { "Display fDirShadowDistance 3000 8000", "Display fShadowDistance 3000 8000", "Display iShadowMapResolution 1024 2048", "Display uiOrthoShadowFilter 1 2", "Display uiShadowFilter 1 2", "Display iDirShadowSplits 2 3",
+                "Display bVolumetricLightingEnable 0 1", "Display iVolumetricLightingQuality 0 1", "Display bSAOEnable 0 1", "Display bEnableWetnessMaterials 0 1", "Display bEnableRainOcclusion 0 1", "Imagespace bLensFlare 0 1",
+                "LightingShader bScreenSpaceReflections 0 1", "Grass fGrassStartFadeDistance 2000 5000", "LOD fLODFadeOutMultObjects 5 15", "LOD fLODFadeOutMultItems 2 6", "LOD fLODFadeOutMultActors 6 10" });
         }
         static Jogo Assetto(Func<string, string> trocar)
         { return new Jogo { Nome = "Assetto Corsa", Processos = new[] { "acs", "AssettoCorsa", "Content Manager" }, Trocar = trocar, Arquivos = () => new[] { Path.Combine(Docs, @"Assetto Corsa\cfg\video.ini") } }; }
