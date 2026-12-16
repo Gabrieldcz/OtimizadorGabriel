@@ -26,6 +26,19 @@ namespace REIOtimizador
             return Regex.Replace(s, @"(?m)^(" + Regex.Escape(chave) + @"):(\d+)", m => { int v = int.Parse(m.Groups[2].Value); return m.Groups[1].Value + ":" + Math.Min(v, max); });
         }
 
+        // LoL: o game.cfg (chave=valor) é regravado pelo PersistedSettings.json ("name": chave, "value": valor); precisa mudar nos dois
+        static string Lol(string s, string chave, Func<int, int> novo)
+        {
+            MatchEvaluator t = m => m.Groups[1].Value + novo(int.Parse(m.Groups[2].Value));
+            s = Regex.Replace(s, @"(?m)^(" + chave + @"=)(\d{1,4})(?=\s*$)", t);
+            return Regex.Replace(s, "(\"name\"\\s*:\\s*\"" + chave + "\"\\s*,\\s*\"value\"\\s*:\\s*\")(\\d{1,4})(?=\")", t);
+        }
+        static IEnumerable<string> ArquivosLol(Analise an)
+        {
+            return Jogos.Pastas(an).Where(p => Path.GetFileName(p.TrimEnd('\\', '/')).Equals("League of Legends", StringComparison.OrdinalIgnoreCase)).SelectMany(p => new[] { Path.Combine(p, @"Config\game.cfg"), Path.Combine(p, @"Config\PersistedSettings.json") });
+        }
+        static readonly string[] PROC_LOL = { "League of Legends", "LeagueClient", "LeagueClientUx" };
+
         static string Docs { get { return Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments); } }
         static string Local { get { return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData); } }
         static string Roaming { get { return Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData); } }
@@ -59,6 +72,10 @@ namespace REIOtimizador
                     Trocar = s => {
                         foreach (var k in new[] { "GrassQuality", "MSAA", "PostFX", "SSAO", "Tessellation" }) s = Xml(s, k, "0");
                         s = Xml(s, "MotionBlurStrength", "0.000000"); return Xml(s, "AnisotropicFiltering", "16"); } },
+                new Jogo { Nome = "League of Legends", Processos = PROC_LOL, Arquivos = () => ArquivosLol(an),
+                    Trocar = s => { // sombra desligada, efeitos no baixo, personagem e cenário até o médio
+                        foreach (var k in new[] { "ShadowQuality", "ShadowsEnabled", "EnableGrassSwaying", "CharacterInking", "WaitForVerticalSync" }) s = Lol(s, k, v => 0);
+                        s = Lol(s, "EffectsQuality", v => Math.Min(v, 1)); s = Lol(s, "CharacterQuality", v => Math.Min(v, 2)); return Lol(s, "EnvironmentQuality", v => Math.Min(v, 2)); } },
                 new Jogo { Nome = "Rocket League", Processos = new[] { "RocketLeague" },
                     Arquivos = () => new[] { Path.Combine(Docs, @"My Games\Rocket League\TAGame\Config\TASystemSettings.ini") },
                     Trocar = s => { foreach (var k in new[] { "MotionBlur", "DepthOfField", "Bloom", "LensFlares", "LightShafts", "Distortion", "AmbientOcclusion", "UseVsync" }) s = Ini(s, k, "False"); return s; } },
@@ -149,6 +166,7 @@ namespace REIOtimizador
             {
                 if (j.Nome == "Apex Legends") j.Trocar = s => Kv(s, "setting.mat_vsync_mode", "0");
                 else if (j.Nome == "GTA V") j.Trocar = s => Xml(s, "VSync", "0");
+                else if (j.Nome == "League of Legends") j.Trocar = s => Lol(Lol(s, "WaitForVerticalSync", v => 0), "FrameCapType", v => v >= 3 && v <= 9 ? 10 : v); // 3 a 9 = 25 a 200 FPS, 2 = 240, 10 = sem limite
                 else if (j.Nome == "Rocket League") j.Trocar = s => Ini(s, "UseVsync", "False");
                 else continue;
                 l.Add(j);

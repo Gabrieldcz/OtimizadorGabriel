@@ -11,6 +11,33 @@ Privacidade e Limpeza.
 Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
 Máximo e Completa com teste (mede antes, aplica e mede depois).
 
+Novidades da 5.2 (uma noite de testes, do PC fraco ao forte):
+- Novo: "FPS destravado nos jogos". Tira o V-Sync e o teto de FPS que
+  o jogo gravou: Roblox (de 60 para 240), Minecraft, LoL, CS2, Apex, GTA V,
+  Rocket League e jogos em Unreal. A imagem não muda.
+- Overclock que se confere: lê na placa se entrou, testa a estabilidade
+  e baixa sozinho se a placa errar ou o driver cair. Desfazer volta a
+  placa aos valores de fábrica na hora. Agora também nas GTX 750 e 900.
+- Afterburner instala mesmo em Windows sem winget.
+- Perfil NVIDIA: cada opção é relida do driver; se o driver não tiver
+  mais uma delas, o app avisa.
+- Novo: "CS2: imagem leve". Com a placa presa em 600 MHz para imitar
+  uma fraca: +42% de FPS e +33% de 1% low contra o médio.
+- Novo: atalho "Hora do jogo". Fecha navegador, nuvem e torrent antes
+  de jogar e reabre depois (com 4 núcleos, programas pesados abertos
+  custaram 22% do FPS no CS2).
+- Novos: navegador leve, Steam leve e "Launchers só quando você abrir"
+  (só a Steam parada ocupa quase 1 GB de RAM).
+- Novo: "Soltar o freio do PC" desfaz ajustes ruins de outros
+  otimizadores. Com menos de 16 GB o SysMain fica ligado, porque é ele
+  que liga a compressão de memória.
+- Exame de saúde: processador freado por calor, disco com erro, memória
+  instável, disco cheio, jogo no HD com SSD sobrando, limite de FPS
+  esquecido no driver e Steam gravando escondido.
+- RX 400/500, Vega e Radeon VII: acha o driver do ramo próprio da AMD.
+- Cada item de registro foi ligado, relido e desfeito no Windows de
+  verdade. Dois que o Windows recusava em silêncio agora avisam.
+
 Novidades da 5.1:
 Os botões Recomendado, Só jogos e Máximo não ligam mais o que pode deixar o jogo pior: "NVIDIA: desempenho máximo" (0,1% low 9% pior no CS2), "G-SYNC no ponto certo" (limita o FPS de propósito), "DLSS mais novo" (o modelo transformer é mais pesado), "Tela cheia otimizada" e "Kernel fixo na RAM" (sem ganho medido). Eles continuam no app para ligar um por um.
 

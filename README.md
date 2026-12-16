@@ -2,6 +2,25 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
+## Versão 5.2
+
+Rodada de uma noite pensada em todo tipo de PC, com atenção ao fraco (4 núcleos, 8 a 12 GB de RAM, RX 580). Só entrou o que passou no teste.
+
+- **FPS destravado nos jogos** (novo): tira o V-Sync e o teto de FPS que o próprio jogo gravou. Roblox (60 → 240), Minecraft, LoL, CS2, Apex, GTA V, Rocket League e jogos em Unreal. A qualidade da imagem não muda.
+- **Overclock que se confere**: depois de aplicar, o app lê na placa se entrou, testa a estabilidade e baixa sozinho se a placa errar ou o driver cair. Desfazer volta a placa aos valores de fábrica na hora. Tabela nova para GTX 750 e 900. Nas Radeon, confere pela velocidade antes e depois.
+- **Afterburner sem winget**: se o winget faltar, baixa do endereço oficial e só roda se o SHA-256 bater.
+- **Perfil NVIDIA relido do driver**: cada opção vale por si. Os drivers da série 621 não têm mais o Low Latency Ultra, e o app avisa.
+- **CS2: imagem leve** (novo): +42% de FPS e +33% de 1% low contra o médio, com a placa presa em 600 MHz para imitar uma fraca.
+- **Atalho "Hora do jogo"** (novo): fecha navegador, nuvem e torrent antes de jogar e reabre tudo depois. Com 4 núcleos, programas pesados abertos custaram 22% do FPS no CS2.
+- **Navegador leve e Steam leve** (novos): abas paradas dormem; a Steam devolve uns 50 MB da placa de vídeo e 40 MB de RAM.
+- **Launchers só quando você abrir** (novo): Steam, Epic, EA, Ubisoft, Battle.net, Riot, Spotify e Teams saem da inicialização do Windows.
+- **Soltar o freio do PC** (novo): desfaz ajustes ruins de outros otimizadores. Com menos de 16 GB o SysMain fica ligado, porque é ele que liga a compressão de memória.
+- **Exame de saúde**: avisa processador freado por calor, disco com erro, memória instável, disco do Windows cheio, jogo no HD com SSD sobrando e limite de FPS esquecido no driver NVIDIA ou no Radeon Software, e Steam gravando os jogos em segundo plano.
+- **RX 400/500, Vega e Radeon VII**: o app acha e instala o driver do ramo próprio da AMD.
+- **`--auditar=arquivo.txt`**: liga cada item de registro no Windows de verdade, relê, desfaz e confere se voltou igual. Achou dois itens que o Windows recusava em silêncio; agora o app avisa.
+
+Testado e deixado de fora: limitar o FPS em processador fraco (o 1% low caiu de 17% a 31%).
+
 ## Versão 5.1
 
 Os botões Recomendado, Só jogos e Máximo não ligam mais o que pode deixar o jogo pior: "NVIDIA: desempenho máximo" (0,1% low 9% pior no CS2), "G-SYNC no ponto certo" (limita o FPS de propósito), "DLSS mais novo" (o modelo transformer é mais pesado), "Tela cheia otimizada" e "Kernel fixo na RAM" (sem ganho medido). Eles continuam no app para ligar um por um.
@@ -164,6 +183,11 @@ Fonte em C# 5 / .NET Framework 4.8 (já vem no Windows 10/11):
 | `Debloat.cs` | apps que vêm com o Windows (lista e remoção) |
 | `Inicializacao.cs` | programas que abrem com o Windows (lista e liga/desliga) |
 | `Sensores.cs` | uso de CPU, RAM e GPU ao vivo |
+| `OcSeguro.cs` | confere, testa e vigia o overclock da placa |
+| `PcFraco.cs` | ajustes para PC fraco, "Hora do jogo" e jogos no HD |
+| `ConfigJogos.cs` | arquivos de configuração dos jogos (leve e FPS destravado) |
+| `Saude.cs` | exame de saúde do PC pelos eventos do Windows |
+| `Auditoria.cs` | conferência real item por item (`--auditar`) |
 | `Extras.cs` | detecções e limpezas das funções novas da 4.9 e leitura do Resizable BAR |
 | `Cs2Bench.cs` | teste de FPS automático no CS2 (console de rede + REI_FrameCap) |
 | `UsoGpu.cs` | uso da placa de vídeo pelo contador do Windows (qualquer marca) |
