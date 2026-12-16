@@ -450,6 +450,18 @@ namespace REIOtimizador
             catch (Exception ex) { Core.Log("aviso: análise básica incompleta: " + ex.Message); }
         }
 
+        // só na simulação (--simular --pcteste=fraco): mostra o que o app oferece num PC antigo sem precisar ter um
+        public static string PcTeste;
+        static void PerfilFraco(Dictionary<string, object> d)
+        {
+            d["cpu"] = "Intel(R) Core(TM) i5-3330S CPU @ 2.70GHz"; d["nucleos"] = 4; d["threads"] = 4; d["placa"] = "Gigabyte H61M-S1"; d["bios"] = "F2";
+            d["gpus"] = 1; d["gpu"] = "Radeon RX 580 Series"; d["gpuPnp"] = @"PCI\VEN_1002&DEV_67DF&SUBSYS_E3871DA2&REV_E7\4&2283F625&0&0008"; d["gpuDriver"] = "30.0.15021.11005"; d["gpuPdo"] = ""; d["rebar"] = "";
+            d["ramGB"] = 8; d["ramMHz"] = 1333; d["ramVel"] = 1600; d["ramTipo"] = 24; d["ramPentes"] = 2; d["ramCanais"] = 1;
+            d["discoSsd"] = false; d["discos"] = new object[] { "ST1000DM010 (HDD, 932 GB)" }; d["notebook"] = false; d["chassis"] = "3";
+            d["vbs"] = 0; d["hypervisor"] = false; d["wsl"] = false; d["docker"] = false; d["hyperv"] = false; d["vmp"] = false; d["sandbox"] = false;
+            d["redes"] = new object[] { "Ethernet - Realtek PCIe GbE Family Controller (100 Mbps)" }; d["ethernet"] = true; d["erroDispositivos"] = new object[0];
+        }
+
         public static Analise Rodar()
         {
             var a = new Analise();
@@ -474,7 +486,11 @@ $o.gpus = $g.Count
 if ($gd) { $o.gpu = [string]$gd.Name; $o.gpuPnp = [string]$gd.PNPDeviceID; $o.gpuDriver = [string]$gd.DriverVersion }
 $o.gpuPdo = T { [string](Get-PnpDeviceProperty -InstanceId $o.gpuPnp -KeyName DEVPKEY_Device_PDOName -ErrorAction Stop).Data } ''
 $m = @(T { Get-CimInstance Win32_PhysicalMemory -ErrorAction Stop } @())
-if ($m.Count -gt 0) { $o.ramGB = [int][math]::Round(($m | Measure-Object Capacity -Sum).Sum/1GB); $o.ramMHz = [int]($m | Select-Object -First 1).ConfiguredClockSpeed; $o.ramTipo = [int]($m | Select-Object -First 1).SMBIOSMemoryType; $o.ramPentes = $m.Count }
+if ($m.Count -gt 0) { $o.ramGB = [int][math]::Round(($m | Measure-Object Capacity -Sum).Sum/1GB); $o.ramMHz = [int]($m | Select-Object -First 1).ConfiguredClockSpeed; $o.ramTipo = [int]($m | Select-Object -First 1).SMBIOSMemoryType; $o.ramPentes = $m.Count
+  $o.ramVel = [int](($m | Measure-Object Speed -Minimum).Minimum)
+  # canal de cada pente, quando a placa-mae informa no nome do slot (ChannelA-DIMM0, DIMM_A1, P0 CHANNEL B...)
+  $cn = @($m | ForEach-Object { $t = [string]$_.BankLabel + ' ' + [string]$_.DeviceLocator; $x = [regex]::Match($t, '(?i)CHANNEL[ _-]?([A-D])|DIMM[ _-]?([A-D])\d'); if ($x.Success) { ($x.Groups[1].Value + $x.Groups[2].Value).ToUpper() } })
+  $o.ramCanais = if ($cn.Count -eq $m.Count) { @($cn | Select-Object -Unique).Count } else { 0 } }
 $os = T { Get-CimInstance Win32_OperatingSystem -ErrorAction Stop } $null
 if ($os) { $o.windows = [string]$os.Caption + ' (build ' + [string]$os.BuildNumber + ')' }
 $o.notebook = T { [bool](Get-CimInstance Win32_Battery -ErrorAction Stop) } $null
@@ -514,6 +530,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
             else Core.Log("aviso: o PowerShell não respondeu à análise; usando a análise básica. " + Primeira(outp));
             if (d == null) d = new Dictionary<string, object>();
             AnaliseBasica(d);
+            if (Core.Simular && PcTeste == "fraco") PerfilFraco(d);
             Func<string, string> S = k => { object v; return d.TryGetValue(k, out v) && v != null ? v.ToString() : ""; };
             Func<string, bool> B = k => { object v; return d.TryGetValue(k, out v) && v is bool && (bool)v; };
             Func<string, int> I = k => { double x = Core.D(d, k); return double.IsNaN(x) ? 0 : (int)x; };
@@ -549,8 +566,11 @@ $o | ConvertTo-Json -Depth 4 -Compress
             bool bar1Ok = int.TryParse(rebar, out bar1) && bar1 > 0;
             if (bar1Ok && bar1 <= 256)
                 a.Recomendacoes.Add("Resizable BAR DESLIGADO (BAR1 = " + bar1 + " MiB). Ligue 'Re-Size BAR' e 'Above 4G Decoding' na BIOS.");
-            if (I("ramPentes") == 1 && !a.Notebook)
-                a.Recomendacoes.Add("Só 1 pente de RAM: a memória está em canal único (metade da velocidade). Um segundo pente igual é um dos maiores ganhos de FPS que existe em jogo que pesa no processador.");
+            // de graça: os pentes que a pessoa já tem, no canal errado ou mais lentos do que podem
+            if (I("ramPentes") == 2 && I("ramCanais") == 1 && !a.Notebook)
+                a.Recomendacoes.Add("Os 2 pentes de RAM estão no MESMO canal: a memória trabalha com metade da velocidade. Com o PC desligado da tomada, passe um deles para o slot da outra cor (o manual da placa-mãe mostra o par certo). Não custa nada e sobe o FPS mínimo.");
+            if (tipo == "DDR3" && a.RamMHz > 0 && I("ramVel") > a.RamMHz)
+                a.Recomendacoes.Add("Sua RAM é de " + I("ramVel") + " MT/s e está rodando a " + a.RamMHz + ". Na BIOS, deixe a memória no automático ou no perfil XMP para usar a velocidade que ela já tem (algumas placas-mãe e processadores antigos não passam disso).");
             if (Regex.IsMatch(a.Cpu ?? "", @"(?i)Ryzen") && !a.Notebook)
                 a.Recomendacoes.Add("Ryzen: na BIOS, ligar o PBO (Precision Boost Overdrive) dá alguns % de desempenho a mais com segurança; o app não mexe na BIOS.");
             if (a.Notebook)
@@ -594,7 +614,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
             if (gpuIntegrada && a.Notebook && (I("ramPentes") == 1
                     || (Regex.IsMatch(a.Cpu ?? "", @"(?i)i[357]-1[1-4]\d{2,3}(G7|U|P|H)") && Regex.IsMatch(gn, @"(?i)UHD"))
                     || (Regex.IsMatch(a.Cpu ?? "", @"(?i)Core\(TM\) Ultra \d+ \d{3}H") && Regex.IsMatch(gn, @"(?i)^Intel\(R\) Graphics$"))))
-                a.Recomendacoes.Add("A memória está em canal único e o vídeo integrado usa essa memória: ele roda com bem menos força (numa APU medida, o canal duplo deu cerca de +80% de FPS). Se o notebook tiver slot livre, um 2º pente igual ao atual liga o canal duplo.");
+                a.Recomendacoes.Add("A memória está em canal único e o vídeo integrado usa essa memória: ele roda com bem menos força (numa APU medida, o canal duplo deu cerca de +80% de FPS). Para compensar sem mexer no notebook, use as configs leves dos jogos e uma resolução menor com FSR.");
             // AMD e Intel Arc não têm nvidia-smi: lê a maior janela de memória da placa direto do Windows (256 MB = ReBAR desligado)
             if (!bar1Ok && !gpuIntegrada)
             {
@@ -1547,6 +1567,7 @@ $r -join ','", 30000).Trim();
         static int Main(string[] args)
         {
             Core.Simular = args.Contains("--simular");
+            var pt = args.FirstOrDefault(x => x.StartsWith("--pcteste=")); if (pt != null && Core.Simular) Analisador.PcTeste = pt.Substring(10);
             // a simulação usa uma pasta própria: senão o backup e as "ativas" simuladas apareceriam no modo real
             if (Core.Simular) { Core.Base = Path.Combine(Core.Base, "simulacao"); Core.Bin = Path.Combine(Core.Base, "bin"); }
             try { Directory.CreateDirectory(Core.Base); } catch { }
