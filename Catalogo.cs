@@ -136,6 +136,8 @@ namespace REIOtimizador
                 id => ConfigJogos.Aplicar(id, an), null, GPU);
             Add("gtafivem", "GTA V e FiveM: perfil de FPS", "Ajusta os gráficos do GTA V Legacy, do Enhanced e do FiveM conforme este PC. Em todos tira o que pesa e quase não se vê (MSAA, distância estendida, V-Sync); em PC fraco baixa também grama, reflexos e sombras. Só diminui, nunca aumenta nada, e o original fica guardado.", "Claude", false,
                 null, id => ConfigJogos.GtaFiveM(id, an), null, GPU);
+            Add("fivemleve", "FiveM: citizen leve", "Para PC fraco: menos grama e entulho, sombra mais curta, sem raios de luz nem neblina volumétrica, carros e pessoas simples mais cedo, sirenes e lanternas sem sombra. A imagem muda. Servidor com modo puro ignora a citizen e roda como sempre. Desligar devolve a sua.", "Claude", false,
+                FiveM.Motivo(), FiveM.CitizenLeve, false, GPU);
             Add("cs2cfg", "CS2: config competitiva", "Aplica o autoexec competitivo do Gabriel (o original fica guardado).", "Gabriel", false, Otim.TemCS2() ? null : "CS2 não está instalado", Otim.ConfigCS2, null, GPU);
             Add("fpslivre", "FPS destravado nos jogos", "Muito jogo sai de fábrica preso em 60 FPS ou com V-Sync. Tira essa trava do Roblox (60 → 240), Minecraft, LoL, CS2, Dota 2, Rainbow Six, Overwatch, Apex, GTA V, Rocket League, Euro Truck, BlueStacks e de jogos em Unreal que você já abriu. Não mexe na qualidade da imagem. Feche os jogos antes; se notar a imagem cortando, é só desligar.", "Claude", false, null,
                 id => ConfigJogos.FpsLivre(id, an), null, GPU);
@@ -471,7 +473,7 @@ namespace REIOtimizador
         // Máximo e Só jogos: estes dependem do PC (disco, PC fraco) e só entram onde já vêm marcados
         static readonly HashSet<string> DEPENDE = new HashSet<string> { "fastboot", "hibernacao", "cs2leve" };
         public static bool UmClique(Item i) { return !i.Acao && i.Id != "jogo" && !Arriscado(i.Id) && (i.Marcado != false || !DEPENDE.Contains(i.Id)); }
-        static readonly HashSet<string> ARRISCADOS = new HashSet<string> { "nvidiamax", "gsync", "nvidiadlss", "fullscreen", "memoria", "freiofundo", "cs2res", "cs2reflex" };
+        static readonly HashSet<string> ARRISCADOS = new HashSet<string> { "nvidiamax", "gsync", "nvidiadlss", "fullscreen", "memoria", "freiofundo", "cs2res", "cs2reflex", "fivemleve" };
         public static bool Arriscado(string id) { return ARRISCADOS.Contains(id); }
     }
 }
