@@ -156,6 +156,9 @@ namespace REIOtimizador
                 using (var k = b.CreateSubKey(a.ChaveAprov))
                     k.SetValue(a.ValorAprov, v, RegistryValueKind.Binary);
                 a.Ligado = ligar;
+                // a escolha feita aqui vale mais que a da otimização: o desfazer e o guardião não mexem mais nele
+                string alvo = (a.HiveAprov == RegistryHive.CurrentUser ? "HKCU" : "HKLM") + "\\" + a.ChaveAprov;
+                if (Core.Backup.RemoveAll(m => m.Tipo == "reg" && m.Alvo == alvo && m.Nome == a.ValorAprov) > 0) Core.SalvarBackup();
                 Core.Log("Inicialização: " + a.Nome + (ligar ? " ligado" : " desligado") + " (" + a.Origem + ")");
                 return true;
             }
