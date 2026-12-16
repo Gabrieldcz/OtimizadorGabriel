@@ -7,8 +7,8 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 - **Assetto Corsa** nas configs leves e no FPS destravado. Espelhos, resolução e detalhe do mundo ficam como estão.
 - **Skyrim Special Edition e Fallout 4** nas configs leves. A trava de 60 FPS deles fica, porque sem ela a física quebra.
 - **Project Zomboid** vem preso em 60 FPS e agora vai a 244, o máximo que ele aceita. No PC fraco a água, as poças e o vento ficam leves.
-- **Assassin's Creed Odyssey e Valhalla** nas configs leves e no FPS destravado, e **Far Cry 5** só no FPS destravado.
-- **Jogos conhecidos turbinados**: de 45 para 95 jogos. Se já estava ligado, desligue e ligue de novo para pegar os novos.
+- **Assassin's Creed Odyssey e Valhalla** nas configs leves e no FPS destravado. **Far Cry 5** e **Black Flag Resynced** só no FPS destravado.
+- **Jogos conhecidos turbinados**: de 45 para 104 jogos. Se já estava ligado, desligue e ligue de novo para pegar os novos.
 - A simulação e a auditoria não fecham mais o MSI Afterburner.
 
 ## Versão 5.4

@@ -665,6 +665,9 @@ namespace REIOtimizador
             l.Add(Assetto(s => NaSecao(NaSecao(s, "VIDEO", "VSYNC", 0), "VIDEO", "FPS_CAP_MS", 0))); // 0 = sem limite, como o próprio jogo grava
             l.Add(Zomboid(ZomboidLivre));
             l.AddRange(Assassins(s => NaSecao(NaSecao(s, "Graphics", "VSyncMode", 0), "Graphics", "IsFpsLimitEnabled", 0)));
+            // a qualidade deste fica de fora: os índices de [Scalability_Custom] não são documentados
+            l.Add(new Jogo { Nome = "Assassin's Creed Black Flag Resynced", Processos = new[] { "ACBlackFlag", "ACBlackFlag_plus" }, Trocar = s => NaSecao(NaSecao(s, "Feature", "framerate_limiter", 0), "Display", "VSyncMode", 0),
+                Arquivos = () => new[] { Path.Combine(Docs, @"Assassin's Creed Black Flag Resynced\ACBlackFlag.ini") } });
             l.Add(new Jogo { Nome = "Far Cry 5", Processos = new[] { "FarCry5" }, Trocar = FarCryLivre, Arquivos = () => new[] { Path.Combine(Docs, @"My Games\Far Cry 5\gamerprofile.xml") } });
             // MTA vem com V-Sync ligado e limite 100. Acima disso a física do San Andreas quebra e o servidor corta de novo: só desfaz limite menor.
             l.Add(Mta(s => TagMta(TagMta(s, "vsync", v => 0), "fps_limit", v => v > 0 && v < 100 ? 100 : v)));
