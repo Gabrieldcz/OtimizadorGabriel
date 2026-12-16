@@ -2,9 +2,9 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
-## Próxima versão
+## Versão 5.7.1
 
-- **Desfazer mais firme**: no Far Cry 5, ajuste novo no fim da linha também volta; em jogos com arquivo por seções, a mesma chave em duas seções não se mistura.
+- **Desfazer mais firme**: no Far Cry 5, ajuste novo no fim da linha também volta; em jogos com arquivo por seções, a mesma chave em duas seções não se mistura, e seção renomeada pelo jogo também volta.
 
 ## Versão 5.7
 

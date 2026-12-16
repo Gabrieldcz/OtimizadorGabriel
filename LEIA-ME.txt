@@ -2,13 +2,17 @@
 Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
 Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
-Versão 5.7: cada otimização tem um interruptor (igual ao do Windows 11):
+Versão 5.7.1: cada otimização tem um interruptor (igual ao do Windows 11):
 ligou, aplica na hora; desligou, volta só aquela. 117 otimizações e
 12 limpezas em 8 categorias no menu da esquerda: Energia & CPU,
 GPU & Jogos, Rede, Periféricos (mouse, teclado, áudio, USB), Interface, Sistema,
 Privacidade e Limpeza.
 Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
 Máximo e Completa com teste (mede antes, aplica e mede depois).
+
+Novidades da 5.7.1:
+- Desfazer mais firme quando o jogo muda o próprio arquivo depois: ajuste novo
+  no Far Cry 5, a mesma chave em duas seções e seção renomeada.
 
 Novidades da 5.7:
 - O Farming Simulator 22 e o 25 entraram em "Configs leves" e "FPS destravado":
