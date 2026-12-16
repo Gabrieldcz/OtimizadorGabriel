@@ -1,6 +1,8 @@
 // Funções da 4.9 que precisam de mais do que gravar um valor: detecção e limpezas.
 using System;
 using System.IO;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
@@ -144,6 +146,31 @@ namespace REIOtimizador
                 try { if (Directory.Exists(dir)) foreach (var f in new DirectoryInfo(dir).GetFiles()) if (f.LastWriteTime < limite && f.Extension.ToLowerInvariant() != ".ini") t += ApagarArquivo(f.FullName); } catch { }
             }
             Core.Log("   logs antigos do Windows apagados: " + Core.MB(t) + " liberados"); Resumo(id, t);
+        }
+
+        // Steam, Epic e Discord são navegadores por dentro e guardam imagens das lojas e conversas. Só sai o que eles baixam de novo:
+        // login, conversas, biblioteca e configurações moram em outras pastas e não são tocados
+        static readonly string[] SO_CACHE = { "Cache", "Code Cache", "GPUCache", "DawnCache", "DawnGraphiteCache", "DawnWebGPUCache", "GrShaderCache", "GraphiteDawnCache", "ShaderCache" };
+        public static void LimparLaunchers(string id)
+        {
+            if (Core.Simular) { Core.Log("   [simulação] apagaria o cache da Steam, Epic e Discord"); return; }
+            CacheLaunchers(id, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData));
+        }
+        internal static void CacheLaunchers(string id, string loc, string rom)
+        {
+            var alvos = new List<string[]> { new[] { "steam", "Steam", Path.Combine(loc, @"Steam\htmlcache") }, new[] { "steam", "Steam", Path.Combine(loc, @"Steam\htmlcache\Default") },
+                new[] { "Discord", "Discord", Path.Combine(rom, "discord") }, new[] { "DiscordPTB", "Discord PTB", Path.Combine(rom, "discordptb") }, new[] { "DiscordCanary", "Discord Canary", Path.Combine(rom, "discordcanary") } };
+            string epic = Path.Combine(loc, @"EpicGamesLauncher\Saved");
+            if (Directory.Exists(epic)) foreach (var d in Directory.GetDirectories(epic, "webcache*")) { alvos.Add(new[] { "EpicGamesLauncher", "Epic", d }); alvos.Add(new[] { "EpicGamesLauncher", "Epic", Path.Combine(d, "Default") }); }
+            long t = 0; var abertos = new List<string>();
+            foreach (var a in alvos.Where(x => Directory.Exists(x[2])))
+            {
+                if (Process.GetProcessesByName(a[0]).Length > 0) { if (!abertos.Contains(a[1])) abertos.Add(a[1]); continue; }
+                foreach (var c in SO_CACHE) { string d = Path.Combine(a[2], c); if (Directory.Exists(d)) t += Core.LimparConteudo(d); }
+            }
+            if (abertos.Count > 0) Core.Log("   pulado porque está aberto: " + string.Join(", ", abertos) + " (saia do programa, pelo ícone perto do relógio, e limpe de novo)");
+            if (t == 0 && abertos.Count > 0) throw new Exception("feche " + string.Join(" e ", abertos) + " e limpe de novo");
+            Core.Log("   cache de launchers e Discord: " + Core.MB(t) + " liberados"); Resumo(id, t);
         }
 
         // varredura agendada do Windows Defender com CPU em prioridade baixa (Set-MpPreference -EnableLowCpuPriority)

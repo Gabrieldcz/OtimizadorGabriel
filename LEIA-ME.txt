@@ -34,6 +34,8 @@ Novidades da 5.3 (jogos e limpeza):
 - "Soltar o freio do PC" acha mais três: memória virtual no HD com o Windows no
   SSD, memória virtual presa em tamanho pequeno, e jogo atual rodando em modo de
   compatibilidade com Windows antigo.
+- Limpeza nova: "Cache da Steam, Epic e Discord" (1 GB no PC de teste). Login,
+  conversas e jogos ficam.
 - Novo, opcional: "Jogos menores no disco", para HD ou SSD quase cheio. Usa
   a compactação transparente do Windows só nos arquivos que encolhem. Medido:
   16,0 GB viraram 12,6 GB (Sons Of The Forest) e 2,2 GB a menos no PEAK. Em
