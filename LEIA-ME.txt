@@ -10,6 +10,15 @@ Privacidade e Limpeza.
 Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
 Máximo e Completa com teste (mede antes, aplica e mede depois).
 
+Novidades da 5.4:
+- Novo: "Wi-Fi sem picos no jogo". Com o jogo na tela, o Wi-Fi para de procurar
+  outras redes, que é o que costuma dar pico de ping de tempos em tempos. Saiu do
+  jogo, volta sozinho. Testado com um driver simulado, não num Wi-Fi de verdade.
+- "Configs leves" agora pega o Red Dead Redemption 2. "FPS destravado" agora
+  pega Red Dead 2, The Witcher 3 e Black Ops 3. O ganho ainda não foi medido.
+- A tela Início avisa se a NVIDIA está gravando o jogo sem parar, se o
+  notebook está na bateria e se o cabo de rede caiu para 100 Mbps.
+
 Novidades da 5.3 (jogos e limpeza):
 - Novo: "GTA V e FiveM: perfil de FPS". Ajusta os gráficos do Legacy, do
   Enhanced e do FiveM conforme o PC (leve, equilibrado ou forte). Só baixa

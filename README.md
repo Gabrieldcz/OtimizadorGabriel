@@ -2,6 +2,12 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
+## Versão 5.4
+
+- **Wi-Fi sem picos no jogo** (novo): com o jogo na tela, o Wi-Fi para de procurar outras redes e usa o modo de baixa latência do driver. Usa a API do Windows e não grava nada: saiu do jogo, volta sozinho. Testado com um driver simulado; ainda não num Wi-Fi de verdade.
+- **Red Dead Redemption 2** nas configs leves, e **Red Dead 2, The Witcher 3 e Black Ops 3** no FPS destravado. Só reduz, e desfazer volta o arquivo idêntico. Ganho de FPS ainda não medido.
+- **Exame**: avisa se a NVIDIA está gravando o jogo sem parar (Replay Instantâneo) ou com a sobreposição ligada, se o notebook está na bateria e se o cabo de rede caiu para 100 Mbps.
+
 ## Versão 5.3
 
 - **GTA V e FiveM: perfil de FPS** (novo): ajusta os gráficos do Legacy, do Enhanced e do FiveM em três níveis, conforme o PC. Só baixa o que pesa; o original fica guardado.

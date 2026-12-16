@@ -85,6 +85,7 @@ namespace REIOtimizador
                     Arquivos = () => Jogos.Pastas(an).Where(p => Path.GetFileName(p).Equals("Deadlock", StringComparison.OrdinalIgnoreCase)).Select(p => Path.Combine(p, @"game\citadel\cfg\video.txt")),
                     Trocar = s => { foreach (var k in new[] { "setting.r_citadel_motion_blur", "r_citadel_motion_blur", "setting.r_depth_of_field", "r_depth_of_field" }) s = Kv(s, k, "0"); return s; } },
             };
+            l.Add(Rdr(s => RdrPerfil(s, an.Fraco)));
             l.AddRange(Source1(an, s => Source1Leve(s, an.Fraco)));
             return l;
         }
@@ -125,6 +126,27 @@ namespace REIOtimizador
             return Regex.Replace(s, "(<" + Regex.Escape(tag) + "\\s+value=\")(-?\\d+(?:\\.\\d+)?)(\")", m => double.Parse(m.Groups[2].Value, inv) <= max ? m.Value
                 : m.Groups[1].Value + (m.Groups[2].Value.Contains(".") ? max.ToString("0.000000", inv) : ((int)max).ToString()) + m.Groups[3].Value);
         }
+        // Red Dead Redemption 2: <tag>kSettingLevel_High</tag>. Só baixa; "Custom" é escolha da pessoa e fica.
+        static readonly string[] NIVEIS = { "Low", "Medium", "High", "Ultra" };
+        static string NivelRdr(string s, string tag, int max)
+        { return Regex.Replace(s, "(<" + tag + ">kSettingLevel_)(\\w+)(</" + tag + ">)", m => Array.IndexOf(NIVEIS, m.Groups[2].Value) > max ? m.Groups[1].Value + NIVEIS[max] + m.Groups[3].Value : m.Value); }
+        internal static string RdrPerfil(string s, bool fraco)
+        {
+            s = TetoXml(s, "msaa", 0);
+            //                        opção, fraco, outros (textura fica: pesa na memória de vídeo, não no FPS)
+            foreach (var t in new[] { "reflectionQuality 0 1", "volumetricsQuality 0 1", "farShadowQuality 0 2", "shadowQuality 1 2", "mirrorQuality 0 2", "waterQuality 0 1", "ssao 1 2", "tessellation 0 2", "particleQuality 0 2", "lightingQuality 1 2", "ambientLightingQuality 1 2" })
+            { var p = t.Split(' '); s = NivelRdr(s, p[0], int.Parse(p[fraco ? 1 : 2])); }
+            if (!Regex.IsMatch(s, "<locked\\s+value=\"false\"")) return s; // avançadas travadas: quem manda é o jogo
+            s = Xml(TetoXml(s, "reflectionMSAA", 0), "treeTessellationEnabled", "false");
+            foreach (var t in new[] { "volumetricsRaymarchQuality 0 1", "volumetricsLightingQuality 0 1", "scatteringVolumeQuality 0 1", "waterReflectionQuality 0 1", "waterRefractionQuality 0 1", "shadowGrassShadows 0 1", "particleLightingQuality 0 1", "shadowSoftShadows 1 2", "treeQuality 0 2", "furDisplayQuality 1 2" })
+            { var p = t.Split(' '); s = NivelRdr(s, p[0], int.Parse(p[fraco ? 1 : 2])); }
+            return TetoXml(s, "grassLod", fraco ? 0.5 : 1.5);
+        }
+        static Jogo Rdr(Func<string, string> trocar)
+        {
+            return new Jogo { Nome = "Red Dead Redemption 2", Processos = new[] { "RDR2", "PlayRDR2" }, Arquivos = () => new[] { Path.Combine(Docs, @"Rockstar Games\Red Dead Redemption 2\Settings\system.xml") }, Trocar = trocar };
+        }
+
         // memória da maior placa de vídeo, em GB, pelo registro do driver (0 = não deu para ver)
         static int VramGb(Analise an)
         {
@@ -377,6 +399,13 @@ namespace REIOtimizador
             }
             l.Add(new Jogo { Nome = "Dota 2", Processos = new[] { "dota2" }, Arquivos = () => Jogos.Pastas(an).Where(p => Path.GetFileName(p.TrimEnd('\\', '/')).Equals("dota 2 beta", StringComparison.OrdinalIgnoreCase)).Select(p => Path.Combine(p, @"game\dota\cfg\video.txt")),
                 Trocar = s => Kv(s, "setting.mat_vsync", "0") });
+            l.Add(Rdr(s => Xml(s, "vSync", "0")));
+            // The Witcher 3: um arquivo para o DX11 e outro para o DX12; LimitFPS=0 é "ilimitado" no menu
+            l.Add(new Jogo { Nome = "The Witcher 3", Processos = new[] { "witcher3" }, Arquivos = () => new[] { "user.settings", "dx12user.settings" }.Select(x => Path.Combine(Docs, "The Witcher 3", x)),
+                Trocar = s => Ini(Ini(s, "VSync", "false"), "LimitFPS", "0") });
+            // Black Ops 3: o próprio arquivo explica ("Frame rate cap (0 for none)")
+            l.Add(new Jogo { Nome = "Call of Duty: Black Ops 3", Processos = new[] { "BlackOps3" }, Arquivos = () => Jogos.Pastas(an).Where(p => Path.GetFileName(p.TrimEnd('\\', '/')).Equals("Call of Duty Black Ops III", StringComparison.OrdinalIgnoreCase)).Select(p => Path.Combine(p, @"players\config.ini")),
+                Trocar = s => Regex.Replace(s, "(?m)^((?:MaxFPS|Vsync|SmoothFramerate)\\s*=\\s*\")[^\"]*\"", "${1}0\"") });
             l.AddRange(Cs2(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = s => Kv(s, "setting.mat_vsync", "0") }));
             l.AddRange(Source1(an, s => Kv(s, "setting.mat_vsync", "0")));
             foreach (var j in Lista(an))
