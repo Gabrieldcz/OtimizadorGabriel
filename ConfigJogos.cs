@@ -115,7 +115,11 @@ namespace REIOtimizador
         // Medido em 16/12/2026, placa presa em 600 MHz, 1080p leve, 3 rodadas: Reflex ligado 257 FPS (1% low 114), desligado 299 (131); repetido: 262 (116) contra 296 (135); 3a vez: 283 (117) contra 292 (139). Em troca, mais atraso.
         static List<Jogo> Cs2Reflex(Analise an) { return Cs2(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = s => Kv(s, "setting.r_low_latency", "0") }).ToList(); }
         public static void Cs2SemReflex(string id, Analise an) { Aplicar(id, an, Cs2Reflex(an)); }
-        public static void Cs2Resolucao(string id, Analise an) { Aplicar(id, an, Cs2Res(an)); }
+        public static void Cs2Resolucao(string id, Analise an)
+        {
+            Aplicar(id, an, Cs2Res(an));
+            if (!Core.Backup.Any(m => m.Item == id || (m.Tambem != null && m.Tambem.Contains(id)))) throw new Exception("nada foi mudado: o CS2 está em janela ou já roda em 1280x960 ou menos");
+        }
 
         static string Ler(string f, out Encoding enc)
         {
@@ -155,13 +159,20 @@ namespace REIOtimizador
         public static bool Voltar(Mudanca m, List<string> donas)
         {
             if (!File.Exists(m.Alvo)) { Core.Log("   " + m.Nome + ": o arquivo não existe mais (jogo removido); nada para voltar"); return true; }
-            if (string.IsNullOrEmpty(m.Antes) || !File.Exists(m.Antes)) { Core.Log("   aviso: a cópia do original de " + m.Alvo + " não existe mais; o arquivo ficou como está."); return donas.Count == 0; }
+            if (string.IsNullOrEmpty(m.Antes) || !File.Exists(m.Antes)) { Core.Log("   aviso: a cópia do original de " + m.Alvo + " não existe mais; o arquivo ficou como está."); return true; }
             var jogo = new[] { "fpslivre", "configjogos", "cs2leve" }.Select(id => DoArquivo(id, m.Alvo)).FirstOrDefault(x => x != null);
             if (jogo != null && jogo.Processos.Any(p => Process.GetProcessesByName(p).Length > 0)) { Core.Log("   " + jogo.Nome + " está aberto: feche o jogo e tente de novo (ele regrava o arquivo ao sair)"); return false; }
             Encoding enc; string para = Ler(m.Antes, out enc), marca = m.Antes + ".app", s = null;
             foreach (var id in donas) { var j = DoArquivo(id, m.Alvo); if (j != null) para = j.Trocar(para); }
-            if (File.Exists(marca)) { Encoding e2; string de = Ler(marca, out e2); s = Costurar(Ler(m.Alvo, out enc), de, para); }
-            File.WriteAllText(m.Alvo, s ?? para, enc);
+            string de = null; Encoding e2;
+            if (File.Exists(marca)) de = Ler(marca, out e2);
+            else if (donas.Count == 0) { var dona = DoArquivo(m.Item, m.Alvo); if (dona != null) de = dona.Trocar(Ler(m.Antes, out e2)); } // ligada numa versão antiga do app, que não deixava a marca
+            if (de != null) s = Costurar(Ler(m.Alvo, out enc), de, para);
+            // quem trava a config do jogo como somente leitura também consegue desfazer; a trava volta depois
+            var atr = File.GetAttributes(m.Alvo); bool travado = (atr & FileAttributes.ReadOnly) != 0;
+            if (travado) File.SetAttributes(m.Alvo, atr & ~FileAttributes.ReadOnly);
+            try { File.WriteAllText(m.Alvo, s ?? para, enc); }
+            finally { if (travado) File.SetAttributes(m.Alvo, atr); }
             if (donas.Count > 0) { File.WriteAllText(marca, para, enc); Core.Log("   " + m.Nome + ": voltou só a parte desta; continua valendo " + string.Join(" e ", donas)); return true; }
             foreach (var f in new[] { m.Antes, marca }) try { File.Delete(f); } catch { } // já usada: a próxima vez guarda uma nova
             return true;
@@ -229,30 +240,38 @@ namespace REIOtimizador
         public static void FpsLivre(string id, Analise an) { Aplicar(id, an, Destravar(an)); }
         static void Aplicar(string id, Analise an, List<Jogo> jogos)
         {
-            int feitos = 0;
+            int feitos = 0, iguais = 0; var abertos = new List<string>(); var travados = new List<string>();
             foreach (var j in jogos)
                 foreach (var f in j.Arquivos().Where(File.Exists))
                 {
-                    if (j.Processos.Any(p => Process.GetProcessesByName(p).Length > 0)) { Core.Log("   " + j.Nome + " está aberto: feche o jogo e ative de novo (ele regrava o arquivo ao sair)"); continue; }
-                    if ((File.GetAttributes(f) & FileAttributes.ReadOnly) != 0) { Core.Log("   " + j.Nome + ": o arquivo está como somente leitura (alguém travou de propósito); não mexi"); continue; }
+                    if (j.Processos.Any(p => Process.GetProcessesByName(p).Length > 0)) { Core.Log("   " + j.Nome + " está aberto: feche o jogo e ative de novo (ele regrava o arquivo ao sair)"); abertos.Add(j.Nome); continue; }
+                    if ((File.GetAttributes(f) & FileAttributes.ReadOnly) != 0) { Core.Log("   " + j.Nome + ": o arquivo está como somente leitura (alguém travou de propósito); não mexi"); travados.Add(j.Nome); continue; }
                     string antes; Encoding enc; // grava na mesma codificação: jogos em Unreal usam UTF-16 às vezes
                     using (var sr = new StreamReader(f, new UTF8Encoding(false), true)) { antes = sr.ReadToEnd(); enc = sr.CurrentEncoding; }
                     string depois = j.Trocar(antes);
-                    if (depois == antes) { Core.Log("   = " + j.Nome + ": já está com a config de desempenho"); continue; }
-                    string bk = Path.Combine(Core.Base, "jogos-original", Regex.Replace(j.Nome, @"\W", "") + "_" + Math.Abs(f.ToLowerInvariant().GetHashCode()) + Path.GetExtension(f));
-                    bool pendente = Core.Backup.Any(m => m.Tipo == "arquivo" && m.Alvo == f);
+                    if (depois == antes) { Core.Log("   = " + j.Nome + ": já está com a config de desempenho"); iguais++; continue; }
+                    // o mesmo arquivo pode ter dois nomes (Fortnite e FortniteGame): procura pelo arquivo, senão a segunda otimização guardaria uma cópia já mudada como original
+                    var ja = Core.Backup.FirstOrDefault(m => m.Tipo == "arquivo" && (m.Nome ?? "").StartsWith("jogo:") && string.Equals(m.Alvo, f, StringComparison.OrdinalIgnoreCase));
+                    bool pendente = ja != null;
+                    string bk = pendente && !string.IsNullOrEmpty(ja.Antes) ? ja.Antes : Path.Combine(Core.Base, "jogos-original", Regex.Replace(j.Nome, @"\W", "") + "_" + Math.Abs(f.ToLowerInvariant().GetHashCode()) + Path.GetExtension(f));
                     if (!Core.Simular && (!pendente || !File.Exists(bk)))
                         try { Directory.CreateDirectory(Path.GetDirectoryName(bk)); File.Copy(f, bk, true); }
                         catch (Exception e) { Core.Log("   " + j.Nome + ": não deu para guardar o original (" + e.Message + "); pulado"); continue; }
-                    Core.Registrar(new Mudanca { Item = id, Tipo = "arquivo", Alvo = f, Nome = "jogo:" + j.Nome, Antes = bk, Existia = true });
+                    var donas = new List<string>(); if (pendente) { donas.Add(ja.Item); if (ja.Tambem != null) donas.AddRange(ja.Tambem); }
+                    Core.Registrar(new Mudanca { Item = id, Tipo = "arquivo", Alvo = pendente ? ja.Alvo : f, Nome = pendente ? ja.Nome : "jogo:" + j.Nome, Antes = bk, Existia = true });
                     if (Core.Simular) { Core.Log("   [simulação] " + j.Nome + ": config de desempenho em " + f); feitos++; continue; }
                     // a marca é o original com tudo que o app mudou: é ela que diz, na hora de desfazer, quais linhas são do app
                     string marca = bk + ".app"; Encoding e1; bool soma = pendente && File.Exists(marca);
-                    if (soma || !pendente) File.WriteAllText(marca, j.Trocar(Ler(soma ? marca : bk, out e1)), enc);
+                    string mudado = Ler(soma ? marca : bk, out e1);
+                    if (!soma) foreach (var o in donas) { var d = DoArquivo(o, f); if (d != null) mudado = d.Trocar(mudado); }
+                    File.WriteAllText(marca, j.Trocar(mudado), enc);
                     File.WriteAllText(f, depois, enc);
                     Core.Log("   " + j.Nome + ": config de desempenho aplicada (original guardado)"); feitos++;
                 }
-            if (feitos == 0) Core.Log("   nenhum dos jogos suportados tem config para mudar neste PC (o arquivo aparece depois de abrir o jogo uma vez)");
+            // não mudou nada porque o jogo está aberto ou o arquivo está travado: não pode aparecer como ativada
+            if (feitos == 0 && abertos.Count > 0) throw new Exception("nada foi mudado: feche " + string.Join(", ", abertos.Distinct()) + " e ligue de novo");
+            if (feitos == 0 && iguais == 0 && travados.Count > 0) throw new Exception("nada foi mudado: a config de " + string.Join(", ", travados.Distinct()) + " está como somente leitura");
+            if (feitos == 0 && iguais == 0) Core.Log("   nenhum dos jogos suportados tem config para mudar neste PC (o arquivo aparece depois de abrir o jogo uma vez)");
             if (id != "configjogos") return;
             // aviso: mods no GTA V (ASI, scripts) dão ban no GTA Online
             foreach (var p in Jogos.Pastas(an).Where(p => Regex.IsMatch(Path.GetFileName(p), "(?i)^Grand Theft Auto V")))
