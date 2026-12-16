@@ -623,6 +623,19 @@ $o | ConvertTo-Json -Depth 4 -Compress
                     if (lim > 0 && lim < 1000 && !doApp) a.Recomendacoes.Add("O driver NVIDIA está limitando TODOS os jogos a " + lim + " FPS (Taxa máxima de quadros no perfil global). Se não foi você, tire esse limite no Painel de Controle NVIDIA ou no NVIDIA App.");
                 }
                 catch { }
+            // AMD: o mesmo teto no Radeon Software (FRTC); vem desligado de fábrica, 30 a 300 FPS
+            if (a.Amd)
+                for (int n = 0; n < 6; n++)
+                    try
+                    {
+                        using (var k = Registry.LocalMachine.OpenSubKey(Otim.CLASSE_VIDEO + "\\" + n.ToString("0000")))
+                        {
+                            if (k == null || Convert.ToString(k.GetValue("KMD_FRTEnabled")) != "1") continue;
+                            int lim; if (!int.TryParse(Convert.ToString(k.GetValue("KMD_MaxFrameRateRequested")), out lim) || lim < 30 || lim > 300) continue;
+                            a.Recomendacoes.Add("O Radeon Software está limitando os jogos a " + lim + " FPS (Controle de taxa de quadros). Para FPS máximo, desligue em AMD Software > Jogos > Gráficos, junto com o Radeon Chill se estiver ligado."); break;
+                        }
+                    }
+                    catch { }
             // PC fraco: pouca RAM, sem SSD, poucos núcleos, ou só gráficos integrados (Intel HD/UHD/Iris, Vega, Radeon Graphics)
             // Intel: integrada é tudo menos as Arc de placa (A380/A770/B580...); o "Arc Graphics" do Core Ultra e o "Arc 140V" são integrados.
             // AMD: APU é "Radeon(TM) Graphics", "Radeon 780M/890M/8060S Graphics" ou "(RX) Vega 8/11 Graphics"; placa tem RX, Pro, VII, R9 ou HD 4 dígitos.
