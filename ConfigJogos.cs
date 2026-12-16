@@ -559,7 +559,7 @@ namespace REIOtimizador
         // Linha que não está mais como o app deixou foi mudada pela pessoa: também fica. null = não dá para comparar linha a linha.
         // Arquivo do Cyberpunk: dezenas de linhas iguais ("index": 0). Quem diz de qual ajuste é cada uma é o grupo e o nome logo acima.
         // INI com a mesma chave em mais de uma seção (Assetto Corsa: SIZE e FXAA): quem diz de qual é a linha é a seção. Os outros seguem como sempre.
-        static string[] Secoes(string[] l)
+        static string[] Secoes(string[] l, bool sempre = false)
         {
             var r = new string[l.Length]; string sec = ""; var onde = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); bool repete = false;
             for (int i = 0; i < l.Length; i++)
@@ -573,7 +573,7 @@ namespace REIOtimizador
                 }
                 r[i] = sec;
             }
-            return repete ? r : null;
+            return repete || sempre ? r : null;
         }
         // "3000" e "3000.0000" na mesma chave são o mesmo valor: jogo que regrava com outras casas não vira escolha da pessoa
         static bool MesmaLinha(string x, string y)
@@ -597,9 +597,9 @@ namespace REIOtimizador
         }
         static string AbrirLinha(string s) { return string.Join("\n", s.Split('\n').Select(x => x.TrimStart().StartsWith("<", StringComparison.Ordinal) ? Regex.Replace(x, "(?<=\") (?=[\\w:.-]+=\")", EMENDA) : x)); }
         static string FecharLinha(string s) { return s.Replace(EMENDA, " "); }
-        static string[] DonoDaLinha(string[] l)
+        static string[] DonoDaLinha(string[] l, bool sempre = false)
         {
-            if (!l.Any(x => x.IndexOf("\"group_name\"", StringComparison.Ordinal) >= 0)) return Secoes(l);
+            if (!l.Any(x => x.IndexOf("\"group_name\"", StringComparison.Ordinal) >= 0)) return Secoes(l, sempre);
             string g = "", n = ""; var r = new string[l.Length];
             for (int i = 0; i < l.Length; i++)
             {
@@ -651,6 +651,8 @@ namespace REIOtimizador
             string[] a = atual.Split('\n'), d = de.Split('\n'), p = para.Split('\n');
             if (d.Length != p.Length) return null;
             string[] ida = DonoDaLinha(a), idd = DonoDaLinha(d);
+            // a chave passou a se repetir (ou deixou) depois do backup: a seção precisa valer para os dois lados
+            if (ida == null && idd != null) ida = DonoDaLinha(a, true); else if (idd == null && ida != null) idd = DonoDaLinha(d, true);
             var at = a.Select(x => x.Trim()).ToArray(); var dt = d.Select(x => x.Trim()).ToArray();
             for (int i = 0; i < d.Length; i++)
             {
@@ -715,7 +717,9 @@ namespace REIOtimizador
             string[] a = t[0].Split('\n'), d = t[1].Split('\n'), b = t[2].Split('\n'), m = t[3].Split('\n');
             if (a.Length != d.Length || b.Length != m.Length) return;
             var bl = b.ToList(); var ml = m.ToList(); bool mudou = false;
-            string[] ida = DonoDaLinha(a), idb = DonoDaLinha(b); bool ini = ida != null && a.Any(x => x.TrimStart().StartsWith("[", StringComparison.Ordinal)) && Secoes(a) != null;
+            string[] ida = DonoDaLinha(a), idb = DonoDaLinha(b);
+            if (ida == null && idb != null) ida = DonoDaLinha(a, true); else if (idb == null && ida != null) idb = DonoDaLinha(b, true);
+            bool ini = ida != null && a.Any(x => x.TrimStart().StartsWith("[", StringComparison.Ordinal)) && Secoes(a, true) != null;
             for (int i = 0; i < a.Length; i++)
             {
                 if (a[i] == d[i] || a[i].Length > 500) continue;
@@ -726,7 +730,7 @@ namespace REIOtimizador
                 if (ini && idb != null && c.Count == 0 && ida[i] != "")
                 {
                     int cab = bl.FindIndex(x => x.Trim().StartsWith(ida[i], StringComparison.Ordinal)); if (cab < 0) { bl.Add(ida[i]); ml.Add(ida[i]); cab = bl.Count - 1; } // seção que nasceu depois do backup
-                    bl.Insert(cab + 1, a[i]); ml.Insert(cab + 1, d[i]); idb = DonoDaLinha(bl.ToArray()); mudou = true; continue;
+                    bl.Insert(cab + 1, a[i]); ml.Insert(cab + 1, d[i]); idb = DonoDaLinha(bl.ToArray(), true); mudou = true; continue;
                 }
                 if (ida != null && c.Count != 1) continue;
                 int iguais = c.Count;
