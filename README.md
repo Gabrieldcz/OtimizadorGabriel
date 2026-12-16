@@ -7,6 +7,7 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 - **Wi-Fi sem picos no jogo** (novo): com o jogo na tela, o Wi-Fi para de procurar outras redes e usa o modo de baixa latência do driver. Usa a API do Windows e não grava nada: saiu do jogo, volta sozinho. Testado com um driver simulado; ainda não num Wi-Fi de verdade.
 - **Euro Truck Simulator 2 e American Truck** nas configs leves: escala, retrovisores, sombras, reflexos e grama, conforme o PC. Só reduz; conferido em dois arquivos reais do jogo, sem medir FPS.
 - **Um jogo travado não para os outros**: se o arquivo de um jogo estiver preso ou numa pasta protegida pelo Windows, o app avisa e segue para o próximo. Arquivo com acento em codificação antiga volta byte a byte.
+- **Rust** nas duas: efeitos, grama, sombras de luzes e qualidade de malha; a distância de visão não muda.
 - **Cyberpunk 2077** nas duas: baixa sombras, névoa, nuvens, reflexos e Ray Tracing usando a lista de valores que o próprio jogo grava no arquivo; textura, DLSS/FSR e resolução ficam como estão.
 - **Valheim** nas configs leves e no FPS destravado. O jogo guarda os gráficos no registro do Windows; se você mudar algo no menu dele depois, o app respeita.
 - **GTA San Andreas online**: o SA-MP vem travado em 50 FPS de fábrica e agora vai a 90, o máximo que ele aceita; o MTA perde o V-Sync que vem ligado e ganha config leve.

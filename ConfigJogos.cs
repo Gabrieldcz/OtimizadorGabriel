@@ -93,6 +93,7 @@ namespace REIOtimizador
             l.Add(Siege(s => SiegePerfil(s, fraco)));
             l.Add(Mta(s => MtaPerfil(s, fraco)));
             l.Add(Cyberpunk(s => CyberpunkPerfil(s, fraco)));
+            l.Add(Rust(an, s => RustPerfil(s, fraco)));
             l.Add(Forza(s => ForzaPerfil(s, fraco)));
             l.Add(WarThunder(an, s => Regex.Replace(Regex.Replace(s, @"(?m)^(\s*motionBlur:b=)yes", "${1}no"), @"(?m)^(\s*ssaa:r=)(?:[2-9]|1\.\d*[1-9])\S*", "${1}1"))); // ssaa acima de 1 desenha o jogo maior que a tela
             l.AddRange(Source1(an, s => Source1Leve(s, fraco)));
@@ -277,6 +278,20 @@ namespace REIOtimizador
         }
         static Jogo Cyberpunk(Func<string, string> trocar)
         { return new Jogo { Nome = "Cyberpunk 2077", Processos = new[] { "Cyberpunk2077" }, Trocar = trocar, Arquivos = () => new[] { Path.Combine(Local, @"CD Projekt Red\Cyberpunk 2077\UserSettings.json") } }; }
+        // Rust: uma linha por ajuste, nome "valor". Distância de visão, campo de visão e textura ficam.
+        internal static string RustPerfil(string s, bool fraco)
+        {
+            s = Regex.Replace(s, "(?m)^((?:effects\\.(?:ao|bloom|lensdirt|motionblur|shafts|vignet)|graphics\\.(?:contactshadows|dof|grassshadows|impostorshadows)) \")True(?=\")", "${1}False");
+            //                        ajuste, fraco, outros
+            foreach (var t in new[] { "graphics.parallax 0 0", "effects.maxgibs 0 0", "graphics.shadowlights 0 1", "graphics.shadowcascades 1 2", "graphicssettings.shadowqualitypreset 0 9", "graphicssettings.pixellightcount 1 9",
+                "grass.quality 0 50", "decor.quality 0 50", "particle.quality 0 50", "mesh.quality 50 999", "terrain.quality 50 999", "tree.quality 100 999", "tree.meshes 50 999", "water.quality 0 9", "water.reflections 0 1" })
+            { var p = t.Split(' '); s = Regex.Replace(s, "(?m)^(" + Regex.Escape(p[0]) + " \")(\\d{1,4})(?=\")", m => m.Groups[1].Value + Math.Min(int.Parse(m.Groups[2].Value), int.Parse(p[fraco ? 1 : 2]))); }
+            return s;
+        }
+        static Jogo Rust(Analise an, Func<string, string> trocar)
+        {
+            return new Jogo { Nome = "Rust", Processos = new[] { "RustClient", "Rust" }, Trocar = trocar, Arquivos = () => Jogos.Pastas(an).Where(p => Path.GetFileName(p.TrimEnd('\\', '/')).Equals("Rust", StringComparison.OrdinalIgnoreCase)).Select(p => Path.Combine(p, @"cfg\client.cfg")) };
+        }
         static Jogo WarThunder(Analise an, Func<string, string> trocar)
         {
             return new Jogo { Nome = "War Thunder", Processos = new[] { "aces" }, Trocar = trocar,
@@ -552,6 +567,7 @@ namespace REIOtimizador
             l.Add(new Jogo { Nome = "BlueStacks", Processos = new[] { "HD-Player", "HD-MultiInstanceManager" }, Arquivos = () => PastasBlueStacks().Select(p => Path.Combine(p, "bluestacks.conf")), Trocar = EmuladorLivre });
             l.AddRange(Gta(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = s => Xml(s, "VSync", "0") }));
             l.Add(Cyberpunk(s => SimNaoCp(Regex.Replace(s, "(\"name\": \"VSync\",\\s*\"type\": \"string_list\",\\s*\"is_dynamic\": true,\\s*\"value\": )\"[^\"]*\"(,\\s*\"index\": )[1-9]\\d*", "${1}\"UI-Settings-Video-QualitySetting-Off\"${2}0"), "MaximumFPS_OnOff")));
+            l.Add(Rust(an, s => Regex.Replace(s, "(?m)^((?:graphics\\.vsync|fps\\.limit) \")[1-9]\\d*(?=\")", "${1}0")));
             // MTA vem com V-Sync ligado e limite 100. Acima disso a física do San Andreas quebra e o servidor corta de novo: só desfaz limite menor.
             l.Add(Mta(s => TagMta(TagMta(s, "vsync", v => 0), "fps_limit", v => v > 0 && v < 100 ? 100 : v)));
             // SA-MP vem em 50 FPS de fábrica e aceita até 90 (documentação do open.mp)
