@@ -154,11 +154,66 @@ namespace REIOtimizador
                 f("a compressão de memória está desligada: quando a RAM enche, o jogo engasga no disco", id =>
                     Core.Comando(id, "powershell.exe", "-NoProfile -NonInteractive -Command \"Start-Service SysMain -ErrorAction SilentlyContinue; Enable-MMAgent -MemoryCompression\"",
                         "-NoProfile -NonInteractive -Command \"Start-Service SysMain -ErrorAction SilentlyContinue; Disable-MMAgent -MemoryCompression\"", "compressão de memória ligada"));
+            try
+            {
+                string tipo, pag; char win = Environment.SystemDirectory[0];
+                string ruim = Core.RegGet("HKLM", MM, "PagingFiles", out tipo, out pag) && new DriveInfo(win.ToString()).AvailableFreeSpace > (20L << 30)
+                    ? PaginacaoRuim(pag, win, an.RamGB, l => EhHd(l)) : null;
+                if (ruim != null) f(ruim, id => Core.SetReg(id, "HKLM", MM, "PagingFiles", "MultiString", @"?:\pagefile.sys", true));
+            }
+            catch (Exception e) { Core.Log("aviso: memória virtual não conferida (" + e.Message + ")"); }
+            foreach (var raiz in new[] { "HKCU", "HKLM" })
+                foreach (var x in ModoAntigo(raiz, Jogos.Pastas(an)))
+                {
+                    string r0 = raiz, exe = x.Key, novo = x.Value;
+                    f(Path.GetFileName(exe) + " está em modo de compatibilidade com Windows antigo", id => Core.SetReg(id, r0, CAMADAS, exe, "String", novo, false));
+                }
             string xml = Core.Run("schtasks.exe", "/Query /TN \"" + DEFRAG + "\" /XML", 10000);
             if (Core.Codigo == 0 && Regex.IsMatch(xml, @"<Settings>[\s\S]*?<Enabled>false</Enabled>[\s\S]*?</Settings>"))
                 f(hd ? "a desfragmentação automática do HD está desligada" : "a otimização automática do disco (TRIM semanal) está desligada",
                     id => Core.Comando(id, "schtasks.exe", "/Change /TN \"" + DEFRAG + "\" /ENABLE", "/Change /TN \"" + DEFRAG + "\" /DISABLE", "otimização automática do disco ligada"));
             return r;
+        }
+
+        // "passe a memória virtual para o HD para poupar o SSD" e "fixe em 1 GB": com pouca RAM, as duas dicas fazem o jogo engasgar ou fechar
+        internal static string PaginacaoRuim(string valor, char windows, double ramGB, Func<char, bool?> ehHd)
+        {
+            var linhas = (valor ?? "").Split(new[] { '\n', '\r', '|', '\0' }, StringSplitOptions.RemoveEmptyEntries).Select(x => x.Trim()).Where(x => x.Length > 2).ToList();
+            if (linhas.Count == 0 || linhas.Any(x => x[0] == '?')) return null; // desligada tem item próprio; automática está certa
+            if (ehHd(windows) == false && linhas.All(x => ehHd(x[0]) == true)) return "a memória virtual está no HD, e o Windows está no SSD: quando a RAM enche, o jogo espera o disco lento";
+            double teto = 0;
+            foreach (var l in linhas)
+            {
+                var m = Regex.Match(l, @"\s(\d+)\s+(\d+)$"); double max = m.Success ? double.Parse(m.Groups[2].Value) : 0;
+                if (max <= 0) return null; // 0 0 = o Windows escolhe o tamanho
+                teto += max / 1024;
+            }
+            return ramGB > 0 && ramGB <= 16.5 && teto < 4 ? "a memória virtual está presa em " + teto.ToString("0.0") + " GB: jogo pesado fecha sozinho quando a RAM enche" : null;
+        }
+
+        const string CAMADAS = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers";
+        static readonly Regex ANTIGO = new Regex(@"(?i)\b(WIN95|WIN98|WINXPSP[23]|VISTARTM|VISTASP[12]|WIN7RTM|WIN8RTM|256COLOR|16BITCOLOR|640X480)\b\s*");
+        // só em jogo de 64 bits: jogo antigo, de 32 bits, às vezes precisa mesmo do modo de compatibilidade
+        internal static Dictionary<string, string> ModoAntigo(string raiz, List<string> jogos)
+        {
+            var r = new Dictionary<string, string>();
+            using (var k = Core.Root(raiz).OpenSubKey(CAMADAS))
+                if (k != null) foreach (var exe in k.GetValueNames())
+                {
+                    string v = k.GetValue(exe) as string;
+                    if (v == null || !ANTIGO.IsMatch(v) || !jogos.Any(j => exe.StartsWith(j.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) || !Bits64(exe)) continue;
+                    string novo = ANTIGO.Replace(v, "").Trim(); r[exe] = novo.Length == 0 ? "~" : novo;
+                }
+            return r;
+        }
+        static bool Bits64(string exe)
+        {
+            try
+            {
+                using (var b = new BinaryReader(new FileStream(exe, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)))
+                { b.BaseStream.Position = 0x3C; int pe = b.ReadInt32(); b.BaseStream.Position = pe + 4; return b.ReadUInt16() == 0x8664; }
+            }
+            catch { return false; }
         }
 
         // o que está segurando este PC agora, em palavras (vazio = nada)
