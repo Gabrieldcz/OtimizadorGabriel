@@ -296,6 +296,7 @@ namespace REIOtimizador
         // Escape from Tarkov: só valores que o menu do jogo oferece. Textura, visibilidade, LOD e DLSS/FSR ficam.
         internal static string TarkovPerfil(string s, bool fraco)
         {
+            if (Regex.IsMatch(s, "\"GraphicsQuality\": (?!null)")) return s; // num preset pronto do menu quem manda é o jogo
             foreach (var t in new[] { "HighQualityFog", "GrassShadow", "ChromaticAberrations", "Noise", "ZBlur" }) s = Regex.Replace(s, "(\"" + t + "\": )true", "${1}false");
             s = Regex.Replace(s, "(\"ShadowsQuality\": )(\\d)", m => m.Groups[1].Value + Math.Min(int.Parse(m.Groups[2].Value), fraco ? 0 : 1));
             s = Regex.Replace(s, "(\"ShadowDistance\": )(\\d+)\\.0", m => m.Groups[1].Value + Math.Min(int.Parse(m.Groups[2].Value), fraco ? 30 : 60) + ".0");
@@ -431,7 +432,8 @@ namespace REIOtimizador
         static Jogo DoArquivo(string id, string f)
         {
             if (id == "configjogos" && GTA_ARQ.Contains(f, StringComparer.OrdinalIgnoreCase)) return new Jogo { Nome = "GTA V", Processos = new[] { "GTA5", "GTA5_Enhanced", "PlayGTAV" }, Arquivos = () => GTA_ARQ, Trocar = GtaAntigo };
-            return Da(id).FirstOrDefault(x => x.Arquivos().Any(y => string.Equals(y, f, StringComparison.OrdinalIgnoreCase)));
+            // um jogo com caminho estranho não pode impedir de achar o dono entre os outros
+            return Da(id).FirstOrDefault(x => { try { return x.Arquivos().Any(y => string.Equals(y, f, StringComparison.OrdinalIgnoreCase)); } catch { return false; } });
         }
 
         // Troca só as linhas que o app mudou (de -> para) no arquivo de agora: tecla, sensibilidade e o que mais a pessoa mexeu depois ficam.
@@ -448,6 +450,17 @@ namespace REIOtimizador
                 r[i] = g + "|" + n;
             }
             return r;
+        }
+        // Cyberpunk: o app deixa o preset em Custom. Se agora está outro, a pessoa escolheu um preset depois, e os gráficos dele ficam inteiros.
+        static string PresetDaPessoa(string atual, string de, string para)
+        {
+            const string PR = "\"name\": \"QuickPresets\"[^}]*?\"value\": \"([^\"]*)\"";
+            Match a = Regex.Match(atual, PR), d = Regex.Match(de, PR);
+            if (!a.Success || !d.Success || d.Groups[1].Value != "Custom" || a.Groups[1].Value == "Custom") return para;
+            string[] ld = de.Split('\n'), lp = para.Split('\n'), dono = DonoDaLinha(ld);
+            if (dono == null || ld.Length != lp.Length) return para;
+            for (int i = 0; i < lp.Length; i++) if (dono[i].IndexOf("\"/graphics", StringComparison.Ordinal) >= 0) lp[i] = ld[i];
+            return string.Join("\n", lp);
         }
         static string Costurar(string atual, string de, string para)
         {
@@ -485,7 +498,7 @@ namespace REIOtimizador
             string de = null; Encoding e2;
             if (File.Exists(marca)) de = Ler(marca, out e2);
             else if (donas.Count == 0) { var dona = DoArquivo(m.Item, m.Alvo); if (dona != null) de = dona.Trocar(Ler(m.Antes, out e2)); } // ligada numa versão antiga do app, que não deixava a marca
-            if (de != null) s = Costurar(Ler(m.Alvo, out enc), de, para);
+            if (de != null) { string agora = Ler(m.Alvo, out enc); s = Costurar(agora, de, PresetDaPessoa(agora, de, para)); }
             // quem trava a config do jogo como somente leitura também consegue desfazer; a trava volta depois
             var atr = File.GetAttributes(m.Alvo); bool travado = (atr & FileAttributes.ReadOnly) != 0;
             if (travado) File.SetAttributes(m.Alvo, atr & ~FileAttributes.ReadOnly);
@@ -721,20 +734,29 @@ namespace REIOtimizador
             }
             return r;
         }
-        static int Valheim(string id, Analise an)
+        static int Valheim(string id, Analise an, List<string> abertos)
         {
             var atual = new Dictionary<string, int>();
             using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(VALHEIM))
                 if (k != null) foreach (var n in k.GetValueNames()) if (k.GetValueKind(n) == Microsoft.Win32.RegistryValueKind.DWord) atual[n] = (int)k.GetValue(n);
-            var novo = ValheimPerfil(id, an.Fraco, atual); if (novo.Count == 0) return 0;
-            if (Process.GetProcessesByName("valheim").Length > 0) { Core.Log("   Valheim está aberto: feche o jogo e ative de novo (ele regrava os ajustes ao sair)"); return 0; }
-            Core.Log("   Valheim:"); foreach (var n in novo) Core.SetReg(id, "HKCU", VALHEIM, n.Key, "DWord", n.Value.ToString(), false);
+            var novo = ValheimPerfil(id, an.Fraco, atual); int modo;
+            if (id == "configjogos" && atual.TryGetValue("GraphicsQualityMode_h1143830910", out modo) && modo != 100) Core.Log("   Valheim está num preset pronto do menu; escolha Personalizado nos gráficos do jogo se quiser que o app ajuste");
+            if (novo.Count == 0) return 0;
+            if (Process.GetProcessesByName("valheim").Length > 0) { Core.Log("   Valheim está aberto: feche o jogo e ative de novo (ele regrava os ajustes ao sair)"); abertos.Add("Valheim"); return 0; }
+            Core.Log("   Valheim:");
+            foreach (var n in novo)
+            {
+                // a pessoa mudou no menu depois do app: o original passa a ser a escolha dela
+                var ja = Core.Find("reg", "HKCU\\" + VALHEIM, n.Key); string k, v;
+                if (!Core.Simular && ja != null && ja.Depois != null && Core.RegGet("HKCU", VALHEIM, n.Key, out k, out v) && !Reverter.MesmoValor(k, v, ja.Depois)) { ja.Antes = v; ja.Existia = true; }
+                Core.SetReg(id, "HKCU", VALHEIM, n.Key, "DWord", n.Value.ToString(), false);
+            }
             return 1;
         }
         static void Aplicar(string id, Analise an, List<Jogo> jogos)
         {
-            int feitos = id == "configjogos" || id == "fpslivre" ? Valheim(id, an) : 0, iguais = 0; var abertos = new List<string>(); var travados = new List<string>();
-            if (id == "configjogos" && !Core.Simular) try { Directory.CreateDirectory(Path.GetDirectoryName(ConfigArq)); File.WriteAllText(ConfigArq, an.Fraco ? "fraco" : "normal"); } catch { }
+            var abertos = new List<string>(); var travados = new List<string>();
+            int feitos = id == "configjogos" || id == "fpslivre" ? Valheim(id, an, abertos) : 0, iguais = 0;
             string falhou = null; // um arquivo preso ou bloqueado não pode impedir os outros jogos
             foreach (var j in jogos)
             {
@@ -776,7 +798,8 @@ namespace REIOtimizador
                 }
                 catch (Exception e) { Core.Log("   aviso: " + j.Nome + ": não deu para mudar (" + e.Message + "); segui para o próximo"); falhou = j.Nome + ": " + e.Message; }
             }
-            if (feitos == 0 && iguais == 0 && falhou != null) throw new Exception("nada foi mudado: " + falhou);
+            if (feitos > 0 && id == "configjogos" && !Core.Simular) try { Directory.CreateDirectory(Path.GetDirectoryName(ConfigArq)); File.WriteAllText(ConfigArq, an.Fraco ? "fraco" : "normal"); } catch { }
+            if (feitos == 0 && falhou != null) throw new Exception("nada foi mudado: " + falhou);
             // não mudou nada porque o jogo está aberto ou o arquivo está travado: não pode aparecer como ativada
             if (feitos == 0 && abertos.Count > 0) throw new Exception("nada foi mudado: feche " + string.Join(", ", abertos.Distinct()) + " e ligue de novo");
             if (feitos == 0 && iguais == 0 && travados.Count > 0) throw new Exception("nada foi mudado: a config de " + string.Join(", ", travados.Distinct()) + " está como somente leitura");
