@@ -202,6 +202,24 @@ namespace REIOtimizador
         {
             foreach (var w in new[] { "Windows", "WindowsClient", "WindowsNoEditor", "WinGDK" }) yield return Path.Combine(pasta, @"Saved\Config\" + w + @"\GameUserSettings.ini");
         }
+        static string EmuladorLivre(string s)
+        {
+            s = Regex.Replace(s, "(?m)^(bst\\.instance\\.[^.=]+\\.enable_vsync=)\"1\"", "$1\"0\"");
+            s = Regex.Replace(s, "(?m)^(bst\\.instance\\.[^.=]+\\.enable_high_fps=)\"0\"", "$1\"1\"");
+            return Regex.Replace(s, "(?m)^(bst\\.instance\\.[^.=]+\\.max_fps=)\"(\\d+)\"", m => int.Parse(m.Groups[2].Value) < 240 ? m.Groups[1].Value + "\"240\"" : m.Value);
+        }
+        // BlueStacks 5 e as versões dele com outro nome (MSI App Player)
+        static IEnumerable<string> PastasBlueStacks()
+        {
+            var r = new List<string>();
+            foreach (var k in new[] { "BlueStacks_nxt", "BlueStacks_msi5" })
+            {
+                string tipo, v;
+                if (Core.RegGet("HKLM", "SOFTWARE\\" + k, "UserDefinedDir", out tipo, out v) && !string.IsNullOrEmpty(v)) r.Add(v);
+                r.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), k));
+            }
+            return r.Distinct(StringComparer.OrdinalIgnoreCase);
+        }
         static List<Jogo> Destravar(Analise an)
         {
             var l = Unreal(SemTetoUnreal);
@@ -216,6 +234,8 @@ namespace REIOtimizador
                     if (Directory.Exists(u)) r.AddRange(Directory.GetDirectories(u).Select(x => Path.Combine(x, @"games\com.mojang\minecraftpe\options.txt")));
                     return r; },
                 Trocar = s => Regex.Replace(Dois(s, "gfx_vsync", "0"), @"(?m)^(gfx_max_framerate):([1-9]\d*)", m => m.Groups[1].Value + ":250") });
+            // emulador de Android (Free Fire): as mesmas opções de Configurações > Desempenho, em cada instância
+            l.Add(new Jogo { Nome = "BlueStacks", Processos = new[] { "HD-Player", "BlueStacksServices", "HD-MultiInstanceManager" }, Arquivos = () => PastasBlueStacks().Select(p => Path.Combine(p, "bluestacks.conf")), Trocar = EmuladorLivre });
             l.AddRange(Cs2(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = s => Kv(s, "setting.mat_vsync", "0") }));
             foreach (var j in Lista(an))
             {
