@@ -636,7 +636,9 @@ $o | ConvertTo-Json -Depth 4 -Compress
                         + (Regex.IsMatch(gn, @"(?i)\bArc\b") ? " Na Intel Arc isso é obrigatório: a Intel diz que sem ReBAR ela perde desempenho em todos os jogos." : ""));
             }
             a.Fraco = a.RamGB <= 8 || !a.DiscoSsd || a.Threads <= 4 || gpuIntegrada;
-            if (a.Fraco) a.Recomendacoes.Add("PC detectado como FRACO: as otimizações mais agressivas (efeitos visuais, indexação) já vêm marcadas.");
+            if (a.Fraco) a.Recomendacoes.Add("Este PC ganha mais com o app do que um PC forte: o botão Recomendado já vem com os ajustes que aliviam o processador, a memória e o disco dele.");
+            string noHd = PcFraco.JogosNoHd(a);
+            if (noHd != null) a.Recomendacoes.Add(noHd);
             return a;
         }
     }

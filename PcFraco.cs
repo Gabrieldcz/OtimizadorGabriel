@@ -2,9 +2,12 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
+using Microsoft.Win32.SafeHandles;
 
 namespace REIOtimizador
 {
@@ -28,7 +31,7 @@ namespace REIOtimizador
             "qbittorrent.exe", "utorrent.exe", "phoneexperiencehost.exe", "widgets.exe", "widgetservice.exe" };
         // Onde o fundo fica enquanto o jogo roda: o último núcleo (até 4 núcleos) ou os dois últimos. Em Intel híbrido são os econômicos;
         // em Ryzen X3D de dois blocos, o bloco sem o cache. Mais de 64 threads: só prioridade.
-        // Medido em 16/12/2026 com 4 núcleos e fundo pesado: só prioridade +7% de FPS; confinado no último núcleo, +37% e o dobro de 1% low.
+        // Medido em 16/12/2026 num jogo simulado com 4 núcleos e fundo pesado: só prioridade +8% de FPS; confinado no último núcleo, +36%.
         public static long NucleosDoFundo(int threads, int nucleos)
         {
             if (threads < 2 || threads > 62 || nucleos < 1) return 0;
@@ -56,6 +59,47 @@ namespace REIOtimizador
                 }
             Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "SleepingTabsEnabled", "DWord", "1", false);
             Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "SleepingTabsTimeout", "DWord", nivel == "2" ? "300" : "900", false);
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern SafeFileHandle CreateFile(string nome, uint acesso, uint partilha, IntPtr seg, uint criar, uint flags, IntPtr modelo);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool DeviceIoControl(SafeFileHandle h, uint cod, byte[] ent, int nEnt, byte[] sai, int nSai, out int lidos, IntPtr ov);
+
+        // true = HD (o disco precisa mover a cabeça), false = SSD, null = o disco não informa (pen drive, rede, alguns USB)
+        public static bool? EhHd(char letra)
+        {
+            try
+            {
+                using (var h = CreateFile(@"\\.\" + letra + ":", 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero))
+                {
+                    if (h.IsInvalid) return null;
+                    var q = new byte[12]; q[0] = 7; // STORAGE_PROPERTY_QUERY com StorageDeviceSeekPenaltyProperty
+                    var r = new byte[12]; int n;
+                    return DeviceIoControl(h, 0x2D1400, q, 12, r, 12, out n, IntPtr.Zero) && n >= 9 ? r[8] != 0 : (bool?)null;
+                }
+            }
+            catch { return null; }
+        }
+
+        // jogo instalado no HD com um SSD de sobra no mesmo PC: mudar de disco não custa nada e acaba com as travadas de carregamento
+        public static string JogosNoHd(Analise an)
+        {
+            try
+            {
+                var tipo = new Dictionary<char, bool?>();
+                var fixos = DriveInfo.GetDrives().Where(d => d.DriveType == DriveType.Fixed && d.IsReady).ToList();
+                foreach (var d in fixos) tipo[char.ToUpperInvariant(d.Name[0])] = EhHd(d.Name[0]);
+                var ssd = fixos.Where(d => tipo[char.ToUpperInvariant(d.Name[0])] == false).OrderByDescending(d => d.AvailableFreeSpace).FirstOrDefault();
+                if (ssd == null) return null;
+                long livre = ssd.AvailableFreeSpace / (1L << 30);
+                bool? hd;
+                var jogos = Jogos.Pastas(an).Where(p => p.Length > 2 && p[1] == ':' && tipo.TryGetValue(char.ToUpperInvariant(p[0]), out hd) && hd == true).Select(Path.GetFileName).ToList();
+                if (jogos.Count == 0 || livre < 60) return null; // o SSD também precisa de folga para não ficar lento
+                return "Jogos no HD: " + string.Join(", ", jogos.Take(4)) + (jogos.Count > 4 ? " e mais " + (jogos.Count - 4) : "") + ". O seu SSD (" + ssd.Name.Substring(0, 2) + ") tem " + livre
+                    + " GB livres: passe para ele o que você mais joga (na Steam: botão direito no jogo > Propriedades > Arquivos instalados > Mover). Carrega muito mais rápido e acaba com a travada de quando o mapa vai aparecendo.";
+            }
+            catch (Exception e) { Core.Log("aviso: não deu para ver em que disco os jogos estão (" + e.Message + ")"); return null; }
         }
 
         // com menos de 16 GB a compressão de memória evita ir ao disco, e ela só liga com o SysMain rodando (conferido em 16/12/2026)
