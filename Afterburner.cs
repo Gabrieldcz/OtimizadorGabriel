@@ -338,6 +338,13 @@ namespace REIOtimizador
             new Modelo(@"GTX\s*1060", "GTX 1060", 125, 350),           // +215..230 / +680..800
             new Modelo(@"GTX\s*1050\s*Ti", "GTX 1050 Ti", 100, 300),  // +150 / +500 (teto do driver)
             new Modelo(@"GTX\s*1050", "GTX 1050", 100, 300),           // +150 / +500
+            // GTX 900 e 750 (Maxwell). Máximos do TechPowerUp; a memória no Afterburner vale o dobro do clock que o TPU mostra
+            new Modelo(@"GTX\s*980\s*Ti", "GTX 980 Ti", 130, 350),  // +188..260 / +630
+            new Modelo(@"GTX\s*980", "GTX 980", 140, 300),            // +223 / +430
+            new Modelo(@"GTX\s*970", "GTX 970", 120, 300),            // +140..190 / +450..610
+            new Modelo(@"GTX\s*960", "GTX 960", 60, 320),             // +50..115 (já vêm altas de fábrica) / +460..660
+            new Modelo(@"GTX\s*950", "GTX 950", 70, 250),             // +97..244 / +410..810
+            new Modelo(@"GTX\s*750", "GTX 750/750 Ti", 90, 300),      // +130 (teto do driver +135) / +650
             // GT 1030: tem versão DDR4 que não dá para separar pelo nome; fica de fora
         };
 
@@ -346,11 +353,11 @@ namespace REIOtimizador
             string n = an.GpuNome ?? "", pnp = (an.GpuPnp ?? "").ToUpperInvariant();
             if (an.Amd) return PerfilAmd(an);
             if (!an.Nvidia) return null;                                    // Intel Arc: o Afterburner só monitora
-            if (Regex.IsMatch(n, @"(?i)Laptop|Mobile|Max-Q|\bMX\s?\d")) return null; // notebook: sem folga de energia e temperatura
+            if (Regex.IsMatch(n, @"(?i)Laptop|Mobile|Max-Q|\bMX\s?\d|GTX?\s*\d{3}M")) return null; // notebook: sem folga de energia e temperatura
             if (pnp.Contains("DEV_2F04&SUBSYS_41A91458")) return new PerfilOc { Serie = "RTX 5070 (testado pelo Gabriel nesta placa)", Nucleo = 350, Memoria = 1500 };
             foreach (var m in MODELOS)
                 if (Regex.IsMatch(n, "(?i)" + m.Rx + @"(?![0-9])")) return new PerfilOc { Serie = m.Nome, Nucleo = m.Nuc, Memoria = m.Mem };
-            return null;                                                     // GTX 900 ou mais velha, Quadro/RTX A, GT 1030: sem dados confiáveis
+            return null;                                                     // GTX 700/600 (Kepler), Quadro/RTX A, GT 1030: sem dados confiáveis
         }
 
         // ---------------------------------------------------------------- AMD
