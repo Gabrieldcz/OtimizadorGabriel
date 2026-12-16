@@ -54,6 +54,10 @@ namespace REIOtimizador
             {
                 if (SteamGravando(an)) r.Add("A Steam está gravando seus jogos o tempo todo em segundo plano, e isso ocupa placa de vídeo e disco. Se não usa os clipes, desligue em Steam > Configurações > Gravação de jogo > Gravação desativada.");
             });
+            ver("programas pesados", () =>
+            {
+                string d = Pesados.Dica(Pesados.Medir(), an.Threads, an.RamGB, Jogos.Pastas(an)); if (d != null) r.Add(d);
+            });
             return r;
         }
 

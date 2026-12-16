@@ -205,6 +205,7 @@ Fonte em C# 5 / .NET Framework 4.8 (já vem no Windows 10/11):
 | `Sensores.cs` | uso de CPU, RAM e GPU ao vivo |
 | `OcSeguro.cs` | confere, testa e vigia o overclock da placa |
 | `PcFraco.cs` | ajustes para PC fraco, "Hora do jogo" e jogos no HD |
+| `Pesados.cs` | consumo médio de cada programa, para mostrar o que pesa por trás do jogo |
 | `Compactar.cs` | compactação transparente dos jogos, arquivo por arquivo, com lista para desfazer |
 | `Radeon.cs` | opções do Radeon Software pela API da AMD (cabeçalhos em `tools/adlx`, licença MIT) |
 | `FiveM.cs` | citizen leve do FiveM e cache de servidores |
