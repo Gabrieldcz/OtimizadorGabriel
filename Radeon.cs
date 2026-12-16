@@ -59,6 +59,22 @@ namespace REIOtimizador
             else if (certos == 0) throw new Exception("o driver AMD recusou as mudanças");
         }
 
+        // Guardião: atualizar o driver da AMD pode voltar tudo ao padrão de fábrica
+        public static int Vigiar()
+        {
+            var meus = Core.Backup.Where(m => m.Tipo == "radeon").ToList(); int fix = 0;
+            if (meus.Count == 0 || !Core.TemTool(EXE)) return 0;
+            string o = Core.Run(Core.Tool(EXE), "ler", 20000) ?? "";
+            foreach (var m in meus)
+            {
+                var x = o.Split('\n').Select(l => l.Trim().Split('|')).FirstOrDefault(l => l.Length == 4 && l[0] == m.Alvo && l[2] == m.Nome);
+                if (x == null || x[3] == m.Depois) continue;
+                Core.Run(Core.Tool(EXE), "por \"" + m.Alvo + "\" " + m.Nome + " " + m.Depois, 20000);
+                if (Core.Codigo == 0) { fix++; Core.Log("guardião: Radeon: " + NOME[m.Nome] + " corrigido"); }
+            }
+            return fix;
+        }
+
         public static bool Desfazer(Mudanca m)
         {
             if (!Core.TemTool(EXE)) return false;

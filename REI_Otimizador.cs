@@ -1603,6 +1603,7 @@ $r -join ','", 30000).Trim();
                 catch { }
             var drs = Core.Backup.Where(m => m.Tipo == "drs").Select(m => m.Nome + "=" + m.Depois).ToArray();
             if (drs.Length > 0) { string o = Core.Run(Core.Tool("REI_NvDrs.exe"), "ensure " + string.Join(" ", drs), 20000); if (o.Contains("CORRIGIDO")) { fix++; Core.Log("guardião: NVIDIA " + o.Trim()); } }
+            try { fix += Radeon.Vigiar(); } catch (Exception e) { Core.Log("guardião: Radeon: " + e.Message); }
             try { fix += OcSeguro.Vigiar(); } catch (Exception e) { Core.Log("guardião: overclock: " + e.Message); }
             File.WriteAllText(Path.Combine(Core.Base, "guardiao_ultimo.txt"), DateTime.Now.ToString("s") + " | corrigidos=" + fix, Encoding.UTF8);
         }
