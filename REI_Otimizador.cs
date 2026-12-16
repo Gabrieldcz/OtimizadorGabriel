@@ -639,6 +639,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
             if (a.Fraco) a.Recomendacoes.Add("Este PC ganha mais com o app do que um PC forte: o botão Recomendado já vem com os ajustes que aliviam o processador, a memória e o disco dele.");
             string noHd = PcFraco.JogosNoHd(a);
             if (noHd != null) a.Recomendacoes.Add(noHd);
+            a.Recomendacoes.AddRange(Saude.Exame(a));
             return a;
         }
     }
