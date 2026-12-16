@@ -110,7 +110,7 @@ namespace REIOtimizador
         public static string DicaCabo(IEnumerable<string> redes)
         {
             foreach (var x in redes ?? new string[0])
-                if (System.Text.RegularExpressions.Regex.IsMatch(x, @"(?i)gigabit|\bGbE\b|\b(2\.5|5|10)\s?G(bE|igabit|BASE)|I21[0-9]|I22[0-9]") && System.Text.RegularExpressions.Regex.IsMatch(x, @"\(100 Mbps\)") && !System.Text.RegularExpressions.Regex.IsMatch(x, @"(?i)Wi-?Fi|Wireless|802\.11|WLAN|Dual Band|GHz|Modem|WWAN|Mobile|Celular|Bluetooth"))
+                if (System.Text.RegularExpressions.Regex.IsMatch(x, @"(?i)gigabit|\bGbE\b|\b(2\.5|5|10)\s?G(bE|bit|igabit|BASE)|I21[0-9]|I22[0-9]") && System.Text.RegularExpressions.Regex.IsMatch(x, @"\(100 Mbps\)") && !System.Text.RegularExpressions.Regex.IsMatch(x, @"(?i)Wi-?Fi|Wireless|802\.11|WLAN|Dual Band|GHz|Modem|WWAN|Mobile|Celular|Bluetooth"))
                     return "A placa de rede é gigabit, mas o cabo está ligando a só 100 Mbps, e os downloads de jogo ficam até 10 vezes mais lentos. Encaixe de novo as duas pontas e troque a porta do roteador. Se continuar, é o cabo ou um roteador que só vai a 100.";
             return null;
         }
