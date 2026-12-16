@@ -103,7 +103,7 @@ namespace REIOtimizador
             string app = App(); if (app == null) throw new Exception("o FiveM não está neste PC");
             if (Core.Simular) { Core.Registrar(new Mudanca { Item = id, Tipo = "citizen", Alvo = app, Nome = "citizen", Existia = false }); Core.Log("   [simulação] poria a citizen leve em " + app); return; }
             if (Aberto()) throw new Exception("feche o FiveM e ligue de novo");
-            string dados = Path.Combine(app, @"citizen\common\data"), guarda = Path.Combine(Core.Base, "fivem-original");
+            string dados = Path.Combine(app, @"citizen\common\data");
             // tudo é baixado, conferido e gerado antes de encostar no FiveM
             var novos = new Dictionary<string, byte[]>(); var latin = Encoding.GetEncoding(28591); // ida e volta byte a byte
             string tmp = Path.Combine(Core.Base, "fivem-baixado.tmp");
@@ -115,21 +115,47 @@ namespace REIOtimizador
                 string s = latin.GetString(b), n = o[0].StartsWith("timecycle") ? Clima(s) : o[0].StartsWith("materials") ? Vegetacao(s) : Luzes(s);
                 novos[o[0].Replace('/', '\\')] = latin.GetBytes(n);
             }
-            // quem já usa uma citizen modificada: os arquivos dela ficam guardados e voltam ao desligar
-            int tinha = 0; bool jaLigada = Core.Backup.Any(x => x.Tipo == "citizen" && string.Equals(x.Alvo, app, StringComparison.OrdinalIgnoreCase)); // aplicar de novo não pode guardar a leve como se fosse a original
-            if (!jaLigada) foreach (var n in novos.Keys)
-            {
-                string alvo = Path.Combine(dados, n), bk = Path.Combine(guarda, n);
-                if (!File.Exists(alvo)) continue;
-                Directory.CreateDirectory(Path.GetDirectoryName(bk)); File.Copy(alvo, bk, true); tinha++;
-            }
-            Core.Registrar(new Mudanca { Item = id, Tipo = "citizen", Alvo = app, Nome = "citizen", Antes = guarda, Existia = tinha > 0 });
+            // cada vez que liga tem a própria pasta de guarda; ligar de novo com ela já ligada usa a mesma
+            var ja = Core.Backup.FirstOrDefault(x => x.Tipo == "citizen" && string.Equals(x.Alvo, app, StringComparison.OrdinalIgnoreCase));
+            string guarda = ja != null && !string.IsNullOrEmpty(ja.Antes) ? ja.Antes : Path.Combine(Core.Base, "fivem-original", DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+            var ind = LerIndice(guarda); int tinha = 0;
             foreach (var n in novos)
             {
-                string alvo = Path.Combine(dados, n.Key);
-                Directory.CreateDirectory(Path.GetDirectoryName(alvo)); File.WriteAllBytes(alvo, n.Value);
+                string alvo = Path.Combine(dados, n.Key), bk = Path.Combine(guarda, n.Key); Posto p;
+                if (!ind.TryGetValue(n.Key, out p)) ind[n.Key] = p = new Posto();
+                if (File.Exists(alvo) && !p.Shas.Contains(Sha(File.ReadAllBytes(alvo)))) // arquivo da pessoa: fica guardado e volta ao desligar
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(bk)); Destravar(bk); File.Copy(alvo, bk, true); p.Travado = Destravar(bk); tinha++;
+                }
+                string sha = Sha(n.Value); if (!p.Shas.Contains(sha)) p.Shas.Add(sha);
             }
+            Directory.CreateDirectory(guarda);
+            File.WriteAllLines(Path.Combine(guarda, INDICE), ind.Select(x => x.Key + "|" + (x.Value.Travado ? "1" : "0") + "|" + string.Join(",", x.Value.Shas)));
+            Core.Registrar(new Mudanca { Item = id, Tipo = "citizen", Alvo = ja != null ? ja.Alvo : app, Nome = "citizen", Antes = guarda, Existia = tinha > 0 });
+            foreach (var n in novos) Por(Path.Combine(dados, n.Key), n.Value);
             Core.Log("   citizen leve pronta: " + novos.Count + " arquivos" + (tinha > 0 ? " (" + tinha + " da sua citizen anterior ficaram guardados)" : ""));
+        }
+
+        // o que o app pôs em cada arquivo (SHA-256): ao desligar, só mexe no que ainda é dele
+        const string INDICE = "indice.txt";
+        class Posto { public bool Travado; public List<string> Shas = new List<string>(); }
+        static Dictionary<string, Posto> LerIndice(string guarda)
+        {
+            var r = new Dictionary<string, Posto>(StringComparer.OrdinalIgnoreCase); string f = Path.Combine(guarda, INDICE);
+            if (File.Exists(f)) foreach (var l in File.ReadAllLines(f).Select(x => x.Split('|')).Where(x => x.Length == 3)) r[l[0]] = new Posto { Travado = l[1] == "1", Shas = l[2].Split(',').ToList() };
+            return r;
+        }
+        static bool Destravar(string f)
+        {
+            if (!File.Exists(f)) return false; var a = File.GetAttributes(f); if ((a & FileAttributes.ReadOnly) == 0) return false;
+            File.SetAttributes(f, a & ~FileAttributes.ReadOnly); return true;
+        }
+        // troca o arquivo de uma vez: faltando disco ou luz no meio, fica o de antes inteiro
+        static void Por(string alvo, byte[] b)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(alvo)); string tmp = alvo + ".otimizador";
+            try { File.WriteAllBytes(tmp, b); Destravar(alvo); if (File.Exists(alvo)) File.Replace(tmp, alvo, null); else File.Move(tmp, alvo); }
+            finally { if (File.Exists(tmp)) File.Delete(tmp); }
         }
 
         // cópia dos mapas, carros e roupas de cada servidor visitado; o FiveM baixa de novo ao entrar. game-storage (o jogo) e nui-storage (logins) ficam.
@@ -148,13 +174,25 @@ namespace REIOtimizador
             if (Aberto()) { Core.Log("   o FiveM está aberto: feche e tente de novo"); return false; }
             string dados = Path.Combine(m.Alvo, @"citizen\common\data");
             if (!Directory.Exists(dados)) { Core.Log("   o FiveM não está mais em " + m.Alvo + "; nada para voltar"); return true; }
-            foreach (var o in ORIGINAIS)
+            bool sobrou = false;
+            foreach (var p in m.Antes == null ? new Dictionary<string, Posto>() : LerIndice(m.Antes))
             {
-                string n = o[0].Replace('/', '\\'), alvo = Path.Combine(dados, n), bk = string.IsNullOrEmpty(m.Antes) ? null : Path.Combine(m.Antes, n);
-                if (bk != null && File.Exists(bk)) File.Copy(bk, alvo, true); else if (File.Exists(alvo)) File.Delete(alvo);
+                string alvo = Path.Combine(dados, p.Key), bk = Path.Combine(m.Antes, p.Key); bool tem = File.Exists(bk);
+                if (File.Exists(alvo))
+                {
+                    string sha = Sha(File.ReadAllBytes(alvo));
+                    if (!p.Value.Shas.Contains(sha)) // outra citizen instalada depois, ou já voltou numa tentativa anterior
+                    {
+                        if (!tem || Sha(File.ReadAllBytes(bk)) != sha) { Core.Log("   " + p.Key + " foi trocado depois por outra citizen: ficou como está"); sobrou |= tem; }
+                        continue;
+                    }
+                }
+                if (tem) { Por(alvo, File.ReadAllBytes(bk)); if (p.Value.Travado) File.SetAttributes(alvo, File.GetAttributes(alvo) | FileAttributes.ReadOnly); }
+                else { Destravar(alvo); File.Delete(alvo); }
             }
             foreach (var p in new[] { "timecycle", "materials" }) { string d = Path.Combine(dados, p); if (Directory.Exists(d) && !Directory.EnumerateFileSystemEntries(d).Any()) Directory.Delete(d); }
-            if (!string.IsNullOrEmpty(m.Antes) && Directory.Exists(m.Antes)) Directory.Delete(m.Antes, true);
+            if (sobrou) Core.Log("   os arquivos da sua citizen de antes continuam guardados em " + m.Antes);
+            else try { if (m.Antes != null && Directory.Exists(m.Antes)) Directory.Delete(m.Antes, true); } catch { } // sobra de cópia não impede de desligar
             return true;
         }
     }
