@@ -19,8 +19,8 @@ namespace REIOtimizador
         public static bool IntelHibrido(Analise an) { return System.Text.RegularExpressions.Regex.IsMatch(an.Cpu ?? "", @"(?i)Intel.*(i[3579]-1[2-4]\d{3}|Core\(TM\) Ultra|Core Ultra|Core\(TM\) [3579] \d{3})"); }
         // a busca acha o cartão pelo nome do jogo, sem o cartão precisar listar todos
         public static readonly Dictionary<string, string> NaBusca = new Dictionary<string, string> {
-            { "configjogos", "LoL, Fortnite (modo Desempenho), Apex, Dota 2, Rainbow Six, Rust, Assetto Corsa, Project Zomboid, Assassin's Creed Odyssey e Valhalla, Skyrim SE, Fallout 4, MTA San Andreas, Valheim, Cyberpunk 2077, Minecraft, Rocket League, Red Dead 2, Euro Truck 2, American Truck, EA FC, Forza Horizon 6, War Thunder, Deadlock e Left 4 Dead 2" },
-            { "fpslivre", "Roblox (60 → 240), SA-MP (50 → 90), MTA, Rust, Assetto Corsa, Project Zomboid, Assassin's Creed, Far Cry 5, Valheim, Cyberpunk 2077, Minecraft, LoL, CS2, Dota 2, Rainbow Six, Apex, GTA V, Rocket League, Euro Truck, EA FC, Forza Horizon 6, War Thunder, Red Dead 2, The Witcher 3, Black Ops 3, Left 4 Dead 2, BlueStacks, Free Fire, Dead by Daylight, Black Flag Resynced" }
+            { "configjogos", "LoL, Fortnite (modo Desempenho), Apex, Dota 2, Rainbow Six, Rust, Assetto Corsa, BeamNG.drive, Project Zomboid, Assassin's Creed Odyssey e Valhalla, Skyrim SE, Fallout 4, MTA San Andreas, Valheim, Cyberpunk 2077, Minecraft, Rocket League, Red Dead 2, Euro Truck 2, American Truck, EA FC, Forza Horizon 6, War Thunder, Deadlock e Left 4 Dead 2" },
+            { "fpslivre", "Roblox (60 → 240), SA-MP (50 → 90), MTA, Rust, Assetto Corsa, BeamNG.drive, Project Zomboid, Assassin's Creed, Far Cry 5, Valheim, Cyberpunk 2077, Minecraft, LoL, CS2, Dota 2, Rainbow Six, Apex, GTA V, Rocket League, Euro Truck, EA FC, Forza Horizon 6, War Thunder, Red Dead 2, The Witcher 3, Black Ops 3, Left 4 Dead 2, BlueStacks, Free Fire, Dead by Daylight, Black Flag Resynced" }
         };
         static void Add(string id, string titulo, string descricao, string origem, bool reboot, string motivo, Action<string> f, bool? marcado = null, string categoria = SIS)
         {

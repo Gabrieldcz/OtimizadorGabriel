@@ -91,6 +91,7 @@ namespace REIOtimizador
             l.Add(Rust(an, s => RustPerfil(s, fraco)));
             l.Add(Assetto(s => AssettoPerfil(s, fraco)));
             l.Add(Zomboid(s => ZomboidPerfil(s, fraco)));
+            l.Add(Beam(s => BeamPerfil(s, fraco)));
             l.AddRange(Assassins(s => AssassinsPerfil(s, fraco)));
             l.Add(new Jogo { Nome = "Skyrim Special Edition", Processos = new[] { "SkyrimSE", "SkyrimSELauncher" }, Trocar = s => SkyrimPerfil(s, fraco),
                 Arquivos = () => new[] { "Skyrim Special Edition", "Skyrim Special Edition GOG" }.Select(p => Path.Combine(Docs, @"My Games\" + p + @"\SkyrimPrefs.ini")) });
@@ -339,6 +340,42 @@ namespace REIOtimizador
             if (!Regex.IsMatch(s, @"(?m)^uncappedFPS=true")) // já sem limite na versão 41; na 42 o jogo volta isso para false sozinho ao abrir
                 s = Regex.Replace(s, @"(?m)^frameRate=(\d{2,3})(?=\r?$)", m => int.Parse(m.Groups[1].Value) < 244 ? "frameRate=244" : m.Value);
             return Regex.Replace(s, @"(?m)^vsync=true(?=\r?$)", "vsync=false");
+        }
+        // BeamNG.drive: nomes e valores da tabela de presets do próprio jogo (settingsPresets.json); só desce, nunca sobe. Textura e resolução não mudam.
+        static string BeamTeto(string s, string chave, string max)
+        {
+            var ordem = new[] { "Lowest", "Low", "Normal", "High", "Ultra" };
+            return Regex.Replace(s, "(\"" + chave + "\":\\s*\")(\\w+)(?=\")", m => Array.IndexOf(ordem, m.Groups[2].Value) > Array.IndexOf(ordem, max) ? m.Groups[1].Value + max : m.Value);
+        }
+        static string BeamNumero(string s, string chave, int max)
+        {
+            return Regex.Replace(s, "(\"" + chave + "\":\\s*)(\\d+(?:\\.\\d+)?)(?=\\s*[,}\\r\\n])", m => double.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture) > max ? m.Groups[1].Value + max : m.Value);
+        }
+        static string BeamDesliga(string s, string chaves) { return Regex.Replace(s, "(\"(?:" + chaves + ")\":\\s*)true\\b", "${1}false"); }
+        internal static string BeamPerfil(string s, bool fraco)
+        {
+            string o = s;
+            s = BeamDesliga(s, "PostFXMotionBlurEnabled|PostFXDOFGeneralEnabled");
+            s = BeamNumero(BeamNumero(s, "GraphicDynReflectionFacesPerupdate", 1), "GraphicDynReflectionTexsize", 1);
+            s = BeamNumero(BeamNumero(s, "GraphicDynReflectionDistance", fraco ? 50 : 256), "GraphicDynMirrorsTexsize", 1);
+            s = BeamNumero(s, "GraphicDynMirrorsDistance", 256);
+            s = BeamTeto(s, "GraphicShadowsQuality", fraco ? "Normal" : "High");
+            if (fraco)
+            {
+                // reflexo dinâmico e retrovisor desenham a cena de novo a cada quadro: é o que mais pesa no processador
+                s = BeamDesliga(s, "GraphicDynReflectionEnabled|GraphicDynMirrorsEnabled|PostFXSSAOGeneralEnabled|PostFXLightRaysEnabled|PostFXBloomGeneralEnabled");
+                foreach (var k in new[] { "GraphicMeshQuality", "GraphicLightingQuality", "GraphicShaderQuality", "GraphicPostfxQuality" }) s = BeamTeto(s, k, "Low");
+                s = BeamNumero(s, "GraphicAnisotropic", 4);
+            }
+            // o nome do preset só continua valendo se nada mudou
+            return s == o ? s : Regex.Replace(s, "(\"GraphicOverallQuality\":\\s*\")\\w+(?=\")", "${1}Custom");
+        }
+        internal static string BeamLivre(string s) { return BeamDesliga(s, "vsync|fpsLimitEnabled|FPSLimiterEnabled"); }
+        static Jogo Beam(Func<string, string> trocar)
+        {
+            return new Jogo { Nome = "BeamNG.drive", Processos = new[] { "BeamNG.drive.x64", "BeamNG.drive" }, Trocar = trocar, Arquivos = () =>
+                // a pasta mudou de lugar com as versões: antes uma por versão, agora "current"
+                new[] { Path.Combine(Local, "BeamNG.drive"), Path.Combine(Local, @"BeamNG\BeamNG.drive") }.Where(Directory.Exists).SelectMany(Directory.GetDirectories).Select(p => Path.Combine(p, @"settings\settings.json")) };
         }
         static Jogo Zomboid(Func<string, string> trocar)
         { return new Jogo { Nome = "Project Zomboid", Processos = new[] { "ProjectZomboid64", "ProjectZomboid32" }, Trocar = trocar, Arquivos = () => new[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @"Zomboid\options.ini") } }; }
@@ -727,6 +764,7 @@ namespace REIOtimizador
             l.Add(Rust(an, s => Regex.Replace(s, "(?m)^((?:graphics\\.vsync|fps\\.limit) \")[1-9]\\d*(?=\")", "${1}0")));
             l.Add(Assetto(s => NaSecao(NaSecao(s, "VIDEO", "VSYNC", 0), "VIDEO", "FPS_CAP_MS", 0))); // 0 = sem limite, como o próprio jogo grava
             l.Add(Zomboid(ZomboidLivre));
+            l.Add(Beam(BeamLivre));
             l.AddRange(Assassins(s => NaSecao(NaSecao(s, "Graphics", "VSyncMode", 0), "Graphics", "IsFpsLimitEnabled", 0)));
             // a qualidade deste fica de fora: os índices de [Scalability_Custom] não são documentados
             l.Add(new Jogo { Nome = "Assassin's Creed Black Flag Resynced", Processos = new[] { "ACBlackFlag", "ACBlackFlag_plus" }, Trocar = s => NaSecao(NaSecao(s, "Feature", "framerate_limiter", 0), "Display", "VSyncMode", 0),
