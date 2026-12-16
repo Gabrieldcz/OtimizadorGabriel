@@ -91,6 +91,7 @@ namespace REIOtimizador
             l.Add(Rust(an, s => RustPerfil(s, fraco)));
             l.Add(Assetto(s => AssettoPerfil(s, fraco)));
             l.Add(Zomboid(s => ZomboidPerfil(s, fraco)));
+            l.AddRange(Assassins(s => AssassinsPerfil(s, fraco)));
             l.Add(new Jogo { Nome = "Skyrim Special Edition", Processos = new[] { "SkyrimSE", "SkyrimSELauncher" }, Trocar = s => SkyrimPerfil(s, fraco),
                 Arquivos = () => new[] { "Skyrim Special Edition", "Skyrim Special Edition GOG" }.Select(p => Path.Combine(Docs, @"My Games\" + p + @"\SkyrimPrefs.ini")) });
             l.Add(new Jogo { Nome = "Fallout 4", Processos = new[] { "Fallout4", "Fallout4Launcher" }, Trocar = s => FalloutPerfil(s, fraco), Arquivos = () => new[] { Path.Combine(Docs, @"My Games\Fallout4\Fallout4Prefs.ini") } });
@@ -304,6 +305,20 @@ namespace REIOtimizador
             return PorSecao(s, fraco, new[] { "VIDEO SHADOW_MAP_SIZE 1024 2048", "VIDEO AASAMPLES 2 4", "CUBEMAP FACES_PER_FRAME 1 2", "CUBEMAP SIZE 512 1024", "MIRROR SIZE 512 1024", "MIRROR HQ 0 0",
                 "EFFECTS SMOKE 2 4", "EFFECTS RENDER_SMOKE_IN_MIRROR 0 0", "EFFECTS MOTION_BLUR 0 0", "POST_PROCESS QUALITY 1 3", "POST_PROCESS GLARE 1 3", "POST_PROCESS DOF 0 0", "POST_PROCESS HEAT_SHIMMER 0 0", "POST_PROCESS RAYS_OF_GOD 0 1" });
         }
+        // Assassin's Creed Odyssey e Valhalla: 4 é o máximo. Textura, resolução e antisserrilhado ficam.
+        internal static string AssassinsPerfil(string s, bool fraco)
+        {
+            return PorSecao(s, fraco, new[] { "Graphics Shadow 1 3", "Graphics Cloud 1 2", "Graphics Fog 0 1", "Graphics SSAO 1 2", "Graphics Reflection 0 1", "Graphics Tessellation 0 2", "Graphics DOF 0 1",
+                "Graphics Water 1 2", "Graphics Environment 2 3", "Graphics Clutter 1 2", "Graphics MotionBlur 0 0" });
+        }
+        static IEnumerable<Jogo> Assassins(Func<string, string> trocar)
+        {
+            return new[] { new[] { "Assassin's Creed Odyssey", "ACOdyssey" }, new[] { "Assassin's Creed Valhalla", "ACValhalla" } }.Select(a => new Jogo { Nome = a[0], Processos = new[] { a[1], a[1] + "_plus" }, Trocar = trocar,
+                Arquivos = () => new[] { Path.Combine(Docs, a[0] + "\\" + a[1] + ".ini") } });
+        }
+        // Far Cry 5: só a trava de FPS e o V-Sync
+        internal static string FarCryLivre(string s)
+        { return Regex.Replace(Regex.Replace(s, "(\\bFrameRateLockEnabled=\")1(?=\")", "${1}0"), "(\\bVSyncPreset=\")[^\"]*(?=\")", "${1}off"); }
         // Project Zomboid: água e poças vão de 0 (a mais pesada) a 2 (a mais leve), ao contrário dos outros jogos
         internal static string ZomboidPerfil(string s, bool fraco)
         {
@@ -649,6 +664,8 @@ namespace REIOtimizador
             l.Add(Rust(an, s => Regex.Replace(s, "(?m)^((?:graphics\\.vsync|fps\\.limit) \")[1-9]\\d*(?=\")", "${1}0")));
             l.Add(Assetto(s => NaSecao(NaSecao(s, "VIDEO", "VSYNC", 0), "VIDEO", "FPS_CAP_MS", 0))); // 0 = sem limite, como o próprio jogo grava
             l.Add(Zomboid(ZomboidLivre));
+            l.AddRange(Assassins(s => NaSecao(NaSecao(s, "Graphics", "VSyncMode", 0), "Graphics", "IsFpsLimitEnabled", 0)));
+            l.Add(new Jogo { Nome = "Far Cry 5", Processos = new[] { "FarCry5" }, Trocar = FarCryLivre, Arquivos = () => new[] { Path.Combine(Docs, @"My Games\Far Cry 5\gamerprofile.xml") } });
             // MTA vem com V-Sync ligado e limite 100. Acima disso a física do San Andreas quebra e o servidor corta de novo: só desfaz limite menor.
             l.Add(Mta(s => TagMta(TagMta(s, "vsync", v => 0), "fps_limit", v => v > 0 && v < 100 ? 100 : v)));
             // SA-MP vem em 50 FPS de fábrica e aceita até 90 (documentação do open.mp)
