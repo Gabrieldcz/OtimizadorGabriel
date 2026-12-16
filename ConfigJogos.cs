@@ -597,6 +597,7 @@ namespace REIOtimizador
         }
         static string AbrirLinha(string s) { return string.Join("\n", s.Split('\n').Select(x => x.TrimStart().StartsWith("<", StringComparison.Ordinal) ? Regex.Replace(Regex.Replace(x, "(?<=\") (?=[\\w:.-]+=\")", EMENDA), "(?<=\")(?=\\s*[/?]?>\\s*$)", FECHO) : x)); }
         static string FecharLinha(string s) { return s.Replace(EMENDA, " ").Replace(FECHO, ""); }
+        static bool MesmoDono(string x, string y) { return string.Equals(x, y, StringComparison.OrdinalIgnoreCase); }
         static string[] DonoDaLinha(string[] l, bool sempre = false)
         {
             if (!l.Any(x => x.IndexOf("\"group_name\"", StringComparison.Ordinal) >= 0)) return Secoes(l, sempre);
@@ -658,7 +659,9 @@ namespace REIOtimizador
             {
                 if (d[i] == p[i]) continue;
                 if (d[i].Length > 500) return null; // arquivo numa linha só
-                var c = Enumerable.Range(0, a.Length).Where(k => MesmaLinha(at[k], dt[i]) && (ida == null || idd == null || idd[i] == "" || ida[k] == idd[i])).ToList(); // "" = linha guardada no topo por uma versão anterior, sem seção
+                var c = Enumerable.Range(0, a.Length).Where(k => MesmaLinha(at[k], dt[i]) && (ida == null || idd == null || idd[i] == "" || MesmoDono(ida[k], idd[i])
+                    || (idd[i].StartsWith("[", StringComparison.Ordinal) && !ida.Any(x => MesmoDono(x, idd[i])) && !idd.Any(x => MesmoDono(x, ida[k]))))).ToList(); // o jogo renomeou a seção: a de agora não existia // "" = linha guardada no topo por uma versão anterior, sem seção
+                if (c.Count > 1 && ida != null && idd != null && idd[i] == "" && c.Any(k => ida[k] == "")) c = c.Where(k => ida[k] == "").ToList();
                 if (c.Count > 1 && i > 0) { var viz = c.Where(k => k > 0 && (at[k - 1] == dt[i - 1] || at[k - 1] == p[i - 1].Trim())).ToList(); if (viz.Count > 0) c = viz; }
                 // JSON do LoL: a linha "value" sozinha não diz de qual opção é; quem diz é a de cima
                 if (ida == null && i > 0 && dt[i].StartsWith("\"value\"", StringComparison.Ordinal)) c = c.Where(k => k > 0 && at[k - 1] == dt[i - 1]).ToList();
@@ -726,7 +729,8 @@ namespace REIOtimizador
                 int n = 0; while (n < a[i].Length && n < d[i].Length && a[i][n] == d[i][n]) n++;
                 while (n > 0 && "=:\" \t".IndexOf(a[i][n - 1]) < 0) n--;
                 string chave = a[i].Substring(0, n).TrimStart(); if (chave.Trim().Length < 3) continue;
-                var c = Enumerable.Range(0, bl.Count).Where(k => bl[k].TrimStart().StartsWith(chave, StringComparison.Ordinal) && (ida == null || idb == null || idb[k] == "" || idb[k] == ida[i])).ToList();
+                bool noTopo = ida != null && Enumerable.Range(0, a.Length).Any(k => ida[k] == "" && a[k].TrimStart().StartsWith(chave, StringComparison.Ordinal)); // a chave solta no topo é dela mesma, não da seção
+                var c = Enumerable.Range(0, bl.Count).Where(k => bl[k].TrimStart().StartsWith(chave, StringComparison.Ordinal) && (ida == null || idb == null || MesmoDono(idb[k], ida[i]) || (idb[k] == "" && !noTopo))).ToList();
                 if (ini && idb != null && c.Count == 0 && ida[i] != "")
                 {
                     int cab = bl.FindIndex(x => x.Trim().StartsWith(ida[i], StringComparison.Ordinal)); if (cab < 0) { bl.Add(ida[i]); ml.Add(ida[i]); cab = bl.Count - 1; } // seção que nasceu depois do backup
