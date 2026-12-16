@@ -125,8 +125,38 @@ namespace REIOtimizador
             if (!File.Exists(m.Alvo)) return true; // o Afterburner foi desinstalado: nada a voltar
             int b = m.Nome.IndexOf('|');
             Fechar();
-            GravarIni(m.Alvo, m.Nome.Substring(0, b), m.Nome.Substring(b + 1), m.Existia ? m.Antes : null);
+            string chave = m.Nome.Substring(b + 1);
+            GravarIni(m.Alvo, m.Nome.Substring(0, b), chave, m.Existia ? m.Antes : null);
+            if (m.Nome.StartsWith("Startup|") && Regex.IsMatch(chave, "^((Core|Mem)Clk(Boost)?|PowerLimit)$") && string.IsNullOrEmpty(m.Existia ? m.Antes : null))
+                lock (vazios) vazios.Add(new[] { m.Alvo, chave });
             return true;
+        }
+
+        // Perfil que volta a ficar vazio não diz nada à placa: ela seguiria com o overclock até reiniciar.
+        // Então o Afterburner abre uma vez com os valores de fábrica, a placa volta na hora, e só depois o perfil fica vazio de novo.
+        static readonly List<string[]> vazios = new List<string[]>();
+        static void PlacaDeFabrica()
+        {
+            List<string[]> v; lock (vazios) { v = vazios.ToList(); vazios.Clear(); }
+            if (v.Count == 0 || !Instalado) return;
+            Fechar();
+            var postos = new List<string[]>();
+            foreach (var x in v)
+            {
+                string fab = LerIni(x[0], "Defaults", x[1]);
+                if (!string.IsNullOrEmpty(fab) && string.IsNullOrEmpty(LerIni(x[0], "Startup", x[1]))) { GravarIni(x[0], "Startup", x[1], fab); postos.Add(x); }
+            }
+            if (postos.Count == 0) return;
+            var formatos = postos.Select(x => x[0]).Distinct().ToDictionary(a => a, a => LerIni(a, "Startup", "Format"));
+            foreach (var a in formatos.Keys) if (string.IsNullOrEmpty(formatos[a])) GravarIni(a, "Startup", "Format", LerIni(a, "Defaults", "Format") ?? "2");
+            Abrir();
+            bool clock = postos.Any(x => x[1].Contains("Clk"));
+            bool? ok = clock ? OcSeguro.Entrou(0, 0, 20) : null;
+            if (ok == null) Thread.Sleep(8000); else Thread.Sleep(1500);
+            Fechar();
+            foreach (var x in postos) GravarIni(x[0], "Startup", x[1], "");
+            foreach (var a in formatos.Keys) GravarIni(a, "Startup", "Format", formatos[a]);
+            Core.Log(ok == false ? "   a placa volta aos valores de fábrica quando o PC reiniciar" : "   placa de vídeo de volta aos valores de fábrica" + (ok == true ? " (conferido na placa)" : ""));
         }
 
         // ---------------------------------------------------------------- processo
@@ -151,7 +181,7 @@ namespace REIOtimizador
         {
             if (Core.Simular) return;
             if (reabrir != null) reabrir.Dispose();
-            reabrir = new System.Threading.Timer(_ => { if (Instalado && !Rodando && Reverter.TarefaExiste("MSIAfterburner")) Abrir(); }, null, 4000, Timeout.Infinite);
+            reabrir = new System.Threading.Timer(_ => { try { PlacaDeFabrica(); } catch (Exception e) { Core.Log("aviso: " + e.Message); } if (Instalado && !Rodando && Reverter.TarefaExiste("MSIAfterburner")) Abrir(); }, null, 4000, Timeout.Infinite);
         }
 
         // ---------------------------------------------------------------- instalação
