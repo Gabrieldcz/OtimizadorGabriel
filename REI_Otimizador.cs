@@ -484,7 +484,7 @@ namespace REIOtimizador
 
         public static Analise Rodar()
         {
-            var a = new Analise();
+            var a = new Analise(); var relogio = Stopwatch.StartNew();
             // Cada sonda roda isolada (T { ... }) e erros não vão para a saída: em outro PC um erro de
             // WMI (ex.: Win32_Printer com o Spooler parado) trazia texto com '{' e quebrava a leitura do JSON.
             // O JSON sai entre marcadores, então nada antes ou depois dele atrapalha.
@@ -665,7 +665,9 @@ $o | ConvertTo-Json -Depth 4 -Compress
             Core.Log("Placa de vídeo: pistas PCIe " + (S("pistas") == "" ? "não lidas" : S("pistas")) + (S("telaEm") == "" ? "" : ", monitor em " + S("telaEm")));
             string noHd = PcFraco.JogosNoHd(a);
             if (noHd != null) a.Recomendacoes.Add(noHd);
+            long semExame = relogio.ElapsedMilliseconds;
             a.Recomendacoes.AddRange(Saude.Exame(a));
+            Core.Log("Exame do PC levou " + (relogio.ElapsedMilliseconds / 1000.0).ToString("0.0") + " s (saúde: " + (relogio.ElapsedMilliseconds - semExame) + " ms)");
             return a;
         }
     }
