@@ -610,9 +610,36 @@ namespace REIOtimizador
         }
 
         public static void FpsLivre(string id, Analise an) { Aplicar(id, an, Destravar(an)); }
+        // Valheim guarda os gráficos no registro, com o nome do ajuste mais um código ("VSync_h223806132"). Os números só valem no modo personalizado (100).
+        public const string VALHEIM = @"Software\IronGate\Valheim";
+        internal static Dictionary<string, int> ValheimPerfil(string id, bool fraco, Dictionary<string, int> atual)
+        {
+            var r = new Dictionary<string, int>(); int modo;
+            foreach (var a in atual)
+            {
+                string nome = Regex.Replace(a.Key, @"_h\d+$", "");
+                if (id == "fpslivre") { if (nome == "VSync" && a.Value > 0) r[a.Key] = 0; if (nome == "FPSLimit" && a.Value > 0) r[a.Key] = -1; continue; } // -1 = sem limite no próprio menu
+                if (!atual.TryGetValue("GraphicsQualityMode_h1143830910", out modo) || modo != 100) continue;
+                //                        ajuste, fraco, outros
+                foreach (var t in new[] { "DOF 0 0", "MotionBlur 0 0", "ChromaticAberration 0 0", "PointLightShadows 0 2", "SSAO_2 0 1", "ShadowQuality 0 9", "DistantShadows 0 9", "PointLights 1 9", "Lights 1 9",
+                    "ClutterQuality 1 9", "ClothQuality 1 9", "SunShafts 0 9", "SoftPart 0 9", "Tesselation 0 9" })
+                { var p = t.Split(' '); int max = int.Parse(p[fraco ? 1 : 2]); if (p[0] == nome && a.Value > max) r[a.Key] = max; }
+            }
+            return r;
+        }
+        static int Valheim(string id, Analise an)
+        {
+            var atual = new Dictionary<string, int>();
+            using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(VALHEIM))
+                if (k != null) foreach (var n in k.GetValueNames()) if (k.GetValueKind(n) == Microsoft.Win32.RegistryValueKind.DWord) atual[n] = (int)k.GetValue(n);
+            var novo = ValheimPerfil(id, an.Fraco, atual); if (novo.Count == 0) return 0;
+            if (Process.GetProcessesByName("valheim").Length > 0) { Core.Log("   Valheim está aberto: feche o jogo e ative de novo (ele regrava os ajustes ao sair)"); return 0; }
+            Core.Log("   Valheim:"); foreach (var n in novo) Core.SetReg(id, "HKCU", VALHEIM, n.Key, "DWord", n.Value.ToString(), false);
+            return 1;
+        }
         static void Aplicar(string id, Analise an, List<Jogo> jogos)
         {
-            int feitos = 0, iguais = 0; var abertos = new List<string>(); var travados = new List<string>();
+            int feitos = id == "configjogos" || id == "fpslivre" ? Valheim(id, an) : 0, iguais = 0; var abertos = new List<string>(); var travados = new List<string>();
             foreach (var j in jogos)
                 foreach (var f in j.Arquivos().Where(File.Exists))
                 {

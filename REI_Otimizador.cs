@@ -1447,6 +1447,11 @@ $r -join ','", 30000).Trim();
                     string h = m.Alvo.Substring(0, 4), p = m.Alvo.Substring(5), ka, va;
                     bool exA = Core.RegGet(h, p, m.Nome, out ka, out va);
                     if (exA == m.Existia && (!exA || (ka == m.Kind && va == m.Antes))) { if (!exA) SemChaveVazia(h, p); return true; } // já está como era antes (ex.: o Windows nem deixou mudar)
+                    if (p == ConfigJogos.VALHEIM)
+                    {
+                        if (!exA || !MesmoValor(ka, va, m.Depois)) return true; // mudado depois no menu do jogo: fica como a pessoa deixou
+                        if (Process.GetProcessesByName("valheim").Length > 0) { Core.Log("   Valheim está aberto: feche o jogo e desligue de novo"); return false; }
+                    }
                     if (m.Existia) Core.RegSetRaw(h, p, m.Nome, m.Kind, m.Antes); else { Core.RegDelete(h, p, m.Nome); SemChaveVazia(h, p); }
                     return true; // erro no registro vira exceção
                 case "power_ativo":
@@ -1610,6 +1615,7 @@ $r -join ','", 30000).Trim();
                         if (m.Alvo.Contains("\\StartupApproved\\")) continue; // quem religou um programa na Inicialização quis assim
                         // memória virtual e modo de compatibilidade: se mudou depois, foi a pessoa, e com motivo
                         if (m.Nome == "PagingFiles" || m.Alvo.EndsWith("\\AppCompatFlags\\Layers")) continue;
+                        if (m.Alvo == "HKCU\\" + ConfigJogos.VALHEIM) continue; // ajuste de jogo: quem manda é o menu do jogo
                         string h = m.Alvo.Substring(0, 4), p = m.Alvo.Substring(5), k, v;
                         bool ex = Core.RegGet(h, p, m.Nome, out k, out v);
                         if (!ex || !MesmoValor(k, v, m.Depois)) { Core.RegSetRaw(h, p, m.Nome, ex ? k : (m.Kind ?? "DWord"), m.Depois); fix++; Core.Log("guardião: corrigido " + m.Alvo + "\\" + m.Nome); }
