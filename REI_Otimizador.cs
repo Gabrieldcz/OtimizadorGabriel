@@ -1266,8 +1266,9 @@ $r -join ','", 30000).Trim();
             }
             // um PowerShell só para todas: abrir um por jogo levava a maior parte do tempo. A linha sai antes do próximo, então o que foi criado fica anotado mesmo se parar no meio
             string feito = Core.PS("$tem=@(Get-NetQosPolicy -ErrorAction SilentlyContinue | ForEach-Object {$_.Name}); foreach($e in '" + string.Join("','", qos) + "'){ $n='OtimizadorGabriel_Jogo_'+($e -replace '[^a-zA-Z0-9]',''); if($tem -contains $n){\"EXISTE $n\"} elseif($" + (Core.Simular ? "true" : "false") + "){\"SIM $n\"} else { try { New-NetQosPolicy -Name $n -AppPathNameMatchCondition $e -DSCPAction 46 -NetworkProfile All -ErrorAction Stop | Out-Null; \"CRIADA $n\" } catch { \"ERRO $n $($_.Exception.Message)\" } } }; 'FIM'", 120000);
-            foreach (Match m in Regex.Matches(feito, @"(?m)^(CRIADA|ERRO) (OtimizadorGabriel_Jogo_\w+)(.*)$"))
-                if (m.Groups[1].Value == "CRIADA") Core.Registrar(new Mudanca { Item = id, Tipo = "qos", Alvo = m.Groups[2].Value, Nome = "qos" });
+            foreach (Match m in Regex.Matches(feito, @"(?m)^(CRIADA|ERRO|EXISTE) (OtimizadorGabriel_Jogo_\w+)(.*)$"))
+                if (m.Groups[1].Value == "EXISTE") { if (!Core.Simular && !Core.Backup.Any(b => b.Tipo == "qos" && b.Alvo == m.Groups[2].Value)) Core.Registrar(new Mudanca { Item = id, Tipo = "qos", Alvo = m.Groups[2].Value, Nome = "qos" }); } // nossa, de uma vez que parou no meio: passa a sair no desfazer
+                else if (m.Groups[1].Value == "CRIADA") Core.Registrar(new Mudanca { Item = id, Tipo = "qos", Alvo = m.Groups[2].Value, Nome = "qos" });
                 else Core.Log("   aviso: " + m.Groups[2].Value + m.Groups[3].Value.TrimEnd());
             if (!Regex.IsMatch(feito, @"(?m)^FIM\s*$")) Core.Log("   aviso: o Windows não terminou de criar as regras de rede dos jogos; a prioridade entrou, mas ligue de novo depois para completar a rede");
             Core.Log("   " + (JOGOS.Select(g => g[1]).Distinct().Count() + 1) + " jogos conhecidos otimizados (prioridade alta" + (aff != 0 ? ", fora do núcleo da GPU" : "") + ", QoS nos competitivos)");
