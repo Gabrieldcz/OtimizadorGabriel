@@ -75,6 +75,34 @@ namespace REIOtimizador
             Core.Log("   cache da Otimização de Entrega apagado: " + Core.MB(t) + " liberados"); Resumo(id, t);
         }
 
+        // componentes do Windows que uma atualização já substituiu: o próprio Windows remove, pelo DISM
+        public static void LimparComponentes(string id)
+        {
+            if (Core.Simular) { Core.Log("   [simulação] removeria os componentes antigos do Windows"); return; }
+            var d = new DriveInfo(Path.GetPathRoot(Win)); long antes = d.AvailableFreeSpace;
+            Core.Log("   pedindo ao Windows para remover componentes antigos (pode levar de 5 a 30 minutos)…");
+            Core.Run("dism.exe", "/Online /Cleanup-Image /StartComponentCleanup", 3600000);
+            if (Core.Codigo != 0) throw new Exception("o Windows não concluiu a limpeza (código " + Core.Codigo + "); reinicie o PC e tente de novo");
+            long t = Math.Max(0, d.AvailableFreeSpace - antes);
+            Core.Log("   componentes antigos removidos: " + Core.MB(t) + " liberados"); Resumo(id, t);
+        }
+
+        // HD: junta os arquivos espalhados. SSD: manda o TRIM. O Windows escolhe o certo para cada disco (/O).
+        public static void ArrumarDiscos(string id)
+        {
+            if (Core.Simular) { Core.Log("   [simulação] otimizaria os discos internos"); return; }
+            int ok = 0;
+            foreach (var d in DriveInfo.GetDrives().Where(x => x.DriveType == DriveType.Fixed && x.IsReady && x.DriveFormat == "NTFS"))
+            {
+                string u = d.Name.Substring(0, 2);
+                Core.Log("   otimizando " + u + " (num HD pode levar mais de uma hora; dá para usar o PC)…");
+                Core.Run("defrag.exe", u + " /O", 4 * 3600000);
+                if (Core.Codigo == 0) { ok++; Core.Log("   " + u + " pronto"); } else Core.Log("   " + u + ": o Windows não otimizou (código " + Core.Codigo + ")");
+            }
+            if (ok == 0) throw new Exception("o Windows não conseguiu otimizar nenhum disco");
+            if (Otim.Est != null) Otim.Est.Resumo[id] = ok + " disco(s) em " + DateTime.Now.ToString("dd/MM HH:mm");
+        }
+
         static long ApagarArquivo(string f) { try { if (!File.Exists(f)) return 0; long s = new FileInfo(f).Length; File.Delete(f); return s; } catch { return 0; } }
 
         // despejos de memória e relatórios de erro (só servem para quem vai analisar um travamento)
