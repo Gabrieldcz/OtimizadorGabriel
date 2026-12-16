@@ -247,7 +247,11 @@ namespace REIOtimizador
         {
             if (!Core.TemTool("REI_NvDrs.exe")) throw new Exception("a ferramenta do driver NVIDIA não está disponível");
             string o = Core.Run(Core.Tool("REI_NvDrs.exe"), "get " + string.Join(" ", itens.Select(x => x[0])), 20000);
-            if (itens.Any(x => !Regex.IsMatch(o, x[0] + @"=(0x|PADRAO)"))) throw new Exception("não deu para ler o perfil do driver NVIDIA (" + Regex.Replace(o, @"\s+", " ").Trim() + ")");
+            // cada opção vale por si: driver antigo que não conhece uma delas não derruba as outras
+            var fora = itens.Where(x => !Regex.IsMatch(o, x[0] + @"=(0x|PADRAO)")).ToList();
+            if (fora.Count == itens.Count) throw new Exception("não deu para ler o perfil do driver NVIDIA (" + Regex.Replace(o, @"\s+", " ").Trim() + ")");
+            foreach (var x in fora) Core.Log("   este driver não tem: " + x[2]);
+            itens = itens.Except(fora).ToList();
             foreach (var x in itens)
             {
                 string antes = Regex.Match(o, x[0] + @"=(\S+)").Groups[1].Value;
@@ -258,7 +262,20 @@ namespace REIOtimizador
             else
             {
                 string r = Core.Run(Core.Tool("REI_NvDrs.exe"), "ensure " + string.Join(" ", itens.Select(x => x[0] + "=" + x[1])), 20000);
-                if (Core.Codigo != 0) throw new Exception("o driver não aceitou parte do perfil (" + Regex.Replace(r, @"\s+", " ").Trim() + ")");
+                if (Regex.IsMatch(r, @"(?m)^ERRO")) throw new Exception("o driver NVIDIA não gravou o perfil (" + Regex.Replace(r, @"\s+", " ").Trim() + ")");
+                // relê do driver: só conta o que está mesmo valendo
+                string depois = Core.Run(Core.Tool("REI_NvDrs.exe"), "get " + string.Join(" ", itens.Select(x => x[0])), 20000);
+                int certos = 0;
+                foreach (var x in itens)
+                {
+                    var m = Regex.Match(depois, x[0] + @"=0x([0-9A-Fa-f]+)");
+                    if (m.Success && Convert.ToUInt32(m.Groups[1].Value, 16) == Convert.ToUInt32(x[1].StartsWith("0x") ? x[1].Substring(2) : uint.Parse(x[1]).ToString("X"), 16)) { certos++; continue; }
+                    Core.Log("   " + (Regex.IsMatch(r, x[0] + @" ERRO_SET\(-160\)") ? "este driver não tem mais: " : "o driver recusou: ") + x[2]);
+                    Core.Backup.RemoveAll(b => b.Tipo == "drs" && b.Nome == x[0] && b.Item == id && (b.Tambem == null || b.Tambem.Count == 0));
+                }
+                Core.SalvarBackup();
+                if (certos == 0) throw new Exception("o driver NVIDIA recusou o perfil inteiro");
+                Core.Log("   conferido no driver: " + certos + " de " + itens.Count + " opções valendo");
             }
         }
 

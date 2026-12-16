@@ -1048,18 +1048,8 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
         static readonly string[][] DRS = { new[] { "0x007BA09E", "0x1" }, new[] { "0x10835000", "0x1" }, new[] { "0x0005F543", "0x2" }, new[] { "0x00AC8497", "0xFFFFFFFF" }, new[] { "0x20C1221E", "0x0" } }; // baixa latência Ultra + cache ilimitado + otimização encadeada no automático (forçar ligada piorou o 1% low em 3,9% no CS2)
         public static void Nvidia(string id)
         {
-            if (!Core.TemTool("REI_NvDrs.exe")) return;
-            string o = Core.Run(Core.Tool("REI_NvDrs.exe"), "get " + string.Join(" ", DRS.Select(x => x[0])), 20000);
-            if (DRS.Any(x => !Regex.IsMatch(o, x[0] + @"=(0x|PADRAO)"))) { Core.Log("   NVIDIA: não deu para ler o valor atual (" + o.Trim() + "); nada foi alterado."); return; }
-            foreach (var x in DRS)
-            {
-                var m = Regex.Match(o, x[0] + @"=(\S+)");
-                string antes = m.Success ? m.Groups[1].Value : "?";
-                Core.Registrar(new Mudanca { Item = id, Tipo = "drs", Alvo = "global", Nome = x[0], Antes = antes, Depois = x[1] });
-            }
-            if (Core.Simular) { Core.Log("   [simulação] NVIDIA: " + o.Replace("\r\n", " ").Trim() + " -> Low Latency Ultra, cache ilimitado, otimização encadeada automática"); return; }
-            string r = Core.Run(Core.Tool("REI_NvDrs.exe"), "ensure " + string.Join(" ", DRS.Select(x => x[0] + "=" + x[1])), 20000);
-            foreach (var l in r.Split('\n').Where(l => l.Trim().Length > 0)) Core.Log("   NVIDIA " + l.Trim());
+            string[] nomes = { "Baixa latência ligada", "Baixa latência Ultra", "Baixa latência Ultra no painel NVIDIA", "Cache de shaders ilimitado", "Otimização encadeada: automática" };
+            NvidiaExtra.AplicarDrs(id, DRS.Select((x, n) => new[] { x[0], x[1], nomes[n] }).ToList());
         }
 
         public static void Jogo(string id)
