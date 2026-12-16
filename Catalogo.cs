@@ -240,7 +240,7 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\Windows Search", "AllowCortana", "DWord", "0", false);
             }, null, SIS);
             Add("tarefastelem", "Tarefas de telemetria desligadas", "Desliga as tarefas agendadas que coletam e enviam dados de uso.", "Claude", false, null, Otim.TarefasTelemetria, null, SIS);
-            Add("sysmain", "Sem SysMain (Superfetch)", "Em SSD o pré-carregamento só gasta disco e CPU.", "Claude", true, an.Incerto.Contains("discoSsd") ? "não deu para confirmar se o disco é SSD" : an.DiscoSsd ? null : "em HD o SysMain ajuda", Otim.SysMain, null, SIS);
+            Add("sysmain", "Sem SysMain (Superfetch)", "Em SSD o pré-carregamento só gasta disco e CPU.", "Claude", true, PcFraco.PrecisaSysMain(an) ? "com menos de 16 GB de RAM ele fica: é o SysMain que liga a compressão de memória, e sem ela o jogo engasga no disco" : an.Incerto.Contains("discoSsd") ? "não deu para confirmar se o disco é SSD" : an.DiscoSsd ? null : "em HD o SysMain ajuda", Otim.SysMain, null, SIS);
             Add("indexacao", "Sem indexação de busca", "Libera disco e CPU. A busca de arquivos do Windows fica mais lenta.", "Claude", true, null,
                 id => Core.SetServico(id, "WSearch", 4), an.Fraco, SIS);
             Add("defender", "Defender leve nas varreduras", "A varredura agendada do Windows Defender passa a rodar com o processador em prioridade baixa: se ela começar no meio do jogo, o jogo vem primeiro. A proteção em tempo real não muda.", "Claude", false, null,
@@ -266,6 +266,9 @@ namespace REIOtimizador
             Add("trim", "SSD com TRIM ligado", "Liga o TRIM quando ele foi desligado: sem ele o SSD fica mais lento com o tempo e se desgasta mais.", "Claude", false,
                 !an.DiscoSsd ? "sem SSD neste PC" : !(trim is int && (int)trim != 0) ? "o TRIM já está ligado" : null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\FileSystem", "DisableDeleteNotification", "DWord", "0", false), null, SIS);
+            var freios = PcFraco.Freios(an);
+            Add("freios", "Soltar o freio do PC", "Desfaz ajustes que outros otimizadores e dicas da internet deixaram e que seguram o PC. Achado aqui: " + string.Join("; ", freios) + ".", "Claude", true,
+                freios.Count == 0 ? "nenhum ajuste ruim de outro otimizador neste PC (núcleos e RAM limitados no boot, compressão de memória, Prefetch, desfragmentação)" : null, id => PcFraco.Soltar(id, an), null, SIS);
             Add("ultimoacesso", "Sem registrar último acesso", "O disco para de gravar a data de cada arquivo lido: menos escrita, mais rápido em HD.", "Claude", true,
                 ultimoDesligado ? "já está desligado neste PC" : null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\FileSystem", "NtfsDisableLastAccessUpdate", "DWord", "2147483649", true), null, SIS);
@@ -425,6 +428,10 @@ namespace REIOtimizador
             Add("limpdrivers", "Instaladores de driver antigos", "Apaga as pastas C:\\NVIDIA e C:\\AMD, onde os instaladores de driver se extraem e ficam esquecidos (1 a 2 GB cada). O driver instalado não é tocado.", "Claude", false, null, Extras.LimparDrivers, null, LIMP);
             Add("limplogs", "Logs antigos do Windows", "Apaga os registros de manutenção e do Windows Update com mais de 7 dias (em alguns PCs passam de 1 GB). Os da última semana ficam.", "Claude", false, null, Extras.LimparLogs, null, LIMP);
 
+            // o que já está ligado sempre pode ser desligado, mesmo que o motivo de "não se aplica" tenha surgido depois de aplicar
+            // (ex.: monitor que já está na taxa máxima porque o app colocou)
+            if (Otim.Est != null && Otim.Est.Ativos != null)
+                foreach (var it in lista.Where(i => i.Motivo != null && Otim.Est.Ativos.Contains(i.Id))) it.Motivo = null;
             return lista;
         }
 
