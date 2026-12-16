@@ -2,8 +2,8 @@
 Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
 Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
-Versão 5.3: cada otimização tem um interruptor (igual ao do Windows 11):
-ligou, aplica na hora; desligou, volta só aquela. 116 otimizações e
+Versão 5.4: cada otimização tem um interruptor (igual ao do Windows 11):
+ligou, aplica na hora; desligou, volta só aquela. 117 otimizações e
 12 limpezas em 8 categorias no menu da esquerda: Energia & CPU,
 GPU & Jogos, Rede, Periféricos (mouse, teclado, áudio, USB), Interface, Sistema,
 Privacidade e Limpeza.
@@ -16,15 +16,18 @@ Novidades da 5.4:
   jogo, volta sozinho. Testado com um driver simulado, não num Wi-Fi de verdade.
 - "Jogos conhecidos turbinados" foi para 45 jogos e pega o Apex, o Rainbow Six e
   o Call of Duty de hoje, que tinham trocado de nome de executável.
+- PUBG, Marvel Rivals, Tarkov e Call of Duty (de 2019 para cá): o app só
+  lê a config e diz o que mudar no menu do jogo. As regras deles proíbem programa mexendo nos
+  arquivos. Até a 5.3 o app mexia no PUBG e no Marvel Rivals: se você ligou
+  "Configs leves", "FPS destravado" ou "Jogos Unreal mais leves", desligue
+  e ligue de novo, que o arquivo desses dois volta como era.
 - "Configs leves" agora pega o Red Dead Redemption 2, o Euro Truck 2, o
-  American Truck, o EA FC, o Forza Horizon 6, o War Thunder, o Dota 2 e o Rainbow Six. "FPS destravado" agora
-  pega Red Dead 2, The Witcher 3, Black Ops 3, EA FC, Forza 6 e War Thunder. O ganho ainda não foi medido.
-- Valheim, Rust e Cyberpunk 2077 também entraram nas duas.
-- PUBG, Marvel Rivals, Tarkov e Call of Duty: o app só lê e diz o que mudar no menu do
-  jogo. As regras deles proíbem programa mexendo nos arquivos. Até a 5.3
-  ele mexia no PUBG e no Marvel Rivals: se você ligou, desligue que
-  volta como era. No Cyberpunk o
-  Ray Tracing é desligado; textura e DLSS/FSR ficam como você deixou.
+  American Truck, o EA FC, o Forza Horizon 6, o War Thunder, o Dota 2, o
+  Rainbow Six, o Valheim, o Rust e o Cyberpunk 2077. No Cyberpunk o Ray
+  Tracing é desligado; textura e DLSS/FSR ficam como você deixou.
+- "FPS destravado" agora pega Red Dead 2, The Witcher 3, Black Ops 3, EA FC,
+  Forza Horizon 6, War Thunder, Valheim, Rust e Cyberpunk 2077. O Dead by
+  Daylight vai a 120, o máximo dele. O ganho de FPS ainda não foi medido.
 - San Andreas online: o SA-MP vem preso em 50 FPS de fábrica e agora vai a
   90, o máximo que ele aceita. O MTA perde o V-Sync que vem ligado.
 - A tela Início avisa se a NVIDIA está gravando o jogo sem parar, se o
@@ -199,7 +202,7 @@ Novidades da 4.7:
   rápido sem perder qualidade). RTX 20/30 ficam no preset K, que não
   pesa nelas.
 - Configs de desempenho dentro dos jogos: Fortnite (modo Desempenho),
-  Apex, Minecraft, GTA V, Rocket League, Marvel Rivals e Deadlock. Só
+  Apex, Minecraft, GTA V, Rocket League e Deadlock. Só
   com o jogo fechado, só no arquivo de opções do próprio jogo, e o
   original fica guardado. Valorant, LoL, CoD, Overwatch e PUBG ficam
   de fora de propósito (sincronizam com a conta ou têm anti-cheat que
