@@ -2,6 +2,16 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
+## Versão 5.3
+
+- **GTA V e FiveM: perfil de FPS** (novo): ajusta os gráficos do Legacy, do Enhanced e do FiveM em três níveis, conforme o PC. Só baixa o que pesa; o original fica guardado.
+- **FiveM: citizen leve** (novo, opcional, para PC fraco): gerada na hora a partir dos arquivos originais, conferidos por SHA-256, só diminuindo números. Menos grama e entulho, sombra mais curta, sem raios de luz. A citizen de antes volta ao desligar. Servidor com modo puro ignora a pasta. Ainda não medida dentro do FiveM.
+- **Minecraft turbinado** (novo): um perfil a mais no launcher oficial com Fabric, Sodium e outros mods de desempenho, conferidos por SHA-512. Minecraft 1.21.11, mesma cena, 4 núcleos: +77% de FPS e +81% de 1% low com o processador no limite (2 rodadas); +33% e +30% com a placa presa em 600 MHz (3 rodadas).
+- **Radeon: perfil de FPS** (novo): pela API oficial da AMD (ADLX), desliga Chill, limite de FPS, V-Sync e suavização forçados e, em PC fraco, limita a tesselação a 8x. Cada opção é relida do driver e volta ao desligar. Testado com um driver simulado; ainda não numa Radeon de verdade.
+- **FPS destravado** também em Rainbow Six Siege, Dota 2, Euro/American Truck, FiveM e BlueStacks. No Valorant e no Overwatch o app só lê a config e avisa onde tirar o limite no menu do jogo.
+- **Limpezas novas**: componentes antigos do Windows, desfragmentação/TRIM e cache de servidores do FiveM.
+- **Serviços do Windows agrupados** (novo): menos processos em PC com até 12 GB de RAM.
+
 ## Versão 5.2.2
 
 Corrige a 5.2: religar o overclock logo depois de desligar não apaga o perfil; "Máximo" e "Só jogos" não baixam a imagem do CS2 em PC forte nem deixam o boot lento em PC com HD; desfazer "Configs leves" e "FPS destravado" juntos no Fortnite e no Marvel Rivals volta a config original; item de jogo não aparece ativado se nada mudou; launcher religado fica ligado; a placa volta ao valor de fábrica antes de desinstalar o Afterburner.
@@ -192,6 +202,9 @@ Fonte em C# 5 / .NET Framework 4.8 (já vem no Windows 10/11):
 | `Sensores.cs` | uso de CPU, RAM e GPU ao vivo |
 | `OcSeguro.cs` | confere, testa e vigia o overclock da placa |
 | `PcFraco.cs` | ajustes para PC fraco, "Hora do jogo" e jogos no HD |
+| `Radeon.cs` | opções do Radeon Software pela API da AMD (cabeçalhos em `tools/adlx`, licença MIT) |
+| `FiveM.cs` | citizen leve do FiveM e cache de servidores |
+| `Minecraft.cs` | perfil turbinado no launcher do Minecraft |
 | `ConfigJogos.cs` | arquivos de configuração dos jogos (leve e FPS destravado) |
 | `Saude.cs` | exame de saúde do PC pelos eventos do Windows |
 | `Auditoria.cs` | conferência real item por item (`--auditar`) |
