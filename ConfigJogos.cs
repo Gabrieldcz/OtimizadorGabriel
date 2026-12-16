@@ -484,6 +484,12 @@ namespace REIOtimizador
             foreach (var id in donas) { var j = DoArquivo(id, m.Alvo); if (j != null) para = j.Trocar(para); }
             string de = null; Encoding e2;
             if (File.Exists(marca)) de = Ler(marca, out e2);
+            else if (donas.Count == 0 && m.Alvo.IndexOf(@"\Marvel\", StringComparison.OrdinalIgnoreCase) >= 0) // ligada entre a 4.7 e a 5.1; o perfil saiu do app na 5.4
+            {
+                de = Ler(m.Antes, out e2);
+                foreach (var k in new[] { "sg.GlobalIlluminationQuality", "sg.ShadowQuality", "sg.ReflectionQuality", "sg.EffectsQuality", "sg.PostProcessQuality" }) de = Ini(de, k, "0");
+                de = Ini(de, "bUseVSync", "False");
+            }
             else if (donas.Count == 0) { var dona = DoArquivo(m.Item, m.Alvo); if (dona != null) de = dona.Trocar(Ler(m.Antes, out e2)); } // ligada numa versão antiga do app, que não deixava a marca
             if (de != null) { string agora = Ler(m.Alvo, out enc); s = Costurar(agora, de, PresetDaPessoa(agora, de, para)); }
             // quem trava a config do jogo como somente leitura também consegue desfazer; a trava volta depois
@@ -491,7 +497,7 @@ namespace REIOtimizador
             if (travado) File.SetAttributes(m.Alvo, atr & ~FileAttributes.ReadOnly);
             try { File.WriteAllText(m.Alvo, s ?? para, enc); }
             finally { if (travado) File.SetAttributes(m.Alvo, atr); }
-            if (donas.Count > 0) { File.WriteAllText(marca, para, enc); Core.Log("   " + m.Nome + ": voltou só a parte desta; continua valendo " + string.Join(" e ", donas)); return true; }
+            if (donas.Count > 0) { File.WriteAllText(marca, para, enc); var valem = donas.Where(x => DoArquivo(x, m.Alvo) != null).ToArray(); Core.Log("   " + m.Nome + (valem.Length > 0 ? ": voltou só a parte desta; continua valendo " + string.Join(" e ", valem) : ": voltou ao original")); return true; }
             foreach (var f in new[] { m.Antes, marca }) try { File.Delete(f); } catch { } // já usada: a próxima vez guarda uma nova
             return true;
         }
@@ -540,7 +546,7 @@ namespace REIOtimizador
             var dbd = Regex.Match(s, @"(?m)^FPSLimitMode=(\d+)[ \t]*\r?$");
             if (dbd.Success)
             {
-                int lim; if (int.TryParse(dbd.Groups[1].Value, out lim) && lim > 0 && lim < 120) s = Ini(Ini(s, "FPSLimitMode", "120"), "FrameRateLimit", "120.000000");
+                int lim; if (int.TryParse(dbd.Groups[1].Value, out lim) && lim > 0 && lim <= 120) s = Ini(Ini(s, "FPSLimitMode", "120"), "FrameRateLimit", "120.000000");
                 return Ini(s, "bUseVSync", "False");
             }
             s = Regex.Replace(s, @"(?im)^(FrameRateLimit)=(\d+(?:\.\d+)?)[ \t]*(?=\r?$)", m => double.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture) > 0 ? m.Groups[1].Value + "=0.000000" : m.Value);
@@ -653,7 +659,7 @@ namespace REIOtimizador
             int n = 1; try { n = int.Parse(File.ReadAllText(UnrealArq).Trim()); } catch { }
             return UnrealLeve(n);
         }
-        public static string SemUnreal() { return UnrealLeve(1).Count > 0 ? null : "não achei jogo feito na Unreal com config neste PC; abra o jogo uma vez e volte aqui"; }
+        public static string SemUnreal() { return UnrealLeve(1).Count > 0 ? null : "não achei jogo feito na Unreal que eu possa ajustar neste PC (PUBG, Marvel Rivals e Valorant ficam de fora); abra o jogo uma vez e volte aqui"; }
         public static void UnrealLeve(string id, Analise an)
         {
             int nivel = an.Fraco ? 1 : 2;
@@ -710,7 +716,8 @@ namespace REIOtimizador
             if (pubg != null)
             {
                 var l = new List<string>(); string tipo = Solto(pubg, "InGameFrameRateLimitType");
-                if (tipo != "" && tipo != "Unlimited") l.Add("deixe o limite de FPS na partida em Ilimitado");
+                double teto; bool alto = tipo == "Customizable" && double.TryParse(Solto(pubg, "InGameCustomFrameRateLimit"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out teto) && teto >= 240;
+                if (tipo != "" && tipo != "Unlimited" && !alto) l.Add("deixe o limite de FPS na partida em Ilimitado");
                 if (Solto(pubg, "bUseVSync").Equals("True", StringComparison.OrdinalIgnoreCase)) l.Add("desligue o V-Sync");
                 if (l.Count > 0) r.Add("PUBG: para FPS máximo, nos gráficos do jogo, " + string.Join("; ", l) + ". O app não muda esse arquivo porque as regras da PUBG não deixam.");
             }
@@ -721,7 +728,7 @@ namespace REIOtimizador
                 if (Solto(rivals, "bUseVSync").Equals("True", StringComparison.OrdinalIgnoreCase)) l.Add("desligue o V-Sync");
                 var alto = new[] { "GlobalIllumination iluminação_global", "Shadow sombras", "Reflection reflexos", "Effects efeitos", "PostProcess pós-processamento" }.Select(x => x.Split(' '))
                     .Where(x => int.TryParse(Solto(rivals, "sg." + x[0] + "Quality"), out q) && q > (fraco ? 0 : 1)).Select(x => x[1].Replace('_', ' ')).ToArray();
-                if (alto.Length > 0) l.Add((fraco ? "deixe no mínimo: " : "deixe no baixo: ") + string.Join(", ", alto));
+                if (alto.Length > 0) l.Add((fraco ? "deixe no mínimo: " : "baixe um pouco: ") + string.Join(", ", alto));
                 if (l.Count > 0) r.Add("Marvel Rivals: para FPS máximo, nos gráficos do jogo, " + string.Join("; ", l) + ". O app não muda esse arquivo porque as regras da NetEase não deixam.");
             }
             return r;
@@ -785,7 +792,7 @@ namespace REIOtimizador
         {
             var abertos = new List<string>(); var travados = new List<string>();
             int feitos = id == "configjogos" || id == "fpslivre" ? Valheim(id, an, abertos) : 0, iguais = 0;
-            string falhou = null; // um arquivo preso ou bloqueado não pode impedir os outros jogos
+            bool segura = false; string falhou = null; // um arquivo preso ou bloqueado não pode impedir os outros jogos
             foreach (var j in jogos)
             {
                 List<string> arquivos; try { arquivos = j.Arquivos().Where(File.Exists).ToList(); } catch (Exception e) { Core.Log("   " + j.Nome + ": não deu para procurar a config (" + e.Message + "); pulado"); continue; }
@@ -802,7 +809,7 @@ namespace REIOtimizador
                     {
                         Core.Log("   = " + j.Nome + ": nada para mudar (já está leve, ou o jogo está num preset pronto do menu)"); iguais++;
                         // quem deixou assim foi outra otimização do app: esta também passa a segurar o arquivo, senão desligar a outra levaria junto o que esta garante
-                        if (ja != null && File.Exists(ja.Antes ?? "") && j.Trocar(Ler(ja.Antes, out enc)) != Ler(ja.Antes, out enc)) Core.Registrar(new Mudanca { Item = id, Tipo = "arquivo", Alvo = ja.Alvo, Nome = ja.Nome, Antes = ja.Antes, Existia = true });
+                        if (ja != null && File.Exists(ja.Antes ?? "") && j.Trocar(Ler(ja.Antes, out enc)) != Ler(ja.Antes, out enc)) { Core.Registrar(new Mudanca { Item = id, Tipo = "arquivo", Alvo = ja.Alvo, Nome = ja.Nome, Antes = ja.Antes, Existia = true }); segura = true; }
                         continue;
                     }
                     // abre para escrita antes de anotar qualquer coisa: pasta protegida pelo Windows ou arquivo em uso param aqui, sem deixar rastro
@@ -826,8 +833,9 @@ namespace REIOtimizador
                 }
                 catch (Exception e) { Core.Log("   aviso: " + j.Nome + ": não deu para mudar (" + e.Message + "); segui para o próximo"); falhou = j.Nome + ": " + e.Message; }
             }
-            if (feitos > 0 && id == "configjogos" && !Core.Simular) try { Directory.CreateDirectory(Path.GetDirectoryName(ConfigArq)); File.WriteAllText(ConfigArq, an.Fraco ? "fraco" : "normal"); } catch { }
-            if (feitos == 0 && falhou != null) throw new Exception("nada foi mudado: " + falhou);
+            if ((feitos > 0 || segura) && id == "configjogos" && !Core.Simular) try { Directory.CreateDirectory(Path.GetDirectoryName(ConfigArq)); File.WriteAllText(ConfigArq, an.Fraco ? "fraco" : "normal"); } catch { }
+            // item que já vale em outros jogos não vira erro por causa de um arquivo que sempre falha; o aviso fica no registro
+            if (feitos == 0 && falhou != null && !Core.Backup.Any(m => m.Item == id || (m.Tambem != null && m.Tambem.Contains(id)))) throw new Exception("nada foi mudado: " + falhou);
             // não mudou nada porque o jogo está aberto ou o arquivo está travado: não pode aparecer como ativada
             if (feitos == 0 && abertos.Count > 0) throw new Exception("nada foi mudado: feche " + string.Join(", ", abertos.Distinct()) + " e ligue de novo");
             if (feitos == 0 && iguais == 0 && travados.Count > 0) throw new Exception("nada foi mudado: a config de " + string.Join(", ", travados.Distinct()) + " está como somente leitura");
