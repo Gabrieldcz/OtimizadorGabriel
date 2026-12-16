@@ -2,6 +2,12 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
+## Versão 5.8.1
+
+- **FiveM: citizen massinha** (opcional, para PC fraco; era "citizen leve"): luz chapada e imagem limpa, noite um pouco mais clara, quase sem grama e entulho, sem chuva caindo, brilho nem reflexo na água, render mais curto, carros e pessoas simples mais cedo. Os valores ficam dentro do que o próprio jogo usa em algum clima ou interior.
+- **GTA V Legacy e FiveM em PC fraco**: o perfil de FPS agora vai ao mínimo, com sombra desligada, textura lisa, menos carros e pessoas e distância curta. O Enhanced e os PCs médios e fortes continuam como antes.
+- Já tinha ligado na 5.8? Desligue e ligue de novo os dois cartões. O FPS destas mudanças ainda não foi medido.
+
 ## Versão 5.8
 
 - **Remover bloatware** (antes "Apps do Windows"): o app conhecia 39 itens da Loja e agora conhece mais de 120, incluindo apps da HP, Dell, Lenovo, Acer, ASUS, MSI e Samsung. Também mostra componentes antigos do Windows (Gravador de Passos, WordPad, Fax...) e programas que vêm de fábrica ou entram com outros instaladores (McAfee, Norton, WildTangent, Web Companion...). Só aparece o que está no PC.
@@ -58,7 +64,7 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 ## Versão 5.3
 
 - **GTA V e FiveM: perfil de FPS** (novo): ajusta os gráficos do Legacy, do Enhanced e do FiveM em três níveis, conforme o PC. Só baixa o que pesa; o original fica guardado.
-- **FiveM: citizen leve** (novo, opcional, para PC fraco): gerada na hora a partir dos arquivos originais, conferidos por SHA-256, só diminuindo números. Menos grama e entulho, sombra mais curta, sem raios de luz. A citizen de antes volta ao desligar. Servidor com modo puro ignora a pasta. Ainda não medida dentro do FiveM.
+- **FiveM: citizen leve** (hoje "massinha"; novo, opcional, para PC fraco): gerada na hora a partir dos arquivos originais, conferidos por SHA-256, só diminuindo números. Menos grama e entulho, sombra mais curta, sem raios de luz. A citizen de antes volta ao desligar. Servidor com modo puro ignora a pasta. Ainda não medida dentro do FiveM.
 - **Minecraft turbinado** (novo): um perfil a mais no launcher oficial com Fabric, Sodium e outros mods de desempenho, conferidos por SHA-512. Minecraft 1.21.11, mesma cena, 4 núcleos: +77% de FPS e +81% de 1% low com o processador no limite (2 rodadas); +33% e +30% com a placa presa em 600 MHz (3 rodadas).
 - **Radeon: perfil de FPS** (novo): pela API oficial da AMD (ADLX), desliga Chill, limite de FPS, V-Sync e suavização forçados e, em PC fraco, limita a tesselação a 8x. Cada opção é relida do driver e volta ao desligar. Testado com um driver simulado; ainda não numa Radeon de verdade.
 - **Jogos menores no disco** (novo, opcional): para HD ou SSD quase cheio. Compactação transparente do Windows só nos arquivos que encolhem: 16,0 → 12,6 GB no Sons Of The Forest, 2,2 GB a menos no PEAK. Conteúdo conferido por SHA-256 e desfazer exato. Ainda não testado num HD de verdade.
@@ -266,7 +272,7 @@ Fonte em C# 5 / .NET Framework 4.8 (já vem no Windows 10/11):
 | `Pesados.cs` | consumo médio de cada programa, para mostrar o que pesa por trás do jogo |
 | `Compactar.cs` | compactação transparente dos jogos, arquivo por arquivo, com lista para desfazer |
 | `Radeon.cs` | opções do Radeon Software pela API da AMD (cabeçalhos em `tools/adlx`, licença MIT) |
-| `FiveM.cs` | citizen leve do FiveM e cache de servidores |
+| `FiveM.cs` | citizen massinha do FiveM e cache de servidores |
 | `Minecraft.cs` | perfil turbinado no launcher do Minecraft |
 | `ConfigJogos.cs` | arquivos de configuração dos jogos (leve e FPS destravado) |
 | `Saude.cs` | exame de saúde do PC pelos eventos do Windows |
