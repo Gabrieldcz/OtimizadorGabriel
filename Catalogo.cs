@@ -135,6 +135,7 @@ namespace REIOtimizador
             Add("configjogos", "Configs leves nos jogos", "Fortnite (modo Desempenho), Apex, Minecraft, GTA V, Rocket League, Marvel Rivals e Deadlock: tira o que mais pesa e quase não se vê (sombras pesadas, desfoque, V-Sync). O original de cada jogo fica guardado.", "Claude", false, null,
                 id => ConfigJogos.Aplicar(id, an), null, GPU);
             Add("cs2cfg", "CS2: config competitiva", "Aplica o autoexec competitivo do Gabriel (o original fica guardado).", "Gabriel", false, Otim.TemCS2() ? null : "CS2 não está instalado", Otim.ConfigCS2, null, GPU);
+            Add("cs2leve", "CS2: imagem leve", "Sombras, texturas e efeitos no baixo e o suavizador CMAA2 no lugar do MSAA. Numa placa fraca simulada em 1080p: +42% de FPS e +33% de 1% low contra o médio. Não muda resolução nem tela cheia, e a sua imagem de antes fica guardada.", "Claude", false, Otim.TemCS2() ? null : "CS2 não está instalado", id => ConfigJogos.Cs2Leve(id, an), an.Fraco, GPU);
             Add("jogo", "Otimizar um jogo específico", "Escolha o .exe: prioridade alta, fora do núcleo da GPU, QoS de rede e pausa do HWiNFO.", "Claude", false, null, Otim.Jogo, null, GPU);
 
             // ---- Rede ----
@@ -448,7 +449,7 @@ namespace REIOtimizador
         // nvidiamax: no CS2 deixou o 0,1% low 9% pior; gsync: limita o FPS 3 abaixo da taxa do monitor de propósito;
         // nvidiadlss: o modelo transformer é mais pesado que o antigo, então no mesmo modo de DLSS o FPS cai;
         // fullscreen: troca o modo de tela de todos os jogos sem ganho medido; memoria: tira a compressão de memória sem ganho medido
-        static readonly HashSet<string> ARRISCADOS = new HashSet<string> { "nvidiamax", "gsync", "nvidiadlss", "fullscreen", "memoria" };
+        static readonly HashSet<string> ARRISCADOS = new HashSet<string> { "nvidiamax", "gsync", "nvidiadlss", "fullscreen", "memoria", "freiofundo" };
         public static bool Arriscado(string id) { return ARRISCADOS.Contains(id); }
     }
 }

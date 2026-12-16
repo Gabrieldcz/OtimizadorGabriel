@@ -73,10 +73,23 @@ namespace REIOtimizador
             };
         }
 
-        public static void Aplicar(string id, Analise an)
+        // CS2: só a imagem; resolução, tela cheia, V-Sync e Reflex ficam como a pessoa deixou.
+        // Medido em 16/12/2026 com a placa presa em 600 MHz, 1080p, 3 rodadas: médio 193 FPS, leve 268, leve com CMAA2 273 (1% low de 90 para 119). O FSR não se separou do ruído: fica fora.
+        static readonly string[][] CS2 = { new[] { "shaderquality", "0" }, new[] { "r_texturefilteringquality", "1" }, new[] { "msaa_samples", "0" }, new[] { "r_csgo_cmaa_enable", "1" },
+            new[] { "videocfg_shadow_quality", "0" }, new[] { "videocfg_texture_detail", "0" }, new[] { "videocfg_particle_detail", "0" }, new[] { "videocfg_ao_detail", "0" }, new[] { "videocfg_hdr_detail", "3" } };
+        static List<Jogo> Cs2(Analise an)
+        {
+            return new List<Jogo> { new Jogo { Nome = "CS2", Processos = new[] { "cs2" },
+                Arquivos = () => { string u = Path.Combine((an.SteamPath ?? "").Replace('/', '\\'), "userdata"); return string.IsNullOrEmpty(an.SteamPath) || !Directory.Exists(u) ? new string[0] : Directory.GetDirectories(u).Select(d => Path.Combine(d, @"730\local\cfg\cs2_video.txt")).ToArray(); },
+                Trocar = s => { foreach (var k in CS2) s = Kv(s, "setting." + k[0], k[1]); return s; } } };
+        }
+        public static void Cs2Leve(string id, Analise an) { Aplicar(id, an, Cs2(an)); }
+
+        public static void Aplicar(string id, Analise an) { Aplicar(id, an, Lista(an)); }
+        static void Aplicar(string id, Analise an, List<Jogo> jogos)
         {
             int feitos = 0;
-            foreach (var j in Lista(an))
+            foreach (var j in jogos)
                 foreach (var f in j.Arquivos().Where(File.Exists))
                 {
                     if (j.Processos.Any(p => Process.GetProcessesByName(p).Length > 0)) { Core.Log("   " + j.Nome + " está aberto: feche o jogo e ative de novo (ele regrava o arquivo ao sair)"); continue; }
@@ -93,6 +106,7 @@ namespace REIOtimizador
                     Core.Log("   " + j.Nome + ": config de desempenho aplicada (original guardado)"); feitos++;
                 }
             if (feitos == 0) Core.Log("   nenhum dos jogos suportados tem config para mudar neste PC (o arquivo aparece depois de abrir o jogo uma vez)");
+            if (id != "configjogos") return;
             // aviso: mods no GTA V (ASI, scripts) dão ban no GTA Online
             foreach (var p in Jogos.Pastas(an).Where(p => Regex.IsMatch(Path.GetFileName(p), "(?i)^Grand Theft Auto V")))
                 if (File.Exists(Path.Combine(p, "dinput8.dll")) || Directory.GetFiles(p, "*.asi").Length > 0)
