@@ -188,7 +188,7 @@ namespace REIOtimizador
                     }
                 }
                 if (tem) { Por(alvo, File.ReadAllBytes(bk)); if (p.Value.Travado) File.SetAttributes(alvo, File.GetAttributes(alvo) | FileAttributes.ReadOnly); }
-                else { Destravar(alvo); File.Delete(alvo); }
+                else if (File.Exists(alvo)) { Destravar(alvo); File.Delete(alvo); }
             }
             foreach (var p in new[] { "timecycle", "materials" }) { string d = Path.Combine(dados, p); if (Directory.Exists(d) && !Directory.EnumerateFileSystemEntries(d).Any()) Directory.Delete(d); }
             if (sobrou) Core.Log("   os arquivos da sua citizen de antes continuam guardados em " + m.Antes);
