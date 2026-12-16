@@ -31,9 +31,10 @@ Novidades da 5.4:
   o Call of Duty de hoje, que tinham trocado de nome de executável.
 - PUBG, Marvel Rivals, Tarkov e Call of Duty (de 2019 para cá): o app só
   lê a config e diz o que mudar no menu do jogo. As regras deles proíbem
-  programa mexendo nos arquivos. Até a 5.3 o app mexia no PUBG e no Marvel Rivals: se você ligou
-  "Configs leves", "FPS destravado" ou "Jogos Unreal mais leves", desligue
-  e ligue de novo, que o arquivo desses dois volta como era.
+  programa mexendo nos arquivos. Até a 5.3 o app mexia no PUBG e no Marvel
+  Rivals: se você ligou "Configs leves", "FPS destravado" ou "Jogos Unreal
+  mais leves", desligue e ligue de novo, que o arquivo desses dois volta
+  como era.
 - "Configs leves" agora pega o Red Dead Redemption 2, o Euro Truck 2, o
   American Truck, o EA FC, o Forza Horizon 6, o War Thunder, o Dota 2, o
   Rainbow Six, o Valheim, o Rust e o Cyberpunk 2077. No Cyberpunk o Ray
