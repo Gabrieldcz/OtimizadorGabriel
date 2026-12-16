@@ -33,6 +33,7 @@ namespace REIOtimizador
             if (r == 0 && cod != VER && File.GetAttributes(f) != atr) File.SetAttributes(f, atr); // o Windows marca o arquivo como "mexido"
             return r;
         }
+        const int NAO_COMPACTADO = 342;
         internal static bool Compactado(string f) { try { return Pedir(f, VER, null) == 0; } catch { return false; } }
         static long NoDisco(string f) { uint a, b = GetCompressedFileSizeW(f, out a); return ((long)a << 32) | b; }
 
@@ -55,8 +56,10 @@ namespace REIOtimizador
         // Riot fica de fora: o anti-cheat dela trabalha junto do sistema, e o app não mexe nos arquivos desses jogos
         static List<string> Alvos(Analise an)
         {
+            var riot = new HashSet<string>(Jogos.PastasRiot().Select(x => x.TrimEnd('\\')), StringComparer.OrdinalIgnoreCase);
             return Jogos.Pastas(an).Where(p =>
             {
+                if (riot.Contains(p.TrimEnd('\\'))) return false;
                 if (p.Length < 4 || p[1] != ':' || p.IndexOf("Riot Games", StringComparison.OrdinalIgnoreCase) >= 0) return false;
                 var d = Disco(p); if (d == null) return false;
                 return PcFraco.EhHd(p[0]) == true || d.AvailableFreeSpace < d.TotalSize * 0.15;
@@ -84,7 +87,21 @@ namespace REIOtimizador
                 total += Pasta(id, p); feitos++;
             }
             if (feitos == 0 && abertos.Count > 0) throw new Exception("nada foi mudado: feche " + string.Join(", ", abertos) + " e ligue de novo");
-            Core.Log("   espaço liberado: " + total.ToString("0.0") + " GB. Jogo que atualizar volta a crescer aos poucos; é só ligar de novo");
+            if (!Core.Backup.Any(m => m.Tipo == "compactado")) throw new Exception("os seus jogos já vêm compactados de fábrica: não há espaço para ganhar");
+            Core.Log("   espaço liberado: " + total.ToString("0.0") + " GB. Jogo que atualizar volta a crescer aos poucos; para compactar de novo, desligue e ligue");
+        }
+
+        // sem seguir atalhos de pasta (junções, muito usadas por mods) e sem desistir do jogo por causa de uma pasta sem permissão
+        static IEnumerable<string> Arquivos(string pasta)
+        {
+            string[] fs = new string[0], ds = new string[0];
+            try { fs = Directory.GetFiles(pasta); ds = Directory.GetDirectories(pasta); } catch (Exception e) { Core.Log("   " + pasta + ": " + e.Message); }
+            foreach (var f in fs) yield return f;
+            foreach (var d in ds)
+            {
+                bool atalho = true; try { atalho = (File.GetAttributes(d) & FileAttributes.ReparsePoint) != 0; } catch { }
+                if (!atalho) foreach (var f in Arquivos(d)) yield return f;
+            }
         }
 
         internal static double Pasta(string id, string pasta)
@@ -92,9 +109,8 @@ namespace REIOtimizador
             string ind = Indice(pasta); long antes = 0, depois = 0; int n = 0; bool anotado = false; var t = Stopwatch.StartNew();
             Directory.CreateDirectory(Path.GetDirectoryName(ind));
             var ja = new HashSet<string>(File.Exists(ind) ? File.ReadAllLines(ind, Encoding.UTF8) : new string[0], StringComparer.OrdinalIgnoreCase);
-            string[] arquivos; try { arquivos = Directory.GetFiles(pasta, "*", SearchOption.AllDirectories); } catch (Exception e) { Core.Log("   " + pasta + ": " + e.Message); return 0; }
             Core.Log("   " + Path.GetFileName(pasta) + ": procurando o que encolhe…");
-            foreach (var f in arquivos)
+            foreach (var f in Arquivos(pasta).ToList())
                 try
                 {
                     var fi = new FileInfo(f);
@@ -119,16 +135,21 @@ namespace REIOtimizador
         public static bool Desfazer(Mudanca m)
         {
             if (string.IsNullOrEmpty(m.Antes) || !File.Exists(m.Antes)) { Core.Log("   " + m.Nome + ": a lista do que foi compactado não existe mais; o jogo continua funcionando normal"); return true; }
+            if (Disco(m.Alvo) == null) { Core.Log("   " + m.Nome + ": o disco " + m.Alvo.Substring(0, 2) + " não está ligado agora; conecte e tente de novo"); return false; }
             if (!Directory.Exists(m.Alvo)) { Core.Log("   " + m.Nome + " não está mais neste PC; nada para voltar"); try { File.Delete(m.Antes); } catch { } return true; }
             if (EmUso(m.Alvo)) { Core.Log("   " + m.Nome + " está aberto: feche o jogo e tente de novo"); return false; }
-            int falhas = 0;
-            foreach (var rel in File.ReadAllLines(m.Antes, Encoding.UTF8).Where(x => x.Length > 0))
+            int falhas = 0; var lista = File.ReadAllLines(m.Antes, Encoding.UTF8).Where(x => x.Length > 0).ToList();
+            // voltar ao tamanho normal ocupa o espaço que tinha sido liberado: confere antes, para não encher o disco no meio
+            long precisa = lista.Select(x => Path.Combine(m.Alvo, x)).Where(x => File.Exists(x) && Compactado(x)).Sum(x => Math.Max(0, new FileInfo(x).Length - NoDisco(x))), livre = Disco(m.Alvo).AvailableFreeSpace;
+            if (precisa > 0 && livre < precisa + (1L << 30)) { Core.Log("   " + m.Nome + ": voltar ao tamanho normal precisa de " + (precisa / 1e9 + 1).ToString("0.0") + " GB livres e o disco tem " + (livre / 1e9).ToString("0.0") + "; libere espaço e tente de novo"); return false; }
+            foreach (var rel in lista)
             {
                 string f = Path.Combine(m.Alvo, rel);
                 try
                 {
-                    if (!File.Exists(f) || !Compactado(f)) continue; // apagado ou trocado por uma atualização do jogo
-                    int erro = Pedir(f, TIRAR, null);
+                    if (!File.Exists(f)) continue; // apagado por uma atualização do jogo
+                    int erro = Pedir(f, VER, null); if (erro == NAO_COMPACTADO) continue; // regravado pela atualização
+                    if (erro == 0) erro = Pedir(f, TIRAR, null); // arquivo em uso lança exceção e conta como falha: a lista fica guardada
                     if (erro == SEM_ESPACO) { Core.Log("   falta espaço no disco para voltar ao tamanho normal: libere espaço e tente de novo"); return false; }
                     if (erro != 0) { falhas++; Core.Log("   " + rel + ": erro " + erro); }
                 }

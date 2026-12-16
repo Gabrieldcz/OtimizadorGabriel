@@ -42,6 +42,19 @@ namespace REIOtimizador
                         try { var d = js.Deserialize<Dictionary<string, object>>(File.ReadAllText(f)); object p; if (d.TryGetValue("InstallLocation", out p) && p != null) r.Add(p.ToString()); } catch { }
             }
             catch (Exception e) { Core.Log("   aviso: Epic: " + e.Message); }
+            r.AddRange(PastasRiot());
+            // GTA V e Red Dead comprados direto na Rockstar
+            foreach (var k in new[] { "Grand Theft Auto V", "GTAV Enhanced", "Red Dead Redemption 2" })
+            {
+                string tipo, v;
+                if (Core.RegGet("HKLM", @"SOFTWARE\WOW6432Node\Rockstar Games\" + k, "InstallFolder", out tipo, out v) && !string.IsNullOrEmpty(v)) r.Add(v.TrimEnd('\\'));
+            }
+            return r.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        public static List<string> PastasRiot()
+        {
+            var r = new List<string>();
             try
             {
                 string riot = @"C:\ProgramData\Riot Games\Metadata";
@@ -53,13 +66,7 @@ namespace REIOtimizador
                     }
             }
             catch (Exception e) { Core.Log("   aviso: Riot: " + e.Message); }
-            // GTA V e Red Dead comprados direto na Rockstar
-            foreach (var k in new[] { "Grand Theft Auto V", "GTAV Enhanced", "Red Dead Redemption 2" })
-            {
-                string tipo, v;
-                if (Core.RegGet("HKLM", @"SOFTWARE\WOW6432Node\Rockstar Games\" + k, "InstallFolder", out tipo, out v) && !string.IsNullOrEmpty(v)) r.Add(v.TrimEnd('\\'));
-            }
-            return r.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            return r;
         }
 
         // jogos que não moram na pasta de uma loja: FiveM, Roblox, o Java do launcher do Minecraft e o BlueStacks
