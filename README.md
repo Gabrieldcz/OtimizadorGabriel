@@ -2,7 +2,7 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
-## Próxima versão
+## Versão 5.5
 
 - **Cartões sem espaço vazio**: cada linha tem a própria altura, e cabem mais otimizações na tela. A busca (Ctrl+F) acha pelo nome do jogo.
 - **Aviso novo no Início**: o app lê as configs e diz quais jogos deste PC estão com V-Sync ou limite de FPS ligado. Só leitura.
@@ -11,6 +11,7 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 - **Project Zomboid** vem preso em 60 FPS e agora vai a 244, o máximo que ele aceita. A água e as poças ficam mais leves e, no PC fraco, também o vento e a sombra dos corpos.
 - **Assassin's Creed Odyssey e Valhalla** nas configs leves e no FPS destravado. **Far Cry 5** e **Black Flag Resynced** só no FPS destravado.
 - **Jogos conhecidos turbinados**: de 45 para 104 jogos. Se já estava ligado, desligue e ligue de novo para pegar os novos.
+- **Desfazer mais certeiro** quando a pessoa ou o jogo mexe no arquivo depois.
 - A simulação e a auditoria não fecham mais o MSI Afterburner.
 
 ## Versão 5.4

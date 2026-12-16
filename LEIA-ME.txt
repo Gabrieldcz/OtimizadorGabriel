@@ -2,13 +2,26 @@
 Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
 Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
-Versão 5.4: cada otimização tem um interruptor (igual ao do Windows 11):
+Versão 5.5: cada otimização tem um interruptor (igual ao do Windows 11):
 ligou, aplica na hora; desligou, volta só aquela. 117 otimizações e
 12 limpezas em 8 categorias no menu da esquerda: Energia & CPU,
 GPU & Jogos, Rede, Periféricos (mouse, teclado, áudio, USB), Interface, Sistema,
 Privacidade e Limpeza.
 Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
 Máximo e Completa com teste (mede antes, aplica e mede depois).
+
+Novidades da 5.5:
+- Novo: a tela Início diz quais jogos deste PC estão com V-Sync ou limite de
+  FPS ligado. Só lê os arquivos, não muda nada.
+- "Configs leves" e "FPS destravado" agora pegam o Assetto Corsa, o Project
+  Zomboid (de 60 para até 244 FPS), o Assassin's Creed Odyssey e o Valhalla.
+- O Skyrim SE e o Fallout 4 entram só em "Configs leves": a trava de 60 FPS
+  deles fica, porque sem ela a física quebra. O Far Cry 5 e o Black Flag
+  Resynced entram só em "FPS destravado".
+- "Jogos conhecidos turbinados" foi de 45 para 104 jogos. Se já estava ligado,
+  desligue e ligue de novo para pegar os novos.
+- Os cartões ficaram menores e a busca (Ctrl+F) acha pelo nome do jogo.
+- O ganho de FPS nesses jogos ainda não foi medido.
 
 Novidades da 5.4:
 - Novo: "Wi-Fi sem picos no jogo". Com o jogo na tela, o Wi-Fi para de procurar
@@ -17,8 +30,8 @@ Novidades da 5.4:
 - "Jogos conhecidos turbinados" foi para 45 jogos e pega o Apex, o Rainbow Six e
   o Call of Duty de hoje, que tinham trocado de nome de executável.
 - PUBG, Marvel Rivals, Tarkov e Call of Duty (de 2019 para cá): o app só
-  lê a config e diz o que mudar no menu do jogo. As regras deles proíbem programa mexendo nos
-  arquivos. Até a 5.3 o app mexia no PUBG e no Marvel Rivals: se você ligou
+  lê a config e diz o que mudar no menu do jogo. As regras deles proíbem
+  programa mexendo nos arquivos. Até a 5.3 o app mexia no PUBG e no Marvel Rivals: se você ligou
   "Configs leves", "FPS destravado" ou "Jogos Unreal mais leves", desligue
   e ligue de novo, que o arquivo desses dois volta como era.
 - "Configs leves" agora pega o Red Dead Redemption 2, o Euro Truck 2, o
