@@ -943,10 +943,41 @@ namespace REIOtimizador
             }
             return 1;
         }
+        // Jogo instalado depois (ou que entrou no app numa versão nova) ainda sem a otimização que a pessoa já ligou.
+        // Arquivo que já passou pelo app fica de fora: se está diferente agora, foi escolha da pessoa.
+        static readonly string[] DE_JOGOS = { "configjogos", "fpslivre", "unrealleve" };
+        static List<Jogo> Novos(string id)
+        {
+            var r = new List<Jogo>();
+            foreach (var j in Da(id))
+                try
+                {
+                    Encoding e; var dela = j;
+                    var arq = j.Arquivos().Where(f => File.Exists(f) && (File.GetAttributes(f) & FileAttributes.ReadOnly) == 0
+                        && !Core.Backup.Any(m => m.Tipo == "arquivo" && string.Equals(m.Alvo, f, StringComparison.OrdinalIgnoreCase) && (m.Item == id || (m.Tambem != null && m.Tambem.Contains(id))))
+                        && TemLimite(Ler(f, out e), dela.Trocar(Ler(f, out e)))).ToList();
+                    if (arq.Count > 0) r.Add(new Jogo { Nome = j.Nome, Processos = j.Processos, Trocar = j.Trocar, Arquivos = () => arq });
+                }
+                catch { } // arquivo em uso ou estranho: fica para a próxima vez
+            return r;
+        }
+        public static List<string> NomesNovos(List<string> ativos) { return DE_JOGOS.Where(ativos.Contains).SelectMany(Novos).Select(j => j.Nome).Distinct().ToList(); }
+        static bool soNovos; // só os jogos da lista: o Valheim (registro) e o nível já gravado não entram
+        public static void AplicarNovos(List<string> ativos, Analise an)
+        {
+            foreach (var id in DE_JOGOS.Where(ativos.Contains).ToList())
+            {
+                var l = Novos(id); if (l.Count == 0) continue;
+                soNovos = true;
+                try { Aplicar(id, an, l); }
+                catch (Exception e) { Core.Log("   " + e.Message); } // jogo aberto, por exemplo: a faixa continua aparecendo
+                finally { soNovos = false; }
+            }
+        }
         static void Aplicar(string id, Analise an, List<Jogo> jogos)
         {
             var abertos = new List<string>(); var travados = new List<string>();
-            int feitos = id == "configjogos" || id == "fpslivre" ? Valheim(id, an, abertos) : 0, iguais = 0;
+            int feitos = !soNovos && (id == "configjogos" || id == "fpslivre") ? Valheim(id, an, abertos) : 0, iguais = 0;
             bool segura = false; string falhou = null; // um arquivo preso ou bloqueado não pode impedir os outros jogos
             foreach (var j in jogos)
             {
@@ -988,7 +1019,7 @@ namespace REIOtimizador
                 }
                 catch (Exception e) { Core.Log("   aviso: " + j.Nome + ": não deu para mudar (" + e.Message + "); segui para o próximo"); falhou = j.Nome + ": " + e.Message; }
             }
-            if ((feitos > 0 || segura) && id == "configjogos" && !Core.Simular) try { Directory.CreateDirectory(Path.GetDirectoryName(ConfigArq)); File.WriteAllText(ConfigArq, an.Fraco ? "fraco" : "normal"); } catch { }
+            if ((feitos > 0 || segura) && id == "configjogos" && !soNovos && !Core.Simular) try { Directory.CreateDirectory(Path.GetDirectoryName(ConfigArq)); File.WriteAllText(ConfigArq, an.Fraco ? "fraco" : "normal"); } catch { }
             // item que já vale em outros jogos não vira erro por causa de um arquivo que sempre falha; o aviso fica no registro
             if (feitos == 0 && falhou != null && !Core.Backup.Any(m => m.Item == id || (m.Tambem != null && m.Tambem.Contains(id)))) throw new Exception("nada foi mudado: " + falhou);
             // não mudou nada porque o jogo está aberto ou o arquivo está travado: não pode aparecer como ativada

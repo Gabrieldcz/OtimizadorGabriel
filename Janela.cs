@@ -23,7 +23,8 @@ namespace REIOtimizador
         readonly bool autoteste; // com --captura: liga e desfaz cada otimização pelo mesmo caminho dos botões
 
         // estrutura
-        Panel lateral, principal, cabecalho, faixa, rodape, corpo;
+        Panel lateral, principal, cabecalho, faixa, faixaNovos, rodape, corpo;
+        Label lblNovos; Botao btnNovos; string novidades;
         Label lblTitulo, lblSub, lblStatus, lblFaixa, lblVersao;
         BarraProgresso barra;
         Notificacao aviso;
@@ -195,7 +196,9 @@ namespace REIOtimizador
             rodape = new Panel { Dock = DockStyle.Bottom, Height = Tema.P(34), BackColor = Tema.Lateral };
             faixa = new Panel { Dock = DockStyle.Top, Height = Tema.P(48), BackColor = Tema.Fundo, Visible = false };
             cabecalho = new Panel { Dock = DockStyle.Top, Height = Tema.P(70), BackColor = Tema.Fundo };
-            principal.Controls.Add(corpo); principal.Controls.Add(rodape); principal.Controls.Add(faixa); principal.Controls.Add(cabecalho);
+            principal.Controls.Add(corpo); principal.Controls.Add(rodape); principal.Controls.Add(faixa);
+            faixaNovos = new Panel { Dock = DockStyle.Top, Height = Tema.P(48), BackColor = Tema.Fundo, Visible = false };
+            principal.Controls.Add(faixaNovos); principal.Controls.Add(cabecalho);
             aviso = new Notificacao(); principal.Controls.Add(aviso);
             principal.Resize += (s, e) => PosicionarAviso();
 
@@ -208,12 +211,24 @@ namespace REIOtimizador
             cabecalho.Resize += (s, e) => PosicionarCabecalho();
 
             // faixa: "só vale depois de reiniciar"
-            faixa.Paint += (s, e) =>
+            PaintEventHandler fundo = (s, e) =>
             {
-                var g = e.Graphics; g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                var r = new RectangleF(Tema.P(28), 2, faixa.Width - Tema.P(56), faixa.Height - Tema.P(8));
+                var onde = (Panel)s; var g = e.Graphics; g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                var r = new RectangleF(Tema.P(28), 2, onde.Width - Tema.P(56), onde.Height - Tema.P(8));
                 using (var p = Tema.Arredondado(r, Tema.P(6))) { using (var b = new SolidBrush(Color.FromArgb(52, 36, 20))) g.FillPath(b, p); using (var pen = new Pen(Tema.Accent2)) g.DrawPath(pen, p); }
             };
+            faixa.Paint += fundo; faixaNovos.Paint += fundo;
+            // faixa: jogo instalado depois, ou que o app passou a conhecer agora
+            lblNovos = Rotulo("", Tema.Corpo, Tema.Texto); lblNovos.BackColor = Color.FromArgb(52, 36, 20);
+            btnNovos = new Botao("Aplicar agora", EstiloBotao.Primario) { Size = new Size(Tema.P(140), Tema.P(28)) };
+            btnNovos.Click += (s, e) => Rodar("Aplicando nos jogos novos…", () => { Core.Log("> Jogos novos"); Otim.AplicarNovidades(an, itens); return Otim.Novidades() == null ? "Pronto: os jogos novos já estão com os ajustes." : "Parte não deu para aplicar. Feche os jogos e tente de novo; o motivo está em Backup e registro."; }, true);
+            faixaNovos.Controls.AddRange(new Control[] { lblNovos, btnNovos });
+            Action lugar = () =>
+            {
+                lblNovos.Location = new Point(Tema.P(44), (faixaNovos.Height - Tema.P(6) - lblNovos.Height) / 2 + 1);
+                btnNovos.Location = new Point(faixaNovos.Width - Tema.P(36) - btnNovos.Width, (faixaNovos.Height - Tema.P(6) - btnNovos.Height) / 2 + 2);
+            };
+            faixaNovos.Resize += (s, e) => lugar(); lblNovos.SizeChanged += (s, e) => lugar();
             lblFaixa = Rotulo("Algumas mudanças só passam a valer depois de reiniciar o PC.", Tema.Corpo, Tema.Texto);
             lblFaixa.BackColor = Color.FromArgb(52, 36, 20);
             btnReiniciar = new Botao("Reiniciar agora", EstiloBotao.Primario) { Size = new Size(Tema.P(140), Tema.P(28)), Icone = "" };
@@ -1123,6 +1138,7 @@ namespace REIOtimizador
                 if (!Core.Simular && est.Ativos.Contains("sysmain") && PcFraco.PrecisaSysMain(an) && Reverter.Item("sysmain") == 0)
                 { est.Ativos.Remove("sysmain"); Core.SalvarEstado(est); Core.Log("SysMain voltou ao original: com " + an.RamGB + " GB de RAM ele é necessário para a compressão de memória."); }
                 itens = Catalogo.Montar(an);
+                LerNovidades();
                 if (continuar) Core.Run("schtasks.exe", "/Delete /F /TN OtimizadorGabriel_Continuar", 10000); // some com a tarefa transitória
                 UI(() =>
                 {
@@ -1279,7 +1295,9 @@ namespace REIOtimizador
             LayoutInicio();
             cSit.Invalidate();
             faixa.Visible = est.ReinicioPendente;
-            foreach (var b in new Control[] { btnAcaoA, btnAcaoB, bRecomendado, bJogos, bMaximo, bCompleta, btnAntes, btnDepois, btnDesfazerTudo, btnPonto, btnReiniciar })
+            if (novidades != null) lblNovos.Text = novidades;
+            faixaNovos.Visible = novidades != null;
+            foreach (var b in new Control[] { btnAcaoA, btnAcaoB, bRecomendado, bJogos, bMaximo, bCompleta, btnAntes, btnDepois, btnDesfazerTudo, btnPonto, btnReiniciar, btnNovos })
                 b.Enabled = !ocupado && an != null;
             if (atual == "registro") AtualizarBackupInfo();
         }
@@ -1287,6 +1305,7 @@ namespace REIOtimizador
         // ============================================================ execução em segundo plano
         // roda uma tarefa fora da tela (a janela não trava); trabalho devolve a mensagem final
         void Rodar(string status, Func<string> trabalho, bool alteraPc) { Rodar(status, trabalho, alteraPc, false); }
+        void LerNovidades() { try { novidades = an == null || est == null ? null : Otim.Novidades(); } catch { novidades = null; } }
         void Rodar(string status, Func<string> trabalho, bool alteraPc, bool cancelavel)
         {
             if (ocupado) return;
@@ -1300,6 +1319,7 @@ namespace REIOtimizador
                 catch (Exception e) { Core.Log("ERRO: " + e); fim = "Erro: " + e.Message; }
                 finally
                 {
+                    LerNovidades();
                     if (Testes.Cancelado) fim = "Teste cancelado. Nada do que foi medido nesta rodada foi salvo.";
                     UI(() => { ocupado = false; btnCancelar.Visible = false; AtualizarTela(); Status(fim ?? "Pronto.", -2); Notificar(fim); });
                 }

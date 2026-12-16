@@ -1262,6 +1262,26 @@ $r -join ','", 30000).Trim();
         };
         // o FiveM usa um executável por versão do GTA que o servidor pede
         static IEnumerable<string[]> ExesFiveM() { return new[] { "", "b2060_", "b2189_", "b2372_", "b2545_", "b2612_", "b2699_", "b2802_", "b2944_", "b3095_", "b3258_", "b3323_", "b3407_", "b3570_", "b3751_", "b3788_", "b3889_" }.Select(b => new[] { "FiveM_" + b + "GTAProcess.exe", "FiveM" }); }
+        static bool FaltaConhecido()
+        {
+            string t, v;
+            return JOGOS.Any(g => !Core.RegGet("HKLM", @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\" + g[0] + @"\PerfOptions", "CpuPriorityClass", out t, out v));
+        }
+        // frase para a faixa do topo; null = tudo que está ligado já vale para todos os jogos
+        public static string Novidades()
+        {
+            var ativos = Est.Ativos.ToList(); var n = ConfigJogos.NomesNovos(ativos);
+            string q = n.Count == 0 ? null : n.Count == 1 ? n[0] : n.Count <= 3 ? string.Join(", ", n.Take(n.Count - 1)) + " e " + n.Last() : string.Join(", ", n.Take(2)) + " e mais " + (n.Count - 2);
+            if (q != null) return (n.Count == 1 ? "Jogo novo" : "Jogos novos") + " sem os ajustes que você já ligou: " + q + ".";
+            return ativos.Contains("jogosconhecidos") && FaltaConhecido() ? "\"Jogos conhecidos turbinados\" ganhou jogos novos nesta versão." : null;
+        }
+        public static void AplicarNovidades(Analise an, List<Item> itens)
+        {
+            ConfigJogos.AplicarNovos(Est.Ativos.ToList(), an);
+            var it = itens.FirstOrDefault(x => x.Id == "jogosconhecidos");
+            if (it != null && Est.Ativos.Contains(it.Id) && FaltaConhecido()) Ativar(it);
+            Core.SalvarEstado(Est);
+        }
         public static void JogosConhecidos(string id)
         {
             long aff = UsaAfinidade() ? (MascaraTotal() & ~(1L << Est.GpuIrqCpu)) : 0;
