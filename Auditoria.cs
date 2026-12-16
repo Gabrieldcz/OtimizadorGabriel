@@ -42,6 +42,7 @@ namespace REIOtimizador
             foreach (var it in Catalogo.Montar(Otim.An))
             {
                 if (it.Acao || it.Id == "jogo") continue;
+                if (it.Id == "horadojogo" && Foto(it.Id) == "atalho: True") { fora++; rel.AppendLine("--     " + it.Id.PadRight(18) + " já está ligado; não mexi no atalho"); continue; }
                 if (it.Motivo != null) { fora++; rel.AppendLine("--     " + it.Id.PadRight(18) + " não se aplica: " + it.Motivo); continue; }
                 try
                 {
