@@ -191,6 +191,7 @@ namespace REIOtimizador
         // fecha sem deixar ele regravar os .cfg por cima das nossas mudanças
         public static void Fechar()
         {
+            if (Core.Simular) return; // simulação e auditoria não fecham nada (fechavam, e ninguém reabria)
             foreach (var p in Process.GetProcessesByName("MSIAfterburner")) try { p.Kill(); p.WaitForExit(5000); } catch { }
         }
 
