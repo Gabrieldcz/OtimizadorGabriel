@@ -275,13 +275,17 @@ namespace REIOtimizador
                 while (n > 0 && "=:\" \t".IndexOf(a[i][n - 1]) < 0) n--;
                 string chave = a[i].Substring(0, n).TrimStart(); if (chave.Trim().Length < 3) continue;
                 var c = Enumerable.Range(0, bl.Count).Where(k => bl[k].TrimStart().StartsWith(chave, StringComparison.Ordinal)).ToList();
-                if (c.Count > 1) continue;
+                int iguais = c.Count;
+                if (iguais > 1 && i > 0) c = c.Where(k => k > 0 && bl[k - 1].Trim() == a[i - 1].Trim()).ToList(); // JSON do LoL: quem identifica o valor é a linha de cima
+                if (iguais > 0 ? c.Count != 1 : chave.StartsWith("\"value\"", StringComparison.Ordinal)) continue;
                 if (c.Count == 0) { bl.Insert(0, a[i]); ml.Insert(0, d[i]); mudou = true; } // chave nova do jogo: só importa a linha, não o lugar
                 else if (ml[c[0]].Trim() != a[i].Trim()) { // igual à marca = foi o próprio app que pôs, e o original já está guardado
                     bl[c[0]] = a[i]; ml[c[0]] = d[i]; mudou = true; }
             }
             if (!mudou) return;
-            File.WriteAllText(bk, string.Join("\n", bl), eb); File.WriteAllText(marca, string.Join("\n", ml), em);
+            // os dois ficam prontos ao lado e só então entram no lugar: queda de luz no meio não pode estragar a única cópia do original
+            File.WriteAllText(bk + ".tmp", string.Join("\n", bl), eb); File.WriteAllText(marca + ".tmp", string.Join("\n", ml), em);
+            File.Replace(bk + ".tmp", bk, null); File.Replace(marca + ".tmp", marca, null);
         }
         public static bool Refazer(Mudanca m)
         {
