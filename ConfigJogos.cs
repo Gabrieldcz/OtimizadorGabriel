@@ -90,6 +90,7 @@ namespace REIOtimizador
             l.Add(Cyberpunk(s => CyberpunkPerfil(s, fraco)));
             l.Add(Rust(an, s => RustPerfil(s, fraco)));
             l.Add(Assetto(s => AssettoPerfil(s, fraco)));
+            l.Add(Zomboid(s => ZomboidPerfil(s, fraco)));
             l.Add(new Jogo { Nome = "Skyrim Special Edition", Processos = new[] { "SkyrimSE", "SkyrimSELauncher" }, Trocar = s => SkyrimPerfil(s, fraco),
                 Arquivos = () => new[] { "Skyrim Special Edition", "Skyrim Special Edition GOG" }.Select(p => Path.Combine(Docs, @"My Games\" + p + @"\SkyrimPrefs.ini")) });
             l.Add(new Jogo { Nome = "Fallout 4", Processos = new[] { "Fallout4", "Fallout4Launcher" }, Trocar = s => FalloutPerfil(s, fraco), Arquivos = () => new[] { Path.Combine(Docs, @"My Games\Fallout4\Fallout4Prefs.ini") } });
@@ -303,6 +304,23 @@ namespace REIOtimizador
             return PorSecao(s, fraco, new[] { "VIDEO SHADOW_MAP_SIZE 1024 2048", "VIDEO AASAMPLES 2 4", "CUBEMAP FACES_PER_FRAME 1 2", "CUBEMAP SIZE 512 1024", "MIRROR SIZE 512 1024", "MIRROR HQ 0 0",
                 "EFFECTS SMOKE 2 4", "EFFECTS RENDER_SMOKE_IN_MIRROR 0 0", "EFFECTS MOTION_BLUR 0 0", "POST_PROCESS QUALITY 1 3", "POST_PROCESS GLARE 1 3", "POST_PROCESS DOF 0 0", "POST_PROCESS HEAT_SHIMMER 0 0", "POST_PROCESS RAYS_OF_GOD 0 1" });
         }
+        // Project Zomboid: água e poças vão de 0 (a mais pesada) a 2 (a mais leve), ao contrário dos outros jogos
+        internal static string ZomboidPerfil(string s, bool fraco)
+        {
+            int alvo = fraco ? 2 : 1;
+            s = Regex.Replace(s, @"(?m)^(water|puddles)=([0-2])(?=\r?$)", m => int.Parse(m.Groups[2].Value) < alvo ? m.Groups[1].Value + "=" + alvo : m.Value);
+            if (!fraco) return s;
+            s = Regex.Replace(s, @"(?m)^perfPuddles=[01](?=\r?$)", "perfPuddles=2");
+            return Regex.Replace(s, @"(?m)^(doWindSpriteEffects|corpseShadows)=true(?=\r?$)", "$1=false");
+        }
+        // vem preso em 60. uncappedFPS não serve: o próprio jogo desfaz e volta para 60. 244 é o máximo que ele aceita.
+        internal static string ZomboidLivre(string s)
+        {
+            s = Regex.Replace(s, @"(?m)^frameRate=(\d{2,3})(?=\r?$)", m => int.Parse(m.Groups[1].Value) < 244 ? "frameRate=244" : m.Value);
+            return Regex.Replace(s, @"(?m)^vsync=true(?=\r?$)", "vsync=false");
+        }
+        static Jogo Zomboid(Func<string, string> trocar)
+        { return new Jogo { Nome = "Project Zomboid", Processos = new[] { "ProjectZomboid64", "ProjectZomboid32" }, Trocar = trocar, Arquivos = () => new[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @"Zomboid\options.ini") } }; }
         static string PorSecao(string s, bool fraco, string[] tetos)
         {
             foreach (var t in tetos) { var p = t.Split(' '); s = NaSecao(s, p[0], p[1], int.Parse(p[fraco ? 2 : 3])); }
@@ -630,6 +648,7 @@ namespace REIOtimizador
             l.Add(Cyberpunk(s => SimNaoCp(Regex.Replace(s, "(\"name\": \"VSync\",\\s*\"type\": \"string_list\",\\s*\"is_dynamic\": true,\\s*\"value\": )\"[^\"]*\"(,\\s*\"index\": )[1-9]\\d*", "${1}\"UI-Settings-Video-QualitySetting-Off\"${2}0"), "MaximumFPS_OnOff")));
             l.Add(Rust(an, s => Regex.Replace(s, "(?m)^((?:graphics\\.vsync|fps\\.limit) \")[1-9]\\d*(?=\")", "${1}0")));
             l.Add(Assetto(s => NaSecao(NaSecao(s, "VIDEO", "VSYNC", 0), "VIDEO", "FPS_CAP_MS", 0))); // 0 = sem limite, como o próprio jogo grava
+            l.Add(Zomboid(ZomboidLivre));
             // MTA vem com V-Sync ligado e limite 100. Acima disso a física do San Andreas quebra e o servidor corta de novo: só desfaz limite menor.
             l.Add(Mta(s => TagMta(TagMta(s, "vsync", v => 0), "fps_limit", v => v > 0 && v < 100 ? 100 : v)));
             // SA-MP vem em 50 FPS de fábrica e aceita até 90 (documentação do open.mp)
