@@ -85,6 +85,17 @@ namespace REIOtimizador
         }
         public static void Cs2Leve(string id, Analise an) { Aplicar(id, an, Cs2(an)); }
 
+        // Medido em 16/12/2026, placa presa em 600 MHz, imagem leve, 3 rodadas: 1080p 266 FPS (1% low 109), 1600x900 303 (119), 1280x960 339 (132).
+        static string Valor(string s, string chave) { var m = Regex.Match(s, "\"" + Regex.Escape(chave) + "\"\\s+\"([^\"]*)\""); return m.Success ? m.Groups[1].Value : null; }
+        static string Res960(string s)
+        {
+            int l, a;
+            if (!int.TryParse(Valor(s, "setting.defaultres"), out l) || !int.TryParse(Valor(s, "setting.defaultresheight"), out a) || l * a <= 1280 * 960) return s; // já é leve
+            if (Valor(s, "setting.fullscreen") != "1") { Core.Log("   CS2: o jogo está em janela; a resolução menor só ajuda em tela cheia. Mude em Vídeo > Modo de exibição e ative de novo"); return s; }
+            return Kv(Kv(Kv(s, "setting.defaultres", "1280"), "setting.defaultresheight", "960"), "setting.aspectratiomode", "0"); // 0 = 4:3
+        }
+        public static void Cs2Resolucao(string id, Analise an) { Aplicar(id, an, Cs2(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = Res960 }).ToList()); }
+
         public static void Aplicar(string id, Analise an) { Aplicar(id, an, Lista(an)); }
 
         // FPS destravado: tira só o V-Sync e o teto de FPS gravados pelo próprio jogo; qualidade, resolução e controles não mudam.
@@ -100,16 +111,7 @@ namespace REIOtimizador
         }
         static List<Jogo> Destravar(Analise an)
         {
-            var l = new List<Jogo>();
-            string[] pastas = new string[0]; try { pastas = Directory.GetDirectories(Local); } catch { }
-            foreach (var p0 in pastas)
-            {
-                string p = p0, nome = Path.GetFileName(p);
-                try { if (!ArquivosUnreal(p).Any(File.Exists)) continue; } catch { continue; }
-                string raiz = nome.Replace(" ", ""); if (raiz == "FortniteGame") raiz = "FortniteClient";
-                var abertos = Process.GetProcesses().Select(x => x.ProcessName).Where(n => n.StartsWith(raiz, StringComparison.OrdinalIgnoreCase)).ToArray();
-                l.Add(new Jogo { Nome = nome, Processos = abertos, Arquivos = () => ArquivosUnreal(p), Trocar = SemTetoUnreal });
-            }
+            var l = Unreal(SemTetoUnreal);
             // Roblox: sai de fábrica em 60 (-1); 240 é o máximo que ele aceita
             l.Add(new Jogo { Nome = "Roblox", Processos = new[] { "RobloxPlayerBeta" }, Arquivos = () => new[] { Path.Combine(Local, @"Roblox\GlobalBasicSettings_13.xml") },
                 Trocar = s => Regex.Replace(s, "(<int name=\"FramerateCap\">)(-?\\d+)(</int>)", m => int.Parse(m.Groups[2].Value) < 240 ? m.Groups[1].Value + "240" + m.Groups[3].Value : m.Value) });
@@ -132,6 +134,21 @@ namespace REIOtimizador
             }
             return l;
         }
+        static List<Jogo> Unreal(Func<string, string> trocar)
+        {
+            var l = new List<Jogo>();
+            string[] pastas = new string[0]; try { pastas = Directory.GetDirectories(Local); } catch { }
+            foreach (var p0 in pastas)
+            {
+                string p = p0, nome = Path.GetFileName(p);
+                try { if (!ArquivosUnreal(p).Any(File.Exists)) continue; } catch { continue; }
+                string raiz = nome.Replace(" ", ""); if (raiz == "FortniteGame") raiz = "FortniteClient";
+                var abertos = Process.GetProcesses().Select(x => x.ProcessName).Where(n => n.StartsWith(raiz, StringComparison.OrdinalIgnoreCase)).ToArray();
+                l.Add(new Jogo { Nome = nome, Processos = abertos, Arquivos = () => ArquivosUnreal(p), Trocar = trocar });
+            }
+            return l;
+        }
+
         public static void FpsLivre(string id, Analise an) { Aplicar(id, an, Destravar(an)); }
         static void Aplicar(string id, Analise an, List<Jogo> jogos)
         {
