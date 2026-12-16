@@ -434,12 +434,13 @@ namespace REIOtimizador
             if (cs.Count == 0) { p.AutoScroll = false; return; }
             int w = p.ClientSize.Width - p.Padding.Horizontal, gap = Tema.P(14);
             int cols = Math.Max(1, Math.Min(3, (w + gap) / (Tema.P(270) + gap)));
-            int cw = (w - gap * (cols - 1)) / cols, ch = Math.Max(Tema.P(134), cs.Max(c => c.AlturaPara(cw)));
-            int linhas = (cs.Count + cols - 1) / cols;
+            int cw = (w - gap * (cols - 1)) / cols, linhas = (cs.Count + cols - 1) / cols;
+            // cada linha com a própria altura: um texto comprido não estica a página inteira
+            var alt = Enumerable.Range(0, linhas).Select(l => Math.Max(Tema.P(134), cs.Skip(l * cols).Take(cols).Max(c => c.AlturaPara(cw)))).ToArray();
             // sem barra de rolagem quando cabe; ela só aparece em tela muito pequena
-            p.AutoScroll = topo + linhas * (ch + gap) - gap + p.Padding.Vertical > p.ClientSize.Height;
+            p.AutoScroll = topo + alt.Sum() + gap * (linhas - 1) + p.Padding.Vertical > p.ClientSize.Height;
             for (int i = 0; i < cs.Count; i++)
-                cs[i].SetBounds(p.Padding.Left + (i % cols) * (cw + gap) + p.AutoScrollPosition.X, p.Padding.Top + topo + (i / cols) * (ch + gap) + p.AutoScrollPosition.Y, cw, ch);
+                cs[i].SetBounds(p.Padding.Left + (i % cols) * (cw + gap) + p.AutoScrollPosition.X, p.Padding.Top + topo + alt.Take(i / cols).Sum() + (i / cols) * gap + p.AutoScrollPosition.Y, cw, alt[i / cols]);
         }
 
         void CartaoClicado(CartaoOtim c)
@@ -574,7 +575,7 @@ namespace REIOtimizador
             var palavras = SemAcento(termo).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
             foreach (var it in itens)
             {
-                string onde = SemAcento(it.Titulo + " " + it.Descricao + " " + it.Categoria);
+                string onde = SemAcento(it.Titulo + " " + it.Descricao + " " + it.Categoria + (Catalogo.NaBusca.ContainsKey(it.Id) ? " " + Catalogo.NaBusca[it.Id] : ""));
                 if (!palavras.All(onde.Contains)) continue;
                 var c = new CartaoOtim(it) { Icone = Paginas.First(pg => pg[0] == it.Categoria)[2] };
                 c.Ativo = est != null && est.Ativos.Contains(it.Id); c.Fixar();
@@ -1440,7 +1441,7 @@ namespace REIOtimizador
                     }));
                 }
                 // a busca, como se tivesse digitado
-                Invoke(new Action(() => txtBusca.Text = "rede"));
+                Invoke(new Action(() => txtBusca.Text = "skyrim"));
                 Thread.Sleep(700);
                 Invoke(new Action(() => { using (var bmp = new Bitmap(Width, Height)) { DrawToBitmap(bmp, new Rectangle(0, 0, Width, Height)); bmp.Save(Path.Combine(captura, "99_busca.png")); } txtBusca.Text = ""; }));
                 if (autoteste)

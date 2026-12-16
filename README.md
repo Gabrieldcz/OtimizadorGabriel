@@ -4,6 +4,7 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 
 ## Próxima versão
 
+- **Cartões sem espaço vazio**: cada linha tem a própria altura, e cabe o dobro de otimizações na tela. A busca (Ctrl+F) acha pelo nome do jogo.
 - **Aviso novo no Início**: o app lê as configs e diz quais jogos deste PC estão com V-Sync ou limite de FPS ligado. Só leitura.
 - **Assetto Corsa** nas configs leves e no FPS destravado. Espelhos, resolução e detalhe do mundo ficam como estão.
 - **Skyrim Special Edition e Fallout 4** nas configs leves. A trava de 60 FPS deles fica, porque sem ela a física quebra.
