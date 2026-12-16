@@ -250,6 +250,8 @@ namespace REIOtimizador
                 if (d[i].Length > 500) return null; // arquivo numa linha só
                 var c = Enumerable.Range(0, a.Length).Where(k => at[k] == dt[i]).ToList();
                 if (c.Count > 1 && i > 0) { var viz = c.Where(k => k > 0 && (at[k - 1] == dt[i - 1] || at[k - 1] == p[i - 1].Trim())).ToList(); if (viz.Count > 0) c = viz; }
+                // JSON do LoL: a linha "value" sozinha não diz de qual opção é; quem diz é a de cima
+                if (i > 0 && dt[i].StartsWith("\"value\"", StringComparison.Ordinal)) c = c.Where(k => k > 0 && at[k - 1] == dt[i - 1]).ToList();
                 if (c.Count != 1) continue;
                 string ponta = a[c[0]].Substring(0, a[c[0]].Length - a[c[0]].TrimStart().Length);
                 a[c[0]] = ponta + p[i].Trim() + (a[c[0]].EndsWith("\r") ? "\r" : "");
@@ -260,6 +262,7 @@ namespace REIOtimizador
         // Desliga uma otimização de jogo. "donas" = as outras que mexem no mesmo arquivo e continuam ligadas.
         public static bool Voltar(Mudanca m, List<string> donas)
         {
+            if (Core.DiscoAusente(m.Alvo)) { Core.Log("   " + m.Nome + ": o disco " + m.Alvo.Substring(0, 2) + " não está ligado agora; conecte e tente de novo"); return false; }
             if (!File.Exists(m.Alvo)) { Core.Log("   " + m.Nome + ": o arquivo não existe mais (jogo removido); nada para voltar"); return true; }
             if (string.IsNullOrEmpty(m.Antes) || !File.Exists(m.Antes)) { Core.Log("   aviso: a cópia do original de " + m.Alvo + " não existe mais; o arquivo ficou como está."); return true; }
             var jogo = new[] { "fpslivre", "configjogos", "cs2leve", "gtafivem", "unrealleve" }.Select(id => DoArquivo(id, m.Alvo)).FirstOrDefault(x => x != null);

@@ -188,6 +188,11 @@ namespace REIOtimizador
         }
 
         // ---------------- registro
+        // "o arquivo sumiu" só quer dizer "foi apagado" se o disco dele estiver ligado: HD externo desconectado volta depois
+        public static bool DiscoAusente(string caminho)
+        {
+            try { string r = Path.GetPathRoot(caminho); return !string.IsNullOrEmpty(r) && !Directory.Exists(r); } catch { return false; }
+        }
         public static RegistryKey Root(string h) { return h == "HKLM" ? Registry.LocalMachine : Registry.CurrentUser; }
 
         public static bool RegGet(string h, string path, string name, out string kind, out string val)
@@ -1452,7 +1457,7 @@ $r -join ','", 30000).Trim();
                     Core.Run(m.Alvo, m.Antes, 20000); if (Core.Codigo == 0) return true;
                     // jogo desinstalado ou que mudou de pasta (o Roblox muda a cada versão): o powercfg dá erro, mas não há nada para voltar
                     var pt = Regex.Match(m.Antes, "^/powerthrottling reset /path \"([^\"]+)\"");
-                    return pt.Success && !File.Exists(pt.Groups[1].Value);
+                    return pt.Success && !File.Exists(pt.Groups[1].Value) && !Core.DiscoAusente(pt.Groups[1].Value);
                 case "schtask_off":
                     Core.Run("schtasks.exe", "/Change /TN \"" + m.Alvo + "\" /ENABLE", 10000);
                     return Core.Codigo == 0 || !TarefaExiste(m.Alvo); // a tarefa sumiu (atualização do Windows): nada a voltar
@@ -1575,6 +1580,8 @@ $r -join ','", 30000).Trim();
                     if (m.Tipo == "reg")
                     {
                         if (m.Alvo.Contains("\\StartupApproved\\")) continue; // quem religou um programa na Inicialização quis assim
+                        // memória virtual e modo de compatibilidade: se mudou depois, foi a pessoa, e com motivo
+                        if (m.Nome == "PagingFiles" || m.Alvo.EndsWith("\\AppCompatFlags\\Layers")) continue;
                         string h = m.Alvo.Substring(0, 4), p = m.Alvo.Substring(5), k, v;
                         bool ex = Core.RegGet(h, p, m.Nome, out k, out v);
                         if (!ex || !MesmoValor(k, v, m.Depois)) { Core.RegSetRaw(h, p, m.Nome, ex ? k : (m.Kind ?? "DWord"), m.Depois); fix++; Core.Log("guardião: corrigido " + m.Alvo + "\\" + m.Nome); }
