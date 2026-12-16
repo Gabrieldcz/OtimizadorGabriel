@@ -135,7 +135,7 @@ namespace REIOtimizador
             Add("configjogos", "Configs leves nos jogos", "LoL, Fortnite (modo Desempenho), Apex, Minecraft, Rocket League, Marvel Rivals e Deadlock: tira o que mais pesa e quase não se vê (sombras pesadas, desfoque, V-Sync). O original de cada jogo fica guardado.", "Claude", false, null,
                 id => ConfigJogos.Aplicar(id, an), null, GPU);
             Add("gtafivem", "GTA V e FiveM: perfil de FPS", "Ajusta os gráficos do GTA V Legacy, do Enhanced e do FiveM conforme este PC. Em todos tira o que pesa e quase não se vê (MSAA, distância estendida, V-Sync); em PC fraco baixa também grama, reflexos e sombras. Só diminui, nunca aumenta nada, e o original fica guardado.", "Claude", false,
-                null, id => ConfigJogos.GtaFiveM(id, an), null, GPU);
+                ConfigJogos.SemGta(), id => ConfigJogos.GtaFiveM(id, an), null, GPU);
             Add("fivemleve", "FiveM: citizen leve", "Para PC fraco: menos grama e entulho, sombra mais curta, sem raios de luz nem neblina volumétrica, carros e pessoas simples mais cedo, sirenes e lanternas sem sombra. A imagem muda. Servidor com modo puro ignora a citizen e roda como sempre. Desligar devolve a sua.", "Claude", false,
                 FiveM.Motivo(), FiveM.CitizenLeve, false, GPU);
             Add("cs2cfg", "CS2: config competitiva", "Aplica o autoexec competitivo do Gabriel (o original fica guardado).", "Gabriel", false, Otim.TemCS2() ? null : "CS2 não está instalado", Otim.ConfigCS2, null, GPU);
@@ -475,6 +475,9 @@ namespace REIOtimizador
         static readonly HashSet<string> DEPENDE = new HashSet<string> { "fastboot", "hibernacao", "cs2leve" };
         public static bool UmClique(Item i) { return !i.Acao && i.Id != "jogo" && !Arriscado(i.Id) && (i.Marcado != false || !DEPENDE.Contains(i.Id)); }
         static readonly HashSet<string> ARRISCADOS = new HashSet<string> { "nvidiamax", "gsync", "nvidiadlss", "fullscreen", "memoria", "freiofundo", "cs2res", "cs2reflex", "fivemleve" };
+        // valem para cada jogo instalado: aplicar de novo pega jogo instalado depois e jogo que o app passou a conhecer
+        static readonly HashSet<string> POR_JOGO = new HashSet<string> { "configjogos", "fpslivre", "gtafivem", "jogosconhecidos", "jogosgpu", "throttlingjogos" };
+        public static bool PorJogo(string id) { return POR_JOGO.Contains(id); }
         public static bool Arriscado(string id) { return ARRISCADOS.Contains(id); }
     }
 }

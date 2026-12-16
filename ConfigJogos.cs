@@ -105,19 +105,19 @@ namespace REIOtimizador
                 : m.Groups[1].Value + (m.Groups[2].Value.Contains(".") ? max.ToString("0.000000", inv) : ((int)max).ToString()) + m.Groups[3].Value);
         }
         // memória da maior placa de vídeo, em GB, pelo registro do driver (0 = não deu para ver)
-        static int VramGb()
+        static int VramGb(Analise an)
         {
-            long maior = 0;
+            long maior = 0, desta = 0;
             try
             {
                 using (var c = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"))
                     foreach (var n in c.GetSubKeyNames().Where(x => Regex.IsMatch(x, @"^\d{4}$")))
-                        using (var k = c.OpenSubKey(n)) { object v = k.GetValue("HardwareInformation.qwMemorySize"); if (v is long) maior = Math.Max(maior, (long)v); }
+                        using (var k = c.OpenSubKey(n)) { object v = k.GetValue("HardwareInformation.qwMemorySize"); if (!(v is long)) continue; maior = Math.Max(maior, (long)v); if (string.Equals(k.GetValue("DriverDesc") as string, an.GpuNome, StringComparison.OrdinalIgnoreCase)) desta = Math.Max(desta, (long)v); }
             }
             catch { }
-            return (int)Math.Round(maior / 1073741824.0);
+            return (int)Math.Round((desta > 0 ? desta : maior) / 1073741824.0); // o registro também lembra de placa que já saiu do PC
         }
-        internal static int NivelGta(bool fraco, int vram) { return fraco || (vram > 0 && vram < 4) ? 0 : vram >= 8 ? 2 : 1; }
+        internal static int NivelGta(bool fraco, int vram) { return (fraco && vram < 12) || (vram > 0 && vram < 4) ? 0 : vram >= 8 ? 2 : 1; }
         // Custo de cada opção: guia da NVIDIA para o GTA V. Grama e distância estendida são as que mais pesam; MSAA e MSAA dos reflexos pesam muito para pouca diferença.
         internal static string GtaPerfil(string s, int nivel, int vram)
         {
@@ -139,16 +139,36 @@ namespace REIOtimizador
         }
         static List<Jogo> Gta(Analise an)
         {
-            int vram = VramGb(), nivel = NivelGta(an.Fraco, vram);
+            int vram = VramGb(an); return Gta(NivelGta(an.Fraco, vram), vram);
+        }
+        static readonly string[] GTA_ARQ = { Path.Combine(Docs, @"Rockstar Games\GTA V\settings.xml"), Path.Combine(Docs, @"Rockstar Games\GTAV Enhanced\settings.xml") };
+        static string FivemArq { get { return Path.Combine(Roaming, @"CitizenFX\gta5_settings.xml"); } }
+        public static string SemGta() { return GTA_ARQ.Concat(new[] { FivemArq }).Any(File.Exists) ? null : "não achei a config do GTA V nem do FiveM neste PC; abra o jogo uma vez e volte aqui"; }
+        // o que a 5.0 e a 5.1 faziam no GTA V dentro de "Configs leves": só serve para desfazer certo em quem vem delas
+        static string GtaAntigo(string s)
+        {
+            foreach (var k in new[] { "GrassQuality", "MSAA", "PostFX", "SSAO", "Tessellation" }) s = Xml(s, k, "0");
+            return Xml(Xml(s, "MotionBlurStrength", "0.000000"), "AnisotropicFiltering", "16");
+        }
+        // o nível aplicado fica anotado: desfazer usa o mesmo, mesmo com outra placa ou antes de o exame do PC terminar
+        static string NivelArq { get { return Path.Combine(Core.Base, "jogos-original", "gta-nivel.txt"); } }
+        static List<Jogo> GtaAplicado(Analise an)
+        {
+            try { var p = File.ReadAllText(NivelArq).Split(' '); return Gta(int.Parse(p[0]), int.Parse(p[1])); } catch { return Gta(an); }
+        }
+        static List<Jogo> Gta(int nivel, int vram)
+        {
             var fivem = Process.GetProcesses().Select(x => x.ProcessName).Where(n => n.StartsWith("FiveM", StringComparison.OrdinalIgnoreCase)).ToArray(); // FiveM_b3258_GTAProcess: o número muda com o servidor
             return new List<Jogo> {
                 new Jogo { Nome = "GTA V", Processos = new[] { "GTA5", "GTA5_Enhanced", "PlayGTAV" }.Concat(fivem).ToArray(),
-                    Arquivos = () => new[] { Path.Combine(Docs, @"Rockstar Games\GTA V\settings.xml"), Path.Combine(Docs, @"Rockstar Games\GTAV Enhanced\settings.xml") }, Trocar = s => GtaPerfil(s, nivel, vram) },
-                new Jogo { Nome = "FiveM", Processos = fivem, Arquivos = () => new[] { Path.Combine(Roaming, @"CitizenFX\gta5_settings.xml") }, Trocar = s => GtaPerfil(s, nivel, vram) } };
+                    Arquivos = () => GTA_ARQ, Trocar = s => GtaPerfil(s, nivel, vram) },
+                new Jogo { Nome = "FiveM", Processos = fivem, Arquivos = () => new[] { FivemArq }, Trocar = s => GtaPerfil(s, nivel, vram) } };
         }
         public static void GtaFiveM(string id, Analise an)
         {
-            int vram = VramGb(); Core.Log("   perfil " + new[] { "leve", "equilibrado", "forte" }[NivelGta(an.Fraco, vram)] + (vram > 0 ? " (placa com " + vram + " GB)" : ""));
+            int vram = VramGb(an), nivel = NivelGta(an.Fraco, vram);
+            if (!Core.Simular) { Directory.CreateDirectory(Path.GetDirectoryName(NivelArq)); File.WriteAllText(NivelArq, nivel + " " + vram); }
+            Core.Log("   perfil " + new[] { "leve", "equilibrado", "forte" }[nivel] + (vram > 0 ? " (placa com " + vram + " GB)" : ""));
             Aplicar(id, an, Gta(an));
         }
         public static void Cs2Leve(string id, Analise an) { Aplicar(id, an, Cs2(an)); }
@@ -189,8 +209,12 @@ namespace REIOtimizador
             try { using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam")) a.SteamPath = k == null ? null : k.GetValue("SteamPath") as string; } catch { }
             return a;
         }
-        static List<Jogo> Da(string id) { var an = An(); return id == "configjogos" ? Lista(an) : id == "cs2leve" ? Cs2(an) : id == "gtafivem" ? Gta(an) : id == "cs2res" ? Cs2Res(an) : id == "cs2reflex" ? Cs2Reflex(an) : id == "fpslivre" ? Destravar(an) : new List<Jogo>(); }
-        static Jogo DoArquivo(string id, string f) { return Da(id).FirstOrDefault(x => x.Arquivos().Any(y => string.Equals(y, f, StringComparison.OrdinalIgnoreCase))); }
+        static List<Jogo> Da(string id) { var an = An(); return id == "configjogos" ? Lista(an) : id == "cs2leve" ? Cs2(an) : id == "gtafivem" ? GtaAplicado(an) : id == "cs2res" ? Cs2Res(an) : id == "cs2reflex" ? Cs2Reflex(an) : id == "fpslivre" ? Destravar(an) : new List<Jogo>(); }
+        static Jogo DoArquivo(string id, string f)
+        {
+            if (id == "configjogos" && GTA_ARQ.Contains(f, StringComparer.OrdinalIgnoreCase)) return new Jogo { Nome = "GTA V", Processos = new[] { "GTA5", "GTA5_Enhanced", "PlayGTAV" }, Arquivos = () => GTA_ARQ, Trocar = GtaAntigo };
+            return Da(id).FirstOrDefault(x => x.Arquivos().Any(y => string.Equals(y, f, StringComparison.OrdinalIgnoreCase)));
+        }
 
         // Troca só as linhas que o app mudou (de -> para) no arquivo de agora: tecla, sensibilidade e o que mais a pessoa mexeu depois ficam.
         // Linha que não está mais como o app deixou foi mudada pela pessoa: também fica. null = não dá para comparar linha a linha.
@@ -286,14 +310,14 @@ namespace REIOtimizador
                     return r; },
                 Trocar = s => Regex.Replace(Dois(s, "gfx_vsync", "0"), @"(?m)^(gfx_max_framerate):([1-9]\d*)", m => m.Groups[1].Value + ":250") });
             // emulador de Android (Free Fire): as mesmas opções de Configurações > Desempenho, em cada instância
-            l.Add(new Jogo { Nome = "BlueStacks", Processos = new[] { "HD-Player", "BlueStacksServices", "HD-MultiInstanceManager" }, Arquivos = () => PastasBlueStacks().Select(p => Path.Combine(p, "bluestacks.conf")), Trocar = EmuladorLivre });
+            l.Add(new Jogo { Nome = "BlueStacks", Processos = new[] { "HD-Player", "HD-MultiInstanceManager" }, Arquivos = () => PastasBlueStacks().Select(p => Path.Combine(p, "bluestacks.conf")), Trocar = EmuladorLivre });
             l.AddRange(Gta(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = s => Xml(s, "VSync", "0") }));
             l.Add(new Jogo { Nome = "Rainbow Six Siege", Processos = new[] { "RainbowSix", "RainbowSix_DX11", "RainbowSix_Vulkan", "RainbowSix_BE" }, Arquivos = () => {
                     string r6 = Path.Combine(Docs, @"My Games\Rainbow Six - Siege"); // uma pasta por conta da Ubisoft
                     return Directory.Exists(r6) ? Directory.GetDirectories(r6).Select(p => Path.Combine(p, "GameSettings.ini")) : new string[0]; },
                 Trocar = s => Ini(Ini(s, "VSync", "0"), "FPSLimit", "0") }); // o próprio arquivo explica: abaixo de 30 = sem limite
             l.Add(new Jogo { Nome = "Overwatch", Processos = new[] { "Overwatch" }, Arquivos = () => new[] { Path.Combine(Docs, @"Overwatch\Settings\Settings_v0.ini") },
-                Trocar = s => Aspas(Aspas(Aspas(s, "VerticalSyncEnabled", "0"), "LimitToRefresh", "0"), "FrameRateCap", "600") }); // 600 é o máximo do jogo
+                Trocar = s => Aspas(Aspas(Aspas(Aspas(s, "UseCustomFrameRates", "1"), "VerticalSyncEnabled", "0"), "LimitToRefresh", "0"), "FrameRateCap", "600") }); // 600 é o máximo do jogo
             foreach (var truck in new[] { new[] { "Euro Truck Simulator 2", "eurotrucks2" }, new[] { "American Truck Simulator", "amtrucks" } })
             {
                 string pasta = truck[0];
