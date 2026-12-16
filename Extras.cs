@@ -82,7 +82,7 @@ namespace REIOtimizador
             var d = new DriveInfo(Path.GetPathRoot(Win)); long antes = d.AvailableFreeSpace;
             Core.Log("   pedindo ao Windows para remover componentes antigos (pode levar de 5 a 30 minutos)…");
             Core.Run("dism.exe", "/Online /Cleanup-Image /StartComponentCleanup", 3600000);
-            if (Core.Codigo != 0) throw new Exception("o Windows não concluiu a limpeza (código " + Core.Codigo + "); reinicie o PC e tente de novo");
+            if (Core.Codigo != 0 && Core.Codigo != 3010) throw new Exception("o Windows não concluiu a limpeza (código " + Core.Codigo + "); reinicie o PC e tente de novo");
             long t = Math.Max(0, d.AvailableFreeSpace - antes);
             Core.Log("   componentes antigos removidos: " + Core.MB(t) + " liberados"); Resumo(id, t);
         }
