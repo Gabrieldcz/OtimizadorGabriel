@@ -2,7 +2,7 @@
 Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
 Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
-Versão 5.2: cada otimização tem um interruptor (igual ao do Windows 11):
+Versão 5.2.1: cada otimização tem um interruptor (igual ao do Windows 11):
 ligou, aplica na hora; desligou, volta só aquela. 109 otimizações e
 8 limpezas em
 8 categorias no menu da esquerda: Energia & CPU, GPU & Jogos, Rede,
@@ -10,6 +10,16 @@ Periféricos (mouse, teclado, áudio, USB), Interface, Sistema,
 Privacidade e Limpeza.
 Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
 Máximo e Completa com teste (mede antes, aplica e mede depois).
+
+Correções da 5.2.1:
+- Fortnite e Marvel Rivals: com "Configs leves" e "FPS destravado" ligadas
+  juntas, desligar as duas podia deixar os gráficos no mínimo. Agora volta
+  a config original.
+- Uma otimização de jogo não aparece mais como ativada se o jogo estava
+  aberto e nada mudou: o app pede para fechar o jogo e ligar de novo.
+- Launcher que você religa na Inicialização continua ligado.
+- Desligar o overclock devolve a placa ao valor de fábrica antes de o app
+  desinstalar o Afterburner.
 
 Novidades da 5.2 (uma noite de testes, do PC fraco ao forte):
 - Novo: "FPS destravado nos jogos". Tira o V-Sync e o teto de FPS que

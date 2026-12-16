@@ -2,6 +2,10 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
+## Versão 5.2.1
+
+Corrige a 5.2: desfazer "Configs leves" e "FPS destravado" juntos no Fortnite e no Marvel Rivals volta a config original; item de jogo não aparece ativado se nada mudou; launcher religado fica ligado; a placa volta ao valor de fábrica antes de desinstalar o Afterburner.
+
 ## Versão 5.2
 
 Rodada de uma noite pensada em todo tipo de PC, com atenção ao fraco (4 núcleos, 8 a 12 GB de RAM, RX 580). Só entrou o que passou no teste.
