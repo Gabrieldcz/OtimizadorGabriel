@@ -92,9 +92,9 @@ namespace REIOtimizador
             Add("fullscreen", "Tela cheia otimizada", "Usa a tela cheia exclusiva de verdade quando o jogo pede. Ajuda jogos antigos (DX9/DX11) que ficam com atraso na tela cheia otimizada.", "Claude", false, null, Otim.FullscreenOtim, false, GPU);
             Add("focojogo", "Sem notificações no jogo", "Desliga os pop-ups de notificação do Windows.", "Claude", false, null, Otim.FocoJogo, null, GPU);
             Add("msi", "Placa de vídeo em modo MSI", "Interrupções da GPU por mensagem: menos latência de driver.", "Gemini", true, (an.Nvidia || an.Amd) ? null : "sem placa de vídeo dedicada", Otim.Msi, null, GPU);
-            Add("jogosgpu", "Jogos na placa de vídeo dedicada", "Marca os jogos da Steam, Epic e Riot como 'Alto desempenho' nas configurações de gráficos do Windows: nunca rodam na placa integrada.", "Claude", false,
+            Add("jogosgpu", "Jogos na placa de vídeo dedicada", "Marca os jogos da Steam, Epic, Riot e Rockstar, o FiveM, o Roblox e o Java do Minecraft como 'Alto desempenho' nas configurações de gráficos do Windows: nunca rodam na placa integrada.", "Claude", false,
                 an.Gpus < 2 ? "só para PC com duas placas de vídeo (notebook com placa dedicada)" : null, id => Jogos.PlacaDedicada(id, an), null, GPU);
-            Add("throttlingjogos", "Jogos sem Power Throttling", "O Windows não reduz a CPU dos jogos da Steam, Epic e Riot, mesmo minimizados ou em segundo plano. O resto do notebook continua economizando bateria.", "Claude", false,
+            Add("throttlingjogos", "Jogos sem Power Throttling", "O Windows não reduz a CPU dos jogos da Steam, Epic, Riot e Rockstar, do FiveM, do Roblox e do Minecraft, mesmo minimizados ou em segundo plano. O resto do notebook continua economizando bateria.", "Claude", false,
                 !an.Notebook && !IntelHibrido(an) ? "no PC de mesa o 'Sem Power Throttling' já vale para tudo" : null, id => Jogos.SemThrottlingNosJogos(id, an), null, GPU);
             Add("shadercache", "Cache de shaders preservado", "A limpeza automática do Windows para de apagar o cache de shaders do DirectX: sem engasgos de recompilação depois da limpeza.", "Claude", false, null,
                 id => Core.SetReg(id, "HKLM", @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\D3D Shader Cache", "Autorun", "DWord", "0", false), null, GPU);

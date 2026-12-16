@@ -53,7 +53,28 @@ namespace REIOtimizador
                     }
             }
             catch (Exception e) { Core.Log("   aviso: Riot: " + e.Message); }
+            // GTA V e Red Dead comprados direto na Rockstar
+            foreach (var k in new[] { "Grand Theft Auto V", "GTAV Enhanced", "Red Dead Redemption 2" })
+            {
+                string tipo, v;
+                if (Core.RegGet("HKLM", @"SOFTWARE\WOW6432Node\Rockstar Games\" + k, "InstallFolder", out tipo, out v) && !string.IsNullOrEmpty(v)) r.Add(v.TrimEnd('\\'));
+            }
             return r.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        // jogos que não moram na pasta de uma loja: FiveM, Roblox, o Java do launcher do Minecraft e o BlueStacks
+        static IEnumerable<string> Avulsos()
+        {
+            string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+            string pf = Environment.GetEnvironmentVariable("ProgramW6432") ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), x86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+            string fivem = FiveM.App(); var r = new List<string>();
+            Action<string, string, SearchOption> busca = (pasta, filtro, modo) => { try { if (Directory.Exists(pasta)) r.AddRange(Directory.GetFiles(pasta, filtro, modo)); } catch { } };
+            if (fivem != null) busca(Path.Combine(fivem, @"data\cache\subprocess"), "FiveM*GTAProcess.exe", SearchOption.TopDirectoryOnly);
+            busca(Path.Combine(local, @"Roblox\Versions"), "RobloxPlayerBeta.exe", SearchOption.AllDirectories);
+            foreach (var p in new[] { Path.Combine(roaming, @".minecraft\runtime"), Path.Combine(x86, @"Minecraft Launcher\runtime"), Path.Combine(local, @"Packages\Microsoft.4297127D64EC6_8wekyb3d8bbwe\LocalCache\Local\runtime") })
+                busca(p, "javaw.exe", SearchOption.AllDirectories);
+            foreach (var p in new[] { "BlueStacks_nxt", "BlueStacks_msi5" }) busca(Path.Combine(pf, p), "HD-Player.exe", SearchOption.TopDirectoryOnly);
+            return r;
         }
 
         static readonly Regex NAO_JOGO = new Regex(@"(?i)unins|setup|install|redist|dxsetup|crash|report|easyanticheat|beservice|battleye|prereq|dotnet|vc_|ue4prereq|cefprocess|webhelper|update|patch|7z|cleanup|touchup|quicksfv|bugsplat|sentry|elevate");
@@ -73,6 +94,7 @@ namespace REIOtimizador
                 }
                 catch { }
             }
+            r.AddRange(Avulsos());
             return r.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
@@ -80,7 +102,7 @@ namespace REIOtimizador
         public static void PlacaDedicada(string id, Analise an)
         {
             var exes = Executaveis(an);
-            if (exes.Count == 0) { Core.Log("   nenhum jogo da Steam, Epic ou Riot encontrado; instale os jogos e ative de novo"); return; }
+            if (exes.Count == 0) { Core.Log("   nenhum jogo encontrado; instale os jogos e ative de novo"); return; }
             const string K = @"Software\Microsoft\DirectX\UserGpuPreferences";
             foreach (var e in exes)
             {
