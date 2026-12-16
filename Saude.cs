@@ -57,6 +57,19 @@ namespace REIOtimizador
             return r;
         }
 
+        // Montagem do PC de mesa: cabo do monitor na placa-mãe e placa de vídeo num slot de poucas pistas. Consertar não custa nada.
+        public static List<string> Montagem(string gpu, string telaEm, string pistas)
+        {
+            var r = new List<string>();
+            if (!string.IsNullOrEmpty(telaEm) && System.Text.RegularExpressions.Regex.IsMatch(telaEm, "(?i)Intel|AMD|Radeon"))
+                r.Add("O monitor está ligado na PLACA-MÃE (" + telaEm + ") e não na placa de vídeo (" + gpu + "). Com o PC desligado, passe o cabo para a saída da placa de vídeo, que fica mais embaixo atrás do gabinete: do jeito que está, o jogo pode rodar no vídeo integrado ou perder FPS copiando cada quadro.");
+            string[] p = (pistas ?? "").Split('/'); int agora, max;
+            // x4 de fábrica (RX 6400/6500 XT e afins) não é defeito
+            if (p.Length == 2 && int.TryParse(p[0], out agora) && int.TryParse(p[1], out max) && agora > 0 && agora <= 4 && max >= 8 && !System.Text.RegularExpressions.Regex.IsMatch(gpu ?? "", @"(?i)RX\s*(6[45]|7[34])00"))
+                r.Add("A placa de vídeo está conversando com o processador por só " + agora + " das " + max + " pistas. Com o PC desligado da tomada, confira se ela está no slot comprido mais perto do processador, tire e encaixe de novo até o clique. Em placa-mãe antiga isso custa FPS de verdade.");
+            return r;
+        }
+
         // 0 = desligada, 1 = o tempo todo em segundo plano, 2 = só quando a pessoa manda. Vale a conta usada por último.
         public static bool SteamGravando(Analise an)
         {

@@ -475,7 +475,7 @@ namespace REIOtimizador
         static void PerfilFraco(Dictionary<string, object> d)
         {
             d["cpu"] = "Intel(R) Core(TM) i5-3330S CPU @ 2.70GHz"; d["nucleos"] = 4; d["threads"] = 4; d["placa"] = "Gigabyte H61M-S1"; d["bios"] = "F2";
-            d["gpus"] = 1; d["gpu"] = "Radeon RX 580 Series"; d["gpuPnp"] = @"PCI\VEN_1002&DEV_67DF&SUBSYS_E3871DA2&REV_E7\4&2283F625&0&0008"; d["gpuDriver"] = "30.0.15021.11005"; d["gpuPdo"] = ""; d["rebar"] = "";
+            d["gpus"] = 1; d["gpu"] = "Radeon RX 580 Series"; d["gpuPnp"] = @"PCI\VEN_1002&DEV_67DF&SUBSYS_E3871DA2&REV_E7\4&2283F625&0&0008"; d["gpuDriver"] = "30.0.15021.11005"; d["gpuPdo"] = ""; d["pistas"] = "16/16"; d["telaEm"] = ""; d["rebar"] = "";
             d["ramGB"] = 8; d["ramMHz"] = 1333; d["ramVel"] = 1600; d["ramTipo"] = 24; d["ramPentes"] = 2; d["ramCanais"] = 1;
             d["discoSsd"] = false; d["discos"] = new object[] { "ST1000DM010 (HDD, 932 GB)" }; d["notebook"] = false; d["chassis"] = "3";
             d["vbs"] = 0; d["hypervisor"] = false; d["wsl"] = false; d["docker"] = false; d["hyperv"] = false; d["vmp"] = false; d["sandbox"] = false;
@@ -504,6 +504,8 @@ if (-not $gd) { $gd = $g | Where-Object { $_.Name -match 'Arc' } | Select-Object
 if (-not $gd) { $gd = $g | Select-Object -First 1 }
 $o.gpus = $g.Count
 if ($gd) { $o.gpu = [string]$gd.Name; $o.gpuPnp = [string]$gd.PNPDeviceID; $o.gpuDriver = [string]$gd.DriverVersion }
+$o.pistas = T { (@('DEVPKEY_PciDevice_CurrentLinkWidth','DEVPKEY_PciDevice_MaxLinkWidth') | ForEach-Object { [string](Get-PnpDeviceProperty -InstanceId $o.gpuPnp -KeyName $_ -ErrorAction Stop).Data }) -join '/' } ''
+$o.telaEm = T { if ($gd -and -not $gd.CurrentHorizontalResolution) { [string](@($g | Where-Object { $_.CurrentHorizontalResolution })[0].Name) } else { '' } } ''
 $o.gpuPdo = T { [string](Get-PnpDeviceProperty -InstanceId $o.gpuPnp -KeyName DEVPKEY_Device_PDOName -ErrorAction Stop).Data } ''
 $m = @(T { Get-CimInstance Win32_PhysicalMemory -ErrorAction Stop } @())
 if ($m.Count -gt 0) { $o.ramGB = [int][math]::Round(($m | Measure-Object Capacity -Sum).Sum/1GB); $o.ramMHz = [int]($m | Select-Object -First 1).ConfiguredClockSpeed; $o.ramTipo = [int]($m | Select-Object -First 1).SMBIOSMemoryType; $o.ramPentes = $m.Count
@@ -659,6 +661,8 @@ $o | ConvertTo-Json -Depth 4 -Compress
             }
             a.Fraco = a.RamGB <= 8 || !a.DiscoSsd || a.Threads <= 4 || gpuIntegrada;
             if (a.Fraco) a.Recomendacoes.Add("Este PC ganha mais com o app do que um PC forte: o botão Recomendado já vem com os ajustes que aliviam o processador, a memória e o disco dele.");
+            if (!a.Notebook && !a.Incerto.Contains("notebook") && !gpuIntegrada) a.Recomendacoes.AddRange(Saude.Montagem(gn, S("telaEm"), S("pistas")));
+            Core.Log("Placa de vídeo: pistas PCIe " + (S("pistas") == "" ? "não lidas" : S("pistas")) + (S("telaEm") == "" ? "" : ", monitor em " + S("telaEm")));
             string noHd = PcFraco.JogosNoHd(a);
             if (noHd != null) a.Recomendacoes.Add(noHd);
             a.Recomendacoes.AddRange(Saude.Exame(a));
