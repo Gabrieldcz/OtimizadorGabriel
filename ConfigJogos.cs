@@ -47,7 +47,8 @@ namespace REIOtimizador
 
         class Jogo { public string Nome; public string[] Processos; public Func<IEnumerable<string>> Arquivos; public Func<string, string> Trocar; }
 
-        static List<Jogo> Lista(Analise an)
+        static List<Jogo> Lista(Analise an) { return ListaNivel(an, an.Fraco); }
+        static List<Jogo> ListaNivel(Analise an, bool fraco)
         {
             var l = new List<Jogo> {
                 new Jogo { Nome = "Fortnite", Processos = new[] { "FortniteClient-Win64-Shipping", "FortniteLauncher" },
@@ -85,15 +86,16 @@ namespace REIOtimizador
                     Arquivos = () => Jogos.Pastas(an).Where(p => Path.GetFileName(p).Equals("Deadlock", StringComparison.OrdinalIgnoreCase)).Select(p => Path.Combine(p, @"game\citadel\cfg\video.txt")),
                     Trocar = s => { foreach (var k in new[] { "setting.r_citadel_motion_blur", "r_citadel_motion_blur", "setting.r_depth_of_field", "r_depth_of_field" }) s = Kv(s, k, "0"); return s; } },
             };
-            l.Add(Rdr(s => RdrPerfil(s, an.Fraco)));
-            l.AddRange(Caminhao(s => CaminhaoPerfil(s, an.Fraco)));
-            l.Add(EaFc(s => EaFcPerfil(s, an.Fraco)));
-            l.Add(Dota(an, s => DotaPerfil(s, an.Fraco)));
-            l.Add(Siege(s => SiegePerfil(s, an.Fraco)));
-            l.Add(Mta(s => MtaPerfil(s, an.Fraco)));
-            l.Add(Forza(s => ForzaPerfil(s, an.Fraco)));
+            l.Add(Rdr(s => RdrPerfil(s, fraco)));
+            l.AddRange(Caminhao(s => CaminhaoPerfil(s, fraco)));
+            l.Add(EaFc(s => EaFcPerfil(s, fraco)));
+            l.Add(Dota(an, s => DotaPerfil(s, fraco)));
+            l.Add(Siege(s => SiegePerfil(s, fraco)));
+            l.Add(Mta(s => MtaPerfil(s, fraco)));
+            l.Add(Cyberpunk(s => CyberpunkPerfil(s, fraco)));
+            l.Add(Forza(s => ForzaPerfil(s, fraco)));
             l.Add(WarThunder(an, s => Regex.Replace(Regex.Replace(s, @"(?m)^(\s*motionBlur:b=)yes", "${1}no"), @"(?m)^(\s*ssaa:r=)(?:[2-9]|1\.\d*[1-9])\S*", "${1}1"))); // ssaa acima de 1 desenha o jogo maior que a tela
-            l.AddRange(Source1(an, s => Source1Leve(s, an.Fraco)));
+            l.AddRange(Source1(an, s => Source1Leve(s, fraco)));
             return l;
         }
 
@@ -131,7 +133,7 @@ namespace REIOtimizador
         {
             var inv = System.Globalization.CultureInfo.InvariantCulture;
             return Regex.Replace(s, "(<" + Regex.Escape(tag) + "\\s+value=\")(-?\\d+(?:\\.\\d+)?)(\")", m => double.Parse(m.Groups[2].Value, inv) <= max ? m.Value
-                : m.Groups[1].Value + (m.Groups[2].Value.Contains(".") ? max.ToString("0.000000", inv) : ((int)max).ToString()) + m.Groups[3].Value);
+                : m.Groups[1].Value + (m.Groups[2].Value.Contains(".") ? max.ToString("0.000000", inv) : max.ToString("0.######", inv)) + m.Groups[3].Value);
         }
         // Red Dead Redemption 2: <tag>kSettingLevel_High</tag>. Só baixa; "Custom" é escolha da pessoa e fica.
         static readonly string[] NIVEIS = { "Low", "Medium", "High", "Ultra" };
@@ -173,7 +175,7 @@ namespace REIOtimizador
         {
             //                        opção, fraco, outros
             foreach (var t in new[] { "STRAND_BASED_HAIR 0 0", "MOTION_BLUR 0 0", "MSAA_LEVEL 0 0", "DYNAMIC_AO_QUALITY 0 1", "CLOTH_QUALITY 0 1", "CROWD_QUALITY 0 1", "GRASS_QUALITY 0 1", "RENDERINGQUALITY 1 9" })
-            { var p = t.Split(' '); s = Regex.Replace(s, @"(?m)^(" + p[0] + @"\s*=\s*)(\d{1,3})(?=\s*$)", m => m.Groups[1].Value + Math.Min(int.Parse(m.Groups[2].Value), int.Parse(p[fraco ? 1 : 2]))); }
+            { var p = t.Split(' '); s = Regex.Replace(s, @"(?m)^(" + p[0] + @"[ \t]*=[ \t]*)(\d{1,3})(?=\s*$)", m => m.Groups[1].Value + Math.Min(int.Parse(m.Groups[2].Value), int.Parse(p[fraco ? 1 : 2]))); }
             return s;
         }
         static Jogo EaFc(Func<string, string> trocar)
@@ -198,15 +200,15 @@ namespace REIOtimizador
         {
             return new Jogo { Nome = "Forza Horizon 6", Processos = new[] { "forzahorizon6" }, Trocar = trocar, Arquivos = () => new[] { Path.Combine(Local, @"ForzaHorizon6\LocalStorage_Shared\ForzaUserConfigSelections\UserConfigSelections") } };
         }
-        // Dota 2: "setting.nome" "valor". Só baixa; resolução, escala, textura e suavização ficam. Com useadvanced 0 o jogo escolhe tudo sozinho e ignora o resto.
+        // Dota 2: "setting.nome" "valor". Só baixa; resolução, escala, textura e suavização ficam. Com useadvanced 0 o jogo escolhe tudo sozinho e ignora o resto, então não mexe.
         internal static string DotaPerfil(string s, bool fraco)
         {
+            if (Regex.IsMatch(s, "\"setting\\.useadvanced\"\\s+\"0\"")) return s; // trocar para o modo avançado poderia subir a imagem de quem usa o controle simples no mínimo
             //                        opção, fraco, outros
             foreach (var t in new[] { "r_ssao 0 0", "r_deferred_height_fog 0 0", "r_deferred_additive_pass 0 0", "r_deferred_specular_bloom 0 0", "dota_ambient_creatures 0 0", "dota_ambient_cloth 0 0", "dota_portrait_animate 0 0",
                 "r_dota_allow_wind_on_trees 0 0", "cl_globallight_shadow_mode 0 1", "r_grass_quality 0 1", "r_deferred_specular 0 9", "r_dota_normal_maps 0 9", "r_dota_allow_parallax_mapping 0 9", "shaderquality 0 9" })
             { var p = t.Split(' '); s = Regex.Replace(s, "(\"setting\\." + p[0] + "\"\\s+\")(\\d{1,2})(?=\")", m => m.Groups[1].Value + Math.Min(int.Parse(m.Groups[2].Value), int.Parse(p[fraco ? 1 : 2]))); }
-            if (fraco) s = Kv(s, "setting.dota_cheap_water", "1");
-            return Kv(s, "setting.useadvanced", "1");
+            return fraco ? Kv(s, "setting.dota_cheap_water", "1") : s;
         }
         static Jogo Dota(Analise an, Func<string, string> trocar)
         {
@@ -250,6 +252,31 @@ namespace REIOtimizador
                         }
                 return l.Distinct(StringComparer.OrdinalIgnoreCase); } };
         }
+        // Cyberpunk 2077: cada ajuste traz no próprio arquivo a lista de valores aceitos, do mais leve ao mais pesado. Baixa a posição e copia o nome dela.
+        static string ListaCp(string s, string nome, int max)
+        {
+            return Regex.Replace(s, "(\"name\": \"" + nome + "\",\\s*\"type\": \"\\w+_list\",\\s*\"is_dynamic\": false,\\s*\"value\": )(\"[^\"]*\"|\\d+)(,\\s*\"index\": )(\\d+)(,\\s*\"default_index\": \\d+,\\s*\"values\": \\[)([^\\]]*)(?=\\])", m =>
+            {
+                var aceitos = m.Groups[6].Value.Split(',').Select(x => x.Trim()).ToArray(); int i = int.Parse(m.Groups[4].Value);
+                return i <= max || max >= aceitos.Length ? m.Value : m.Groups[1].Value + aceitos[max] + m.Groups[3].Value + max + m.Groups[5].Value + m.Groups[6].Value;
+            });
+        }
+        static string SimNaoCp(string s, string nome)
+        { return Regex.Replace(s, "(\"name\": \"" + nome + "\",\\s*\"type\": \"bool\",\\s*\"value\": )true", "${1}false"); }
+        internal static string CyberpunkPerfil(string s, bool fraco)
+        {
+            string antes = s;
+            foreach (var t in new[] { "RayTracing", "RayTracedPathTracing", "FilmGrain", "ChromaticAberration", "DepthOfField" }) s = SimNaoCp(s, t);
+            if (fraco) foreach (var t in new[] { "ContactShadows", "LensFlares" }) s = SimNaoCp(s, t);
+            //                        ajuste, fraco, outros (posição na lista do jogo)
+            foreach (var t in new[] { "MotionBlur 0 0", "ScreenSpaceReflectionsQuality 0 2", "VolumetricFogResolution 0 1", "VolumetricCloudsQuality 0 1", "AmbientOcclusion 1 2", "LocalShadowsQuality 1 2", "CascadedShadowsRange 0 1",
+                "CascadedShadowsResolution 0 1", "ShadowMeshQuality 0 1", "DistantShadowsResolution 0 9", "MaxDynamicDecals 0 1", "SubsurfaceScatteringQuality 0 1", "ColorPrecision 0 0", "MirrorQuality 0 1", "LODPreset 0 9", "CrowdDensity 0 9" })
+            { var p = t.Split(' '); s = ListaCp(s, p[0], int.Parse(p[fraco ? 1 : 2])); }
+            // com um preset pronto marcado o jogo voltaria tudo: passa a Personalizado, como ele mesmo faz quando a pessoa mexe em um ajuste
+            return s == antes ? s : Regex.Replace(s, "(\"name\": \"QuickPresets\",\\s*\"type\": \"string_list\",\\s*\"is_dynamic\": true,\\s*\"value\": )\"[^\"]*\"(,\\s*\"index\": )\\d+", "${1}\"Custom\"${2}0");
+        }
+        static Jogo Cyberpunk(Func<string, string> trocar)
+        { return new Jogo { Nome = "Cyberpunk 2077", Processos = new[] { "Cyberpunk2077" }, Trocar = trocar, Arquivos = () => new[] { Path.Combine(Local, @"CD Projekt Red\Cyberpunk 2077\UserSettings.json") } }; }
         static Jogo WarThunder(Analise an, Func<string, string> trocar)
         {
             return new Jogo { Nome = "War Thunder", Processos = new[] { "aces" }, Trocar = trocar,
@@ -356,7 +383,9 @@ namespace REIOtimizador
 
         static string Ler(string f, out Encoding enc)
         {
-            using (var sr = new StreamReader(f, new UTF8Encoding(false), true)) { string s = sr.ReadToEnd(); enc = sr.CurrentEncoding; return s; }
+            // sem marca de codificação e fora do UTF-8 (ANSI com acento): a 28591 guarda cada byte como está, e o arquivo volta idêntico
+            try { using (var sr = new StreamReader(f, new UTF8Encoding(false, true), true)) { string s = sr.ReadToEnd(); enc = sr.CurrentEncoding; return s; } }
+            catch (DecoderFallbackException) { enc = Encoding.GetEncoding(28591); return File.ReadAllText(f, enc); }
         }
         static Analise An() // a pessoa pode desfazer antes de o exame do PC terminar: só a pasta da Steam importa aqui
         {
@@ -365,7 +394,13 @@ namespace REIOtimizador
             try { using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam")) a.SteamPath = k == null ? null : k.GetValue("SteamPath") as string; } catch { }
             return a;
         }
-        static List<Jogo> Da(string id) { var an = An(); return id == "configjogos" ? Lista(an) : id == "cs2leve" ? Cs2(an) : id == "gtafivem" ? GtaAplicado(an) : id == "cs2res" ? Cs2Res(an) : id == "cs2reflex" ? Cs2Reflex(an) : id == "fpslivre" ? Destravar(an) : id == "unrealleve" ? UnrealAplicado() : new List<Jogo>(); }
+        static List<Jogo> Da(string id) { var an = An(); return id == "configjogos" ? ListaAplicada(an) : id == "cs2leve" ? Cs2(an) : id == "gtafivem" ? GtaAplicado(an) : id == "cs2res" ? Cs2Res(an) : id == "cs2reflex" ? Cs2Reflex(an) : id == "fpslivre" ? Destravar(an) : id == "unrealleve" ? UnrealAplicado() : new List<Jogo>(); }
+        // nível em que "Configs leves" foi ligada: desfazer e refazer usam o mesmo, mesmo depois de trocar uma peça
+        static string ConfigArq { get { return Path.Combine(Core.Base, "jogos-original", "config-nivel.txt"); } }
+        static List<Jogo> ListaAplicada(Analise an)
+        {
+            try { return ListaNivel(an, File.ReadAllText(ConfigArq).Trim() == "fraco"); } catch { return Lista(an); }
+        }
         static Jogo DoArquivo(string id, string f)
         {
             if (id == "configjogos" && GTA_ARQ.Contains(f, StringComparer.OrdinalIgnoreCase)) return new Jogo { Nome = "GTA V", Processos = new[] { "GTA5", "GTA5_Enhanced", "PlayGTAV" }, Arquivos = () => GTA_ARQ, Trocar = GtaAntigo };
@@ -374,19 +409,33 @@ namespace REIOtimizador
 
         // Troca só as linhas que o app mudou (de -> para) no arquivo de agora: tecla, sensibilidade e o que mais a pessoa mexeu depois ficam.
         // Linha que não está mais como o app deixou foi mudada pela pessoa: também fica. null = não dá para comparar linha a linha.
+        // Arquivo do Cyberpunk: dezenas de linhas iguais ("index": 0). Quem diz de qual ajuste é cada uma é o grupo e o nome logo acima.
+        static string[] DonoDaLinha(string[] l)
+        {
+            if (!l.Any(x => x.IndexOf("\"group_name\"", StringComparison.Ordinal) >= 0)) return null;
+            string g = "", n = ""; var r = new string[l.Length];
+            for (int i = 0; i < l.Length; i++)
+            {
+                string t = l[i].Trim();
+                if (t.StartsWith("\"group_name\"", StringComparison.Ordinal)) { g = t; n = ""; } else if (t.StartsWith("\"name\"", StringComparison.Ordinal)) n = t;
+                r[i] = g + "|" + n;
+            }
+            return r;
+        }
         static string Costurar(string atual, string de, string para)
         {
             string[] a = atual.Split('\n'), d = de.Split('\n'), p = para.Split('\n');
             if (d.Length != p.Length) return null;
+            string[] ida = DonoDaLinha(a), idd = DonoDaLinha(d);
             var at = a.Select(x => x.Trim()).ToArray(); var dt = d.Select(x => x.Trim()).ToArray();
             for (int i = 0; i < d.Length; i++)
             {
                 if (d[i] == p[i]) continue;
                 if (d[i].Length > 500) return null; // arquivo numa linha só
-                var c = Enumerable.Range(0, a.Length).Where(k => at[k] == dt[i]).ToList();
+                var c = Enumerable.Range(0, a.Length).Where(k => at[k] == dt[i] && (ida == null || idd == null || ida[k] == idd[i])).ToList();
                 if (c.Count > 1 && i > 0) { var viz = c.Where(k => k > 0 && (at[k - 1] == dt[i - 1] || at[k - 1] == p[i - 1].Trim())).ToList(); if (viz.Count > 0) c = viz; }
                 // JSON do LoL: a linha "value" sozinha não diz de qual opção é; quem diz é a de cima
-                if (i > 0 && dt[i].StartsWith("\"value\"", StringComparison.Ordinal)) c = c.Where(k => k > 0 && at[k - 1] == dt[i - 1]).ToList();
+                if (ida == null && i > 0 && dt[i].StartsWith("\"value\"", StringComparison.Ordinal)) c = c.Where(k => k > 0 && at[k - 1] == dt[i - 1]).ToList();
                 if (c.Count != 1) continue;
                 string ponta = a[c[0]].Substring(0, a[c[0]].Length - a[c[0]].TrimStart().Length);
                 a[c[0]] = ponta + p[i].Trim() + (a[c[0]].EndsWith("\r") ? "\r" : "");
@@ -427,13 +476,15 @@ namespace REIOtimizador
             string[] a = antes.Split('\n'), d = depois.Split('\n'), b = Ler(bk, out eb).Split('\n'), m = Ler(marca, out em).Split('\n');
             if (a.Length != d.Length || b.Length != m.Length) return;
             var bl = b.ToList(); var ml = m.ToList(); bool mudou = false;
+            string[] ida = DonoDaLinha(a), idb = DonoDaLinha(b);
             for (int i = 0; i < a.Length; i++)
             {
                 if (a[i] == d[i] || a[i].Length > 500) continue;
                 int n = 0; while (n < a[i].Length && n < d[i].Length && a[i][n] == d[i][n]) n++;
                 while (n > 0 && "=:\" \t".IndexOf(a[i][n - 1]) < 0) n--;
                 string chave = a[i].Substring(0, n).TrimStart(); if (chave.Trim().Length < 3) continue;
-                var c = Enumerable.Range(0, bl.Count).Where(k => bl[k].TrimStart().StartsWith(chave, StringComparison.Ordinal)).ToList();
+                var c = Enumerable.Range(0, bl.Count).Where(k => bl[k].TrimStart().StartsWith(chave, StringComparison.Ordinal) && (ida == null || idb == null || idb[k] == ida[i])).ToList();
+                if (ida != null && c.Count != 1) continue;
                 int iguais = c.Count;
                 if (iguais > 1 && i > 0) c = c.Where(k => k > 0 && bl[k - 1].Trim() == a[i - 1].Trim()).ToList(); // JSON do LoL: quem identifica o valor é a linha de cima
                 if (iguais > 0 ? c.Count != 1 : chave.StartsWith("\"value\"", StringComparison.Ordinal)) continue;
@@ -500,6 +551,7 @@ namespace REIOtimizador
             // emulador de Android (Free Fire): as mesmas opções de Configurações > Desempenho, em cada instância
             l.Add(new Jogo { Nome = "BlueStacks", Processos = new[] { "HD-Player", "HD-MultiInstanceManager" }, Arquivos = () => PastasBlueStacks().Select(p => Path.Combine(p, "bluestacks.conf")), Trocar = EmuladorLivre });
             l.AddRange(Gta(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = s => Xml(s, "VSync", "0") }));
+            l.Add(Cyberpunk(s => SimNaoCp(Regex.Replace(s, "(\"name\": \"VSync\",\\s*\"type\": \"string_list\",\\s*\"is_dynamic\": true,\\s*\"value\": )\"[^\"]*\"(,\\s*\"index\": )[1-9]\\d*", "${1}\"UI-Settings-Video-QualitySetting-Off\"${2}0"), "MaximumFPS_OnOff")));
             // MTA vem com V-Sync ligado e limite 100. Acima disso a física do San Andreas quebra e o servidor corta de novo: só desfaz limite menor.
             l.Add(Mta(s => TagMta(TagMta(s, "vsync", v => 0), "fps_limit", v => v > 0 && v < 100 ? 100 : v)));
             // SA-MP vem em 50 FPS de fábrica e aceita até 90 (documentação do open.mp)
@@ -640,23 +692,29 @@ namespace REIOtimizador
         static void Aplicar(string id, Analise an, List<Jogo> jogos)
         {
             int feitos = id == "configjogos" || id == "fpslivre" ? Valheim(id, an) : 0, iguais = 0; var abertos = new List<string>(); var travados = new List<string>();
+            if (id == "configjogos" && !Core.Simular) try { Directory.CreateDirectory(Path.GetDirectoryName(ConfigArq)); File.WriteAllText(ConfigArq, an.Fraco ? "fraco" : "normal"); } catch { }
+            string falhou = null; // um arquivo preso ou bloqueado não pode impedir os outros jogos
             foreach (var j in jogos)
-                foreach (var f in j.Arquivos().Where(File.Exists))
+            {
+                List<string> arquivos; try { arquivos = j.Arquivos().Where(File.Exists).ToList(); } catch (Exception e) { Core.Log("   " + j.Nome + ": não deu para procurar a config (" + e.Message + "); pulado"); continue; }
+                foreach (var f in arquivos) try
                 {
                     if (j.Processos.Any(p => Process.GetProcessesByName(p).Length > 0)) { Core.Log("   " + j.Nome + " está aberto: feche o jogo e ative de novo (ele regrava o arquivo ao sair)"); abertos.Add(j.Nome); continue; }
                     if ((File.GetAttributes(f) & FileAttributes.ReadOnly) != 0) { Core.Log("   " + j.Nome + ": o arquivo está como somente leitura (alguém travou de propósito); não mexi"); travados.Add(j.Nome); continue; }
                     string antes; Encoding enc; // grava na mesma codificação: jogos em Unreal usam UTF-16 às vezes
-                    using (var sr = new StreamReader(f, new UTF8Encoding(false), true)) { antes = sr.ReadToEnd(); enc = sr.CurrentEncoding; }
+                    antes = Ler(f, out enc);
                     string depois = j.Trocar(antes);
                     // o mesmo arquivo pode ter dois nomes (Fortnite e FortniteGame): procura pelo arquivo, senão a segunda otimização guardaria uma cópia já mudada como original
                     var ja = Core.Backup.FirstOrDefault(m => m.Tipo == "arquivo" && (m.Nome ?? "").StartsWith("jogo:") && string.Equals(m.Alvo, f, StringComparison.OrdinalIgnoreCase));
                     if (depois == antes)
                     {
-                        Core.Log("   = " + j.Nome + ": já está com a config de desempenho"); iguais++;
+                        Core.Log("   = " + j.Nome + ": nada para mudar (já está leve, ou o jogo está num preset pronto do menu)"); iguais++;
                         // quem deixou assim foi outra otimização do app: esta também passa a segurar o arquivo, senão desligar a outra levaria junto o que esta garante
                         if (ja != null && File.Exists(ja.Antes ?? "") && j.Trocar(Ler(ja.Antes, out enc)) != Ler(ja.Antes, out enc)) Core.Registrar(new Mudanca { Item = id, Tipo = "arquivo", Alvo = ja.Alvo, Nome = ja.Nome, Antes = ja.Antes, Existia = true });
                         continue;
                     }
+                    // abre para escrita antes de anotar qualquer coisa: pasta protegida pelo Windows ou arquivo em uso param aqui, sem deixar rastro
+                    if (!Core.Simular) using (new FileStream(f, FileMode.Open, FileAccess.ReadWrite, FileShare.Read)) { }
                     bool pendente = ja != null;
                     string bk = pendente && !string.IsNullOrEmpty(ja.Antes) ? ja.Antes : Path.Combine(Core.Base, "jogos-original", Regex.Replace(j.Nome, @"\W", "") + "_" + Math.Abs(f.ToLowerInvariant().GetHashCode()) + Path.GetExtension(f));
                     if (!Core.Simular && (!pendente || !File.Exists(bk)))
@@ -674,6 +732,9 @@ namespace REIOtimizador
                     File.WriteAllText(f, depois, enc);
                     Core.Log("   " + j.Nome + ": config de desempenho aplicada (original guardado)"); feitos++;
                 }
+                catch (Exception e) { Core.Log("   aviso: " + j.Nome + ": não deu para mudar (" + e.Message + "); segui para o próximo"); falhou = j.Nome + ": " + e.Message; }
+            }
+            if (feitos == 0 && iguais == 0 && falhou != null) throw new Exception("nada foi mudado: " + falhou);
             // não mudou nada porque o jogo está aberto ou o arquivo está travado: não pode aparecer como ativada
             if (feitos == 0 && abertos.Count > 0) throw new Exception("nada foi mudado: feche " + string.Join(", ", abertos.Distinct()) + " e ligue de novo");
             if (feitos == 0 && iguais == 0 && travados.Count > 0) throw new Exception("nada foi mudado: a config de " + string.Join(", ", travados.Distinct()) + " está como somente leitura");
