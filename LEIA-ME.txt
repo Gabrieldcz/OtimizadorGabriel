@@ -2,13 +2,23 @@
 Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
 Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
-Versão 5.5: cada otimização tem um interruptor (igual ao do Windows 11):
+Versão 5.6: cada otimização tem um interruptor (igual ao do Windows 11):
 ligou, aplica na hora; desligou, volta só aquela. 117 otimizações e
 12 limpezas em 8 categorias no menu da esquerda: Energia & CPU,
 GPU & Jogos, Rede, Periféricos (mouse, teclado, áudio, USB), Interface, Sistema,
 Privacidade e Limpeza.
 Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
 Máximo e Completa com teste (mede antes, aplica e mede depois).
+
+Novidades da 5.6:
+- Novo: instalou um jogo depois, ou o app passou a conhecer mais jogos? Uma
+  faixa no topo mostra quais estão sem os seus ajustes. "Aplicar agora" mexe só
+  neles; "Agora não" dispensa o aviso.
+- O BeamNG.drive entrou em "Configs leves" e "FPS destravado". No PC fraco
+  também saem o reflexo dinâmico e os retrovisores, que pesam no processador.
+  O ganho de FPS nele ainda não foi medido.
+- Desfazer mais firme: ajuste que o jogo criou depois da otimização também
+  volta ao valor original.
 
 Novidades da 5.5:
 - Novo: a tela Início diz quais jogos deste PC estão com V-Sync ou limite de

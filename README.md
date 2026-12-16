@@ -2,7 +2,7 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
-## Próxima versão
+## Versão 5.6
 
 - **Jogos novos com 1 clique**: instalou um jogo depois, ou o app passou a conhecer mais jogos? Uma faixa no topo mostra quais estão sem os ajustes que você já ligou, e o botão aplica só neles. O que você mudou nos outros fica, e "Agora não" dispensa o aviso.
 - **BeamNG.drive** entrou em "Configs leves" e "FPS destravado": reflexos, desfoque e sombras mais leves, com os nomes e valores da tabela do próprio jogo. No PC fraco também saem o reflexo dinâmico e os retrovisores, que fazem o processador desenhar a cena de novo.
