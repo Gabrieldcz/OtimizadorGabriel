@@ -4,6 +4,7 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 
 ## Próxima versão
 
+- **Aviso novo no Início**: o app lê as configs e diz quais jogos deste PC estão com V-Sync ou limite de FPS ligado. Só leitura.
 - **Assetto Corsa** nas configs leves e no FPS destravado. Espelhos, resolução e detalhe do mundo ficam como estão.
 - **Skyrim Special Edition e Fallout 4** nas configs leves. A trava de 60 FPS deles fica, porque sem ela a física quebra.
 - **Project Zomboid** vem preso em 60 FPS e agora vai a 244, o máximo que ele aceita. No PC fraco a água, as poças e o vento ficam leves.

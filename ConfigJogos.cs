@@ -810,6 +810,25 @@ namespace REIOtimizador
             return r;
         }
         static string MaisNovo(IEnumerable<string> arqs) { try { Encoding e; var f = arqs.Where(File.Exists).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault(); return f == null ? null : Ler(f, out e); } catch { return null; } }
+        // só leitura, com as mesmas regras do "FPS destravado": se ele mudaria o arquivo, o jogo está com V-Sync ou limite ligado
+        internal static List<string> Presos(Analise an)
+        {
+            var r = new List<string>();
+            foreach (var j in Destravar(an))
+                try
+                {
+                    Encoding e;
+                    if (j.Arquivos().Where(File.Exists).Select(f => Ler(f, out e)).Any(s => { var n = j.Trocar(s); return n != null && n != s; })) r.Add(j.Nome);
+                }
+                catch { } // arquivo em uso ou estranho: fica sem aviso
+            return r.Distinct().OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase).ToList();
+        }
+        internal static string DicaPresos(List<string> jogos, bool ligado)
+        {
+            if (jogos.Count == 0) return null;
+            string n = jogos.Count == 1 ? jogos[0] : jogos.Count <= 6 ? string.Join(", ", jogos.Take(jogos.Count - 1)) + " e " + jogos.Last() : string.Join(", ", jogos.Take(5)) + " e mais " + (jogos.Count - 5);
+            return "Com V-Sync ou limite de FPS ligado neste PC: " + n + ". " + (ligado ? "Para tirar, desligue e ligue de novo o \"FPS destravado\"." : "O \"FPS destravado\" tira e guarda o original.");
+        }
         public static List<string> DicasConta(Analise an)
         {
             string v = null, o = null; Encoding e;
@@ -824,7 +843,8 @@ namespace REIOtimizador
             catch { }
             var pastas = new[] { Path.Combine(Local, @"Activision\Call of Duty\players"), Path.Combine(Docs, @"Call of Duty\players") }.Where(Directory.Exists);
             string cod = MaisNovo(pastas.SelectMany(p => Directory.GetFiles(p, "s.1.0.cod*.txt*"))), pub = MaisNovo(ArquivosUnreal(Path.Combine(Local, "TslGame"))), riv = MaisNovo(ArquivosUnreal(Path.Combine(Local, "Marvel")));
-            return Dicas(v, o, an.Fraco).Concat(DicasRegra(cod, MaisNovo(new[] { Path.Combine(Roaming, @"Battlestate Games\Escape from Tarkov\Settings\Graphics.ini") }), pub, riv, an.Fraco)).ToList();
+            string preso = null; try { preso = DicaPresos(Presos(an), Core.Backup.Any(m => m.Item == "fpslivre" || (m.Tambem != null && m.Tambem.Contains("fpslivre")))); } catch { }
+            return (preso == null ? new string[0] : new[] { preso }).Concat(Dicas(v, o, an.Fraco)).Concat(DicasRegra(cod, MaisNovo(new[] { Path.Combine(Roaming, @"Battlestate Games\Escape from Tarkov\Settings\Graphics.ini") }), pub, riv, an.Fraco)).ToList();
         }
 
         public static void FpsLivre(string id, Analise an) { Aplicar(id, an, Destravar(an)); }
