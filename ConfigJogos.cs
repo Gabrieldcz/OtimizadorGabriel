@@ -536,6 +536,13 @@ namespace REIOtimizador
         // Unreal: FrameRateLimit 0 = sem limite (vale para qualquer jogo que use o arquivo padrão da engine).
         static string SemTetoUnreal(string s)
         {
+            // Dead by Daylight: o jogo não passa de 120 e os dois valores têm de combinar, como o menu dele grava
+            var dbd = Regex.Match(s, @"(?m)^FPSLimitMode=(\d+)[ \t]*\r?$");
+            if (dbd.Success)
+            {
+                int lim; if (int.TryParse(dbd.Groups[1].Value, out lim) && lim > 0 && lim < 120) s = Ini(Ini(s, "FPSLimitMode", "120"), "FrameRateLimit", "120.000000");
+                return Ini(s, "bUseVSync", "False");
+            }
             // PUBG: quem manda é o tipo do limite; em Unlimited o próprio jogo grava 1000
             if (s.IndexOf("InGameFrameRateLimitType=", StringComparison.Ordinal) >= 0)
             {

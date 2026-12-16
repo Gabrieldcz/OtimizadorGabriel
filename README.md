@@ -8,6 +8,7 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 - **Euro Truck Simulator 2 e American Truck** nas configs leves: escala, retrovisores, sombras, reflexos e grama, conforme o PC. Só reduz; conferido em dois arquivos reais do jogo, sem medir FPS.
 - **Um jogo travado não para os outros**: se o arquivo de um jogo estiver preso ou numa pasta protegida pelo Windows, o app avisa e segue para o próximo. Arquivo com acento em codificação antiga volta byte a byte.
 - **Escape from Tarkov** nas duas (de fábrica ele limita a 120 FPS na partida) e **PUBG** no FPS destravado.
+- **Dead by Daylight** vai a 120 FPS, o máximo que o jogo aceita. Antes só um dos dois valores mudava e o limite de 60 continuava valendo.
 - **Rust** nas duas: efeitos, grama, sombras de luzes e qualidade de malha; a distância de visão não muda.
 - **Cyberpunk 2077** nas duas: baixa sombras, névoa, nuvens, reflexos e Ray Tracing usando a lista de valores que o próprio jogo grava no arquivo; textura, DLSS/FSR e resolução ficam como estão.
 - **Valheim** nas configs leves e no FPS destravado. O jogo guarda os gráficos no registro do Windows; se você mudar algo no menu dele depois, o app respeita.
