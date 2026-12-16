@@ -69,11 +69,6 @@ namespace REIOtimizador
                         s = Dois(s, "enableVsync", "false"); s = Dois(s, "maxFps", "260"); s = Dois(s, "graphicsMode", "0"); s = Dois(s, "particles", "2");
                         s = Dois(s, "entityShadows", "false"); s = Dois(s, "ao", "false"); s = Dois(s, "biomeBlendRadius", "0");
                         s = Teto(s, "renderDistance", 12); return Teto(s, "simulationDistance", 8); } },
-                new Jogo { Nome = "GTA V", Processos = new[] { "GTA5", "GTA5_Enhanced", "PlayGTAV" },
-                    Arquivos = () => new[] { Path.Combine(Docs, @"Rockstar Games\GTA V\settings.xml"), Path.Combine(Docs, @"Rockstar Games\GTAV Enhanced\settings.xml") },
-                    Trocar = s => {
-                        foreach (var k in new[] { "GrassQuality", "MSAA", "PostFX", "SSAO", "Tessellation" }) s = Xml(s, k, "0");
-                        s = Xml(s, "MotionBlurStrength", "0.000000"); return Xml(s, "AnisotropicFiltering", "16"); } },
                 new Jogo { Nome = "League of Legends", Processos = PROC_LOL, Arquivos = () => ArquivosLol(an),
                     Trocar = s => { // sombra desligada, efeitos no baixo, personagem e cenário até o médio
                         foreach (var k in new[] { "ShadowQuality", "ShadowsEnabled", "EnableGrassSwaying", "CharacterInking", "WaitForVerticalSync" }) s = Lol(s, k, v => 0);
@@ -101,6 +96,60 @@ namespace REIOtimizador
             return new List<Jogo> { new Jogo { Nome = "CS2", Processos = new[] { "cs2" },
                 Arquivos = () => { string u = Path.Combine((an.SteamPath ?? "").Replace('/', '\\'), "userdata"); return string.IsNullOrEmpty(an.SteamPath) || !Directory.Exists(u) ? new string[0] : Directory.GetDirectories(u).Select(d => Path.Combine(d, @"730\local\cfg\cs2_video.txt")).ToArray(); },
                 Trocar = s => { foreach (var k in CS2) s = Kv(s, "setting." + k[0], k[1]); return s; } } };
+        }
+        // ---- GTA V (Legacy e Enhanced) e FiveM: o mesmo formato de settings.xml
+        static string TetoXml(string s, string tag, double max) // só baixa: quem já usa menos continua como está
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            return Regex.Replace(s, "(<" + Regex.Escape(tag) + "\\s+value=\")(-?\\d+(?:\\.\\d+)?)(\")", m => double.Parse(m.Groups[2].Value, inv) <= max ? m.Value
+                : m.Groups[1].Value + (m.Groups[2].Value.Contains(".") ? max.ToString("0.000000", inv) : ((int)max).ToString()) + m.Groups[3].Value);
+        }
+        // memória da maior placa de vídeo, em GB, pelo registro do driver (0 = não deu para ver)
+        static int VramGb()
+        {
+            long maior = 0;
+            try
+            {
+                using (var c = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"))
+                    foreach (var n in c.GetSubKeyNames().Where(x => Regex.IsMatch(x, @"^\d{4}$")))
+                        using (var k = c.OpenSubKey(n)) { object v = k.GetValue("HardwareInformation.qwMemorySize"); if (v is long) maior = Math.Max(maior, (long)v); }
+            }
+            catch { }
+            return (int)Math.Round(maior / 1073741824.0);
+        }
+        internal static int NivelGta(bool fraco, int vram) { return fraco || (vram > 0 && vram < 4) ? 0 : vram >= 8 ? 2 : 1; }
+        // Custo de cada opção: guia da NVIDIA para o GTA V. Grama e distância estendida são as que mais pesam; MSAA e MSAA dos reflexos pesam muito para pouca diferença.
+        internal static string GtaPerfil(string s, int nivel, int vram)
+        {
+            // em todo PC: o que custa e quase não se vê
+            if (Regex.IsMatch(s, "<MSAA value=\"[1-9]")) s = Xml(s, "FXAA_Enabled", "true"); // sai o MSAA, entra o suavizador leve
+            foreach (var k in new[] { "MSAA", "MSAAFragments", "MSAAQuality", "ReflectionMSAA", "VSync" }) s = TetoXml(s, k, 0);
+            foreach (var k in new[] { "TXAA_Enabled", "UltraShadows_Enabled", "Shadow_LongShadows", "HdStreamingInFlight", "DoF" }) s = Xml(s, k, "false");
+            s = TetoXml(TetoXml(TetoXml(s, "MaxLodScale", 0), "MotionBlurStrength", 0), "Shadow_Distance", 1);
+            //                  opção               fraco medio forte
+            foreach (var t in new[] { new[] { "GrassQuality", "0", "1", "2" }, new[] { "ReflectionQuality", "0", "1", "2" }, new[] { "ShadowQuality", "1", "2", "2" }, new[] { "Shadow_SoftShadows", "1", "2", "3" },
+                                      new[] { "PostFX", "0", "1", "2" }, new[] { "SSAO", "0", "1", "2" }, new[] { "Tessellation", "0", "0", "1" }, new[] { "ParticleQuality", "0", "1", "2" },
+                                      new[] { "WaterQuality", "0", "1", "1" }, new[] { "ShaderQuality", "0", "1", "2" } })
+                s = TetoXml(s, t[0], int.Parse(t[nivel + 1]));
+            s = TetoXml(s, "CityDensity", new[] { 0.4, 0.75, 1 }[nivel]); s = TetoXml(s, "LodScale", new[] { 0.5, 0.8, 1 }[nivel]);
+            if (nivel == 0) { s = Xml(Xml(s, "Shadow_ParticleShadows", "false"), "Lighting_FogVolumes", "false"); s = Xml(s, "Shader_SSA", "false"); }
+            // textura não custa FPS, custa memória de vídeo: só baixa quando não cabe (faltando, as ruas somem e o jogo trava)
+            if (vram > 0 && vram < 4) { s = TetoXml(s, "TextureQuality", vram < 2 ? 0 : 1); s = TetoXml(TetoXml(s, "PedVarietyMultiplier", 0.3), "VehicleVarietyMultiplier", 0.3); }
+            return s;
+        }
+        static List<Jogo> Gta(Analise an)
+        {
+            int vram = VramGb(), nivel = NivelGta(an.Fraco, vram);
+            var fivem = Process.GetProcesses().Select(x => x.ProcessName).Where(n => n.StartsWith("FiveM", StringComparison.OrdinalIgnoreCase)).ToArray(); // FiveM_b3258_GTAProcess: o número muda com o servidor
+            return new List<Jogo> {
+                new Jogo { Nome = "GTA V", Processos = new[] { "GTA5", "GTA5_Enhanced", "PlayGTAV" }.Concat(fivem).ToArray(),
+                    Arquivos = () => new[] { Path.Combine(Docs, @"Rockstar Games\GTA V\settings.xml"), Path.Combine(Docs, @"Rockstar Games\GTAV Enhanced\settings.xml") }, Trocar = s => GtaPerfil(s, nivel, vram) },
+                new Jogo { Nome = "FiveM", Processos = fivem, Arquivos = () => new[] { Path.Combine(Roaming, @"CitizenFX\gta5_settings.xml") }, Trocar = s => GtaPerfil(s, nivel, vram) } };
+        }
+        public static void GtaFiveM(string id, Analise an)
+        {
+            int vram = VramGb(); Core.Log("   perfil " + new[] { "leve", "equilibrado", "forte" }[NivelGta(an.Fraco, vram)] + (vram > 0 ? " (placa com " + vram + " GB)" : ""));
+            Aplicar(id, an, Gta(an));
         }
         public static void Cs2Leve(string id, Analise an) { Aplicar(id, an, Cs2(an)); }
 
@@ -140,7 +189,7 @@ namespace REIOtimizador
             try { using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam")) a.SteamPath = k == null ? null : k.GetValue("SteamPath") as string; } catch { }
             return a;
         }
-        static List<Jogo> Da(string id) { var an = An(); return id == "configjogos" ? Lista(an) : id == "cs2leve" ? Cs2(an) : id == "cs2res" ? Cs2Res(an) : id == "cs2reflex" ? Cs2Reflex(an) : id == "fpslivre" ? Destravar(an) : new List<Jogo>(); }
+        static List<Jogo> Da(string id) { var an = An(); return id == "configjogos" ? Lista(an) : id == "cs2leve" ? Cs2(an) : id == "gtafivem" ? Gta(an) : id == "cs2res" ? Cs2Res(an) : id == "cs2reflex" ? Cs2Reflex(an) : id == "fpslivre" ? Destravar(an) : new List<Jogo>(); }
         static Jogo DoArquivo(string id, string f) { return Da(id).FirstOrDefault(x => x.Arquivos().Any(y => string.Equals(y, f, StringComparison.OrdinalIgnoreCase))); }
 
         // Troca só as linhas que o app mudou (de -> para) no arquivo de agora: tecla, sensibilidade e o que mais a pessoa mexeu depois ficam.
@@ -168,7 +217,7 @@ namespace REIOtimizador
         {
             if (!File.Exists(m.Alvo)) { Core.Log("   " + m.Nome + ": o arquivo não existe mais (jogo removido); nada para voltar"); return true; }
             if (string.IsNullOrEmpty(m.Antes) || !File.Exists(m.Antes)) { Core.Log("   aviso: a cópia do original de " + m.Alvo + " não existe mais; o arquivo ficou como está."); return true; }
-            var jogo = new[] { "fpslivre", "configjogos", "cs2leve" }.Select(id => DoArquivo(id, m.Alvo)).FirstOrDefault(x => x != null);
+            var jogo = new[] { "fpslivre", "configjogos", "cs2leve", "gtafivem" }.Select(id => DoArquivo(id, m.Alvo)).FirstOrDefault(x => x != null);
             if (jogo != null && jogo.Processos.Any(p => Process.GetProcessesByName(p).Length > 0)) { Core.Log("   " + jogo.Nome + " está aberto: feche o jogo e tente de novo (ele regrava o arquivo ao sair)"); return false; }
             Encoding enc; string para = Ler(m.Antes, out enc), marca = m.Antes + ".app", s = null;
             foreach (var id in donas) { var j = DoArquivo(id, m.Alvo); if (j != null) para = j.Trocar(para); }
@@ -238,6 +287,7 @@ namespace REIOtimizador
                 Trocar = s => Regex.Replace(Dois(s, "gfx_vsync", "0"), @"(?m)^(gfx_max_framerate):([1-9]\d*)", m => m.Groups[1].Value + ":250") });
             // emulador de Android (Free Fire): as mesmas opções de Configurações > Desempenho, em cada instância
             l.Add(new Jogo { Nome = "BlueStacks", Processos = new[] { "HD-Player", "BlueStacksServices", "HD-MultiInstanceManager" }, Arquivos = () => PastasBlueStacks().Select(p => Path.Combine(p, "bluestacks.conf")), Trocar = EmuladorLivre });
+            l.AddRange(Gta(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = s => Xml(s, "VSync", "0") }));
             l.Add(new Jogo { Nome = "Rainbow Six Siege", Processos = new[] { "RainbowSix", "RainbowSix_DX11", "RainbowSix_Vulkan", "RainbowSix_BE" }, Arquivos = () => {
                     string r6 = Path.Combine(Docs, @"My Games\Rainbow Six - Siege"); // uma pasta por conta da Ubisoft
                     return Directory.Exists(r6) ? Directory.GetDirectories(r6).Select(p => Path.Combine(p, "GameSettings.ini")) : new string[0]; },
@@ -256,7 +306,6 @@ namespace REIOtimizador
             foreach (var j in Lista(an))
             {
                 if (j.Nome == "Apex Legends") j.Trocar = s => Kv(s, "setting.mat_vsync_mode", "0");
-                else if (j.Nome == "GTA V") j.Trocar = s => Xml(s, "VSync", "0");
                 else if (j.Nome == "League of Legends") j.Trocar = s => Lol(Lol(s, "WaitForVerticalSync", v => 0), "FrameCapType", v => v >= 3 && v <= 9 ? 10 : v); // 3 a 9 = 25 a 200 FPS, 2 = 240, 10 = sem limite
                 else if (j.Nome == "Rocket League") j.Trocar = s => Ini(s, "UseVsync", "False");
                 else continue;
@@ -291,9 +340,15 @@ namespace REIOtimizador
                     string antes; Encoding enc; // grava na mesma codificação: jogos em Unreal usam UTF-16 às vezes
                     using (var sr = new StreamReader(f, new UTF8Encoding(false), true)) { antes = sr.ReadToEnd(); enc = sr.CurrentEncoding; }
                     string depois = j.Trocar(antes);
-                    if (depois == antes) { Core.Log("   = " + j.Nome + ": já está com a config de desempenho"); iguais++; continue; }
                     // o mesmo arquivo pode ter dois nomes (Fortnite e FortniteGame): procura pelo arquivo, senão a segunda otimização guardaria uma cópia já mudada como original
                     var ja = Core.Backup.FirstOrDefault(m => m.Tipo == "arquivo" && (m.Nome ?? "").StartsWith("jogo:") && string.Equals(m.Alvo, f, StringComparison.OrdinalIgnoreCase));
+                    if (depois == antes)
+                    {
+                        Core.Log("   = " + j.Nome + ": já está com a config de desempenho"); iguais++;
+                        // quem deixou assim foi outra otimização do app: esta também passa a segurar o arquivo, senão desligar a outra levaria junto o que esta garante
+                        if (ja != null && File.Exists(ja.Antes ?? "") && j.Trocar(Ler(ja.Antes, out enc)) != Ler(ja.Antes, out enc)) Core.Registrar(new Mudanca { Item = id, Tipo = "arquivo", Alvo = ja.Alvo, Nome = ja.Nome, Antes = ja.Antes, Existia = true });
+                        continue;
+                    }
                     bool pendente = ja != null;
                     string bk = pendente && !string.IsNullOrEmpty(ja.Antes) ? ja.Antes : Path.Combine(Core.Base, "jogos-original", Regex.Replace(j.Nome, @"\W", "") + "_" + Math.Abs(f.ToLowerInvariant().GetHashCode()) + Path.GetExtension(f));
                     if (!Core.Simular && (!pendente || !File.Exists(bk)))
@@ -314,7 +369,7 @@ namespace REIOtimizador
             if (feitos == 0 && abertos.Count > 0) throw new Exception("nada foi mudado: feche " + string.Join(", ", abertos.Distinct()) + " e ligue de novo");
             if (feitos == 0 && iguais == 0 && travados.Count > 0) throw new Exception("nada foi mudado: a config de " + string.Join(", ", travados.Distinct()) + " está como somente leitura");
             if (feitos == 0 && iguais == 0) Core.Log("   nenhum dos jogos suportados tem config para mudar neste PC (o arquivo aparece depois de abrir o jogo uma vez)");
-            if (id != "configjogos") return;
+            if (id != "gtafivem") return;
             // aviso: mods no GTA V (ASI, scripts) dão ban no GTA Online
             foreach (var p in Jogos.Pastas(an).Where(p => Regex.IsMatch(Path.GetFileName(p), "(?i)^Grand Theft Auto V")))
                 if (File.Exists(Path.Combine(p, "dinput8.dll")) || Directory.GetFiles(p, "*.asi").Length > 0)
