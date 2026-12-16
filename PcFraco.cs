@@ -19,6 +19,21 @@ namespace REIOtimizador
             return Core.RegGet("HKLM", path, nome, out k, out v) && k == "DWord" && int.TryParse(v, out n) ? n : padrao;
         }
 
+        // Economia de memória oficial dos navegadores: com até 8 GB no nível máximo, acima disso no equilibrado.
+        // Políticas documentadas pelo Google (Chrome 108/126) e pela Microsoft (Edge 88); conferido que o Brave tem as mesmas.
+        public static void NavegadorLeve(string id, Analise an)
+        {
+            string nivel = an.RamGB <= 8 ? "2" : "1";
+            foreach (var p in new[] { Extras.TemChrome() ? @"SOFTWARE\Policies\Google\Chrome" : null, Extras.TemBrave() ? @"SOFTWARE\Policies\BraveSoftware\Brave" : null })
+                if (p != null)
+                {
+                    Core.SetReg(id, "HKLM", p, "HighEfficiencyModeEnabled", "DWord", "1", false);
+                    Core.SetReg(id, "HKLM", p, "MemorySaverModeSavings", "DWord", nivel, false);
+                }
+            Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "SleepingTabsEnabled", "DWord", "1", false);
+            Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "SleepingTabsTimeout", "DWord", nivel == "2" ? "300" : "900", false);
+        }
+
         // com menos de 16 GB a compressão de memória evita ir ao disco, e ela só liga com o SysMain rodando (conferido em 16/12/2026)
         public static bool PrecisaSysMain(Analise an) { return an.RamGB > 0 && an.RamGB < 16; }
 

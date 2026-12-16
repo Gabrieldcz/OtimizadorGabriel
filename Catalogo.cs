@@ -417,6 +417,7 @@ namespace REIOtimizador
                 if (chrome) Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Google\Chrome", "BackgroundModeEnabled", "DWord", "0", false);
                 if (brave) Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\BraveSoftware\Brave", "BackgroundModeEnabled", "DWord", "0", false);
             }, null, PRIV);
+            Add("navegadorleve", "Navegador devolve a memória", "As abas que você não está olhando dormem e devolvem a memória para o jogo. Quando você clica nelas, elas carregam de novo. Vale para Chrome, Brave e Edge; aba tocando som não dorme.", "Claude", false, null, id => PcFraco.NavegadorLeve(id, an), PcFraco.PrecisaSysMain(an), PRIV);
 
             // ---- Limpeza (apaga de verdade; não tem desfazer) ----
             Add("limptemp", "Arquivos temporários", "Apaga o conteúdo das pastas TEMP do usuário e do Windows.", "Claude", false, null, Otim.LimparTemp, null, LIMP);
