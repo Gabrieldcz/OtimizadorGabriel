@@ -249,13 +249,22 @@ namespace REIOtimizador
         public static void SetReg(string item, string h, string path, string name, string kind, string val, bool reboot)
         {
             string k0, v0; bool ex = RegGet(h, path, name, out k0, out v0);
+            bool primeira = Find("reg", h + "\\" + path, name) == null;
             Registrar(new Mudanca { Item = item, Tipo = "reg", Alvo = h + "\\" + path, Nome = name, Kind = ex ? k0 : kind, Antes = v0, Existia = ex, Depois = val, Reboot = reboot });
             var m = Find("reg", h + "\\" + path, name); m.Depois = val; m.Kind = m.Existia ? m.Kind : kind; SalvarBackup();
             if (ex && k0 == kind && Reverter.MesmoValor(k0, v0, val)) { Log("   = " + name + " já estava em " + val); return; }
             if (ex && k0 != kind) Log("   AVISO TIPO: " + name + " é " + k0 + " neste PC e será gravado como " + kind);            if (Simular) { Log("   [simulação] " + name + ": " + (ex ? v0 : "(não existe)") + " -> " + val); return; }
             try { RegSetRaw(h, path, name, kind, val); Log("   " + name + ": " + (ex ? v0 : "(não existia)") + " -> " + val); }
-            catch (Exception e) { Log("   ERRO " + name + ": " + e.Message); }
+            catch (Exception e)
+            {
+                Log("   ERRO " + name + ": " + e.Message);
+                // o Windows não deixou gravar e nada mudou: tira do backup, senão o interruptor ficaria preso tentando desfazer o que não foi feito
+                string k1, v1; bool ex1 = false, leu = true; v1 = null;
+                try { ex1 = RegGet(h, path, name, out k1, out v1); } catch { leu = false; }
+                if (primeira && leu && ex1 == ex && v1 == v0) { Backup.Remove(m); SalvarBackup(); Negados++; }
+            }
         }
+        public static int Negados; // escritas que o Windows recusou desde que a otimização começou (Otim.Ativar zera)
 
         // grava em .tmp e troca de uma vez, guardando a versão anterior em .bak:
         // se o PC desligar no meio, o arquivo bom continua lá
@@ -819,6 +828,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
         public static bool Ativar(Item it)
         {
             bool tinhaRegra = Regras.Remove(it.Id);
+            Core.Negados = 0;
             try { it.Aplicar(); }
             catch (Exception e)
             {
@@ -828,6 +838,12 @@ $o | ConvertTo-Json -Depth 4 -Compress
                 return false;
             }
             finally { if (tinhaRegra || Regras.ContainsKey(it.Id)) AtualizarTuner(Regras.ContainsKey(it.Id) ? it.Id : null); }
+            // o Windows recusou tudo que ela mudaria: não diz que está ativada sem estar
+            if (!it.Acao && Core.Negados > 0 && !Core.Backup.Any(m => m.Item == it.Id || (m.Tambem != null && m.Tambem.Contains(it.Id))))
+            {
+                Core.Log("   o Windows protege essa configuração e não deixou mudar: \"" + it.Titulo + "\" não foi ativada");
+                Est.Ativos.Remove(it.Id); Core.SalvarEstado(Est); return false;
+            }
             if (!it.Acao && !Est.Ativos.Contains(it.Id)) Est.Ativos.Add(it.Id);
             Core.SalvarEstado(Est);
             return true;
@@ -1373,7 +1389,9 @@ $r -join ','", 30000).Trim();
             switch (m.Tipo)
             {
                 case "reg":
-                    string h = m.Alvo.Substring(0, 4), p = m.Alvo.Substring(5);
+                    string h = m.Alvo.Substring(0, 4), p = m.Alvo.Substring(5), ka, va;
+                    bool exA = Core.RegGet(h, p, m.Nome, out ka, out va);
+                    if (exA == m.Existia && (!exA || (ka == m.Kind && va == m.Antes))) return true; // já está como era antes (ex.: o Windows nem deixou mudar)
                     if (m.Existia) Core.RegSetRaw(h, p, m.Nome, m.Kind, m.Antes); else Core.RegDelete(h, p, m.Nome);
                     return true; // erro no registro vira exceção
                 case "power_ativo":
@@ -1601,6 +1619,8 @@ $r -join ','", 30000).Trim();
                 catch { MessageBox.Show("O Otimizador Gabriel precisa ser aberto como administrador.\n\nClique com o botão direito no programa e escolha \"Executar como administrador\".", "Otimizador Gabriel", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
                 return 1;
             }
+            var au = args.FirstOrDefault(x => x.StartsWith("--auditar="));
+            if (au != null && !Core.Simular) return Auditoria.Rodar(au.Substring(10));
             // uma janela só: duas abertas ao mesmo tempo gravariam o mesmo backup uma por cima da outra
             bool nova;
             using (var unico = new Mutex(true, @"Global\OtimizadorGabriel_Janela" + (Core.Simular ? "_sim" : ""), out nova))
