@@ -1,5 +1,5 @@
-// FiveM: citizen leve para PC fraco. O app não traz arquivo de jogo nenhum: baixa os originais do GTA V de um repositório público,
-// confere cada um e só diminui números neles. Vai em FiveM.app\citizen\common, a pasta que o FiveM põe por cima dos arquivos do jogo.
+// FiveM: citizen massinha (luz chapada, sem brilho, imagem limpa) para PC fraco. O app não traz arquivo de jogo nenhum: baixa os originais do GTA V de um repositório público,
+// confere cada um e só muda números neles. Vai em FiveM.app\citizen\common, a pasta que o FiveM põe por cima dos arquivos do jogo.
 // Servidor com modo puro (sv_pureLevel) ignora essa pasta: lá o jogo fica igual ao normal, sem erro e sem punição.
 using System;
 using System.Collections.Generic;
@@ -56,39 +56,46 @@ namespace REIOtimizador
         static double N(string s) { return double.Parse(s, CultureInfo.InvariantCulture); }
         static string F(double v) { return v.ToString("0.0000", CultureInfo.InvariantCulture); }
 
-        // ciclo do dia: 13 horários por linha. Os valores novos ficam dentro do que o próprio jogo usa em algum clima.
+        // ciclo do dia: 13 horários por linha. Os valores novos ficam dentro do que o próprio jogo usa em algum clima ou interior.
         internal static string Clima(string s)
         {
             Action<string, Func<double, double>> m = (tag, f) =>
                 s = Regex.Replace(s, "(<" + tag + ">)([^<]*)(</" + tag + ">)", x => x.Groups[1].Value + " " + string.Join(" ", x.Groups[2].Value.Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries).Select(v => F(f(N(v))))) + x.Groups[3].Value);
-            foreach (var t in new[] { "light_ray_mult", "fogray_intensity", "fogvolume_density_scalar", "cloud_shadow_opacity", "Lensflare_visibility", "postfx_noise", "dof_blur_far", "dof_blur_mid" }) m(t, v => 0); // raios de luz, neblina volumétrica, reflexo da lente e desfoque
-            m("dir_shadow_num_cascades", v => Math.Min(v, 3)); m("dir_shadow_distance_multiplier", v => Math.Min(v, 0.7));
-            foreach (var t in new[] { "lod_mult_hd", "lod_mult_orphanhd" }) m(t, v => v * 0.75); // o objeto detalhado dá lugar ao simples mais perto
-            m("lodlight_range_mult", v => v * 0.6);
-            m("water_reflection_far_clip", v => Math.Min(v, 2000)); m("reflection_slod_range_end", v => Math.Min(v, 300));
+            foreach (var t in new[] { "light_ray_mult", "fogray_intensity", "fogvolume_density_scalar", "cloud_shadow_opacity", "Lensflare_visibility", "postfx_noise", "dof_blur_far", "dof_blur_mid", // raios de luz, neblina volumétrica, reflexo da lente e desfoque
+                "postfx_intensity_bloom", "lens_artefacts_intensity", "postfx_vignetting_intensity", "hh_minIntensity", "hh_maxIntensity", // brilho estourado, borda escura e ar tremendo de calor
+                "water_reflection", "water_foam_intensity_mult", "cloud_shadow_density" }) m(t, v => 0);
+            foreach (var t in new[] { "no_rain", "no_gpu_fx" }) m(t, v => 1); // chuva e neve caindo: o clima muda, as gotas não são desenhadas
+            m("dir_shadow_num_cascades", v => Math.Min(v, 2)); m("dir_shadow_distance_multiplier", v => Math.Min(v, 0.4));
+            foreach (var t in new[] { "lod_mult_hd", "lod_mult_orphanhd" }) m(t, v => v * 0.6); // o objeto detalhado dá lugar ao simples mais perto
+            m("lod_mult_lod", v => v * 0.8); m("far_clip", v => Math.Min(v, 5000)); m("lodlight_range_mult", v => v * 0.4);
+            m("water_reflection_far_clip", v => Math.Min(v, 250)); m("water_specular_intensity", v => Math.Min(v, 3));
+            m("reflection_slod_range_end", v => Math.Min(v, 300)); m("reflection_lod_range_end", v => Math.Min(v, 25)); m("reflection_hdr_mult", v => Math.Min(v, 0.4));
+            // o visual de massinha: menos sol direto e mais luz por igual, então nada fica preto na sombra nem estourado na claridade. A lua fica como é
+            m("light_dir_mult", v => v > 1 ? Math.Max(1, v * 0.7) : v); foreach (var t in new[] { "light_natural_amb_down_intensity", "light_natural_amb_up_intensity" }) m(t, v => v < 0.1 ? v * 3 : Math.Max(v, Math.Min(v * 1.25, 8.5))); // à noite a sombra clareia mais
+            m("light_ped_rim_mult", v => Math.Min(v, 0.3)); m("postfx_desaturation", v => v < 0.9 ? v : Math.Max(v, 1.08)); // 1 = cor normal
             return s;
         }
 
         // grama e entulho que o jogo espalha no chão
         internal static string Vegetacao(string s)
         {
-            s = Regex.Replace(s, "(<(Density|DensityRange) value=\")([\\d.]+)(\")", x => x.Groups[1].Value + (N(x.Groups[3].Value) * 0.4).ToString("0.000000", CultureInfo.InvariantCulture) + x.Groups[4].Value);
+            s = Regex.Replace(s, "(<(Density|DensityRange) value=\")([\\d.]+)(\")", x => x.Groups[1].Value + (N(x.Groups[3].Value) * 0.1).ToString("0.000000", CultureInfo.InvariantCulture) + x.Groups[4].Value);
             return Regex.Replace(s, "(<MinDistance value=\")([\\d.]+)(\" />\\s*<MaxDistance value=\")([\\d.]+)(\")", x =>
             {
                 double min = N(x.Groups[2].Value), max = N(x.Groups[4].Value);
-                return x.Groups[1].Value + x.Groups[2].Value + x.Groups[3].Value + Math.Min(max, Math.Max(min + 5, max / 2)).ToString("0.000000", CultureInfo.InvariantCulture) + x.Groups[5].Value;
+                return x.Groups[1].Value + x.Groups[2].Value + x.Groups[3].Value + Math.Min(max, Math.Max(min + 5, max / 3)).ToString("0.000000", CultureInfo.InvariantCulture) + x.Groups[5].Value;
             });
         }
 
         static readonly string[][] LUZES = {
             // carro e pessoa detalhados só de perto
-            new[] { "car.lod.distance.high", "25" }, new[] { "car.lod.distance.low", "120" }, new[] { "ped.lod.distance.high", "15" }, new[] { "ped.lod.distance.medium", "30" }, new[] { "ped.lod.distance.low", "60" },
+            new[] { "car.lod.distance.high", "15" }, new[] { "car.lod.distance.low", "80" }, new[] { "ped.lod.distance.high", "10" }, new[] { "ped.lod.distance.medium", "20" }, new[] { "ped.lod.distance.low", "50" },
             // sombra e brilho das sirenes, lanternas e holofotes: o que derruba o FPS em perseguição com muita polícia
-            new[] { "car.sirens.ShadowFade", "1" }, new[] { "car.sirens.SpecularFade", "5" }, new[] { "pedlight.shadowFade", "1" }, new[] { "pedFpslight.shadowFade", "1" },
+            new[] { "car.sirens.ShadowFade", "1" }, new[] { "car.sirens.SpecularFade", "1" }, new[] { "pedlight.shadowFade", "1" }, new[] { "pedFpslight.shadowFade", "1" }, new[] { "pedlight.specularFade", "1" }, new[] { "pedFpslight.specularFade", "1" },
             new[] { "defaultsearchlight.mainLightInfo.shadow", "0" }, new[] { "helisearchlight.mainLightInfo.shadow", "0" }, new[] { "boatsearchlight.mainLightInfo.shadow", "0" },
             new[] { "car.headlights.volume.intensityscale", "0" },
-            new[] { "car.coronas.BeginEnd", "150" }, new[] { "car.coronas.CutoffStart", "140" }, new[] { "car.coronas.CutoffEnd", "150" }, new[] { "trafficLight.farFadeStart", "70" }, new[] { "trafficLight.farFadeEnd", "85" },
-            new[] { "rain.NumberParticles", "6000" }
+            new[] { "car.coronas.BeginEnd", "100" }, new[] { "car.coronas.CutoffStart", "90" }, new[] { "car.coronas.CutoffEnd", "100" }, new[] { "trafficLight.farFadeStart", "70" }, new[] { "trafficLight.farFadeEnd", "85" },
+            new[] { "rain.NumberParticles", "1024" }
         };
         internal static string Luzes(string s)
         {
@@ -101,7 +108,7 @@ namespace REIOtimizador
         public static void CitizenLeve(string id)
         {
             string app = App(); if (app == null) throw new Exception("o FiveM não está neste PC");
-            if (Core.Simular) { Core.Registrar(new Mudanca { Item = id, Tipo = "citizen", Alvo = app, Nome = "citizen", Existia = false }); Core.Log("   [simulação] poria a citizen leve em " + app); return; }
+            if (Core.Simular) { Core.Registrar(new Mudanca { Item = id, Tipo = "citizen", Alvo = app, Nome = "citizen", Existia = false }); Core.Log("   [simulação] poria a citizen massinha em " + app); return; }
             if (Aberto()) throw new Exception("feche o FiveM e ligue de novo");
             string dados = Path.Combine(app, @"citizen\common\data");
             // tudo é baixado, conferido e gerado antes de encostar no FiveM
@@ -133,7 +140,7 @@ namespace REIOtimizador
             File.WriteAllLines(Path.Combine(guarda, INDICE), ind.Select(x => x.Key + "|" + (x.Value.Travado ? "1" : "0") + "|" + string.Join(",", x.Value.Shas)));
             Core.Registrar(new Mudanca { Item = id, Tipo = "citizen", Alvo = ja != null ? ja.Alvo : app, Nome = "citizen", Antes = guarda, Existia = tinha > 0 });
             foreach (var n in novos) Por(Path.Combine(dados, n.Key), n.Value);
-            Core.Log("   citizen leve pronta: " + novos.Count + " arquivos" + (tinha > 0 ? " (" + tinha + " da sua citizen anterior ficaram guardados)" : ""));
+            Core.Log("   citizen massinha pronta: " + novos.Count + " arquivos" + (tinha > 0 ? " (" + tinha + " da sua citizen anterior ficaram guardados)" : ""));
         }
 
         // o que o app pôs em cada arquivo (SHA-256): ao desligar, só mexe no que ainda é dele
