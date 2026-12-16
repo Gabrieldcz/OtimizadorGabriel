@@ -15,7 +15,7 @@ namespace REIOtimizador
 {
     public partial class Janela : Form
     {
-        public const string Versao = "5.7.1";
+        public const string Versao = "5.8";
 
         Analise an; Estado est; List<Item> itens = new List<Item>();
         bool continuar, ocupado, pontoFeito;
@@ -683,8 +683,9 @@ namespace REIOtimizador
             if (ocupado || l.Ocupada) return;
             if (l.App.Feito) { ReinstalarApp(l); return; }
             bool prog = Debloat.EhPrograma(l.App);
-            if (MessageBox.Show(this, prog ? "Abrir o desinstalador de " + l.App.Nome + "?\n\n" + l.App.Origem + ".\n\nQuem remove é o próprio programa. Para voltar, só instalando de novo."
-                : "Remover " + l.App.Nome + "?\n\n" + l.App.Origem + "." + (l.App.Comando.StartsWith("copias:") ? "" : "\n\nPara ter de volta, use o botão Reinstalar."),
+            if (MessageBox.Show(this, l.App.Nome == "Microsoft OneDrive" ? "Desinstalar o OneDrive?\n\nEle sai na hora, sem perguntar mais nada, de todas as contas deste PC. Os arquivos que estão só na nuvem continuam no site do OneDrive."
+                : prog ? "Abrir o desinstalador de " + l.App.Nome + "?\n\n" + l.App.Origem + ".\n\nQuem remove é o próprio programa. Para voltar, só instalando de novo."
+                : "Remover " + l.App.Nome + "?\n\n" + l.App.Origem + "." + (l.App.Comando.StartsWith("copias:") ? "\n\n" + Debloat.NomesCopias() + ".\n\nContas novas deste PC vão nascer sem eles. Para ter algum, só pela Microsoft Store." : "\n\nPara ter de volta, use o botão Reinstalar."),
                 "Remover bloatware", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             if (prog) Desinstalar(l); else RemoverApps(new List<LinhaApp> { l });
         }
@@ -712,7 +713,7 @@ namespace REIOtimizador
         {
             bool comp = l.App.Comando.StartsWith("comp:");
             l.Ocupada = comp;
-            new Thread(() =>
+            Rodar(comp ? "Reinstalando " + l.App.Nome + " pelo Windows Update… (pode levar minutos)" : "Abrindo a Microsoft Store…", () =>
             {
                 bool r = Debloat.Reinstalar(l.App);
                 UI(() =>
@@ -720,24 +721,25 @@ namespace REIOtimizador
                     l.Ocupada = false;
                     if (comp && r) { l.App.Feito = false; l.App.Botao = "Remover"; l.App.Situacao = "Reinstalado"; }
                     l.Atualizar(); AtualizarDebloat();
-                    Notificar(!r ? "Não deu para reinstalar " + l.App.Nome + ". Veja o motivo em Backup e registro." : comp ? "Reinstalado: " + l.App.Nome + "." : "A Microsoft Store abriu na página do app: clique em Instalar.");
                 });
-            }) { IsBackground = true }.Start();
+                return !r ? "Não deu para reinstalar " + l.App.Nome + ". Veja o motivo em Backup e registro." : comp ? "Reinstalado: " + l.App.Nome + "." : "A Microsoft Store abriu na página do app: clique em Instalar.";
+            }, false);
         }
 
         void RemoverSugeridos()
         {
-            var ls = linhasDeb.Where(x => x.App.Sugerido && !x.App.Feito).ToList();
-            if (ls.Count == 0) return;
-            if (MessageBox.Show(this, "Remover estes " + ls.Count + " itens?\n\n" + string.Join(", ", ls.Select(x => x.App.Nome)) + "\n\nPara ter algum de volta, use o botão Reinstalar dele.", "Remover bloatware", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            var ls = linhasDeb.Where(x => x.App.Sugerido && !x.App.Feito && !x.Ocupada).ToList();
+            if (ls.Count == 0 || ocupado) return;
+            if (MessageBox.Show(this, "Remover estes " + ls.Count + " itens?\n\n" + string.Join(", ", ls.Select(x => x.App.Nome)) + (ls.Any(x => x.App.Comando.StartsWith("copias:")) ? "\n\nAs cópias são de: " + Debloat.NomesCopias() + ". Elas não têm botão Reinstalar, só pela Microsoft Store." : "") + "\n\nPara ter algum dos outros de volta, use o botão Reinstalar dele.", "Remover bloatware", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             RemoverApps(ls);
         }
 
         void RemoverApps(List<LinhaApp> ls)
         {
+            if (ocupado) return;
             foreach (var l in ls) l.Ocupada = true;
             btnAcaoA.Enabled = false;
-            new Thread(() =>
+            Rodar("Removendo " + (ls.Count == 1 ? ls[0].App.Nome : ls.Count + " itens") + "… (componente do Windows pode levar minutos)", () =>
             {
                 int ok = 0;
                 foreach (var l in ls)
@@ -752,9 +754,9 @@ namespace REIOtimizador
                         li.Atualizar(); AtualizarDebloat();
                     });
                 }
-                UI(() => Notificar(ok == ls.Count ? (ls.Count == 1 ? "Removido: " + ls[0].App.Nome + "." : "Removidos " + ok + " itens.")
-                    : "Não deu para remover " + (ls.Count - ok) + " de " + ls.Count + " item(ns). Veja o motivo em Backup e registro."));
-            }) { IsBackground = true }.Start();
+                return ok == ls.Count ? (ls.Count == 1 ? "Removido: " + ls[0].App.Nome + "." : "Removidos " + ok + " itens.")
+                    : "Não deu para remover " + (ls.Count - ok) + " de " + ls.Count + " item(ns). Veja o motivo em Backup e registro.";
+            }, false);
         }
 
         // ============================================================ inicialização (programas que abrem com o Windows)
@@ -1365,7 +1367,7 @@ namespace REIOtimizador
                 {
                     LerNovidades();
                     if (Testes.Cancelado) fim = "Teste cancelado. Nada do que foi medido nesta rodada foi salvo.";
-                    UI(() => { ocupado = false; btnCancelar.Visible = false; AtualizarTela(); Status(fim ?? "Pronto.", -2); Notificar(fim); });
+                    UI(() => { ocupado = false; btnCancelar.Visible = false; AtualizarTela(); if (atual == "apps") AtualizarDebloat(); Status(fim ?? "Pronto.", -2); Notificar(fim); });
                 }
             }) { IsBackground = true }.Start();
         }

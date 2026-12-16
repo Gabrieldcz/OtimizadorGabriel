@@ -53,10 +53,11 @@ namespace REIOtimizador
             new object[] { "Microsoft.Office.OneNote", "OneNote (loja)", "Bloco de anotações", false },
             new object[] { "Microsoft.YourPhone", "Vincular ao Celular", "Liga o Windows ao celular", false },
             new object[] { "SpotifyAB.SpotifyMusic", "Spotify", "Instalado sozinho pelo Windows", false },
-            new object[] { "Disney", "Disney+", "Instalado sozinho pelo Windows", false },
+            new object[] { "Disney.37853FC22B2CE", "Disney+", "Instalado sozinho pelo Windows", false },
             new object[] { "PrimeVideo", "Prime Video", "Instalado sozinho pelo Windows", false },
+            new object[] { "Instagram", "Instagram", "Instalado sozinho pelo Windows", false }, // antes do Facebook: o pacote é Facebook.InstagramBeta
+            new object[] { "FACEBOOK.317180B0BB486", "Messenger", "Instalado sozinho pelo Windows", false },
             new object[] { "Facebook", "Facebook", "Instalado sozinho pelo Windows", false },
-            new object[] { "Instagram", "Instagram", "Instalado sozinho pelo Windows", false },
             new object[] { "Microsoft.3DBuilder", "3D Builder", "Impressão 3D (descontinuado)", true },
             new object[] { "Microsoft.Print3D", "Print 3D", "Impressão 3D (descontinuado)", true },
             new object[] { "Microsoft.BingFoodAndDrink", "Receitas do MSN", "Descontinuado", true },
@@ -154,7 +155,7 @@ namespace REIOtimizador
 
         // nome em Programas e Recursos (regex), o que é. Nunca entram no "Remover sugeridos": cada um abre a própria janela.
         static readonly string[][] Programas = {
-            new[] { @"^McAfee\b", "Antivírus de teste. Sem ele, o Defender do Windows assume" },
+            new[] { @"^McAfee\b(?! (Agent|Endpoint|DLP|Drive))", "Antivírus de teste. Sem ele, o Defender do Windows assume" },
             new[] { @"^Norton (360|Security|AntiVirus|Internet Security|Private Browser)", "Antivírus de teste. Sem ele, o Defender do Windows assume" },
             new[] { @"WildTangent|^WildGames", "Jogos de demonstração que vêm de fábrica" },
             new[] { @"^Booking\.com", "Atalho de propaganda" },
@@ -200,7 +201,7 @@ namespace REIOtimizador
             }
             bool leu = tem.Count > 0 && !saida.StartsWith("ERRO");
             if (!leu) Core.Log("Debloat: não deu para listar os apps (" + saida.Trim() + ")");
-            copias = !leu ? new List<string>() : guardados.Where(g => !tem.Contains(g) && Achar(g) != null).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            copias = !leu ? new List<string>() : guardados.Where(g => !tem.Contains(g) && Achar(g) != null && (bool)Achar(g)[3]).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (copias.Count > 0) r.Add(Item("copias:", "Cópias de apps que esta conta não tem", copias.Count + " guardada(s) pelo Windows para contas novas", true, null, null));
             foreach (var c in Componentes) if (TemComponente((string)c[0])) r.Add(Item("comp:" + c[0], (string)c[1], (string)c[2], (bool)c[3], null, null));
             LerProgramas(r);
@@ -226,6 +227,7 @@ namespace REIOtimizador
             a.Botao = a.Comando.StartsWith("comp:") || (a.Comando.StartsWith("appx:") && !string.IsNullOrEmpty(a.Empresa)) ? "Reinstalar" : null;
         }
 
+        public static string NomesCopias() { return string.Join(", ", copias.Select(c => (string)Achar(c)[1]).Distinct()); }
         static string[] LerRemovidos() { lock (trava) { try { return File.Exists(RemovidosArq) ? File.ReadAllLines(RemovidosArq) : new string[0]; } catch { return new string[0]; } } }
         static void Anotar(AppInicio a, bool saiu)
         {
@@ -288,6 +290,14 @@ namespace REIOtimizador
         {
             foreach (var f in new[] { Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolder.MyDocuments, Environment.SpecialFolder.MyPictures })
                 if (Environment.GetFolderPath(f).IndexOf(@"\OneDrive", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            // a desinstalação vale para o PC todo: olha também as outras contas abertas
+            foreach (var conta in Registry.Users.GetSubKeyNames())
+                try
+                {
+                    using (var k = Registry.Users.OpenSubKey(conta + @"\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"))
+                        if (k != null && new[] { "Desktop", "Personal", "My Pictures" }.Any(n => Convert.ToString(k.GetValue(n)).IndexOf(@"\OneDrive", StringComparison.OrdinalIgnoreCase) >= 0)) return true;
+                }
+                catch { }
             return false;
         }
 
@@ -303,7 +313,21 @@ namespace REIOtimizador
         internal static string[] Partes(string cmd)
         {
             cmd = Environment.ExpandEnvironmentVariables(cmd.Trim());
-            string exe = Inicializacao.ExeDoComando(cmd), resto = cmd.Substring(Math.Min(cmd.Length, exe.Length + (cmd.StartsWith("\"") ? 2 : 0))).Trim();
+            string exe = Inicializacao.ExeDoComando(cmd);
+            // sem aspas: "C:\Program Files\X\desinstala.cmd /s" só se resolve vendo até onde existe um arquivo
+            if (!cmd.StartsWith("\"") && !File.Exists(exe))
+                for (int i = cmd.IndexOf(' '); ; i = cmd.IndexOf(' ', i + 1))
+                {
+                    string t = i < 0 ? cmd : cmd.Substring(0, i);
+                    if (Regex.IsMatch(t, @"\.(exe|cmd|bat|com)$", RegexOptions.IgnoreCase) && File.Exists(t)) { exe = t; break; }
+                    if (i < 0) break;
+                }
+            string resto = cmd.Substring(Math.Min(cmd.Length, exe.Length + (cmd.StartsWith("\"") ? 2 : 0))).Trim();
+            if (exe.IndexOf('\\') < 0)
+            {
+                string sis = Path.Combine(Environment.SystemDirectory, exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? exe : exe + ".exe");
+                if (File.Exists(sis)) exe = sis; // "rundll32.exe ..." sem a pasta
+            }
             if (Regex.IsMatch(Path.GetFileName(exe), @"^msiexec(\.exe)?$", RegexOptions.IgnoreCase))
             {
                 exe = Path.Combine(Environment.SystemDirectory, "msiexec.exe");
