@@ -46,6 +46,15 @@ namespace REIOtimizador
             Core.Log("   com um jogo na frente, " + FUNDO.Length + " programas de fundo conhecidos cedem CPU, disco e memória; saiu do jogo, tudo volta");
         }
 
+        // Conectado, o Windows e o driver procuram outras redes de tempos em tempos, e cada busca segura os pacotes do jogo (pico de ping).
+        // A opção é da API do Windows e vale só enquanto o ajustador está com ela aberta; nada fica gravado.
+        public static void WifiJogo(string id)
+        {
+            string jogo = string.IsNullOrEmpty(Otim.Est.JogoExe) ? "" : ";jogos=" + System.IO.Path.GetFileName(Otim.Est.JogoExe).ToLowerInvariant();
+            Otim.Regra(id, "@wifi" + jogo);
+            Core.Log("   com um jogo na frente, o Wi-Fi para de procurar outras redes e usa o modo de baixa latência do driver; saiu do jogo, volta");
+        }
+
         // Medido no CS2 em 16/12/2026 com 4 núcleos: fundo pesado aberto custa 22% do FPS, e frear ou confinar o fundo não recupera isso; fechar recupera.
         public static void HoraDoJogo(string id)
         {

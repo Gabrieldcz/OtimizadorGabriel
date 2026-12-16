@@ -54,7 +54,7 @@ namespace REIOtimizador
     {
         public string Cpu = "?", Placa = "?", Bios = "?", Windows = "?", RamTexto = "?", Plano = "?";
         public int Nucleos, Threads, RamGB, RamMHz, RamTipo, Impressoras, Vbs = -1;
-        public bool Notebook, Hypervisor, Wsl, Docker, HyperV, Vmp, Sandbox, Discord, Nvidia, Amd, EthernetAtiva, DiscoSsd;
+        public bool Notebook, Hypervisor, Wsl, Docker, HyperV, Vmp, Sandbox, Discord, Nvidia, Amd, EthernetAtiva, WifiTem, DiscoSsd;
         // dados que a análise não conseguiu ler: "não sei" nunca vira "não tem" (as otimizações que dependem deles ficam indisponíveis)
         public HashSet<string> Incerto = new HashSet<string>();
         public bool Fraco; // PC fraco: liga por padrão as otimizações mais agressivas (visual, indexação)
@@ -484,7 +484,7 @@ namespace REIOtimizador
             d["ramGB"] = 8; d["ramMHz"] = 1333; d["ramVel"] = 1600; d["ramTipo"] = 24; d["ramPentes"] = 2; d["ramCanais"] = 1;
             d["discoSsd"] = false; d["discos"] = new object[] { "ST1000DM010 (HDD, 932 GB)" }; d["notebook"] = false; d["chassis"] = "3";
             d["vbs"] = 0; d["hypervisor"] = false; d["wsl"] = false; d["docker"] = false; d["hyperv"] = false; d["vmp"] = false; d["sandbox"] = false;
-            d["redes"] = new object[] { "Ethernet - Realtek PCIe GbE Family Controller (100 Mbps)" }; d["ethernet"] = true; d["erroDispositivos"] = new object[0];
+            d["redes"] = new object[] { "Ethernet - Realtek PCIe GbE Family Controller (100 Mbps)" }; d["ethernet"] = true; d["wifi"] = true; d["erroDispositivos"] = new object[0];
         }
 
         public static Analise Rodar()
@@ -535,6 +535,7 @@ $o.impressoras = T { @(Get-CimInstance Win32_Printer -ErrorAction Stop | Where-O
 $o.plano = T { ((powercfg /getactivescheme) -join ' ') -replace '^.*\(', '' -replace '\)\s*$', '' } ''
 $o.redes = @(T { Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.Status -eq 'Up' } | ForEach-Object { '{0} - {1} ({2})' -f $_.Name, $_.InterfaceDescription, $_.LinkSpeed } } @())
 $o.ethernet = T { [bool](Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.Status -eq 'Up' -and $_.PhysicalMediaType -notmatch '802\.11|Wireless' -and $_.InterfaceDescription -notmatch 'Wi-?Fi|Wireless|WLAN|802\.11' }) } $false
+$o.wifi = T { [bool](Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PhysicalMediaType -match '802\.11' -or $_.InterfaceDescription -match 'Wi-?Fi|Wireless|WLAN|802\.11' }) } $false
 $o.discord = Test-Path ""$env:APPDATA\discord\settings.json""
 $hw = Get-Process HWiNFO64 -ErrorAction SilentlyContinue | Select-Object -First 1
 $o.hwinfo = if ($hw -and $hw.Path) { $hw.Path } elseif (Test-Path 'C:\Program Files\HWiNFO64\HWiNFO64.exe') { 'C:\Program Files\HWiNFO64\HWiNFO64.exe' } else { '' }
@@ -585,7 +586,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
             }
             if (a.Incerto.Contains("discoSsd")) a.DiscoSsd = true; // para o perfil "fraco"; o SysMain fica indisponível
             if (a.Incerto.Count > 0) Core.Log("aviso: a análise não confirmou: " + string.Join(", ", a.Incerto) + ". As otimizações que dependem disso ficam desligadas.");
-            a.Redes = L("redes"); a.EthernetAtiva = B("ethernet"); a.Discord = B("discord"); a.HwinfoExe = S("hwinfo"); a.SteamPath = S("steam");
+            a.Redes = L("redes"); a.EthernetAtiva = B("ethernet"); a.WifiTem = B("wifi"); a.Discord = B("discord"); a.HwinfoExe = S("hwinfo"); a.SteamPath = S("steam");
             // recomendações que só a BIOS resolve (o app não mexe em BIOS)
             if ((tipo == "DDR4" && a.RamMHz > 0 && a.RamMHz <= 2666) || (tipo == "DDR5" && a.RamMHz > 0 && a.RamMHz <= 4800))
                 a.Recomendacoes.Add(string.Format("RAM a {0} MT/s: provavelmente o XMP/EXPO está DESLIGADO na BIOS. Ligar costuma dar o maior ganho de FPS mínimo que existe.", a.RamMHz));

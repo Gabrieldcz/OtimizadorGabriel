@@ -154,6 +154,8 @@ namespace REIOtimizador
 
             // ---- Rede ----
             Add("rede", "Placa de rede sem economia", Otim.CpuPequena(an) ? "Rede com fio sem economia de energia e TCP enxuto. Neste processador a placa continua juntando pacotes, para não gastar a CPU do jogo." : "Rede com fio sem moderação de interrupção nem economia de energia; TCP enxuto.", "Gemini", true, an.EthernetAtiva ? null : "sem cabo de rede conectado", Otim.Rede, null, RED);
+            Add("wifijogo", "Wi-Fi sem picos no jogo", "Enquanto o jogo está na tela, o Wi-Fi para de procurar outras redes e usa o modo de baixa latência do driver. É essa busca que costuma dar o pico de ping de tempos em tempos. Fechou o jogo, volta ao normal.", "Claude", false,
+                an.WifiTem ? null : "este PC não tem Wi-Fi", PcFraco.WifiJogo, null, RED);
             Add("entregaotim", "Update sem usar sua internet", "O Windows para de enviar atualizações a outros PCs pela sua internet (upload no jogo).", "Claude", false, null,
                 id => Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", "DODownloadMode", "DWord", "0", false), null, RED);
             Add("ndu", "Sem monitor de uso de dados", "Desliga o serviço que conta os dados de cada app (conhecido por vazar memória). A tela de uso de dados para de contar.", "Claude", true, null,

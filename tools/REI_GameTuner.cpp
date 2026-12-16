@@ -5,10 +5,13 @@
 // Linha especial "@fundo;freio=chrome.exe,steamwebhelper.exe;jogos=meujogo.exe": enquanto um JOGO esta na frente (pasta de jogo da
 //   Steam/Epic/Riot/Xbox/EA/Ubisoft ou exe da lista), os programas da lista ficam com prioridade baixa de CPU, disco e memoria.
 //   Saiu do jogo (Alt+Tab ou fechou): cada um volta para a prioridade que tinha. O jogo em si nunca e tocado.
+// Linha especial "@wifi;jogos=meujogo.exe": enquanto um jogo esta na frente, o Wi-Fi para de procurar outras redes e entra no modo de
+//   baixa latencia do driver (API oficial wlanapi). Vale so enquanto este programa mantem a conexao aberta: fechou ou travou, o Windows volta sozinho.
 // Log: C:\PC_Opt_Run\LOGS\REI_GameTuner.log
 #include <windows.h>
 #include <tlhelp32.h>
 #include <shellapi.h>
+#include <wlanapi.h>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -47,6 +50,9 @@ static ULONGLONG nascimento(HANDLE h) { FILETIME a, b, c, d; if (!GetProcessTime
 
 // a janela da frente e de um jogo?
 static bool jogo_na_frente() {
+#ifdef REI_TESTE_WLAN
+    return GetFileAttributesW(L"jogo") != INVALID_FILE_ATTRIBUTES; // so no teste
+#endif
     QUERY_USER_NOTIFICATION_STATE q; // tela cheia exclusiva: e jogo, esteja instalado onde estiver
     if (SUCCEEDED(SHQueryUserNotificationState(&q)) && q == QUNS_RUNNING_D3D_FULL_SCREEN) return true;
     HWND w = GetForegroundWindow(); DWORD pid = 0; if (!w) return false;
@@ -56,9 +62,62 @@ static bool jogo_na_frente() {
     std::wstring f = lower(p), exe = f.substr(f.find_last_of(L'\\') + 1);
     if (g_freio.jogos.count(exe)) return true;
     if (g_freio.freio.count(exe) || f.find(L"wallpaper_engine") != std::wstring::npos || f.find(L"\\launcher\\") != std::wstring::npos || f.find(L"\\riot client\\") != std::wstring::npos) return false;
-    for (const wchar_t* s : { L"\\steamapps\\common\\", L"\\epic games\\", L"\\riot games\\", L"\\xboxgames\\", L"\\ea games\\", L"\\ubisoft game launcher\\games\\", L"\\gog galaxy\\games\\" })
+    for (const wchar_t* s : { L"\\steamapps\\common\\", L"\\epic games\\", L"\\riot games\\", L"\\xboxgames\\", L"\\ea games\\", L"\\ubisoft game launcher\\games\\", L"\\gog galaxy\\games\\",
+        L"\\rockstar games\\", L"\\fivem.app\\", L"\\roblox\\versions\\", L"\\bluestacks_nxt\\" })
         if (f.find(s) != std::wstring::npos) return true;
     return false;
+}
+
+// ---------------- Wi-Fi sem busca de redes durante o jogo
+static bool g_wifi = false; static HANDLE g_wlan = nullptr; static ULONGLONG g_wifi_prox = 0, g_wifi_visto = 0; static int g_wifi_ok = -1;
+struct WlanApi {
+    decltype(&WlanOpenHandle) abrir = nullptr; decltype(&WlanCloseHandle) fechar = nullptr; decltype(&WlanEnumInterfaces) listar = nullptr;
+    decltype(&WlanSetInterface) mudar = nullptr; decltype(&WlanFreeMemory) livre = nullptr; bool tentou = false, ok = false;
+};
+static WlanApi g_wapi;
+static bool wifi_api() {
+    if (g_wapi.tentou) return g_wapi.ok;
+    g_wapi.tentou = true;
+#ifdef REI_TESTE_WLAN
+    HMODULE m = LoadLibraryW(REI_TESTE_WLAN);
+#else
+    HMODULE m = LoadLibraryExW(L"wlanapi.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+#endif
+    if (!m) return false;
+    g_wapi.abrir = (decltype(g_wapi.abrir))(void*)GetProcAddress(m, "WlanOpenHandle"); g_wapi.fechar = (decltype(g_wapi.fechar))(void*)GetProcAddress(m, "WlanCloseHandle");
+    g_wapi.listar = (decltype(g_wapi.listar))(void*)GetProcAddress(m, "WlanEnumInterfaces"); g_wapi.mudar = (decltype(g_wapi.mudar))(void*)GetProcAddress(m, "WlanSetInterface");
+    g_wapi.livre = (decltype(g_wapi.livre))(void*)GetProcAddress(m, "WlanFreeMemory");
+    return g_wapi.ok = g_wapi.abrir && g_wapi.fechar && g_wapi.listar && g_wapi.mudar && g_wapi.livre;
+}
+static void wifi_soltar() {
+    if (!g_wlan) return;
+    g_wapi.fechar(g_wlan, nullptr); g_wlan = nullptr; g_wifi_prox = 0; g_wifi_ok = -1;
+    logf("Wi-Fi: busca de redes normal de novo");
+}
+// chamado a cada volta. Reaplica de 30 em 30 s porque o Windows religa a busca quando a conexao cai.
+static void wifi(bool jogo) {
+    ULONGLONG t = GetTickCount64();
+    if (!jogo) { if (g_wlan && t - g_wifi_visto > 20000) wifi_soltar(); return; } // 20 s de folga: um Alt+Tab rapido nao religa a busca
+    g_wifi_visto = t;
+    if (t < g_wifi_prox || !wifi_api()) return;
+    g_wifi_prox = t + 30000;
+    DWORD ver = 0;
+    if (!g_wlan && g_wapi.abrir(2, nullptr, &ver, &g_wlan) != ERROR_SUCCESS) { g_wlan = nullptr; return; } // servico de Wi-Fi parado: PC so com cabo
+    PWLAN_INTERFACE_INFO_LIST l = nullptr;
+    DWORD e = g_wapi.listar(g_wlan, nullptr, &l);
+    if (e != ERROR_SUCCESS || !l) { g_wapi.fechar(g_wlan, nullptr); g_wlan = nullptr; g_wifi_ok = -1; return; } // servico reiniciou: abre de novo na proxima
+    int ok = 0, conectadas = 0;
+    for (DWORD i = 0; i < l->dwNumberOfItems; i++) {
+        if (l->InterfaceInfo[i].isState != wlan_interface_state_connected) continue; // as duas opcoes so valem conectado
+        conectadas++;
+        const GUID* g = &l->InterfaceInfo[i].InterfaceGuid; BOOL nao = FALSE, sim = TRUE;
+        DWORD a = g_wapi.mudar(g_wlan, g, wlan_intf_opcode_background_scan_enabled, sizeof(BOOL), &nao, nullptr);
+        DWORD b = g_wapi.mudar(g_wlan, g, wlan_intf_opcode_media_streaming_mode, sizeof(BOOL), &sim, nullptr);
+        if (a == ERROR_SUCCESS || b == ERROR_SUCCESS) ok++;
+        if (g_wifi_ok < 0) logf("Wi-Fi durante o jogo: sem busca de redes %s, modo de baixa latencia %s", a == ERROR_SUCCESS ? "OK" : "recusado", b == ERROR_SUCCESS ? "OK" : "recusado");
+    }
+    g_wapi.livre(l);
+    if (conectadas) g_wifi_ok = ok;
 }
 
 static void mem_prio(HANDLE h, ULONG v) { MEMORY_PRIORITY_INFORMATION m{ v }; SetProcessInformation(h, ProcessMemoryPriority, &m, sizeof(m)); }
@@ -159,6 +218,12 @@ static void load_config() {
             logf("freio do fundo: %zu programa(s)", g_freio.freio.size());
             continue;
         }
+        if (l.rfind(L"@wifi", 0) == 0) {
+            g_wifi = true; size_t a = l.find(L";jogos=");
+            if (a != std::wstring::npos) { std::wstring x = lower(trim(l.substr(a + 7))); if (!x.empty()) g_freio.jogos.insert(x); }
+            logf("Wi-Fi: sem busca de redes durante o jogo");
+            continue;
+        }
         Rule r; size_t p = 0; bool first = true;
         while (p <= l.size()) {
             size_t q = l.find(L';', p); std::wstring tok = trim(l.substr(p, q == std::wstring::npos ? std::wstring::npos : q - p));
@@ -187,7 +252,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS);
     HANDLE sair = CreateEventW(nullptr, TRUE, FALSE, L"Global\\REI_GameTuner_Sair");
     if (sair) ResetEvent(sair);
-    load_config(); if (g_rules.empty() && !g_freio.on) return 1;
+    load_config(); if (g_rules.empty() && !g_freio.on && !g_wifi) return 1;
     HMODULE nt = GetModuleHandleW(L"ntdll.dll");
     NtSIP ntset = (NtSIP)(void*)GetProcAddress(nt, "NtSetInformationProcess"); NtQIP ntget = (NtQIP)(void*)GetProcAddress(nt, "NtQueryInformationProcess");
     logf("REI_GameTuner iniciado (%zu regra(s))", g_rules.size());
@@ -200,8 +265,10 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
             if (Process32FirstW(snap, &pe)) do { std::wstring n = pe.szExeFile; for (auto& c : n) c = towlower(c); procs.insert({n, pe.th32ProcessID}); g_pai[pe.th32ProcessID] = pe.th32ParentProcessID; } while (Process32NextW(snap, &pe));
             CloseHandle(snap);
         }
+        bool naFrente = (g_freio.on || g_wifi) && jogo_na_frente();
+        if (g_wifi) wifi(naFrente);
         if (g_freio.on) {
-            if (jogo_na_frente()) frear(procs, ntset, ntget);
+            if (naFrente) frear(procs, ntset, ntget);
             else if (!g_freados.empty()) soltar(ntset);
         }
         std::set<DWORD> alive;
@@ -239,6 +306,6 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
         for (auto it = tuned.begin(); it != tuned.end();) { if (!alive.count(*it)) it = tuned.erase(it); else ++it; }
         // o app pede para sair por este evento: antes de fechar, devolve a prioridade de quem estava freado
         if (!sair) Sleep(2000);
-        else if (WaitForSingleObject(sair, 2000) == WAIT_OBJECT_0) { soltar(ntset); logf("REI_GameTuner encerrado pelo app"); return 0; }
+        else if (WaitForSingleObject(sair, 2000) == WAIT_OBJECT_0) { soltar(ntset); wifi_soltar(); logf("REI_GameTuner encerrado pelo app"); return 0; }
     }
 }
