@@ -575,7 +575,7 @@ namespace REIOtimizador
             var palavras = SemAcento(termo).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
             foreach (var it in itens)
             {
-                string onde = SemAcento(it.Titulo + " " + it.Descricao + " " + it.Categoria + (Catalogo.NaBusca.ContainsKey(it.Id) ? " " + Catalogo.NaBusca[it.Id] : ""));
+                string onde = SemAcento(it.Titulo + " " + it.Descricao + " " + it.Categoria + (Catalogo.NaBusca.ContainsKey(it.Id) ? " " + Catalogo.NaBusca[it.Id] : "") + (it.Id == "jogosconhecidos" ? " " + Otim.NomesDosJogos : ""));
                 if (!palavras.All(onde.Contains)) continue;
                 var c = new CartaoOtim(it) { Icone = Paginas.First(pg => pg[0] == it.Categoria)[2] };
                 c.Ativo = est != null && est.Ativos.Contains(it.Id); c.Fixar();

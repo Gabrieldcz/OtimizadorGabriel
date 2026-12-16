@@ -1253,6 +1253,7 @@ $r -join ','", 30000).Trim();
             new[]{"HuntGame.exe","Hunt: Showdown"}, new[]{"csgo.exe","CS:GO"}, new[]{"VRChat.exe","VRChat"}, new[]{"ReadyOrNot-Win64-Shipping.exe","Ready or Not"}, new[]{"HaloInfinite.exe","Halo Infinite"}, new[]{"SonsOfTheForest.exe","Sons of the Forest"},
             new[]{"ACOdyssey.exe","Assassin's Creed Odyssey"}, new[]{"ACValhalla.exe","Assassin's Creed Valhalla"}, new[]{"ACOrigins.exe","Assassin's Creed Origins"}, new[]{"ACMirage.exe","Assassin's Creed Mirage"}, new[]{"ACShadows.exe","Assassin's Creed Shadows"}, new[]{"ACBlackFlag.exe","Assassin's Creed Black Flag"}, new[]{"FarCry5.exe","Far Cry 5"}, new[]{"FarCry6.exe","Far Cry 6"}, new[]{"FarCryNewDawn.exe","Far Cry New Dawn"}
         };
+        public static string NomesDosJogos { get { return string.Join(", ", JOGOS.Select(g => g[1]).Distinct()) + ", FiveM"; } }
         static readonly HashSet<string> SEM_ANTICHEAT_KERNEL = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "cs2.exe", "dota2.exe", "deadlock.exe", "Minecraft.Windows.exe" };
         static readonly HashSet<string> JOGOS_QOS = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "cs2.exe","VALORANT-Win64-Shipping.exe","FortniteClient-Win64-Shipping.exe","r5apex.exe","League of Legends.exe","RainbowSix.exe","Overwatch.exe","dota2.exe",

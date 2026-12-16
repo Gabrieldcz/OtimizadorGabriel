@@ -14,7 +14,7 @@ namespace REIOtimizador
     {
         // ---- trocas de valor (só se a chave já existe no arquivo)
         static string Ini(string s, string chave, string valor)
-        { return Regex.Replace(s, @"(?im)^(" + Regex.Escape(chave) + @")=[^\r\n]*", m => m.Groups[1].Value + "=" + valor); }
+        { return Regex.Replace(s, @"(?im)^(" + Regex.Escape(chave) + @")=[^\r\n]*", m => string.Equals(m.Value.TrimEnd(), m.Groups[1].Value + "=" + valor, StringComparison.OrdinalIgnoreCase) ? m.Value : m.Groups[1].Value + "=" + valor); } // "false" e "False" são o mesmo
         static string Aspas(string s, string chave, string valor) // formato Overwatch: Chave = "valor"
         { return Regex.Replace(s, @"(?m)^(" + Regex.Escape(chave) + "\\s*=\\s*\")[^\"]*(\")", m => m.Groups[1].Value + valor + m.Groups[2].Value); }
         static string Kv(string s, string chave, string valor) // formato Source/Respawn: "chave"   "valor"
@@ -293,11 +293,16 @@ namespace REIOtimizador
         {
             return new Jogo { Nome = "Rust", Processos = new[] { "RustClient", "Rust" }, Trocar = trocar, Arquivos = () => Jogos.Pastas(an).Where(p => Path.GetFileName(p.TrimEnd('\\', '/')).Equals("Rust", StringComparison.OrdinalIgnoreCase)).Select(p => Path.Combine(p, @"cfg\client.cfg")) };
         }
-        // Assetto Corsa: a mesma chave aparece em mais de uma seção, então a troca é por seção. Espelhos, resolução, filtro e detalhe do mundo ficam.
+        // Assetto Corsa: a mesma chave aparece em mais de uma seção, então a troca é por seção. Os espelhos continuam ligados, com menos detalhe; resolução, filtro e detalhe do mundo ficam.
         static string NaSecao(string s, string secao, string chave, double max)
         {
             var inv = System.Globalization.CultureInfo.InvariantCulture;
-            return Regex.Replace(s, @"(?m)(^\[" + secao + @"\][^\[]*?^" + chave + @"=)(\d+(?:\.\d+)?)", m => double.Parse(m.Groups[2].Value, inv) > max ? m.Groups[1].Value + max.ToString(inv) : m.Value);
+            return Regex.Replace(s, @"(?im)(^[ \t]*\[" + secao + @"\][^\n]*\n(?:(?![ \t]*\[)[^\n]*\n)*?[ \t]*" + chave + @"[ \t]*=[ \t]*)(\d+(?:\.(\d+))?)", m =>
+            {
+                if (double.Parse(m.Groups[2].Value, inv) <= max) return m.Value;
+                int casas = m.Groups[3].Length; // "10000.0000" vira "3000.0000": o jogo regrava assim, e o desfazer reconhece a linha
+                return m.Groups[1].Value + max.ToString(casas > 0 && casas <= 6 ? "F" + casas : "0.######", inv);
+            });
         }
         internal static string AssettoPerfil(string s, bool fraco)
         {
@@ -331,7 +336,8 @@ namespace REIOtimizador
         // vem preso em 60. uncappedFPS não serve: o próprio jogo desfaz e volta para 60. 244 é o máximo que ele aceita.
         internal static string ZomboidLivre(string s)
         {
-            s = Regex.Replace(s, @"(?m)^frameRate=(\d{2,3})(?=\r?$)", m => int.Parse(m.Groups[1].Value) < 244 ? "frameRate=244" : m.Value);
+            if (!Regex.IsMatch(s, @"(?m)^uncappedFPS=true")) // já sem limite na versão 41; na 42 o jogo volta isso para false sozinho ao abrir
+                s = Regex.Replace(s, @"(?m)^frameRate=(\d{2,3})(?=\r?$)", m => int.Parse(m.Groups[1].Value) < 244 ? "frameRate=244" : m.Value);
             return Regex.Replace(s, @"(?m)^vsync=true(?=\r?$)", "vsync=false");
         }
         static Jogo Zomboid(Func<string, string> trocar)
@@ -490,9 +496,38 @@ namespace REIOtimizador
         // Troca só as linhas que o app mudou (de -> para) no arquivo de agora: tecla, sensibilidade e o que mais a pessoa mexeu depois ficam.
         // Linha que não está mais como o app deixou foi mudada pela pessoa: também fica. null = não dá para comparar linha a linha.
         // Arquivo do Cyberpunk: dezenas de linhas iguais ("index": 0). Quem diz de qual ajuste é cada uma é o grupo e o nome logo acima.
+        // INI com a mesma chave em mais de uma seção (Assetto Corsa: SIZE e FXAA): quem diz de qual é a linha é a seção. Os outros seguem como sempre.
+        static string[] Secoes(string[] l)
+        {
+            var r = new string[l.Length]; string sec = ""; var onde = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); bool repete = false;
+            for (int i = 0; i < l.Length; i++)
+            {
+                string t = l[i].Trim(); int q;
+                if (t.StartsWith("[", StringComparison.Ordinal) && t.IndexOf(']') > 0) sec = t.Substring(0, t.IndexOf(']') + 1);
+                else if (sec != "" && (q = t.IndexOf('=')) > 0)
+                {
+                    string k = t.Substring(0, q).Trim(), v;
+                    if (onde.TryGetValue(k, out v)) { if (v != sec) repete = true; } else onde[k] = sec;
+                }
+                r[i] = sec;
+            }
+            return repete ? r : null;
+        }
+        // "3000" e "3000.0000" na mesma chave são o mesmo valor: jogo que regrava com outras casas não vira escolha da pessoa
+        static bool MesmaLinha(string x, string y)
+        {
+            if (x == y) return true;
+            int a = x.IndexOf('='), b = y.IndexOf('='); double m, n; var inv = System.Globalization.CultureInfo.InvariantCulture; const System.Globalization.NumberStyles ns = System.Globalization.NumberStyles.AllowDecimalPoint | System.Globalization.NumberStyles.AllowLeadingSign;
+            return a > 0 && a == b && string.CompareOrdinal(x, 0, y, 0, a) == 0 && double.TryParse(x.Substring(a + 1).Trim(), ns, inv, out m) && double.TryParse(y.Substring(b + 1).Trim(), ns, inv, out n) && m == n;
+        }
+        // XML com dezenas de atributos numa linha só (Far Cry 5): cada atributo vira uma linha na comparação, e depois volta como era
+        static readonly char[] BRANCO = { ' ', '\t', '\r' };
+        const string EMENDA = "\u0001\n";
+        static string AbrirLinha(string s) { return string.Join("\n", s.Split('\n').Select(x => x.Length > 500 && x.TrimStart().StartsWith("<", StringComparison.Ordinal) ? Regex.Replace(x, "(?<=\") (?=[\\w:.-]+=\")", EMENDA) : x)); }
+        static string FecharLinha(string s) { return s.Replace(EMENDA, " "); }
         static string[] DonoDaLinha(string[] l)
         {
-            if (!l.Any(x => x.IndexOf("\"group_name\"", StringComparison.Ordinal) >= 0)) return null;
+            if (!l.Any(x => x.IndexOf("\"group_name\"", StringComparison.Ordinal) >= 0)) return Secoes(l);
             string g = "", n = ""; var r = new string[l.Length];
             for (int i = 0; i < l.Length; i++)
             {
@@ -515,6 +550,11 @@ namespace REIOtimizador
         }
         static string Costurar(string atual, string de, string para)
         {
+            string r = CosturarLinhas(AbrirLinha(atual), AbrirLinha(de), AbrirLinha(para));
+            return r == null ? null : FecharLinha(r);
+        }
+        static string CosturarLinhas(string atual, string de, string para)
+        {
             string[] a = atual.Split('\n'), d = de.Split('\n'), p = para.Split('\n');
             if (d.Length != p.Length) return null;
             string[] ida = DonoDaLinha(a), idd = DonoDaLinha(d);
@@ -523,13 +563,13 @@ namespace REIOtimizador
             {
                 if (d[i] == p[i]) continue;
                 if (d[i].Length > 500) return null; // arquivo numa linha só
-                var c = Enumerable.Range(0, a.Length).Where(k => at[k] == dt[i] && (ida == null || idd == null || ida[k] == idd[i])).ToList();
+                var c = Enumerable.Range(0, a.Length).Where(k => MesmaLinha(at[k], dt[i]) && (ida == null || idd == null || ida[k] == idd[i])).ToList();
                 if (c.Count > 1 && i > 0) { var viz = c.Where(k => k > 0 && (at[k - 1] == dt[i - 1] || at[k - 1] == p[i - 1].Trim())).ToList(); if (viz.Count > 0) c = viz; }
                 // JSON do LoL: a linha "value" sozinha não diz de qual opção é; quem diz é a de cima
                 if (ida == null && i > 0 && dt[i].StartsWith("\"value\"", StringComparison.Ordinal)) c = c.Where(k => k > 0 && at[k - 1] == dt[i - 1]).ToList();
                 if (c.Count != 1) continue;
                 string ponta = a[c[0]].Substring(0, a[c[0]].Length - a[c[0]].TrimStart().Length);
-                a[c[0]] = ponta + p[i].Trim() + (a[c[0]].EndsWith("\r") ? "\r" : "");
+                a[c[0]] = ponta + p[i].Trim(BRANCO) + (a[c[0]].EndsWith("\r") ? "\r" : "");
             }
             return string.Join("\n", a);
         }
@@ -575,10 +615,10 @@ namespace REIOtimizador
         static void Absorver(string bk, string marca, string antes, string depois)
         {
             Encoding eb, em; if (!File.Exists(marca)) return;
-            string[] a = antes.Split('\n'), d = depois.Split('\n'), b = Ler(bk, out eb).Split('\n'), m = Ler(marca, out em).Split('\n');
+            string[] a = AbrirLinha(antes).Split('\n'), d = AbrirLinha(depois).Split('\n'), b = AbrirLinha(Ler(bk, out eb)).Split('\n'), m = AbrirLinha(Ler(marca, out em)).Split('\n');
             if (a.Length != d.Length || b.Length != m.Length) return;
             var bl = b.ToList(); var ml = m.ToList(); bool mudou = false;
-            string[] ida = DonoDaLinha(a), idb = DonoDaLinha(b);
+            string[] ida = DonoDaLinha(a), idb = DonoDaLinha(b); bool ini = ida != null && a.Any(x => x.TrimStart().StartsWith("[", StringComparison.Ordinal)) && Secoes(a) != null;
             for (int i = 0; i < a.Length; i++)
             {
                 if (a[i] == d[i] || a[i].Length > 500) continue;
@@ -586,6 +626,11 @@ namespace REIOtimizador
                 while (n > 0 && "=:\" \t".IndexOf(a[i][n - 1]) < 0) n--;
                 string chave = a[i].Substring(0, n).TrimStart(); if (chave.Trim().Length < 3) continue;
                 var c = Enumerable.Range(0, bl.Count).Where(k => bl[k].TrimStart().StartsWith(chave, StringComparison.Ordinal) && (ida == null || idb == null || idb[k] == ida[i])).ToList();
+                if (ini && idb != null && c.Count == 0 && ida[i] != "")
+                {
+                    int cab = bl.FindIndex(x => x.Trim().StartsWith(ida[i], StringComparison.Ordinal)); if (cab < 0) continue;
+                    bl.Insert(cab + 1, a[i]); ml.Insert(cab + 1, d[i]); idb = DonoDaLinha(bl.ToArray()); mudou = true; continue;
+                }
                 if (ida != null && c.Count != 1) continue;
                 int iguais = c.Count;
                 if (iguais > 1 && i > 0) c = c.Where(k => k > 0 && bl[k - 1].Trim() == a[i - 1].Trim()).ToList(); // JSON do LoL: quem identifica o valor é a linha de cima
@@ -596,7 +641,7 @@ namespace REIOtimizador
             }
             if (!mudou) return;
             // os dois ficam prontos ao lado e só então entram no lugar: queda de luz no meio não pode estragar a única cópia do original
-            File.WriteAllText(bk + ".tmp", string.Join("\n", bl), eb); File.WriteAllText(marca + ".tmp", string.Join("\n", ml), em);
+            File.WriteAllText(bk + ".tmp", FecharLinha(string.Join("\n", bl)), eb); File.WriteAllText(marca + ".tmp", FecharLinha(string.Join("\n", ml)), em);
             File.Replace(bk + ".tmp", bk, null); File.Replace(marca + ".tmp", marca, null);
         }
         public static bool Refazer(Mudanca m)
@@ -811,6 +856,13 @@ namespace REIOtimizador
         }
         static string MaisNovo(IEnumerable<string> arqs) { try { Encoding e; var f = arqs.Where(File.Exists).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault(); return f == null ? null : Ler(f, out e); } catch { return null; } }
         // só leitura, com as mesmas regras do "FPS destravado": se ele mudaria o arquivo, o jogo está com V-Sync ou limite ligado
+        static bool TemLimite(string s, string n)
+        {
+            if (n == null || n == s) return false;
+            string[] a = s.Split('\n'), b = n.Split('\n');
+            // estas duas não são limite por si só: uma é só o botão "ilimitado" da Unreal, a outra vale para cenas do EA FC
+            return a.Length != b.Length || a.Where((x, i) => x != b[i]).Any(x => !Regex.IsMatch(x, @"^\s*(bFrameRateUncapped|NIS_AT_FULL_FPS)\s*=", RegexOptions.IgnoreCase));
+        }
         internal static List<string> Presos(Analise an)
         {
             var r = new List<string>();
@@ -818,9 +870,11 @@ namespace REIOtimizador
                 try
                 {
                     Encoding e;
-                    if (j.Arquivos().Where(File.Exists).Select(f => Ler(f, out e)).Any(s => { var n = j.Trocar(s); return n != null && n != s; })) r.Add(j.Nome);
+                    // arquivo travado como somente leitura foi escolha de alguém, e o app não mexe nele: sem aviso
+                    if (j.Arquivos().Where(f => File.Exists(f) && (File.GetAttributes(f) & FileAttributes.ReadOnly) == 0).Select(f => Ler(f, out e)).Any(s => TemLimite(s, j.Trocar(s)))) r.Add(j.Nome);
                 }
                 catch { } // arquivo em uso ou estranho: fica sem aviso
+            try { if (ValheimPerfil("fpslivre", an.Fraco, ValheimAtual()).Count > 0) r.Add("Valheim"); } catch { }
             return r.Distinct().OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase).ToList();
         }
         internal static string DicaPresos(List<string> jogos, bool ligado)
@@ -865,11 +919,16 @@ namespace REIOtimizador
             }
             return r;
         }
-        static int Valheim(string id, Analise an, List<string> abertos)
+        static Dictionary<string, int> ValheimAtual()
         {
             var atual = new Dictionary<string, int>();
             using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(VALHEIM))
                 if (k != null) foreach (var n in k.GetValueNames()) if (k.GetValueKind(n) == Microsoft.Win32.RegistryValueKind.DWord) atual[n] = (int)k.GetValue(n);
+            return atual;
+        }
+        static int Valheim(string id, Analise an, List<string> abertos)
+        {
+            var atual = ValheimAtual();
             var novo = ValheimPerfil(id, an.Fraco, atual); int modo;
             if (id == "configjogos" && atual.TryGetValue("GraphicsQualityMode_h1143830910", out modo) && modo != 100) Core.Log("   Valheim está num preset pronto do menu; escolha Personalizado nos gráficos do jogo se quiser que o app ajuste");
             if (novo.Count == 0) return 0;
