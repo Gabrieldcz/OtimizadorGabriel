@@ -15,6 +15,7 @@ namespace REIOtimizador
         public string Nome, Comando, Exe, Empresa, Origem;
         public RegistryHive HiveAprov; public string ChaveAprov, ValorAprov;
         public bool Ligado;
+        public double Cpu = -1, MB; public DateTime Medido; // quanto pesou na última vez que o Windows mediu a inicialização (-1 = sem medição)
         public Bitmap Icone;
         // modo botão (página Apps do Windows): Botao = texto do botão (null = sem botão), Situacao = texto ao lado
         public string Botao, Situacao; public bool Sugerido, Feito;
@@ -34,7 +35,41 @@ namespace REIOtimizador
             LerPasta(lista, Environment.GetFolderPath(Environment.SpecialFolder.Startup), RegistryHive.CurrentUser, "pasta Inicializar deste usuário");
             LerPasta(lista, Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), RegistryHive.LocalMachine, "pasta Inicializar de todos");
             foreach (var a in lista) Completar(a);
-            return lista.OrderBy(a => a.Nome, StringComparer.CurrentCultureIgnoreCase).ToList();
+            try
+            {
+                string sid = System.Security.Principal.WindowsIdentity.GetCurrent().User.Value, dir = Path.Combine(Environment.SystemDirectory, @"WDI\LogFiles\StartupInfo");
+                var f = !Directory.Exists(dir) ? null : new DirectoryInfo(dir).GetFiles(sid + "_StartupInfo*.xml").OrderByDescending(x => x.LastWriteTimeUtc).FirstOrDefault();
+                // mais velha que 6 meses já não diz nada sobre os programas de hoje
+                if (f != null && f.LastWriteTime > DateTime.Now.AddDays(-180)) Pesar(lista, File.ReadAllText(f.FullName), f.LastWriteTime);
+            }
+            catch (Exception e) { Core.Log("Inicialização: sem a medição do Windows (" + e.Message + ")"); }
+            return lista.OrderByDescending(a => Math.Round(a.Cpu)).ThenBy(a => a.Nome, StringComparer.CurrentCultureIgnoreCase).ToList();
+        }
+
+        // O Windows mede sozinho quanto cada programa gasta nos primeiros 90 s depois de entrar (é de onde o Gerenciador de Tarefas tira o "impacto").
+        // Um programa abre vários processos: soma o que ele abriu e os filhos, netos...
+        internal static void Pesar(List<AppInicio> lista, string xml, DateTime quando)
+        {
+            var d = new System.Xml.XmlDocument { XmlResolver = null }; d.LoadXml(xml.TrimStart('\uFEFF'));
+            var ps = d.SelectNodes("/StartupData/Process").Cast<System.Xml.XmlElement>().Select(e => new
+            {
+                Exe = e.GetAttribute("Name"), Pid = e.GetAttribute("PID"), Pai = Filho(e, "ParentPID"),
+                Cpu = Num(Filho(e, "CpuUsage")) / 1e6, MB = Num(Filho(e, "DiskUsage")) / 1048576
+            }).ToList();
+            foreach (var a in lista)
+            {
+                var meus = new HashSet<string>(ps.Where(p => string.Equals(p.Exe, a.Exe, StringComparison.OrdinalIgnoreCase)).Select(p => p.Pid));
+                if (meus.Count == 0) continue;
+                for (int antes = 0; antes != meus.Count;) { antes = meus.Count; foreach (var p in ps) if (meus.Contains(p.Pai)) meus.Add(p.Pid); }
+                a.Cpu = ps.Where(p => meus.Contains(p.Pid)).Sum(p => p.Cpu); a.MB = ps.Where(p => meus.Contains(p.Pid)).Sum(p => p.MB); a.Medido = quando;
+            }
+        }
+        static string Filho(System.Xml.XmlElement e, string nome) { var x = e[nome]; return x == null ? "" : x.InnerText; }
+        static double Num(string s) { double v; return double.TryParse(s, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out v) ? v : 0; }
+        public static string Peso(AppInicio a)
+        {
+            if (a.Cpu < 0) return null;
+            return "ao ligar o PC gastou " + (a.Cpu < 0.1 ? "quase nada" : a.Cpu.ToString("0.0") + " s de processador") + (a.MB >= 1 ? " e leu/gravou " + a.MB.ToString("0") + " MB" : "") + " (medido pelo Windows em " + a.Medido.ToString("dd/MM") + ")";
         }
 
         static void LerRun(List<AppInicio> lista, RegistryHive hive, RegistryView vista, string aprov, string origem)

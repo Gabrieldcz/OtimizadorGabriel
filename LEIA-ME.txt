@@ -34,6 +34,8 @@ Novidades da 5.3 (jogos e limpeza):
   um núcleo só, solta. Testado com o arquivo de configuração, não dentro do jogo.
 - Novo na tela Início: mostra quais programas estão pesando por trás dos jogos,
   com o consumo medido no seu PC (processador em média e memória).
+- Inicialização: cada programa mostra quanto gastou ao ligar o PC, medido pelo
+  próprio Windows, do mais pesado para o mais leve.
 - "Soltar o freio do PC" acha mais três: memória virtual no HD com o Windows no
   SSD, memória virtual presa em tamanho pequeno, e jogo atual rodando em modo de
   compatibilidade com Windows antigo.

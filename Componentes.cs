@@ -705,7 +705,7 @@ namespace REIOtimizador
                 }
                 return;
             }
-            string det = (App.Empresa ?? "editor desconhecido") + "   •   " + App.Origem;
+            string det = (App.Empresa ?? "editor desconhecido") + "   •   " + (Inicializacao.Peso(App) ?? App.Origem);
             Tema.Texto1(g, det, Tema.Pequena, new Rectangle(x, Height / 2 + Tema.P(2), wTxt, Tema.P(18)), Tema.Suave);
             string sit = ocupada ? "Mudando…" : App.Ligado ? "Abre com o Windows" : "Desligado";
             Color cs = ocupada ? Tema.Destaque : App.Ligado ? Tema.Verde : Tema.Suave;
