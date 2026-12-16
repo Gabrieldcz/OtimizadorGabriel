@@ -1449,7 +1449,10 @@ $r -join ','", 30000).Trim();
                 case "comando":
                     if (string.IsNullOrEmpty(m.Antes)) return true;
                     if (m.Nome == "desinstalar o MSI Afterburner" || m.Nome == "desinstalar o RivaTuner") { Afterburner.FabricaAgora(); Afterburner.Fechar(); }
-                    Core.Run(m.Alvo, m.Antes, 20000); return Core.Codigo == 0;
+                    Core.Run(m.Alvo, m.Antes, 20000); if (Core.Codigo == 0) return true;
+                    // jogo desinstalado ou que mudou de pasta (o Roblox muda a cada versão): o powercfg dá erro, mas não há nada para voltar
+                    var pt = Regex.Match(m.Antes, "^/powerthrottling reset /path \"([^\"]+)\"");
+                    return pt.Success && !File.Exists(pt.Groups[1].Value);
                 case "schtask_off":
                     Core.Run("schtasks.exe", "/Change /TN \"" + m.Alvo + "\" /ENABLE", 10000);
                     return Core.Codigo == 0 || !TarefaExiste(m.Alvo); // a tarefa sumiu (atualização do Windows): nada a voltar

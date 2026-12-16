@@ -80,9 +80,12 @@ namespace REIOtimizador
         {
             if (!Core.TemTool(EXE)) return false;
             Core.Run(Core.Tool(EXE), "por \"" + m.Alvo + "\" " + m.Nome + " " + m.Antes, 20000);
-            if (Core.Codigo == 3 || (Core.Codigo == 2 && !File.Exists(Path.Combine(Environment.SystemDirectory, "amdadlx64.dll")))) { Core.Log("   a placa AMD ou a opção não está mais neste PC; nada para voltar"); return true; }
-            if (Core.Codigo == 2) Core.Log("   o driver AMD não respondeu agora; reinicie o PC e tente de novo (o valor de antes continua guardado)");
-            return Core.Codigo == 0;
+            int cod = Core.Codigo; bool driver = File.Exists(Path.Combine(Environment.SystemDirectory, "amdadlx64.dll"));
+            // "não achei" só vale se o driver listou alguma placa; lista vazia é o driver ainda acordando ou esperando reinício
+            bool listou = cod == 3 && (Core.Run(Core.Tool(EXE), "ler", 20000) ?? "").IndexOf('|') >= 0;
+            if (listou || (cod == 2 && !driver)) { Core.Log("   a placa AMD ou a opção não está mais neste PC; nada para voltar"); return true; }
+            if (cod == 2 || cod == 3) Core.Log("   o driver AMD não respondeu agora; reinicie o PC e tente de novo (o valor de antes continua guardado)");
+            return cod == 0;
         }
     }
 }
