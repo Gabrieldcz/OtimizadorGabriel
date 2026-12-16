@@ -2,6 +2,13 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
+## Versão 5.8
+
+- **Remover bloatware** (antes "Apps do Windows"): o app conhecia 39 itens da Loja e agora conhece mais de 120, incluindo apps da HP, Dell, Lenovo, Acer, ASUS, MSI e Samsung. Também mostra componentes antigos do Windows (Gravador de Passos, WordPad, Fax...) e programas que vêm de fábrica ou entram com outros instaladores (McAfee, Norton, WildTangent, Web Companion...). Só aparece o que está no PC.
+- **O que foi removido não fica mais guardado**: a cópia que o Windows mantém para contas novas e atualizações grandes sai junto.
+- **Botão Reinstalar**: apps voltam pela Microsoft Store e componentes pelo Windows Update. Programas comuns abrem o próprio desinstalador.
+- **Obter Ajuda** saiu dos sugeridos: os solucionadores de problemas do Windows 11 abrem por ele.
+
 ## Versão 5.7.1
 
 - **Desfazer mais firme**: no Far Cry 5, ajuste novo no fim da linha também volta; em jogos com arquivo por seções, a mesma chave em duas seções não se mistura, e seção renomeada pelo jogo também volta.
@@ -248,7 +255,7 @@ Fonte em C# 5 / .NET Framework 4.8 (já vem no Windows 10/11):
 | `REI_Otimizador.cs` | motor: análise do PC, testes, otimizações, backup, desfazer e guardião |
 | `Catalogo.cs` | lista das otimizações, com descrição e quando cada uma não se aplica |
 | `Janela.cs` | janela principal e páginas |
-| `Debloat.cs` | apps que vêm com o Windows (lista e remoção) |
+| `Debloat.cs` | bloatware: apps, componentes e programas de fábrica (lista, remoção e volta) |
 | `Inicializacao.cs` | programas que abrem com o Windows (lista e liga/desliga) |
 | `Sensores.cs` | uso de CPU, RAM e GPU ao vivo |
 | `OcSeguro.cs` | confere, testa e vigia o overclock da placa |

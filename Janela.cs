@@ -54,7 +54,7 @@ namespace REIOtimizador
             new[] { Catalogo.PRIV, Catalogo.PRIV, "\uE72E", "Telemetria, anúncios, Copilot e o que o Windows roda sem você pedir." },
             new[] { Catalogo.LIMP, Catalogo.LIMP, "", "Apaga arquivos inúteis. Não tem desfazer." },
             new[] { "inicializacao", "Inicialização", "", "Programas que abrem sozinhos com o Windows." },
-            new[] { "apps", "Apps do Windows", "", "Debloat: apps que vêm com o Windows e quase ninguém usa." },
+            new[] { "apps", "Remover bloatware", "", "Apps e programas que vêm de fábrica ou entram sozinhos e quase ninguém usa." },
             new[] { "teste", "Teste de desempenho", "", "Mede antes e depois para mostrar o ganho real." },
             new[] { "busca", "Busca", "", "Otimizações de todas as categorias que combinam com o que você digitou." },
             new[] { "registro", "Backup e registro", "", "Desfazer tudo, ponto de restauração e o que o app fez." } };
@@ -659,9 +659,9 @@ namespace REIOtimizador
         void AtualizarDebloat()
         {
             int resta = linhasDeb.Count(x => !x.App.Feito), sug = linhasDeb.Count(x => !x.App.Feito && x.App.Sugerido);
-            lblDebInfo.Text = linhasDeb.Count == 0 ? "Nenhum app desnecessário instalado nesta conta. Está limpo."
-                : resta + " app(s) que vêm com o Windows e quase ninguém usa (" + sug + " sugerido(s) para remover). Eles ocupam espaço e alguns rodam em segundo plano.\n" +
-                  "Remover vale para esta conta e não tem desfazer aqui, mas dá para instalar de novo pela Microsoft Store quando quiser.";
+            lblDebInfo.Text = (resta == 0 ? "Nada desnecessário instalado. Está limpo."
+                : resta + " item(ns) que vêm de fábrica ou entram sozinhos (" + sug + " sugerido(s) para remover). Eles ocupam espaço e alguns rodam em segundo plano.") + "\n" +
+                  "Apps voltam pela Microsoft Store e componentes pelo Windows Update, no botão Reinstalar (alguns descontinuados não existem mais lá). Programas comuns abrem o próprio desinstalador.";
             menu["apps"].Contador = resta == 0 ? null : resta.ToString();
             menu["apps"].Invalidate();
             if (atual == "apps") btnAcaoA.Enabled = sug > 0 && !ocupado;
@@ -680,16 +680,56 @@ namespace REIOtimizador
 
         void AppRemover(LinhaApp l)
         {
-            if (ocupado || l.App.Feito) return;
-            if (MessageBox.Show(this, "Remover " + l.App.Nome + " desta conta?\n\nDá para instalar de novo pela Microsoft Store.", "Apps do Windows", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
-            RemoverApps(new List<LinhaApp> { l });
+            if (ocupado || l.Ocupada) return;
+            if (l.App.Feito) { ReinstalarApp(l); return; }
+            bool prog = Debloat.EhPrograma(l.App);
+            if (MessageBox.Show(this, prog ? "Abrir o desinstalador de " + l.App.Nome + "?\n\n" + l.App.Origem + ".\n\nQuem remove é o próprio programa. Para voltar, só instalando de novo."
+                : "Remover " + l.App.Nome + "?\n\n" + l.App.Origem + "." + (l.App.Comando.StartsWith("copias:") ? "" : "\n\nPara ter de volta, use o botão Reinstalar."),
+                "Remover bloatware", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (prog) Desinstalar(l); else RemoverApps(new List<LinhaApp> { l });
+        }
+
+        // abre o desinstalador do programa e acompanha até ele sumir da lista do Windows (a pessoa pode cancelar lá)
+        void Desinstalar(LinhaApp l)
+        {
+            new Thread(() =>
+            {
+                bool abriu = Debloat.AbrirDesinstalador(l.App);
+                UI(() => { if (abriu) l.App.Situacao = "Termine na janela dele"; else Notificar("Não deu para abrir o desinstalador de " + l.App.Nome + ". Veja o motivo em Backup e registro."); l.Atualizar(); });
+                for (int i = 0; abriu && i < 450 && !l.IsDisposed; i++)
+                {
+                    Thread.Sleep(2000);
+                    if (!Debloat.ProgramaSaiu(l.App)) continue;
+                    Core.Log("Debloat: " + l.App.Nome + " desinstalado");
+                    UI(() => { Debloat.Removido(l.App); l.Atualizar(); AtualizarDebloat(); Notificar("Removido: " + l.App.Nome + "."); });
+                    return;
+                }
+                UI(() => { if (abriu && !l.IsDisposed) { l.App.Situacao = "Remova só se não usa"; l.Atualizar(); } });
+            }) { IsBackground = true }.Start();
+        }
+
+        void ReinstalarApp(LinhaApp l)
+        {
+            bool comp = l.App.Comando.StartsWith("comp:");
+            l.Ocupada = comp;
+            new Thread(() =>
+            {
+                bool r = Debloat.Reinstalar(l.App);
+                UI(() =>
+                {
+                    l.Ocupada = false;
+                    if (comp && r) { l.App.Feito = false; l.App.Botao = "Remover"; l.App.Situacao = "Reinstalado"; }
+                    l.Atualizar(); AtualizarDebloat();
+                    Notificar(!r ? "Não deu para reinstalar " + l.App.Nome + ". Veja o motivo em Backup e registro." : comp ? "Reinstalado: " + l.App.Nome + "." : "A Microsoft Store abriu na página do app: clique em Instalar.");
+                });
+            }) { IsBackground = true }.Start();
         }
 
         void RemoverSugeridos()
         {
             var ls = linhasDeb.Where(x => x.App.Sugerido && !x.App.Feito).ToList();
             if (ls.Count == 0) return;
-            if (MessageBox.Show(this, "Remover estes " + ls.Count + " apps desta conta?\n\n" + string.Join(", ", ls.Select(x => x.App.Nome)) + "\n\nDá para instalar de novo pela Microsoft Store.", "Apps do Windows", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (MessageBox.Show(this, "Remover estes " + ls.Count + " itens?\n\n" + string.Join(", ", ls.Select(x => x.App.Nome)) + "\n\nPara ter algum de volta, use o botão Reinstalar dele.", "Remover bloatware", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             RemoverApps(ls);
         }
 
@@ -708,12 +748,12 @@ namespace REIOtimizador
                     UI(() =>
                     {
                         li.Ocupada = false;
-                        if (r) { li.App.Feito = true; li.App.Botao = null; li.App.Situacao = "Removido"; }
+                        if (r) Debloat.Removido(li.App);
                         li.Atualizar(); AtualizarDebloat();
                     });
                 }
-                UI(() => Notificar(ok == ls.Count ? (ls.Count == 1 ? "Removido: " + ls[0].App.Nome + "." : "Removidos " + ok + " apps.")
-                    : "Não deu para remover " + (ls.Count - ok) + " de " + ls.Count + " app(s). Veja o motivo em Backup e registro."));
+                UI(() => Notificar(ok == ls.Count ? (ls.Count == 1 ? "Removido: " + ls[0].App.Nome + "." : "Removidos " + ok + " itens.")
+                    : "Não deu para remover " + (ls.Count - ok) + " de " + ls.Count + " item(ns). Veja o motivo em Backup e registro."));
             }) { IsBackground = true }.Start();
         }
 

@@ -689,13 +689,13 @@ namespace REIOtimizador
             if (modoBotao)
             {
                 Tema.Texto1(g, App.Origem, Tema.Pequena, new Rectangle(x, Height / 2 + Tema.P(2), wTxt, Tema.P(18)), Tema.Suave);
-                string st = ocupada ? "Removendo…" : App.Situacao;
+                string st = ocupada ? (App.Feito ? "Reinstalando…" : "Removendo…") : App.Situacao;
                 Color cst = ocupada ? Tema.Destaque : App.Feito ? Tema.Verde : App.Sugerido ? Tema.Texto : Tema.Suave;
                 Tema.Texto1(g, st, Tema.PequenaB, new Rectangle(rBotao.X - Tema.P(170), Height / 2 - Tema.P(9), Tema.P(160), Tema.P(18)), cst, TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
                 if (App.Botao != null)
                 {
                     bool hab = Enabled && !ocupada;
-                    Color fb = hab ? Tema.Misturar(Tema.Trilho, Tema.Vermelho, hb * 0.85f) : Tema.Painel, bb = hab ? Tema.Misturar(Tema.Linha, Tema.Vermelho, 0.35f + hb * 0.65f) : Tema.Linha;
+                    Color alvoCor = App.Feito ? Tema.Destaque : Tema.Vermelho, fb = hab ? Tema.Misturar(Tema.Trilho, alvoCor, hb * 0.85f) : Tema.Painel, bb = hab ? Tema.Misturar(Tema.Linha, alvoCor, 0.35f + hb * 0.65f) : Tema.Linha;
                     using (var p = Tema.Arredondado(new RectangleF(rBotao.X + 0.5f, rBotao.Y + 0.5f, rBotao.Width - 1, rBotao.Height - 1), Tema.P(6)))
                     {
                         using (var b = new SolidBrush(fb)) g.FillPath(b, p);

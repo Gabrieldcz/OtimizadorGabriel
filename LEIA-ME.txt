@@ -10,6 +10,15 @@ Privacidade e Limpeza.
 Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
 Máximo e Completa com teste (mede antes, aplica e mede depois).
 
+Novidades da 5.8:
+- "Remover bloatware" (antes "Apps do Windows"): de 39 para mais de 120
+  apps conhecidos, incluindo os de HP, Dell, Lenovo, Acer, ASUS, MSI e
+  Samsung, mais componentes antigos do Windows e programas de fábrica
+  (McAfee, Norton, WildTangent...). Só aparece o que está no PC.
+- O que foi removido não volta numa conta nova: a cópia guardada pelo
+  Windows sai junto. Mudou de ideia? Botão Reinstalar: apps voltam pela
+  Microsoft Store e componentes pelo Windows Update (pode levar minutos).
+
 Novidades da 5.7.1:
 - Desfazer mais firme quando o jogo muda o próprio arquivo depois: ajuste novo
   no Far Cry 5, a mesma chave em duas seções e seção renomeada.
