@@ -87,6 +87,8 @@ namespace REIOtimizador
             };
             l.Add(Rdr(s => RdrPerfil(s, an.Fraco)));
             l.AddRange(Caminhao(s => CaminhaoPerfil(s, an.Fraco)));
+            l.Add(EaFc(s => EaFcPerfil(s, an.Fraco)));
+            l.Add(WarThunder(an, s => Regex.Replace(Regex.Replace(s, @"(?m)^(\s*motionBlur:b=)yes", "${1}no"), @"(?m)^(\s*ssaa:r=)(?:[2-9]|1\.\d*[1-9])\S*", "${1}1"))); // ssaa acima de 1 desenha o jogo maior que a tela
             l.AddRange(Source1(an, s => Source1Leve(s, an.Fraco)));
             return l;
         }
@@ -161,6 +163,26 @@ namespace REIOtimizador
         {
             return new[] { new[] { "Euro Truck Simulator 2", "eurotrucks2" }, new[] { "American Truck Simulator", "amtrucks" } }
                 .Select(t => new Jogo { Nome = t[0], Processos = new[] { t[1] }, Arquivos = () => new[] { Path.Combine(Docs, t[0], "config.cfg") }, Trocar = trocar });
+        }
+        // EA SPORTS FC (24 em diante): CHAVE = número. A EA classifica cabelo em fios e sombreamento como os mais pesados; 0 é o nível baixo.
+        internal static string EaFcPerfil(string s, bool fraco)
+        {
+            //                        opção, fraco, outros
+            foreach (var t in new[] { "STRAND_BASED_HAIR 0 0", "MOTION_BLUR 0 0", "MSAA_LEVEL 0 0", "DYNAMIC_AO_QUALITY 0 1", "CLOTH_QUALITY 0 1", "CROWD_QUALITY 0 1", "GRASS_QUALITY 0 1", "RENDERINGQUALITY 1 9" })
+            { var p = t.Split(' '); s = Regex.Replace(s, @"(?m)^(" + p[0] + @"\s*=\s*)(\d{1,3})(?=\s*$)", m => m.Groups[1].Value + Math.Min(int.Parse(m.Groups[2].Value), int.Parse(p[fraco ? 1 : 2]))); }
+            return s;
+        }
+        static Jogo EaFc(Func<string, string> trocar)
+        {
+            return new Jogo { Nome = "EA SPORTS FC", Processos = new[] { "FC24", "FC25", "FC26", "FC27" }, Trocar = trocar, Arquivos = () => {
+                var r = new List<string>(); // o 26 guarda em AppData\Local; os anteriores, em Documentos
+                foreach (var b in new[] { new[] { Local, "EA SPORTS FC *" }, new[] { Docs, "FC 2*" } }) try { r.AddRange(Directory.GetDirectories(b[0], b[1]).Select(d => Path.Combine(d, "fcsetup.ini"))); } catch { }
+                return r; } };
+        }
+        static Jogo WarThunder(Analise an, Func<string, string> trocar)
+        {
+            return new Jogo { Nome = "War Thunder", Processos = new[] { "aces" }, Trocar = trocar,
+                Arquivos = () => Jogos.Pastas(an).Concat(new[] { Path.Combine(Local, "WarThunder") }).Where(p => Regex.IsMatch(Path.GetFileName(p.TrimEnd('\\', '/')), "^War ?Thunder$", RegexOptions.IgnoreCase)).Select(p => Path.Combine(p, "config.blk")).Distinct(StringComparer.OrdinalIgnoreCase) };
         }
         static Jogo Rdr(Func<string, string> trocar)
         {
@@ -415,6 +437,9 @@ namespace REIOtimizador
             l.Add(new Jogo { Nome = "Dota 2", Processos = new[] { "dota2" }, Arquivos = () => Jogos.Pastas(an).Where(p => Path.GetFileName(p.TrimEnd('\\', '/')).Equals("dota 2 beta", StringComparison.OrdinalIgnoreCase)).Select(p => Path.Combine(p, @"game\dota\cfg\video.txt")),
                 Trocar = s => Kv(s, "setting.mat_vsync", "0") });
             l.Add(Rdr(s => Xml(s, "vSync", "0")));
+            // V-Sync e limite fora (0 = sem limite); as cenas e replays saem da metade dos quadros
+            l.Add(EaFc(s => Regex.Replace(Regex.Replace(s, @"(?m)^((?:WAITFORVSYNC|MAX_FRAME_RATE)\s*=\s*)\d+(?=\s*$)", "${1}0"), @"(?m)^(NIS_AT_FULL_FPS\s*=\s*)0(?=\s*$)", "${1}1")));
+            l.Add(WarThunder(an, s => Regex.Replace(s, @"(?m)^(\s*(?:adaptive_)?vsync:b=)yes", "${1}no")));
             // The Witcher 3: um arquivo para o DX11 e outro para o DX12; LimitFPS=0 é "ilimitado" no menu
             l.Add(new Jogo { Nome = "The Witcher 3", Processos = new[] { "witcher3" }, Arquivos = () => new[] { "user.settings", "dx12user.settings" }.Select(x => Path.Combine(Docs, "The Witcher 3", x)),
                 Trocar = s => Ini(Ini(s, "VSync", "false"), "LimitFPS", "0") });

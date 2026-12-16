@@ -6,6 +6,7 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 
 - **Wi-Fi sem picos no jogo** (novo): com o jogo na tela, o Wi-Fi para de procurar outras redes e usa o modo de baixa latência do driver. Usa a API do Windows e não grava nada: saiu do jogo, volta sozinho. Testado com um driver simulado; ainda não num Wi-Fi de verdade.
 - **Euro Truck Simulator 2 e American Truck** nas configs leves: escala, retrovisores, sombras, reflexos e grama, conforme o PC. Só reduz; conferido em dois arquivos reais do jogo, sem medir FPS.
+- **EA SPORTS FC e War Thunder** nas configs leves e no FPS destravado. No FC sai primeiro o que a própria EA classifica como mais pesado (cabelo em fios e sombreamento). Testado em arquivos reais, sem medir FPS.
 - **Jogos conhecidos turbinados**: de 27 para 45 jogos e o executável certo do Apex (DX12), do Rainbow Six e do Call of Duty, que tinham mudado de nome. As regras de rede são criadas de uma vez (26 em 3 s) e desfazer não deixa chave vazia no registro.
 - **Red Dead Redemption 2** nas configs leves, e **Red Dead 2, The Witcher 3 e Black Ops 3** no FPS destravado. Só reduz, e desfazer volta o arquivo idêntico. Ganho de FPS ainda não medido.
 - **Exame**: avisa se a NVIDIA está gravando o jogo sem parar (Replay Instantâneo) ou com a sobreposição ligada, se o notebook está na bateria e se o cabo de rede caiu para 100 Mbps.

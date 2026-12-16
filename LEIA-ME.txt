@@ -16,9 +16,9 @@ Novidades da 5.4:
   jogo, volta sozinho. Testado com um driver simulado, não num Wi-Fi de verdade.
 - "Jogos conhecidos turbinados" foi para 45 jogos e pega o Apex, o Rainbow Six e
   o Call of Duty de hoje, que tinham trocado de nome de executável.
-- "Configs leves" agora pega o Red Dead Redemption 2, o Euro Truck 2 e o
-  American Truck. "FPS destravado" agora
-  pega Red Dead 2, The Witcher 3 e Black Ops 3. O ganho ainda não foi medido.
+- "Configs leves" agora pega o Red Dead Redemption 2, o Euro Truck 2, o
+  American Truck, o EA FC e o War Thunder. "FPS destravado" agora
+  pega Red Dead 2, The Witcher 3, Black Ops 3, EA FC e War Thunder. O ganho ainda não foi medido.
 - A tela Início avisa se a NVIDIA está gravando o jogo sem parar, se o
   notebook está na bateria e se o cabo de rede caiu para 100 Mbps.
 
