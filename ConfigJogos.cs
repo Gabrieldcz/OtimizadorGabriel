@@ -15,6 +15,8 @@ namespace REIOtimizador
         // ---- trocas de valor (só se a chave já existe no arquivo)
         static string Ini(string s, string chave, string valor)
         { return Regex.Replace(s, @"(?im)^(" + Regex.Escape(chave) + @")=[^\r\n]*", m => m.Groups[1].Value + "=" + valor); }
+        static string Aspas(string s, string chave, string valor) // formato Overwatch: Chave = "valor"
+        { return Regex.Replace(s, @"(?m)^(" + Regex.Escape(chave) + "\\s*=\\s*\")[^\"]*(\")", m => m.Groups[1].Value + valor + m.Groups[2].Value); }
         static string Kv(string s, string chave, string valor) // formato Source/Respawn: "chave"   "valor"
         { return Regex.Replace(s, "(\"" + Regex.Escape(chave) + "\"\\s+\")[^\"]*(\")", m => m.Groups[1].Value + valor + m.Groups[2].Value); }
         static string Dois(string s, string chave, string valor) // formato Minecraft: chave:valor
@@ -236,6 +238,20 @@ namespace REIOtimizador
                 Trocar = s => Regex.Replace(Dois(s, "gfx_vsync", "0"), @"(?m)^(gfx_max_framerate):([1-9]\d*)", m => m.Groups[1].Value + ":250") });
             // emulador de Android (Free Fire): as mesmas opções de Configurações > Desempenho, em cada instância
             l.Add(new Jogo { Nome = "BlueStacks", Processos = new[] { "HD-Player", "BlueStacksServices", "HD-MultiInstanceManager" }, Arquivos = () => PastasBlueStacks().Select(p => Path.Combine(p, "bluestacks.conf")), Trocar = EmuladorLivre });
+            l.Add(new Jogo { Nome = "Rainbow Six Siege", Processos = new[] { "RainbowSix", "RainbowSix_DX11", "RainbowSix_Vulkan", "RainbowSix_BE" }, Arquivos = () => {
+                    string r6 = Path.Combine(Docs, @"My Games\Rainbow Six - Siege"); // uma pasta por conta da Ubisoft
+                    return Directory.Exists(r6) ? Directory.GetDirectories(r6).Select(p => Path.Combine(p, "GameSettings.ini")) : new string[0]; },
+                Trocar = s => Ini(Ini(s, "VSync", "0"), "FPSLimit", "0") }); // o próprio arquivo explica: abaixo de 30 = sem limite
+            l.Add(new Jogo { Nome = "Overwatch", Processos = new[] { "Overwatch" }, Arquivos = () => new[] { Path.Combine(Docs, @"Overwatch\Settings\Settings_v0.ini") },
+                Trocar = s => Aspas(Aspas(Aspas(s, "VerticalSyncEnabled", "0"), "LimitToRefresh", "0"), "FrameRateCap", "600") }); // 600 é o máximo do jogo
+            foreach (var truck in new[] { new[] { "Euro Truck Simulator 2", "eurotrucks2" }, new[] { "American Truck Simulator", "amtrucks" } })
+            {
+                string pasta = truck[0];
+                l.Add(new Jogo { Nome = pasta, Processos = new[] { truck[1] }, Arquivos = () => new[] { Path.Combine(Docs, pasta + @"\config.cfg") },
+                    Trocar = s => Regex.Replace(s, "(?m)^(uset r_vsync )\"[^\"]*\"", "$1\"0\"") });
+            }
+            l.Add(new Jogo { Nome = "Dota 2", Processos = new[] { "dota2" }, Arquivos = () => Jogos.Pastas(an).Where(p => Path.GetFileName(p.TrimEnd('\\', '/')).Equals("dota 2 beta", StringComparison.OrdinalIgnoreCase)).Select(p => Path.Combine(p, @"game\dota\cfg\video.txt")),
+                Trocar = s => Kv(s, "setting.mat_vsync", "0") });
             l.AddRange(Cs2(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = s => Kv(s, "setting.mat_vsync", "0") }));
             foreach (var j in Lista(an))
             {
