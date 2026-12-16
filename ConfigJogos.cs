@@ -449,7 +449,7 @@ namespace REIOtimizador
         }
         internal static int NivelGta(bool fraco, int vram) { return (fraco && vram < 12) || (vram > 0 && vram < 4) ? 0 : vram >= 8 ? 2 : 1; }
         // Custo de cada opção: guia da NVIDIA para o GTA V. Grama e distância estendida são as que mais pesam; MSAA e MSAA dos reflexos pesam muito para pouca diferença.
-        internal static string GtaPerfil(string s, int nivel, int vram)
+        internal static string GtaPerfil(string s, int nivel, int vram, bool minimo)
         {
             // em todo PC: o que custa e quase não se vê
             if (Regex.IsMatch(s, "<MSAA value=\"[1-9]")) s = Xml(s, "FXAA_Enabled", "true"); // sai o MSAA, entra o suavizador leve
@@ -465,11 +465,17 @@ namespace REIOtimizador
             if (nivel == 0) { s = Xml(Xml(s, "Shadow_ParticleShadows", "false"), "Lighting_FogVolumes", "false"); s = Xml(s, "Shader_SSA", "false"); }
             // textura não custa FPS, custa memória de vídeo: só baixa quando não cabe (faltando, as ruas somem e o jogo trava)
             if (vram > 0 && vram < 4) { s = TetoXml(s, "TextureQuality", vram < 2 ? 0 : 1); s = TetoXml(TetoXml(s, "PedVarietyMultiplier", 0.3), "VehicleVarietyMultiplier", 0.3); }
+            // PC fraco: tudo no menor valor que o menu do jogo aceita, mais a sombra desligada (só dá pelo arquivo). Textura e filtro baixos deixam tudo liso, estilo massinha
+            if (nivel == 0 && minimo)
+            {
+                foreach (var k in new[] { "ShadowQuality", "Shadow_SoftShadows", "TextureQuality", "AnisotropicFiltering", "LodScale", "PedLodBias", "VehicleLodBias", "CityDensity", "PedVarietyMultiplier", "VehicleVarietyMultiplier" }) s = TetoXml(s, k, 0);
+                s = Xml(s, "Reflection_MipBlur", "false");
+            }
             return s;
         }
         static List<Jogo> Gta(Analise an)
         {
-            int vram = VramGb(an); return Gta(NivelGta(an.Fraco, vram), vram);
+            int vram = VramGb(an); return Gta(NivelGta(an.Fraco, vram), vram, true);
         }
         static readonly string[] GTA_ARQ = { Path.Combine(Docs, @"Rockstar Games\GTA V\settings.xml"), Path.Combine(Docs, @"Rockstar Games\GTAV Enhanced\settings.xml") };
         static string FivemArq { get { return Path.Combine(Roaming, @"CitizenFX\gta5_settings.xml"); } }
@@ -484,21 +490,22 @@ namespace REIOtimizador
         static string NivelArq { get { return Path.Combine(Core.Base, "jogos-original", "gta-nivel.txt"); } }
         static List<Jogo> GtaAplicado(Analise an)
         {
-            try { var p = File.ReadAllText(NivelArq).Split(' '); return Gta(int.Parse(p[0]), int.Parse(p[1])); } catch { return Gta(an); }
+            try { var p = File.ReadAllText(NivelArq).Split(' '); return Gta(int.Parse(p[0]), int.Parse(p[1]), p.Length > 2); } catch { return Gta(an); }
         }
-        static List<Jogo> Gta(int nivel, int vram)
+        static List<Jogo> Gta(int nivel, int vram, bool minimo) // minimo = perfil fraco da 5.8.1 em diante
         {
             var fivem = Process.GetProcesses().Select(x => x.ProcessName).Where(n => n.StartsWith("FiveM", StringComparison.OrdinalIgnoreCase)).ToArray(); // FiveM_b3258_GTAProcess: o número muda com o servidor
             return new List<Jogo> {
-                new Jogo { Nome = "GTA V", Processos = new[] { "GTA5", "GTA5_Enhanced", "PlayGTAV" }.Concat(fivem).ToArray(),
-                    Arquivos = () => GTA_ARQ, Trocar = s => GtaPerfil(s, nivel, vram) },
-                new Jogo { Nome = "FiveM", Processos = fivem, Arquivos = () => new[] { FivemArq }, Trocar = s => GtaPerfil(s, nivel, vram) } };
+                new Jogo { Nome = "GTA V", Processos = new[] { "GTA5", "PlayGTAV" }.Concat(fivem).ToArray(),
+                    Arquivos = () => new[] { GTA_ARQ[0] }, Trocar = s => GtaPerfil(s, nivel, vram, minimo) },
+                new Jogo { Nome = "GTA V Enhanced", Processos = new[] { "GTA5_Enhanced", "PlayGTAV" }, Arquivos = () => new[] { GTA_ARQ[1] }, Trocar = s => GtaPerfil(s, nivel, vram, false) }, // o mínimo só foi visto em uso no Legacy e no FiveM
+                new Jogo { Nome = "FiveM", Processos = fivem, Arquivos = () => new[] { FivemArq }, Trocar = s => GtaPerfil(s, nivel, vram, minimo) } };
         }
         public static void GtaFiveM(string id, Analise an)
         {
             int vram = VramGb(an), nivel = NivelGta(an.Fraco, vram);
-            if (!Core.Simular) { Directory.CreateDirectory(Path.GetDirectoryName(NivelArq)); File.WriteAllText(NivelArq, nivel + " " + vram); }
-            Core.Log("   perfil " + new[] { "leve", "equilibrado", "forte" }[nivel] + (vram > 0 ? " (placa com " + vram + " GB)" : ""));
+            if (!Core.Simular) { Directory.CreateDirectory(Path.GetDirectoryName(NivelArq)); File.WriteAllText(NivelArq, nivel + " " + vram + " 2"); }
+            Core.Log("   perfil " + new[] { "mínimo", "equilibrado", "forte" }[nivel] + (vram > 0 ? " (placa com " + vram + " GB)" : ""));
             Aplicar(id, an, Gta(an));
         }
         public static void Cs2Leve(string id, Analise an) { Aplicar(id, an, Cs2(an)); }
