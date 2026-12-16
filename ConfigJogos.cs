@@ -104,6 +104,11 @@ namespace REIOtimizador
 
         // Medido em 16/12/2026, placa presa em 600 MHz, imagem leve, 3 rodadas: 1080p 266 FPS (1% low 109), 1600x900 303 (119), 1280x960 339 (132).
         static string Valor(string s, string chave) { var m = Regex.Match(s, "\"" + Regex.Escape(chave) + "\"\\s+\"([^\"]*)\""); return m.Success ? m.Groups[1].Value : null; }
+        static bool EmJanela(string s)
+        {
+            int l, a;
+            return int.TryParse(Valor(s, "setting.defaultres"), out l) && int.TryParse(Valor(s, "setting.defaultresheight"), out a) && l * a > 1280 * 960 && Valor(s, "setting.fullscreen") != "1";
+        }
         static string Res960(string s)
         {
             int l, a;
@@ -118,7 +123,8 @@ namespace REIOtimizador
         public static void Cs2Resolucao(string id, Analise an)
         {
             Aplicar(id, an, Cs2Res(an));
-            if (!Core.Backup.Any(m => m.Item == id || (m.Tambem != null && m.Tambem.Contains(id)))) throw new Exception("nada foi mudado: o CS2 está em janela ou já roda em 1280x960 ou menos");
+            Encoding e; bool janela = Cs2(an).SelectMany(j => j.Arquivos()).Where(File.Exists).Select(f => Ler(f, out e)).Any(EmJanela);
+            if (janela && !Core.Backup.Any(m => m.Item == id || (m.Tambem != null && m.Tambem.Contains(id)))) throw new Exception("nada foi mudado: o CS2 está em janela; passe para tela cheia e ligue de novo");
         }
 
         static string Ler(string f, out Encoding enc)
