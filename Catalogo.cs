@@ -135,6 +135,8 @@ namespace REIOtimizador
             Add("configjogos", "Configs leves nos jogos", "Fortnite (modo Desempenho), Apex, Minecraft, GTA V, Rocket League, Marvel Rivals e Deadlock: tira o que mais pesa e quase não se vê (sombras pesadas, desfoque, V-Sync). O original de cada jogo fica guardado.", "Claude", false, null,
                 id => ConfigJogos.Aplicar(id, an), null, GPU);
             Add("cs2cfg", "CS2: config competitiva", "Aplica o autoexec competitivo do Gabriel (o original fica guardado).", "Gabriel", false, Otim.TemCS2() ? null : "CS2 não está instalado", Otim.ConfigCS2, null, GPU);
+            Add("fpslivre", "FPS destravado nos jogos", "Muito jogo sai de fábrica preso em 60 FPS ou com V-Sync. Tira essa trava do Roblox (60 → 240), Minecraft, CS2, Apex, GTA V, Rocket League e de jogos em Unreal que você já abriu. Não mexe na qualidade da imagem. Feche os jogos antes; se notar a imagem cortando, é só desligar.", "Claude", false, null,
+                id => ConfigJogos.FpsLivre(id, an), null, GPU);
             Add("cs2leve", "CS2: imagem leve", "Sombras, texturas e efeitos no baixo e o suavizador CMAA2 no lugar do MSAA. Numa placa fraca simulada em 1080p: +42% de FPS e +33% de 1% low contra o médio. Não muda resolução nem tela cheia, e a sua imagem de antes fica guardada.", "Claude", false, Otim.TemCS2() ? null : "CS2 não está instalado", id => ConfigJogos.Cs2Leve(id, an), an.Fraco, GPU);
             Add("jogo", "Otimizar um jogo específico", "Escolha o .exe: prioridade alta, fora do núcleo da GPU, QoS de rede e pausa do HWiNFO.", "Claude", false, null, Otim.Jogo, null, GPU);
 

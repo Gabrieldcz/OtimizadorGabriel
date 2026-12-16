@@ -86,6 +86,53 @@ namespace REIOtimizador
         public static void Cs2Leve(string id, Analise an) { Aplicar(id, an, Cs2(an)); }
 
         public static void Aplicar(string id, Analise an) { Aplicar(id, an, Lista(an)); }
+
+        // FPS destravado: tira só o V-Sync e o teto de FPS gravados pelo próprio jogo; qualidade, resolução e controles não mudam.
+        // Unreal: FrameRateLimit 0 = sem limite (vale para qualquer jogo que use o arquivo padrão da engine).
+        static string SemTetoUnreal(string s)
+        {
+            s = Regex.Replace(s, @"(?im)^(FrameRateLimit)=(\d+(?:\.\d+)?)[ \t]*(?=\r?$)", m => double.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture) > 0 ? m.Groups[1].Value + "=0.000000" : m.Value);
+            return Ini(Ini(s, "bUseVSync", "False"), "bFrameRateUncapped", "True");
+        }
+        static IEnumerable<string> ArquivosUnreal(string pasta)
+        {
+            foreach (var w in new[] { "Windows", "WindowsClient", "WindowsNoEditor", "WinGDK" }) yield return Path.Combine(pasta, @"Saved\Config\" + w + @"\GameUserSettings.ini");
+        }
+        static List<Jogo> Destravar(Analise an)
+        {
+            var l = new List<Jogo>();
+            string[] pastas = new string[0]; try { pastas = Directory.GetDirectories(Local); } catch { }
+            foreach (var p0 in pastas)
+            {
+                string p = p0, nome = Path.GetFileName(p);
+                try { if (!ArquivosUnreal(p).Any(File.Exists)) continue; } catch { continue; }
+                string raiz = nome.Replace(" ", ""); if (raiz == "FortniteGame") raiz = "FortniteClient";
+                var abertos = Process.GetProcesses().Select(x => x.ProcessName).Where(n => n.StartsWith(raiz, StringComparison.OrdinalIgnoreCase)).ToArray();
+                l.Add(new Jogo { Nome = nome, Processos = abertos, Arquivos = () => ArquivosUnreal(p), Trocar = SemTetoUnreal });
+            }
+            // Roblox: sai de fábrica em 60 (-1); 240 é o máximo que ele aceita
+            l.Add(new Jogo { Nome = "Roblox", Processos = new[] { "RobloxPlayerBeta" }, Arquivos = () => new[] { Path.Combine(Local, @"Roblox\GlobalBasicSettings_13.xml") },
+                Trocar = s => Regex.Replace(s, "(<int name=\"FramerateCap\">)(-?\\d+)(</int>)", m => int.Parse(m.Groups[2].Value) < 240 ? m.Groups[1].Value + "240" + m.Groups[3].Value : m.Value) });
+            l.Add(new Jogo { Nome = "Minecraft Java", Processos = new[] { "javaw" }, Arquivos = () => new[] { Path.Combine(Roaming, @".minecraft\options.txt") },
+                Trocar = s => Dois(Dois(s, "enableVsync", "false"), "maxFps", "260") }); // 260 = ilimitado no menu do jogo
+            l.Add(new Jogo { Nome = "Minecraft Bedrock", Processos = new[] { "Minecraft.Windows" }, Arquivos = () => {
+                    var r = new List<string> { Path.Combine(Local, @"Packages\Microsoft.MinecraftUWP_8wekyb3d8bbwe\LocalState\games\com.mojang\minecraftpe\options.txt") };
+                    string u = Path.Combine(Roaming, @"Minecraft Bedrock\Users");
+                    if (Directory.Exists(u)) r.AddRange(Directory.GetDirectories(u).Select(x => Path.Combine(x, @"games\com.mojang\minecraftpe\options.txt")));
+                    return r; },
+                Trocar = s => Regex.Replace(Dois(s, "gfx_vsync", "0"), @"(?m)^(gfx_max_framerate):([1-9]\d*)", m => m.Groups[1].Value + ":250") });
+            l.AddRange(Cs2(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = s => Kv(s, "setting.mat_vsync", "0") }));
+            foreach (var j in Lista(an))
+            {
+                if (j.Nome == "Apex Legends") j.Trocar = s => Kv(s, "setting.mat_vsync_mode", "0");
+                else if (j.Nome == "GTA V") j.Trocar = s => Xml(s, "VSync", "0");
+                else if (j.Nome == "Rocket League") j.Trocar = s => Ini(s, "UseVsync", "False");
+                else continue;
+                l.Add(j);
+            }
+            return l;
+        }
+        public static void FpsLivre(string id, Analise an) { Aplicar(id, an, Destravar(an)); }
         static void Aplicar(string id, Analise an, List<Jogo> jogos)
         {
             int feitos = 0;
@@ -93,7 +140,10 @@ namespace REIOtimizador
                 foreach (var f in j.Arquivos().Where(File.Exists))
                 {
                     if (j.Processos.Any(p => Process.GetProcessesByName(p).Length > 0)) { Core.Log("   " + j.Nome + " está aberto: feche o jogo e ative de novo (ele regrava o arquivo ao sair)"); continue; }
-                    string antes = File.ReadAllText(f), depois = j.Trocar(antes);
+                    if ((File.GetAttributes(f) & FileAttributes.ReadOnly) != 0) { Core.Log("   " + j.Nome + ": o arquivo está como somente leitura (alguém travou de propósito); não mexi"); continue; }
+                    string antes; Encoding enc; // grava na mesma codificação: jogos em Unreal usam UTF-16 às vezes
+                    using (var sr = new StreamReader(f, new UTF8Encoding(false), true)) { antes = sr.ReadToEnd(); enc = sr.CurrentEncoding; }
+                    string depois = j.Trocar(antes);
                     if (depois == antes) { Core.Log("   = " + j.Nome + ": já está com a config de desempenho"); continue; }
                     string bk = Path.Combine(Core.Base, "jogos-original", Regex.Replace(j.Nome, @"\W", "") + "_" + Math.Abs(f.ToLowerInvariant().GetHashCode()) + Path.GetExtension(f));
                     bool pendente = Core.Backup.Any(m => m.Tipo == "arquivo" && m.Alvo == f);
@@ -102,7 +152,7 @@ namespace REIOtimizador
                         catch (Exception e) { Core.Log("   " + j.Nome + ": não deu para guardar o original (" + e.Message + "); pulado"); continue; }
                     Core.Registrar(new Mudanca { Item = id, Tipo = "arquivo", Alvo = f, Nome = "jogo:" + j.Nome, Antes = bk, Existia = true });
                     if (Core.Simular) { Core.Log("   [simulação] " + j.Nome + ": config de desempenho em " + f); feitos++; continue; }
-                    File.WriteAllText(f, depois, new UTF8Encoding(false));
+                    File.WriteAllText(f, depois, enc);
                     Core.Log("   " + j.Nome + ": config de desempenho aplicada (original guardado)"); feitos++;
                 }
             if (feitos == 0) Core.Log("   nenhum dos jogos suportados tem config para mudar neste PC (o arquivo aparece depois de abrir o jogo uma vez)");
