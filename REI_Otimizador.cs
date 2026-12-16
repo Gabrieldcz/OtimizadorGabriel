@@ -1442,7 +1442,7 @@ $r -join ','", 30000).Trim();
             s = Regex.Replace(s, @"(^|\r?\n)// >>> Otimizador Gabriel[\s\S]*?// <<< Otimizador Gabriel(\r?\n)?", m => m.Index > 0 && m.Index + m.Length < s.Length ? "\r\n" : ""); // a pessoa escreveu depois: não cola uma linha na outra
             int i = s.IndexOf(CS2_INI, StringComparison.Ordinal);
             if (i >= 0) return s.Substring(0, i) + SemLinhasDoApp(s.Substring(i), c); // a marca do fim foi apagada
-            if (!s.Contains(CS2_ANTIGO)) return s;
+            if (!s.Contains(CS2_ANTIGO) && !s.Contains("Frametime Config (Otimizador Gabriel)")) return s;
             string sobra = SemLinhasDoApp(s, c), dela = guardado == null ? "" : ParteDaPessoaCs2(guardado, null);
             return sobra.Length == 0 ? dela : dela.Length == 0 ? sobra : dela.TrimEnd('\r', '\n') + "\r\n" + sobra;
         }
