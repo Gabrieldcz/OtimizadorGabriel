@@ -80,8 +80,8 @@ namespace REIOtimizador
             // o driver vem antes de tudo que mexe na placa: o resto é configurado em cima do driver novo
             Add("nvidiadriver", "NVIDIA: driver mais novo", "Confere no site da NVIDIA e, se tiver driver Game Ready mais novo, baixa (uns 1 GB), confere a assinatura e instala sozinho, só driver, áudio HDMI e PhysX. As configurações do painel ficam.", "Claude", true,
                 an.Nvidia ? null : "só para placas NVIDIA", id => NvidiaExtra.Driver(id, an), null, GPU);
-            Add("amddriver", "AMD: driver mais novo", "Confere no site da AMD e, se tiver Adrenalin mais novo, baixa (uns 1,8 GB), confere a assinatura e se o pacote é desta placa, e instala sozinho sem a telemetria. As configurações ficam.", "Claude", true,
-                !an.Amd ? "só para placas AMD" : an.Notebook ? "em notebook a AMD recomenda o driver do fabricante do notebook" : AmdExtra.Antiga(an) ? "RX 400/500 e Vega usam um driver separado da AMD; baixe pelo site da AMD" : null,
+            Add("amddriver", "AMD: driver mais novo", "Confere no site da AMD e, se tiver Adrenalin mais novo, baixa (uns " + (AmdExtra.RamoPolaris(an) ? "650 MB; a RX 400/500 e a Vega têm um pacote só delas" : "1,8 GB") + "), confere a assinatura e se o pacote é desta placa, e instala sozinho sem a telemetria. As configurações ficam.", "Claude", true,
+                !an.Amd ? "só para placas AMD" : an.Notebook ? "em notebook a AMD recomenda o driver do fabricante do notebook" : AmdExtra.SemDriver(an) ? "a AMD não lança mais driver para esta placa; o que está instalado é o que vale" : null,
                 id => AmdExtra.Driver(id, an), null, GPU);
             Add("graficos", "HAGS e Modo de Jogo", "Agendamento de GPU por hardware, otimização de jogos em janela e Modo de Jogo.", "Gemini", true, null, Otim.Graficos, null, GPU);
             Add("gamedvr", "Sem gravação em segundo plano", "Desliga o Game DVR, que grava o jogo o tempo todo e custa FPS (no CS2, ligado custou cerca de 3%).", "Gemini", false, null, id =>

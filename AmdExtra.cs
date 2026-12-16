@@ -12,7 +12,10 @@ namespace REIOtimizador
     {
         const string SITE = "https://www.amd.com/";
 
-        // RX 400/500, Vega e Radeon VII ficam num ramo separado da AMD, sem página fixa para conferir a versão
+        // RX 400/500, Vega e Radeon VII: ramo separado da AMD (pacote "vega-polaris"), conferido na página da RX 580
+        public static bool RamoPolaris(Analise an) { return Antiga(an) && !SemDriver(an); }
+        // Radeon HD e R5/R7/R9: a AMD parou de lançar driver
+        public static bool SemDriver(Analise an) { return Regex.IsMatch(an.GpuNome ?? "", @"(?i)\bR[579]\s|\bHD\s*\d") && !Regex.IsMatch(an.GpuNome ?? "", @"(?i)Vega"); }
         public static bool Antiga(Analise an) { return Regex.IsMatch(an.GpuNome ?? "", @"(?i)RX\s*[45]\d0X?\b|Vega|Radeon\s*VII|R[579]\s|HD\s*\d"); }
 
         static string DevId(Analise an) { var m = Regex.Match(an.GpuPnp ?? "", @"(?i)VEN_1002&DEV_[0-9A-F]{4}"); return m.Success ? m.Value.ToUpperInvariant() : null; }
@@ -38,6 +41,14 @@ namespace REIOtimizador
         }
 
         public class Pacote { public string Versao, Url; }
+
+        // a página da RX 580 lista o pacote atual do ramo Polaris/Vega (o mesmo arquivo serve para RX 400, RX 500, Vega e Radeon VII)
+        public static Pacote UltimoPolaris()
+        {
+            string h = NvidiaExtra.Baixar("https://www.amd.com/en/support/downloads/drivers.html/graphics/radeon-600-500-400/radeon-rx-500-series/radeon-rx-580.html", 90000);
+            return Regex.Matches(h, @"https://drivers\.amd\.com/drivers/whql-amd-software-adrenalin-edition-(\d+\.\d+\.\d+)-win1\d-[a-z0-9-]*(?:polaris|vega)[a-z0-9-]*\.exe").Cast<Match>()
+                .Select(m => new Pacote { Versao = m.Groups[1].Value, Url = m.Value }).OrderByDescending(p => new Version(p.Versao)).FirstOrDefault();
+        }
 
         // a página de downloads traz o "minimal setup" com a versão recomendada; as notas da versão trazem o pacote completo
         public static Pacote Ultimo()
@@ -75,13 +86,15 @@ namespace REIOtimizador
         public static void Driver(string id, Analise an)
         {
             string atual = VersaoInstalada(an);
+            bool polaris = RamoPolaris(an);
+            if (polaris && Catalogo.Build() > 0 && Catalogo.Build() < 19044) throw new Exception("o driver novo da AMD para esta placa pede o Windows 10 21H2 ou mais novo; atualize o Windows primeiro (nada foi instalado)");
             Pacote novo;
-            try { novo = Ultimo(); }
+            try { novo = polaris ? UltimoPolaris() : Ultimo(); }
             catch (Exception e) { throw new Exception("não deu para consultar o site da AMD (" + e.Message + "). Confira a internet e tente de novo."); }
             if (novo == null) throw new Exception("não deu para achar o driver mais novo no site da AMD");
             Core.Log("   Adrenalin instalado: " + (atual ?? "?") + " | mais novo da AMD: " + novo.Versao);
             if (atual != null && Comparar(atual, novo.Versao) >= 0) { Core.Log("   = o driver já é o mais novo"); MarcarFeito(id, "driver AMD em dia (" + atual + ")"); return; }
-            if (Core.Simular) { Core.Log("   [simulação] baixaria " + novo.Url + " (uns 1,8 GB) e instalaria em modo silencioso, sem reiniciar sozinho"); MarcarFeito(id, "driver AMD " + novo.Versao); return; }
+            if (Core.Simular) { Core.Log("   [simulação] baixaria " + novo.Url + " (" + (polaris ? "uns 650 MB" : "uns 1,8 GB") + ") e instalaria em modo silencioso, sem reiniciar sozinho"); MarcarFeito(id, "driver AMD " + novo.Versao); return; }
 
             string pasta = Path.Combine(Core.Base, "driver-amd");
             Directory.CreateDirectory(pasta);
