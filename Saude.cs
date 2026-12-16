@@ -50,7 +50,22 @@ namespace REIOtimizador
                 if (livre < 15 || pct < 8) r.Add("O disco do Windows (" + c.Name.Substring(0, 2) + ") está quase cheio: " + livre.ToString("0") + " GB livres. " + (an.DiscoSsd ? "SSD cheio fica bem mais lento para gravar" : "HD cheio espalha os arquivos e fica mais lento")
                     + ", e a memória virtual pode não ter para onde crescer (jogo fecha sozinho). Passe na página Limpeza e desinstale o que não usa, até sobrar uns 15%.");
             });
+            ver("gravação da Steam", () =>
+            {
+                if (SteamGravando(an)) r.Add("A Steam está gravando seus jogos o tempo todo em segundo plano, e isso ocupa placa de vídeo e disco. Se não usa os clipes, desligue em Steam > Configurações > Gravação de jogo > Gravação desativada.");
+            });
             return r;
         }
+
+        // 0 = desligada, 1 = o tempo todo em segundo plano, 2 = só quando a pessoa manda. Vale a conta usada por último.
+        public static bool SteamGravando(Analise an)
+        {
+            if (string.IsNullOrEmpty(an.SteamPath)) return false;
+            string u = Path.Combine(an.SteamPath.Replace('/', '\\'), "userdata");
+            if (!Directory.Exists(u)) return false;
+            var f = Directory.GetDirectories(u).Select(d => new FileInfo(Path.Combine(d, @"config\localconfig.vdf"))).Where(x => x.Exists).OrderByDescending(x => x.LastWriteTimeUtc).FirstOrDefault();
+            return f != null && GravaSempre(File.ReadAllText(f.FullName));
+        }
+        public static bool GravaSempre(string vdf) { return System.Text.RegularExpressions.Regex.IsMatch(vdf, "\"BackgroundRecordMode\"\\s+\"1\""); }
     }
 }
