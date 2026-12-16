@@ -89,6 +89,7 @@ namespace REIOtimizador
             l.Add(Mta(s => MtaPerfil(s, fraco)));
             l.Add(Cyberpunk(s => CyberpunkPerfil(s, fraco)));
             l.Add(Rust(an, s => RustPerfil(s, fraco)));
+            l.Add(Assetto(s => AssettoPerfil(s, fraco)));
             l.Add(Forza(s => ForzaPerfil(s, fraco)));
             l.Add(WarThunder(an, s => Regex.Replace(Regex.Replace(s, @"(?m)^(\s*motionBlur:b=)yes", "${1}no"), @"(?m)^(\s*ssaa:r=)(?:[2-9]|1\.\d*[1-9])\S*", "${1}1"))); // ssaa acima de 1 desenha o jogo maior que a tela
             l.AddRange(Source1(an, s => Source1Leve(s, fraco)));
@@ -287,6 +288,22 @@ namespace REIOtimizador
         {
             return new Jogo { Nome = "Rust", Processos = new[] { "RustClient", "Rust" }, Trocar = trocar, Arquivos = () => Jogos.Pastas(an).Where(p => Path.GetFileName(p.TrimEnd('\\', '/')).Equals("Rust", StringComparison.OrdinalIgnoreCase)).Select(p => Path.Combine(p, @"cfg\client.cfg")) };
         }
+        // Assetto Corsa: a mesma chave aparece em mais de uma seção, então a troca é por seção. Espelhos, resolução, filtro e detalhe do mundo ficam.
+        static string NaSecao(string s, string secao, string chave, double max)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            return Regex.Replace(s, @"(?m)(^\[" + secao + @"\][^\[]*?^" + chave + @"=)(\d+(?:\.\d+)?)", m => double.Parse(m.Groups[2].Value, inv) > max ? m.Groups[1].Value + max.ToString(inv) : m.Value);
+        }
+        internal static string AssettoPerfil(string s, bool fraco)
+        {
+            //                        seção, chave, fraco, outros
+            foreach (var t in new[] { "VIDEO SHADOW_MAP_SIZE 1024 2048", "VIDEO AASAMPLES 2 4", "CUBEMAP FACES_PER_FRAME 1 2", "CUBEMAP SIZE 512 1024", "MIRROR SIZE 512 1024", "MIRROR HQ 0 0",
+                "EFFECTS SMOKE 2 4", "EFFECTS RENDER_SMOKE_IN_MIRROR 0 0", "EFFECTS MOTION_BLUR 0 0", "POST_PROCESS QUALITY 1 3", "POST_PROCESS GLARE 1 3", "POST_PROCESS DOF 0 0", "POST_PROCESS HEAT_SHIMMER 0 0", "POST_PROCESS RAYS_OF_GOD 0 1" })
+            { var p = t.Split(' '); s = NaSecao(s, p[0], p[1], int.Parse(p[fraco ? 2 : 3])); }
+            return s;
+        }
+        static Jogo Assetto(Func<string, string> trocar)
+        { return new Jogo { Nome = "Assetto Corsa", Processos = new[] { "acs", "AssettoCorsa", "Content Manager" }, Trocar = trocar, Arquivos = () => new[] { Path.Combine(Docs, @"Assetto Corsa\cfg\video.ini") } }; }
         static Jogo WarThunder(Analise an, Func<string, string> trocar)
         {
             return new Jogo { Nome = "War Thunder", Processos = new[] { "aces" }, Trocar = trocar,
@@ -593,6 +610,7 @@ namespace REIOtimizador
             l.AddRange(Gta(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = s => Xml(s, "VSync", "0") }));
             l.Add(Cyberpunk(s => SimNaoCp(Regex.Replace(s, "(\"name\": \"VSync\",\\s*\"type\": \"string_list\",\\s*\"is_dynamic\": true,\\s*\"value\": )\"[^\"]*\"(,\\s*\"index\": )[1-9]\\d*", "${1}\"UI-Settings-Video-QualitySetting-Off\"${2}0"), "MaximumFPS_OnOff")));
             l.Add(Rust(an, s => Regex.Replace(s, "(?m)^((?:graphics\\.vsync|fps\\.limit) \")[1-9]\\d*(?=\")", "${1}0")));
+            l.Add(Assetto(s => NaSecao(NaSecao(s, "VIDEO", "VSYNC", 0), "VIDEO", "FPS_CAP_MS", 0))); // 0 = sem limite, como o próprio jogo grava
             // MTA vem com V-Sync ligado e limite 100. Acima disso a física do San Andreas quebra e o servidor corta de novo: só desfaz limite menor.
             l.Add(Mta(s => TagMta(TagMta(s, "vsync", v => 0), "fps_limit", v => v > 0 && v < 100 ? 100 : v)));
             // SA-MP vem em 50 FPS de fábrica e aceita até 90 (documentação do open.mp)
