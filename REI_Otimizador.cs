@@ -1101,15 +1101,17 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
         {
             string exe = Path.GetFileName(Est.JogoExe);
             Core.SetReg(id, "HKLM", @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\" + exe + @"\PerfOptions", "CpuPriorityClass", "DWord", "3", false);
+            // a prioridade já vem do Windows (linha acima); em jogo com anti-cheat de kernel o ajustador não encosta no processo
+            bool longe = JOGOS.Any(g => g[0].Equals(exe, StringComparison.OrdinalIgnoreCase)) && !SEM_ANTICHEAT_KERNEL.Contains(exe);
             string regra = exe + ";priority=high";
             if (UsaAfinidade()) regra += string.Format(";affinity=0x{0:X}", MascaraTotal() & ~(1L << Est.GpuIrqCpu));
-            if (!string.IsNullOrEmpty(An.HwinfoExe))
+            if (!longe && !string.IsNullOrEmpty(An.HwinfoExe))
             {
                 Core.Tarefa(id, "OtimizadorGabriel_HWiNFO", @"C:\Windows\System32\cmd.exe", "/c start \"\" \"" + An.HwinfoExe + "\"", 10, "Reabre o HWiNFO depois do jogo");
                 regra += ";pause=HWiNFO64.exe;resume_task=OtimizadorGabriel_HWiNFO";
             }
-            Regra(id, regra);
-            Core.Log("   regra do jogo: " + regra);
+            if (longe) Core.Log("   " + exe + " pode ter anti-cheat: só a prioridade do Windows e a rede, sem mexer no processo");
+            else { Regra(id, regra); Core.Log("   regra do jogo: " + regra); }
             Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Services\Tcpip\QoS", "Do not use NLA", "String", "1", true); // sem isso o Windows fora de domínio ignora a política
             string q = Core.PS("if (Get-NetQosPolicy -Name 'OtimizadorGabriel_Jogo_" + Regex.Replace(exe, "[^a-zA-Z0-9]", "") + "' -ErrorAction SilentlyContinue) { 'EXISTE' } elseif (-not $" + (Core.Simular ? "true" : "false") + ") { New-NetQosPolicy -Name 'OtimizadorGabriel_Jogo_" + exe + "' -AppPathNameMatchCondition '" + exe + "' -DSCPAction 46 -NetworkProfile All | Out-Null; 'CRIADA' } else { 'SIM' }", 30000).Trim();
             if (q.Contains("CRIADA")) Core.Registrar(new Mudanca { Item = id, Tipo = "qos", Alvo = "OtimizadorGabriel_Jogo_" + Regex.Replace(exe, "[^a-zA-Z0-9]", ""), Nome = "qos" });
@@ -1423,6 +1425,23 @@ $r -join ','", 30000).Trim();
 
         public static bool TemCS2() { return CS2CfgDirs().Count > 0; }
 
+        // a parte do app no autoexec fica entre estas marcas: o resto do arquivo é da pessoa
+        const string CS2_INI = "// >>> Otimizador Gabriel", CS2_FIM = "// <<< Otimizador Gabriel";
+        internal static string SemBlocoCs2(string s)
+        {
+            return Regex.Replace(s, @"\r?\n// >>> Otimizador Gabriel[\s\S]*?// <<< Otimizador Gabriel(\r?\n)?", m => m.Index + m.Length < s.Length ? "\r\n" : ""); // a pessoa escreveu depois: não cola uma linha na outra
+        }
+        // true = tirou só a parte do app; false = arquivo de versão antiga, que trocava tudo
+        internal static bool DesfazerCs2(Mudanca m)
+        {
+            if (!File.Exists(m.Alvo)) return true; // a pessoa apagou: não recria
+            Encoding enc; string s = ConfigJogos.Ler(m.Alvo, out enc);
+            if (!s.Contains(CS2_INI)) return false;
+            string r = SemBlocoCs2(s);
+            if (!m.Existia && r.Trim().Length == 0) File.Delete(m.Alvo); else File.WriteAllText(m.Alvo, r, enc);
+            return true;
+        }
+
         public static void ConfigCS2(string id)
         {
             string conteudo = "";
@@ -1443,7 +1462,15 @@ $r -join ','", 30000).Trim();
                 }
                 Core.Registrar(new Mudanca { Item = id, Tipo = "arquivo", Alvo = ae, Nome = "cs2cfg", Antes = bk, Existia = existia });
                 if (Core.Simular) { Core.Log("   [simulação] escreveria autoexec.cfg em " + cfg); continue; }
-                try { File.WriteAllText(ae, conteudo, new UTF8Encoding(false)); Core.Log("   CS2 autoexec aplicado: " + ae + (existia ? " (original guardado)" : "")); }
+                try
+                {
+                    Encoding enc = new UTF8Encoding(false); string dela = existia ? ConfigJogos.Ler(ae, out enc) : "";
+                    // versão antiga do app trocava o arquivo inteiro: volta para o que a pessoa tinha (guardado) antes de somar
+                    if (!dela.Contains(CS2_INI) && dela.Contains("[Otimizador Gabriel] autoexec CS2 carregado"))
+                        dela = pendente && bk != null && File.Exists(bk) ? ConfigJogos.Ler(bk, out enc) : "";
+                    if (dela.Contains("[Otimizador Gabriel] autoexec CS2 carregado") && !dela.Contains(CS2_INI)) dela = "";
+                    File.WriteAllText(ae, SemBlocoCs2(dela) + "\r\n" + CS2_INI + "\r\n" + conteudo.Trim() + "\r\n" + CS2_FIM + "\r\n", enc); Core.Log("   CS2 autoexec aplicado: " + ae + (existia ? " (o seu continua no arquivo)" : ""));
+                }
                 catch (Exception e) { Core.Log("   ERRO ao escrever autoexec: " + e.Message); }
             }
             Core.Log("   dica: se não carregar sozinho, adicione  +exec autoexec  nas opções de inicialização do CS2 na Steam.");
@@ -1532,6 +1559,7 @@ $r -join ','", 30000).Trim();
                     return Core.Codigo == 0 || !TarefaExiste(m.Alvo); // a tarefa sumiu (atualização do Windows): nada a voltar
                 case "arquivo":
                     if ((m.Nome ?? "").StartsWith("jogo:")) return ConfigJogos.Voltar(m, new List<string>());
+                    if (m.Nome == "cs2cfg" && Otim.DesfazerCs2(m)) { if (!string.IsNullOrEmpty(m.Antes)) try { File.Delete(m.Antes); } catch { } return true; }
                     if (m.Nome == "discord") { foreach (var pr in Process.GetProcessesByName("Discord")) try { pr.Kill(); } catch { } Thread.Sleep(2000); }
                     if (!string.IsNullOrEmpty(m.Antes) && File.Exists(m.Antes))
                     {

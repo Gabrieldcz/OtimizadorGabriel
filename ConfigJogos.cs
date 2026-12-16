@@ -528,7 +528,7 @@ namespace REIOtimizador
             if (janela && !Core.Backup.Any(m => m.Item == id || (m.Tambem != null && m.Tambem.Contains(id)))) throw new Exception("nada foi mudado: o CS2 está em janela; passe para tela cheia e ligue de novo");
         }
 
-        static string Ler(string f, out Encoding enc)
+        internal static string Ler(string f, out Encoding enc)
         {
             // sem marca de codificação e fora do UTF-8 (ANSI com acento): a 28591 guarda cada byte como está, e o arquivo volta idêntico
             try { using (var sr = new StreamReader(f, new UTF8Encoding(false, true), true)) { string s = sr.ReadToEnd(); enc = sr.CurrentEncoding; return s; } }
