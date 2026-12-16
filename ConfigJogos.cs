@@ -518,12 +518,20 @@ namespace REIOtimizador
         {
             if (x == y) return true;
             int a = x.IndexOf('='), b = y.IndexOf('='); double m, n; var inv = System.Globalization.CultureInfo.InvariantCulture; const System.Globalization.NumberStyles ns = System.Globalization.NumberStyles.AllowDecimalPoint | System.Globalization.NumberStyles.AllowLeadingSign;
-            return a > 0 && a == b && string.CompareOrdinal(x, 0, y, 0, a) == 0 && double.TryParse(x.Substring(a + 1).Trim(), ns, inv, out m) && double.TryParse(y.Substring(b + 1).Trim(), ns, inv, out n) && m == n;
+            if (a <= 0 || a != b || string.CompareOrdinal(x, 0, y, 0, a) != 0) return false;
+            string vx = x.Substring(a + 1).Trim(), vy = y.Substring(b + 1).Trim(); bool bx, by;
+            if (bool.TryParse(vx, out bx) && bool.TryParse(vy, out by)) return bx == by; // "False" e "false"
+            return double.TryParse(vx, ns, inv, out m) && double.TryParse(vy, ns, inv, out n) && m == n;
         }
         // XML com dezenas de atributos numa linha só (Far Cry 5): cada atributo vira uma linha na comparação, e depois volta como era
         static readonly char[] BRANCO = { ' ', '\t', '\r' };
         const string EMENDA = "\u0001\n";
-        static string AbrirLinha(string s) { return string.Join("\n", s.Split('\n').Select(x => x.Length > 500 && x.TrimStart().StartsWith("<", StringComparison.Ordinal) ? Regex.Replace(x, "(?<=\") (?=[\\w:.-]+=\")", EMENDA) : x)); }
+        // decide uma vez para todos os textos comparados: um deles cair abaixo do limite não pode deixar só os outros abertos
+        static string[] Abrir(params string[] t)
+        {
+            return t.Any(s => s.Split('\n').Any(x => x.Length > 500 && x.TrimStart().StartsWith("<", StringComparison.Ordinal))) ? t.Select(AbrirLinha).ToArray() : t;
+        }
+        static string AbrirLinha(string s) { return string.Join("\n", s.Split('\n').Select(x => x.TrimStart().StartsWith("<", StringComparison.Ordinal) ? Regex.Replace(x, "(?<=\") (?=[\\w:.-]+=\")", EMENDA) : x)); }
         static string FecharLinha(string s) { return s.Replace(EMENDA, " "); }
         static string[] DonoDaLinha(string[] l)
         {
@@ -550,7 +558,8 @@ namespace REIOtimizador
         }
         static string Costurar(string atual, string de, string para)
         {
-            string r = CosturarLinhas(AbrirLinha(atual), AbrirLinha(de), AbrirLinha(para));
+            var t = Abrir(atual, de, para);
+            string r = CosturarLinhas(t[0], t[1], t[2]);
             return r == null ? null : FecharLinha(r);
         }
         static string CosturarLinhas(string atual, string de, string para)
@@ -563,7 +572,7 @@ namespace REIOtimizador
             {
                 if (d[i] == p[i]) continue;
                 if (d[i].Length > 500) return null; // arquivo numa linha só
-                var c = Enumerable.Range(0, a.Length).Where(k => MesmaLinha(at[k], dt[i]) && (ida == null || idd == null || ida[k] == idd[i])).ToList();
+                var c = Enumerable.Range(0, a.Length).Where(k => MesmaLinha(at[k], dt[i]) && (ida == null || idd == null || idd[i] == "" || ida[k] == idd[i])).ToList(); // "" = linha guardada no topo por uma versão anterior, sem seção
                 if (c.Count > 1 && i > 0) { var viz = c.Where(k => k > 0 && (at[k - 1] == dt[i - 1] || at[k - 1] == p[i - 1].Trim())).ToList(); if (viz.Count > 0) c = viz; }
                 // JSON do LoL: a linha "value" sozinha não diz de qual opção é; quem diz é a de cima
                 if (ida == null && i > 0 && dt[i].StartsWith("\"value\"", StringComparison.Ordinal)) c = c.Where(k => k > 0 && at[k - 1] == dt[i - 1]).ToList();
@@ -612,10 +621,12 @@ namespace REIOtimizador
         }
         // Aplicar de novo por cima: o que a pessoa (ou o jogo) pôs desde a última vez passa a ser o "antes" daquelas linhas,
         // senão a linha que o app troca agora não teria para onde voltar. Chave com mais de uma igual no arquivo fica como estava.
+        static string ChaveDe(string x) { int q = x.IndexOf('='); return (q < 0 ? x : x.Substring(0, q)).Trim(); }
         static void Absorver(string bk, string marca, string antes, string depois)
         {
             Encoding eb, em; if (!File.Exists(marca)) return;
-            string[] a = AbrirLinha(antes).Split('\n'), d = AbrirLinha(depois).Split('\n'), b = AbrirLinha(Ler(bk, out eb)).Split('\n'), m = AbrirLinha(Ler(marca, out em)).Split('\n');
+            var t = Abrir(antes, depois, Ler(bk, out eb), Ler(marca, out em));
+            string[] a = t[0].Split('\n'), d = t[1].Split('\n'), b = t[2].Split('\n'), m = t[3].Split('\n');
             if (a.Length != d.Length || b.Length != m.Length) return;
             var bl = b.ToList(); var ml = m.ToList(); bool mudou = false;
             string[] ida = DonoDaLinha(a), idb = DonoDaLinha(b); bool ini = ida != null && a.Any(x => x.TrimStart().StartsWith("[", StringComparison.Ordinal)) && Secoes(a) != null;
@@ -625,18 +636,25 @@ namespace REIOtimizador
                 int n = 0; while (n < a[i].Length && n < d[i].Length && a[i][n] == d[i][n]) n++;
                 while (n > 0 && "=:\" \t".IndexOf(a[i][n - 1]) < 0) n--;
                 string chave = a[i].Substring(0, n).TrimStart(); if (chave.Trim().Length < 3) continue;
-                var c = Enumerable.Range(0, bl.Count).Where(k => bl[k].TrimStart().StartsWith(chave, StringComparison.Ordinal) && (ida == null || idb == null || idb[k] == ida[i])).ToList();
+                var c = Enumerable.Range(0, bl.Count).Where(k => bl[k].TrimStart().StartsWith(chave, StringComparison.Ordinal) && (ida == null || idb == null || idb[k] == "" || idb[k] == ida[i])).ToList();
                 if (ini && idb != null && c.Count == 0 && ida[i] != "")
                 {
-                    int cab = bl.FindIndex(x => x.Trim().StartsWith(ida[i], StringComparison.Ordinal)); if (cab < 0) continue;
+                    int cab = bl.FindIndex(x => x.Trim().StartsWith(ida[i], StringComparison.Ordinal)); if (cab < 0) { bl.Add(ida[i]); ml.Add(ida[i]); cab = bl.Count - 1; } // seção que nasceu depois do backup
                     bl.Insert(cab + 1, a[i]); ml.Insert(cab + 1, d[i]); idb = DonoDaLinha(bl.ToArray()); mudou = true; continue;
                 }
                 if (ida != null && c.Count != 1) continue;
                 int iguais = c.Count;
                 if (iguais > 1 && i > 0) c = c.Where(k => k > 0 && bl[k - 1].Trim() == a[i - 1].Trim()).ToList(); // JSON do LoL: quem identifica o valor é a linha de cima
                 if (iguais > 0 ? c.Count != 1 : chave.StartsWith("\"value\"", StringComparison.Ordinal)) continue;
-                if (c.Count == 0) { bl.Insert(0, a[i]); ml.Insert(0, d[i]); mudou = true; } // chave nova do jogo: só importa a linha, não o lugar
-                else if (ml[c[0]].Trim() != a[i].Trim()) { // igual à marca = foi o próprio app que pôs, e o original já está guardado
+                if (c.Count == 0 && (a[i].EndsWith("\u0001", StringComparison.Ordinal) || (i > 0 && a[i - 1].EndsWith("\u0001", StringComparison.Ordinal))))
+                {
+                    // atributo novo numa tag: entra logo depois do vizinho dele; solto no topo, estragaria o XML
+                    var viz = i == 0 ? new List<int>() : Enumerable.Range(0, bl.Count).Where(k => bl[k].EndsWith("\u0001", StringComparison.Ordinal) && ChaveDe(bl[k]) == ChaveDe(a[i - 1])).ToList();
+                    if (viz.Count != 1 || !a[i].EndsWith("\u0001", StringComparison.Ordinal)) continue;
+                    bl.Insert(viz[0] + 1, a[i]); ml.Insert(viz[0] + 1, d[i]); mudou = true;
+                }
+                else if (c.Count == 0) { bl.Insert(0, a[i]); ml.Insert(0, d[i]); mudou = true; } // chave nova do jogo: só importa a linha, não o lugar
+                else if (!MesmaLinha(ml[c[0]].Trim(), a[i].Trim())) { // igual à marca = foi o próprio app que pôs, e o original já está guardado
                     bl[c[0]] = a[i]; ml[c[0]] = d[i]; mudou = true; }
             }
             if (!mudou) return;
@@ -943,6 +961,25 @@ namespace REIOtimizador
             }
             return 1;
         }
+        // Arquivos por onde cada otimização já passou, mesmo sem nada a mudar: se um deles ganhar V-Sync depois, foi a pessoa que quis
+        static string VistosArq { get { return Path.Combine(Core.Base, "jogos-vistos.txt"); } }
+        static HashSet<string> vistos; static string vistosDe;
+        static HashSet<string> Vistos()
+        {
+            if (vistos == null || vistosDe != VistosArq)
+            {
+                vistosDe = VistosArq; vistos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                try { if (File.Exists(vistosDe)) foreach (var l in File.ReadAllLines(vistosDe)) vistos.Add(l); } catch { }
+            }
+            return vistos;
+        }
+        internal static bool Visto(string id, string q) { lock (DE_JOGOS) return Vistos().Contains(id + "|" + q); }
+        internal static void Ver(string id, string q)
+        {
+            lock (DE_JOGOS)
+                if (Vistos().Add(id + "|" + q)) try { Directory.CreateDirectory(Core.Base); File.WriteAllLines(VistosArq, vistos); } catch { }
+        }
+        public static void Dispensar(List<string> ativos) { foreach (var id in DE_JOGOS.Where(ativos.Contains)) foreach (var f in Novos(id).SelectMany(j => j.Arquivos())) Ver(id, f); }
         // Jogo instalado depois (ou que entrou no app numa versão nova) ainda sem a otimização que a pessoa já ligou.
         // Arquivo que já passou pelo app fica de fora: se está diferente agora, foi escolha da pessoa.
         static readonly string[] DE_JOGOS = { "configjogos", "fpslivre", "unrealleve" };
@@ -953,7 +990,7 @@ namespace REIOtimizador
                 try
                 {
                     Encoding e; var dela = j;
-                    var arq = j.Arquivos().Where(f => File.Exists(f) && (File.GetAttributes(f) & FileAttributes.ReadOnly) == 0
+                    var arq = j.Arquivos().Where(f => File.Exists(f) && (File.GetAttributes(f) & FileAttributes.ReadOnly) == 0 && !Visto(id, f)
                         && !Core.Backup.Any(m => m.Tipo == "arquivo" && string.Equals(m.Alvo, f, StringComparison.OrdinalIgnoreCase) && (m.Item == id || (m.Tambem != null && m.Tambem.Contains(id))))
                         && TemLimite(Ler(f, out e), dela.Trocar(Ler(f, out e)))).ToList();
                     if (arq.Count > 0) r.Add(new Jogo { Nome = j.Nome, Processos = j.Processos, Trocar = j.Trocar, Arquivos = () => arq });
@@ -993,6 +1030,7 @@ namespace REIOtimizador
                     var ja = Core.Backup.FirstOrDefault(m => m.Tipo == "arquivo" && (m.Nome ?? "").StartsWith("jogo:") && string.Equals(m.Alvo, f, StringComparison.OrdinalIgnoreCase));
                     if (depois == antes)
                     {
+                        Ver(id, f);
                         Core.Log("   = " + j.Nome + ": nada para mudar (já está leve, ou o jogo está num preset pronto do menu)"); iguais++;
                         // quem deixou assim foi outra otimização do app: esta também passa a segurar o arquivo, senão desligar a outra levaria junto o que esta garante
                         if (ja != null && File.Exists(ja.Antes ?? "") && j.Trocar(Ler(ja.Antes, out enc)) != Ler(ja.Antes, out enc)) { Core.Registrar(new Mudanca { Item = id, Tipo = "arquivo", Alvo = ja.Alvo, Nome = ja.Nome, Antes = ja.Antes, Existia = true }); segura = true; }
@@ -1015,11 +1053,11 @@ namespace REIOtimizador
                     if (!soma) foreach (var o in donas) { var d = DoArquivo(o, f); if (d != null) mudado = d.Trocar(mudado); }
                     File.WriteAllText(marca, j.Trocar(mudado), enc);
                     File.WriteAllText(f, depois, enc);
-                    Core.Log("   " + j.Nome + ": config de desempenho aplicada (original guardado)"); feitos++;
+                    Core.Log("   " + j.Nome + ": config de desempenho aplicada (original guardado)"); feitos++; Ver(id, f);
                 }
                 catch (Exception e) { Core.Log("   aviso: " + j.Nome + ": não deu para mudar (" + e.Message + "); segui para o próximo"); falhou = j.Nome + ": " + e.Message; }
             }
-            if ((feitos > 0 || segura) && id == "configjogos" && !soNovos && !Core.Simular) try { Directory.CreateDirectory(Path.GetDirectoryName(ConfigArq)); File.WriteAllText(ConfigArq, an.Fraco ? "fraco" : "normal"); } catch { }
+            if ((feitos > 0 || segura) && id == "configjogos" && (!soNovos || !File.Exists(ConfigArq)) && !Core.Simular) try { Directory.CreateDirectory(Path.GetDirectoryName(ConfigArq)); File.WriteAllText(ConfigArq, an.Fraco ? "fraco" : "normal"); } catch { }
             // item que já vale em outros jogos não vira erro por causa de um arquivo que sempre falha; o aviso fica no registro
             if (feitos == 0 && falhou != null && !Core.Backup.Any(m => m.Item == id || (m.Tambem != null && m.Tambem.Contains(id)))) throw new Exception("nada foi mudado: " + falhou);
             // não mudou nada porque o jogo está aberto ou o arquivo está travado: não pode aparecer como ativada

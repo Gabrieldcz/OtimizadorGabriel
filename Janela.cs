@@ -24,7 +24,7 @@ namespace REIOtimizador
 
         // estrutura
         Panel lateral, principal, cabecalho, faixa, faixaNovos, rodape, corpo;
-        Label lblNovos; Botao btnNovos; string novidades;
+        Label lblNovos; Botao btnNovos, btnDepoisNovos; string novidades;
         Label lblTitulo, lblSub, lblStatus, lblFaixa, lblVersao;
         BarraProgresso barra;
         Notificacao aviso;
@@ -219,16 +219,20 @@ namespace REIOtimizador
             };
             faixa.Paint += fundo; faixaNovos.Paint += fundo;
             // faixa: jogo instalado depois, ou que o app passou a conhecer agora
-            lblNovos = Rotulo("", Tema.Corpo, Tema.Texto); lblNovos.BackColor = Color.FromArgb(52, 36, 20);
+            lblNovos = Rotulo("", Tema.Corpo, Tema.Texto, false); lblNovos.AutoEllipsis = true; lblNovos.BackColor = Color.FromArgb(52, 36, 20);
             btnNovos = new Botao("Aplicar agora", EstiloBotao.Primario) { Size = new Size(Tema.P(140), Tema.P(28)) };
-            btnNovos.Click += (s, e) => Rodar("Aplicando nos jogos novos…", () => { Core.Log("> Jogos novos"); Otim.AplicarNovidades(an, itens); return Otim.Novidades() == null ? "Pronto: os jogos novos já estão com os ajustes." : "Parte não deu para aplicar. Feche os jogos e tente de novo; o motivo está em Backup e registro."; }, true);
-            faixaNovos.Controls.AddRange(new Control[] { lblNovos, btnNovos });
+            btnNovos.Click += (s, e) => Rodar("Aplicando nos jogos novos…", () => { Core.Log("> Jogos novos"); Otim.AplicarNovidades(an, itens); return Otim.Novidades() == null ? "Pronto: os jogos novos já estão com os ajustes." : "Parte não deu para aplicar. O motivo está em Backup e registro; jogo aberto é só fechar e tentar de novo."; }, true);
+            btnDepoisNovos = new Botao("Agora não", EstiloBotao.Secundario) { Size = new Size(Tema.P(100), Tema.P(28)) };
+            btnDepoisNovos.Click += (s, e) => Rodar("Guardando…", () => { Otim.Dispensar(); return "Certo. Se mudar de ideia, desligue e ligue a otimização em GPU & Jogos."; }, false);
+            faixaNovos.Controls.AddRange(new Control[] { lblNovos, btnNovos, btnDepoisNovos });
             Action lugar = () =>
             {
-                lblNovos.Location = new Point(Tema.P(44), (faixaNovos.Height - Tema.P(6) - lblNovos.Height) / 2 + 1);
                 btnNovos.Location = new Point(faixaNovos.Width - Tema.P(36) - btnNovos.Width, (faixaNovos.Height - Tema.P(6) - btnNovos.Height) / 2 + 2);
+                btnDepoisNovos.Location = new Point(btnNovos.Left - Tema.P(8) - btnDepoisNovos.Width, btnNovos.Top);
+                int h = lblNovos.Font.Height + 2;
+                lblNovos.SetBounds(Tema.P(44), (faixaNovos.Height - Tema.P(6) - h) / 2 + 1, Math.Max(10, btnDepoisNovos.Left - Tema.P(52)), h);
             };
-            faixaNovos.Resize += (s, e) => lugar(); lblNovos.SizeChanged += (s, e) => lugar();
+            faixaNovos.Resize += (s, e) => lugar();
             lblFaixa = Rotulo("Algumas mudanças só passam a valer depois de reiniciar o PC.", Tema.Corpo, Tema.Texto);
             lblFaixa.BackColor = Color.FromArgb(52, 36, 20);
             btnReiniciar = new Botao("Reiniciar agora", EstiloBotao.Primario) { Size = new Size(Tema.P(140), Tema.P(28)), Icone = "" };
@@ -1297,7 +1301,7 @@ namespace REIOtimizador
             faixa.Visible = est.ReinicioPendente;
             if (novidades != null) lblNovos.Text = novidades;
             faixaNovos.Visible = novidades != null;
-            foreach (var b in new Control[] { btnAcaoA, btnAcaoB, bRecomendado, bJogos, bMaximo, bCompleta, btnAntes, btnDepois, btnDesfazerTudo, btnPonto, btnReiniciar, btnNovos })
+            foreach (var b in new Control[] { btnAcaoA, btnAcaoB, bRecomendado, bJogos, bMaximo, bCompleta, btnAntes, btnDepois, btnDesfazerTudo, btnPonto, btnReiniciar, btnNovos, btnDepoisNovos })
                 b.Enabled = !ocupado && an != null;
             if (atual == "registro") AtualizarBackupInfo();
         }

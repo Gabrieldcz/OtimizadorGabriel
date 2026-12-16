@@ -4,7 +4,8 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 
 ## Próxima versão
 
-- **Jogos novos com 1 clique**: instalou um jogo depois, ou o app passou a conhecer mais jogos? Uma faixa no topo mostra quais estão sem os ajustes que você já ligou, e o botão aplica só neles. O que você mudou nos outros fica.
+- **Jogos novos com 1 clique**: instalou um jogo depois, ou o app passou a conhecer mais jogos? Uma faixa no topo mostra quais estão sem os ajustes que você já ligou, e o botão aplica só neles. O que você mudou nos outros fica, e "Agora não" dispensa o aviso.
+- **Desfazer mais firme**: seção ou ajuste que o jogo criou depois da otimização também volta ao valor original, inclusive em backup feito por versão anterior.
 
 ## Versão 5.5
 

@@ -1265,6 +1265,7 @@ $r -join ','", 30000).Trim();
         static bool FaltaConhecido()
         {
             string t, v;
+            if (Core.Simular || ConfigJogos.Visto("jogosconhecidos", JOGOS.Length.ToString())) return false; // esta lista já foi aplicada ou dispensada
             return JOGOS.Any(g => !Core.RegGet("HKLM", @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\" + g[0] + @"\PerfOptions", "CpuPriorityClass", out t, out v));
         }
         // frase para a faixa do topo; null = tudo que está ligado já vale para todos os jogos
@@ -1272,9 +1273,10 @@ $r -join ','", 30000).Trim();
         {
             var ativos = Est.Ativos.ToList(); var n = ConfigJogos.NomesNovos(ativos);
             string q = n.Count == 0 ? null : n.Count == 1 ? n[0] : n.Count <= 3 ? string.Join(", ", n.Take(n.Count - 1)) + " e " + n.Last() : string.Join(", ", n.Take(2)) + " e mais " + (n.Count - 2);
-            if (q != null) return (n.Count == 1 ? "Jogo novo" : "Jogos novos") + " sem os ajustes que você já ligou: " + q + ".";
+            if (q != null) return (n.Count == 1 ? "Jogo novo" : "Jogos novos") + " sem os seus ajustes: " + q + ".";
             return ativos.Contains("jogosconhecidos") && FaltaConhecido() ? "\"Jogos conhecidos turbinados\" ganhou jogos novos nesta versão." : null;
         }
+        public static void Dispensar() { ConfigJogos.Dispensar(Est.Ativos.ToList()); if (Est.Ativos.Contains("jogosconhecidos")) ConfigJogos.Ver("jogosconhecidos", JOGOS.Length.ToString()); }
         public static void AplicarNovidades(Analise an, List<Item> itens)
         {
             ConfigJogos.AplicarNovos(Est.Ativos.ToList(), an);
@@ -1302,6 +1304,7 @@ $r -join ','", 30000).Trim();
                 else if (m.Groups[1].Value == "CRIADA") Core.Registrar(new Mudanca { Item = id, Tipo = "qos", Alvo = m.Groups[2].Value, Nome = "qos" });
                 else Core.Log("   aviso: " + m.Groups[2].Value + m.Groups[3].Value.TrimEnd());
             if (!Regex.IsMatch(feito, @"(?m)^FIM\s*$")) Core.Log("   aviso: o Windows não terminou de criar as regras de rede dos jogos; a prioridade entrou, mas ligue de novo depois para completar a rede");
+            if (!Core.Simular) ConfigJogos.Ver(id, JOGOS.Length.ToString());
             Core.Log("   " + (JOGOS.Select(g => g[1]).Distinct().Count() + 1) + " jogos conhecidos otimizados (prioridade alta" + (aff != 0 ? ", fora do núcleo da GPU" : "") + ", QoS nos competitivos)");
         }
         public static void FullscreenOtim(string id)
