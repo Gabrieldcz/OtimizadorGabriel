@@ -90,6 +90,7 @@ namespace REIOtimizador
             l.Add(EaFc(s => EaFcPerfil(s, an.Fraco)));
             l.Add(Dota(an, s => DotaPerfil(s, an.Fraco)));
             l.Add(Siege(s => SiegePerfil(s, an.Fraco)));
+            l.Add(Mta(s => MtaPerfil(s, an.Fraco)));
             l.Add(Forza(s => ForzaPerfil(s, an.Fraco)));
             l.Add(WarThunder(an, s => Regex.Replace(Regex.Replace(s, @"(?m)^(\s*motionBlur:b=)yes", "${1}no"), @"(?m)^(\s*ssaa:r=)(?:[2-9]|1\.\d*[1-9])\S*", "${1}1"))); // ssaa acima de 1 desenha o jogo maior que a tela
             l.AddRange(Source1(an, s => Source1Leve(s, an.Fraco)));
@@ -225,6 +226,29 @@ namespace REIOtimizador
             return new Jogo { Nome = "Rainbow Six Siege", Processos = new[] { "RainbowSix", "RainbowSix_DX11", "RainbowSix_Vulkan", "RainbowSix_BE" }, Trocar = trocar, Arquivos = () => {
                 string r6 = Path.Combine(Docs, @"My Games\Rainbow Six - Siege"); // uma pasta por conta da Ubisoft
                 return Directory.Exists(r6) ? Directory.GetDirectories(r6).Select(p => Path.Combine(p, "GameSettings.ini")) : new string[0]; } };
+        }
+        // GTA San Andreas online. No MTA cada ajuste é <nome>valor</nome>; no SA-MP, nome=valor.
+        static string TagMta(string s, string nome, Func<int, int> novo)
+        { return Regex.Replace(s, "(<" + nome + @">)(\d{1,5})(?=</" + nome + ">)", m => m.Groups[1].Value + novo(int.Parse(m.Groups[2].Value))); }
+        internal static string MtaPerfil(string s, bool fraco)
+        {
+            foreach (var t in new[] { "volumetric_shadows", "dynamic_ped_shadows", "corona_reflections", "heat_haze", "blur" }) s = TagMta(s, t, v => 0);
+            if (fraco) foreach (var t in new[] { "grass", "tyre_smoke_enabled", "high_detail_vehicles", "high_detail_peds", "anisotropic" }) s = TagMta(s, t, v => 0);
+            return s;
+        }
+        static Jogo Mta(Func<string, string> trocar)
+        {
+            return new Jogo { Nome = "GTA San Andreas (MTA)", Processos = new[] { "gta_sa", "proxy_sa", "Multi Theft Auto" }, Trocar = trocar, Arquivos = () => {
+                var l = new List<string>();
+                using (var raiz = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\WOW6432Node\Multi Theft Auto: San Andreas All"))
+                    if (raiz != null) foreach (var v in raiz.GetSubKeyNames()) using (var k = raiz.OpenSubKey(v))
+                        foreach (var nome in new[] { "Last Run Location", "Last Install Location" })
+                        {
+                            string p = k == null ? null : k.GetValue(nome) as string; if (string.IsNullOrEmpty(p)) continue;
+                            if (p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) p = Path.GetDirectoryName(p);
+                            l.Add(Path.Combine(p, @"MTA\config\coreconfig.xml"));
+                        }
+                return l.Distinct(StringComparer.OrdinalIgnoreCase); } };
         }
         static Jogo WarThunder(Analise an, Func<string, string> trocar)
         {
@@ -476,6 +500,11 @@ namespace REIOtimizador
             // emulador de Android (Free Fire): as mesmas opções de Configurações > Desempenho, em cada instância
             l.Add(new Jogo { Nome = "BlueStacks", Processos = new[] { "HD-Player", "HD-MultiInstanceManager" }, Arquivos = () => PastasBlueStacks().Select(p => Path.Combine(p, "bluestacks.conf")), Trocar = EmuladorLivre });
             l.AddRange(Gta(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = s => Xml(s, "VSync", "0") }));
+            // MTA vem com V-Sync ligado e limite 100. Acima disso a física do San Andreas quebra e o servidor corta de novo: só desfaz limite menor.
+            l.Add(Mta(s => TagMta(TagMta(s, "vsync", v => 0), "fps_limit", v => v > 0 && v < 100 ? 100 : v)));
+            // SA-MP vem em 50 FPS de fábrica e aceita até 90 (documentação do open.mp)
+            l.Add(new Jogo { Nome = "GTA San Andreas (SA-MP)", Processos = new[] { "gta_sa", "samp" }, Arquivos = () => new[] { Path.Combine(Docs, @"GTA San Andreas User Files\SAMP\sa-mp.cfg") },
+                Trocar = s => Regex.Replace(s, @"(?im)^(fpslimit\s*=\s*)(\d{1,4})(?=\s*$)", m => m.Groups[1].Value + Math.Max(90, int.Parse(m.Groups[2].Value))) });
             l.Add(Siege(s => Ini(Ini(s, "VSync", "0"), "FPSLimit", "0"))); // o próprio arquivo explica: abaixo de 30 = sem limite
             l.AddRange(Caminhao(s => Regex.Replace(s, "(?m)^(uset r_vsync )\"[^\"]*\"", "$1\"0\"")));
             l.Add(Dota(an, s => Kv(s, "setting.mat_vsync", "0")));
