@@ -2,6 +2,10 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
+## Próxima versão
+
+- **Desfazer mais firme**: no Far Cry 5, ajuste novo no fim da linha também volta; em jogos com arquivo por seções, a mesma chave em duas seções não se mistura.
+
 ## Versão 5.7
 
 - **Farming Simulator 22 e 25** em "Configs leves" e "FPS destravado", com as escalas do menu do próprio jogo: grama, luzes com sombra e, no PC fraco, distância e retrovisores. O limite de FPS sobe até 240 no 22 e até 120 no 25.

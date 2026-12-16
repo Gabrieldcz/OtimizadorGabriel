@@ -589,14 +589,14 @@ namespace REIOtimizador
         }
         // XML com dezenas de atributos numa linha só (Far Cry 5): cada atributo vira uma linha na comparação, e depois volta como era
         static readonly char[] BRANCO = { ' ', '\t', '\r' };
-        const string EMENDA = "\u0001\n";
+        const string EMENDA = "\n\u0001", FECHO = "\n\u0002"; // a marca vai no começo: o atributo fica igual estando no meio ou no fim da tag
         // decide uma vez para todos os textos comparados: um deles cair abaixo do limite não pode deixar só os outros abertos
         static string[] Abrir(params string[] t)
         {
             return t.Any(s => s.Split('\n').Any(x => x.Length > 500 && x.TrimStart().StartsWith("<", StringComparison.Ordinal))) ? t.Select(AbrirLinha).ToArray() : t;
         }
-        static string AbrirLinha(string s) { return string.Join("\n", s.Split('\n').Select(x => x.TrimStart().StartsWith("<", StringComparison.Ordinal) ? Regex.Replace(x, "(?<=\") (?=[\\w:.-]+=\")", EMENDA) : x)); }
-        static string FecharLinha(string s) { return s.Replace(EMENDA, " "); }
+        static string AbrirLinha(string s) { return string.Join("\n", s.Split('\n').Select(x => x.TrimStart().StartsWith("<", StringComparison.Ordinal) ? Regex.Replace(Regex.Replace(x, "(?<=\") (?=[\\w:.-]+=\")", EMENDA), "(?<=\")(?=\\s*[/?]?>\\s*$)", FECHO) : x)); }
+        static string FecharLinha(string s) { return s.Replace(EMENDA, " ").Replace(FECHO, ""); }
         static string[] DonoDaLinha(string[] l, bool sempre = false)
         {
             if (!l.Any(x => x.IndexOf("\"group_name\"", StringComparison.Ordinal) >= 0)) return Secoes(l, sempre);
@@ -736,11 +736,11 @@ namespace REIOtimizador
                 int iguais = c.Count;
                 if (iguais > 1 && i > 0) c = c.Where(k => k > 0 && bl[k - 1].Trim() == a[i - 1].Trim()).ToList(); // JSON do LoL: quem identifica o valor é a linha de cima
                 if (iguais > 0 ? c.Count != 1 : chave.StartsWith("\"value\"", StringComparison.Ordinal)) continue;
-                if (c.Count == 0 && (a[i].EndsWith("\u0001", StringComparison.Ordinal) || (i > 0 && a[i - 1].EndsWith("\u0001", StringComparison.Ordinal))))
+                if (c.Count == 0 && a[i].StartsWith("\u0001", StringComparison.Ordinal))
                 {
                     // atributo novo numa tag: entra logo depois do vizinho dele; solto no topo, estragaria o XML
-                    var viz = i == 0 ? new List<int>() : Enumerable.Range(0, bl.Count).Where(k => bl[k].EndsWith("\u0001", StringComparison.Ordinal) && ChaveDe(bl[k]) == ChaveDe(a[i - 1])).ToList();
-                    if (viz.Count != 1 || !a[i].EndsWith("\u0001", StringComparison.Ordinal)) continue;
+                    var viz = i == 0 ? new List<int>() : Enumerable.Range(0, bl.Count).Where(k => ChaveDe(bl[k]) == ChaveDe(a[i - 1])).ToList();
+                    if (viz.Count != 1) continue;
                     bl.Insert(viz[0] + 1, a[i]); ml.Insert(viz[0] + 1, d[i]); mudou = true;
                 }
                 else if (c.Count == 0) { bl.Insert(0, a[i]); ml.Insert(0, d[i]); mudou = true; } // chave nova do jogo: só importa a linha, não o lugar
