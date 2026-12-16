@@ -209,7 +209,7 @@ namespace REIOtimizador
             try { using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam")) a.SteamPath = k == null ? null : k.GetValue("SteamPath") as string; } catch { }
             return a;
         }
-        static List<Jogo> Da(string id) { var an = An(); return id == "configjogos" ? Lista(an) : id == "cs2leve" ? Cs2(an) : id == "gtafivem" ? GtaAplicado(an) : id == "cs2res" ? Cs2Res(an) : id == "cs2reflex" ? Cs2Reflex(an) : id == "fpslivre" ? Destravar(an) : new List<Jogo>(); }
+        static List<Jogo> Da(string id) { var an = An(); return id == "configjogos" ? Lista(an) : id == "cs2leve" ? Cs2(an) : id == "gtafivem" ? GtaAplicado(an) : id == "cs2res" ? Cs2Res(an) : id == "cs2reflex" ? Cs2Reflex(an) : id == "fpslivre" ? Destravar(an) : id == "unrealleve" ? UnrealAplicado() : new List<Jogo>(); }
         static Jogo DoArquivo(string id, string f)
         {
             if (id == "configjogos" && GTA_ARQ.Contains(f, StringComparer.OrdinalIgnoreCase)) return new Jogo { Nome = "GTA V", Processos = new[] { "GTA5", "GTA5_Enhanced", "PlayGTAV" }, Arquivos = () => GTA_ARQ, Trocar = GtaAntigo };
@@ -241,8 +241,10 @@ namespace REIOtimizador
         {
             if (!File.Exists(m.Alvo)) { Core.Log("   " + m.Nome + ": o arquivo não existe mais (jogo removido); nada para voltar"); return true; }
             if (string.IsNullOrEmpty(m.Antes) || !File.Exists(m.Antes)) { Core.Log("   aviso: a cópia do original de " + m.Alvo + " não existe mais; o arquivo ficou como está."); return true; }
-            var jogo = new[] { "fpslivre", "configjogos", "cs2leve", "gtafivem" }.Select(id => DoArquivo(id, m.Alvo)).FirstOrDefault(x => x != null);
+            var jogo = new[] { "fpslivre", "configjogos", "cs2leve", "gtafivem", "unrealleve" }.Select(id => DoArquivo(id, m.Alvo)).FirstOrDefault(x => x != null);
             if (jogo != null && jogo.Processos.Any(p => Process.GetProcessesByName(p).Length > 0)) { Core.Log("   " + jogo.Nome + " está aberto: feche o jogo e tente de novo (ele regrava o arquivo ao sair)"); return false; }
+            if (jogo == null && m.Alvo.IndexOf(@"\VALORANT\", StringComparison.OrdinalIgnoreCase) >= 0 && Process.GetProcesses().Any(p => p.ProcessName.StartsWith("VALORANT", StringComparison.OrdinalIgnoreCase)))
+            { Core.Log("   o Valorant está aberto: feche e tente de novo"); return false; } // mudado pela 5.2; a 5.3 não escreve mais nele
             Encoding enc; string para = Ler(m.Antes, out enc), marca = m.Antes + ".app", s = null;
             foreach (var id in donas) { var j = DoArquivo(id, m.Alvo); if (j != null) para = j.Trocar(para); }
             string de = null; Encoding e2;
@@ -257,6 +259,29 @@ namespace REIOtimizador
             if (donas.Count > 0) { File.WriteAllText(marca, para, enc); Core.Log("   " + m.Nome + ": voltou só a parte desta; continua valendo " + string.Join(" e ", donas)); return true; }
             foreach (var f in new[] { m.Antes, marca }) try { File.Delete(f); } catch { } // já usada: a próxima vez guarda uma nova
             return true;
+        }
+        // Aplicar de novo por cima: o que a pessoa (ou o jogo) pôs desde a última vez passa a ser o "antes" daquelas linhas,
+        // senão a linha que o app troca agora não teria para onde voltar. Chave com mais de uma igual no arquivo fica como estava.
+        static void Absorver(string bk, string marca, string antes, string depois)
+        {
+            Encoding eb, em; if (!File.Exists(marca)) return;
+            string[] a = antes.Split('\n'), d = depois.Split('\n'), b = Ler(bk, out eb).Split('\n'), m = Ler(marca, out em).Split('\n');
+            if (a.Length != d.Length || b.Length != m.Length) return;
+            var bl = b.ToList(); var ml = m.ToList(); bool mudou = false;
+            for (int i = 0; i < a.Length; i++)
+            {
+                if (a[i] == d[i] || a[i].Length > 500) continue;
+                int n = 0; while (n < a[i].Length && n < d[i].Length && a[i][n] == d[i][n]) n++;
+                while (n > 0 && "=:\" \t".IndexOf(a[i][n - 1]) < 0) n--;
+                string chave = a[i].Substring(0, n).TrimStart(); if (chave.Trim().Length < 3) continue;
+                var c = Enumerable.Range(0, bl.Count).Where(k => bl[k].TrimStart().StartsWith(chave, StringComparison.Ordinal)).ToList();
+                if (c.Count > 1) continue;
+                if (c.Count == 0) { bl.Insert(0, a[i]); ml.Insert(0, d[i]); mudou = true; } // chave nova do jogo: só importa a linha, não o lugar
+                else if (ml[c[0]].Trim() != a[i].Trim()) { // igual à marca = foi o próprio app que pôs, e o original já está guardado
+                    bl[c[0]] = a[i]; ml[c[0]] = d[i]; mudou = true; }
+            }
+            if (!mudou) return;
+            File.WriteAllText(bk, string.Join("\n", bl), eb); File.WriteAllText(marca, string.Join("\n", ml), em);
         }
         public static bool Refazer(Mudanca m)
         {
@@ -351,6 +376,33 @@ namespace REIOtimizador
             return l;
         }
 
+        // Qualidade da imagem em qualquer jogo feito na Unreal: só baixa o que mais pesa, e só se estiver acima do nível.
+        // Textura, distância de visão, suavização e resolução ficam como a pessoa deixou. Fortnite e Marvel Rivals têm perfil próprio em "Configs leves".
+        internal static string UnrealMenor(string s, int nivel)
+        {
+            return Regex.Replace(s, @"(?im)^(sg\.(?:Shadow|GlobalIllumination|Reflection|PostProcess|Effects|Foliage|Shading|Volumetrics|Raytracing\w*)Quality)=(\d+)(?=[ \t]*\r?$)",
+                m => int.Parse(m.Groups[2].Value) > nivel ? m.Groups[1].Value + "=" + nivel : m.Value);
+        }
+        static string UnrealArq { get { return Path.Combine(Core.Base, "jogos-original", "unreal-nivel.txt"); } }
+        static bool TemSg(string f) { try { Encoding e; return Regex.IsMatch(Ler(f, out e), @"(?im)^sg\.\w+Quality="); } catch { return false; } }
+        static List<Jogo> UnrealLeve(int nivel)
+        {
+            return Unreal(s => UnrealMenor(s, nivel)).Where(j => j.Nome != "FortniteGame" && j.Nome != "Marvel" && j.Nome != "EpicGamesLauncher" && j.Arquivos().Where(File.Exists).Any(TemSg)).ToList();
+        }
+        static List<Jogo> UnrealAplicado()
+        {
+            int n = 1; try { n = int.Parse(File.ReadAllText(UnrealArq).Trim()); } catch { }
+            return UnrealLeve(n);
+        }
+        public static string SemUnreal() { return UnrealLeve(1).Count > 0 ? null : "não achei jogo feito na Unreal com config neste PC; abra o jogo uma vez e volte aqui"; }
+        public static void UnrealLeve(string id, Analise an)
+        {
+            int nivel = an.Fraco ? 1 : 2;
+            if (!Core.Simular) { Directory.CreateDirectory(Path.GetDirectoryName(UnrealArq)); File.WriteAllText(UnrealArq, nivel.ToString()); }
+            Core.Log("   nível " + (nivel == 1 ? "médio" : "alto") + " no que mais pesa");
+            Aplicar(id, an, UnrealLeve(nivel));
+        }
+
         // Valorant e Overwatch: config ligada à conta e anti-cheat. O app só lê e diz o que mudar no menu do próprio jogo.
         static string Solto(string s, string chave) { var m = Regex.Match(s, @"(?m)^[ \t]*" + Regex.Escape(chave) + "[ \\t]*=[ \\t]*\"?([^\"\\r\\n]*)"); return m.Success ? m.Groups[1].Value.Trim() : ""; }
         internal static List<string> Dicas(string valorant, string overwatch, bool fraco)
@@ -417,6 +469,7 @@ namespace REIOtimizador
                     if (Core.Simular) { Core.Log("   [simulação] " + j.Nome + ": config de desempenho em " + f); feitos++; continue; }
                     // a marca é o original com tudo que o app mudou: é ela que diz, na hora de desfazer, quais linhas são do app
                     string marca = bk + ".app"; Encoding e1; bool soma = pendente && File.Exists(marca);
+                    if (soma) Absorver(bk, marca, antes, depois);
                     string mudado = Ler(soma ? marca : bk, out e1);
                     if (!soma) foreach (var o in donas) { var d = DoArquivo(o, f); if (d != null) mudado = d.Trocar(mudado); }
                     File.WriteAllText(marca, j.Trocar(mudado), enc);

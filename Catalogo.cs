@@ -143,6 +143,8 @@ namespace REIOtimizador
             Add("cs2cfg", "CS2: config competitiva", "Aplica o autoexec competitivo do Gabriel (o original fica guardado).", "Gabriel", false, Otim.TemCS2() ? null : "CS2 não está instalado", Otim.ConfigCS2, null, GPU);
             Add("fpslivre", "FPS destravado nos jogos", "Muito jogo sai de fábrica preso em 60 FPS ou com V-Sync. Tira essa trava do Roblox (60 → 240), Minecraft, LoL, CS2, Dota 2, Rainbow Six, Apex, GTA V, Rocket League, Euro Truck, BlueStacks e de jogos em Unreal que você já abriu. Não mexe na qualidade da imagem. Feche os jogos antes; se notar a imagem cortando, é só desligar.", "Claude", false, null,
                 id => ConfigJogos.FpsLivre(id, an), null, GPU);
+            Add("unrealleve", "Jogos Unreal mais leves", "Vale para qualquer jogo feito na Unreal Engine que já foi aberto neste PC. Baixa sombras, iluminação global, reflexos, efeitos e folhagem para o médio em PC fraco, ou para o alto nos outros. Só reduz: o que já está baixo não muda, e textura, resolução e distância ficam como você deixou.", "Claude", false,
+                ConfigJogos.SemUnreal(), id => ConfigJogos.UnrealLeve(id, an), an.Fraco, GPU);
             Add("mcturbo", "Minecraft turbinado", "Cria no launcher oficial um perfil a mais, com o Fabric e os mods de desempenho mais usados (Sodium, Lithium, FerriteCore, EntityCulling). Os mundos e as opções são os mesmos, e o perfil normal continua lá. Medido com 4 núcleos na 1.21.11: +77% de FPS com o processador no limite e +33% com a placa no limite. Baixa do Modrinth e do Fabric e confere cada arquivo.", "Claude", false,
                 Minecraft.Motivo(), id => Minecraft.Turbinar(id, an), null, GPU);
             Add("cs2leve", "CS2: imagem leve", "Sombras, texturas e efeitos no baixo e o suavizador CMAA2 no lugar do MSAA. Numa placa fraca simulada em 1080p: cerca de +40% de FPS e +30% de 1% low contra o médio. Não muda resolução nem tela cheia, e a sua imagem de antes fica guardada.", "Claude", false, Otim.TemCS2() ? null : "CS2 não está instalado", id => ConfigJogos.Cs2Leve(id, an), an.Fraco, GPU);
@@ -474,11 +476,11 @@ namespace REIOtimizador
         // nvidiadlss: o modelo transformer é mais pesado que o antigo, então no mesmo modo de DLSS o FPS cai;
         // fullscreen: troca o modo de tela de todos os jogos sem ganho medido; memoria: tira a compressão de memória sem ganho medido
         // Máximo e Só jogos: estes dependem do PC (disco, PC fraco) e só entram onde já vêm marcados
-        static readonly HashSet<string> DEPENDE = new HashSet<string> { "fastboot", "hibernacao", "cs2leve" };
+        static readonly HashSet<string> DEPENDE = new HashSet<string> { "fastboot", "hibernacao", "cs2leve", "unrealleve" };
         public static bool UmClique(Item i) { return !i.Acao && i.Id != "jogo" && !Arriscado(i.Id) && (i.Marcado != false || !DEPENDE.Contains(i.Id)); }
         static readonly HashSet<string> ARRISCADOS = new HashSet<string> { "nvidiamax", "gsync", "nvidiadlss", "fullscreen", "memoria", "freiofundo", "cs2res", "cs2reflex", "fivemleve" };
         // valem para cada jogo instalado: aplicar de novo pega jogo instalado depois e jogo que o app passou a conhecer
-        static readonly HashSet<string> POR_JOGO = new HashSet<string> { "configjogos", "fpslivre", "gtafivem", "jogosconhecidos", "jogosgpu", "throttlingjogos" };
+        static readonly HashSet<string> POR_JOGO = new HashSet<string> { "configjogos", "fpslivre", "gtafivem", "unrealleve", "jogosconhecidos", "jogosgpu", "throttlingjogos" };
         public static bool PorJogo(string id) { return POR_JOGO.Contains(id); }
         public static bool Arriscado(string id) { return ARRISCADOS.Contains(id); }
     }

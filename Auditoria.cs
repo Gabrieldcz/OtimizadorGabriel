@@ -26,7 +26,7 @@ namespace REIOtimizador
                 case "timerestavel": return Core.Run("bcdedit.exe", "/enum {current}", 15000);
                 case "defender": return Core.PS("Get-MpPreference | Select-Object EnableLowCpuPriority, ScanAvgCPULoadFactor, ScanOnlyIfIdleEnabled | ConvertTo-Json -Compress", 30000);
                 case "horadojogo": string l = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Hora do jogo.lnk"); return "atalho: " + File.Exists(l);
-                case "fpslivre": case "cs2leve": case "cs2res": case "cs2reflex": case "configjogos": case "gtafivem":
+                case "fpslivre": case "cs2leve": case "cs2res": case "cs2reflex": case "configjogos": case "gtafivem": case "unrealleve":
                     return string.Join("\n", Core.Backup.Where(m => m.Tipo == "arquivo").Select(m => m.Alvo).Concat(alvos).Distinct().OrderBy(x => x).Select(f => f + " " + (File.Exists(f) ? Convert.ToBase64String(System.Security.Cryptography.MD5.Create().ComputeHash(File.ReadAllBytes(f))) : "-")));
             }
             return null;
