@@ -86,6 +86,7 @@ namespace REIOtimizador
                     Trocar = s => { foreach (var k in new[] { "setting.r_citadel_motion_blur", "r_citadel_motion_blur", "setting.r_depth_of_field", "r_depth_of_field" }) s = Kv(s, k, "0"); return s; } },
             };
             l.Add(Rdr(s => RdrPerfil(s, an.Fraco)));
+            l.AddRange(Caminhao(s => CaminhaoPerfil(s, an.Fraco)));
             l.AddRange(Source1(an, s => Source1Leve(s, an.Fraco)));
             return l;
         }
@@ -141,6 +142,25 @@ namespace REIOtimizador
             foreach (var t in new[] { "volumetricsRaymarchQuality 0 1", "volumetricsLightingQuality 0 1", "scatteringVolumeQuality 0 1", "waterReflectionQuality 0 1", "waterRefractionQuality 0 1", "shadowGrassShadows 0 1", "particleLightingQuality 0 1", "shadowSoftShadows 1 2", "treeQuality 0 2", "furDisplayQuality 1 2" })
             { var p = t.Split(' '); s = NivelRdr(s, p[0], int.Parse(p[fraco ? 1 : 2])); }
             return TetoXml(s, "grassLod", fraco ? 0.5 : 1.5);
+        }
+        // Euro Truck 2 e American Truck: uset nome "valor". Só baixa, até valores que o próprio jogo grava; textura, trânsito e alcance dos faróis ficam.
+        // Escala acima de 1 desenha o jogo maior que a tela; os retrovisores desenham a cena de novo em cada espelho.
+        internal static string CaminhaoPerfil(string s, bool fraco)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            //                        opção, fraco, outros
+            foreach (var t in new[] { "r_scale_x 1 1", "r_scale_y 1 1.25", "r_mirror_scale_x 1 1", "r_mirror_scale_y 1 1", "r_mirror_view_distance 80 200", "r_deferred_mirrors 0 1", "r_sun_shadow_texture_size 2048 2048",
+                "r_sun_shadow_quality 1 3", "r_ssao 0 1", "r_dof 0 0", "r_sunshafts 0 1", "r_cloud_shadows 0 1", "g_reflection 0 1", "g_rain_reflection 0 1", "g_grass_density 0 1" })
+            {
+                var p = t.Split(' '); double max = double.Parse(p[fraco ? 1 : 2], inv);
+                s = Regex.Replace(s, "(?m)^(uset " + p[0] + " \")(\\d+(?:\\.\\d+)?)(?=\")", m => double.Parse(m.Groups[2].Value, inv) <= max ? m.Value : m.Groups[1].Value + max.ToString(inv));
+            }
+            return s;
+        }
+        static IEnumerable<Jogo> Caminhao(Func<string, string> trocar)
+        {
+            return new[] { new[] { "Euro Truck Simulator 2", "eurotrucks2" }, new[] { "American Truck Simulator", "amtrucks" } }
+                .Select(t => new Jogo { Nome = t[0], Processos = new[] { t[1] }, Arquivos = () => new[] { Path.Combine(Docs, t[0], "config.cfg") }, Trocar = trocar });
         }
         static Jogo Rdr(Func<string, string> trocar)
         {
@@ -391,12 +411,7 @@ namespace REIOtimizador
                     string r6 = Path.Combine(Docs, @"My Games\Rainbow Six - Siege"); // uma pasta por conta da Ubisoft
                     return Directory.Exists(r6) ? Directory.GetDirectories(r6).Select(p => Path.Combine(p, "GameSettings.ini")) : new string[0]; },
                 Trocar = s => Ini(Ini(s, "VSync", "0"), "FPSLimit", "0") }); // o próprio arquivo explica: abaixo de 30 = sem limite
-            foreach (var truck in new[] { new[] { "Euro Truck Simulator 2", "eurotrucks2" }, new[] { "American Truck Simulator", "amtrucks" } })
-            {
-                string pasta = truck[0];
-                l.Add(new Jogo { Nome = pasta, Processos = new[] { truck[1] }, Arquivos = () => new[] { Path.Combine(Docs, pasta + @"\config.cfg") },
-                    Trocar = s => Regex.Replace(s, "(?m)^(uset r_vsync )\"[^\"]*\"", "$1\"0\"") });
-            }
+            l.AddRange(Caminhao(s => Regex.Replace(s, "(?m)^(uset r_vsync )\"[^\"]*\"", "$1\"0\"")));
             l.Add(new Jogo { Nome = "Dota 2", Processos = new[] { "dota2" }, Arquivos = () => Jogos.Pastas(an).Where(p => Path.GetFileName(p.TrimEnd('\\', '/')).Equals("dota 2 beta", StringComparison.OrdinalIgnoreCase)).Select(p => Path.Combine(p, @"game\dota\cfg\video.txt")),
                 Trocar = s => Kv(s, "setting.mat_vsync", "0") });
             l.Add(Rdr(s => Xml(s, "vSync", "0")));
