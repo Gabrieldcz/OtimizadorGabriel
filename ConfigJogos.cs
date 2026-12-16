@@ -91,7 +91,7 @@ namespace REIOtimizador
         }
 
         // CS2: só a imagem; resolução, tela cheia, V-Sync e Reflex ficam como a pessoa deixou.
-        // Medido em 16/12/2026 com a placa presa em 600 MHz, 1080p, 3 rodadas: médio 193 FPS, leve 268, leve com CMAA2 273 (1% low de 90 para 119). O FSR não se separou do ruído: fica fora.
+        // Medido em 16/12/2026 com a placa presa em 600 MHz, 1080p, 3 rodadas: médio 193 FPS, leve 268, leve com CMAA2 273 (1% low de 90 para 119). O FSR e o filtro bilinear não se separaram do ruído: ficam fora. Outra sessão: médio 186 (92), leve 262 (116).
         static readonly string[][] CS2 = { new[] { "shaderquality", "0" }, new[] { "r_texturefilteringquality", "1" }, new[] { "msaa_samples", "0" }, new[] { "r_csgo_cmaa_enable", "1" },
             new[] { "videocfg_shadow_quality", "0" }, new[] { "videocfg_texture_detail", "0" }, new[] { "videocfg_particle_detail", "0" }, new[] { "videocfg_ao_detail", "0" }, new[] { "videocfg_hdr_detail", "3" } };
         static List<Jogo> Cs2(Analise an)
@@ -112,6 +112,9 @@ namespace REIOtimizador
             return Kv(Kv(Kv(s, "setting.defaultres", "1280"), "setting.defaultresheight", "960"), "setting.aspectratiomode", "0"); // 0 = 4:3
         }
         static List<Jogo> Cs2Res(Analise an) { return Cs2(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = Res960 }).ToList(); }
+        // Medido em 16/12/2026, placa presa em 600 MHz, 1080p leve, 3 rodadas: Reflex ligado 257 FPS (1% low 114), desligado 299 (131); repetido: 262 (116) contra 296 (135). Em troca, mais atraso.
+        static List<Jogo> Cs2Reflex(Analise an) { return Cs2(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = s => Kv(s, "setting.r_low_latency", "0") }).ToList(); }
+        public static void Cs2SemReflex(string id, Analise an) { Aplicar(id, an, Cs2Reflex(an)); }
         public static void Cs2Resolucao(string id, Analise an) { Aplicar(id, an, Cs2Res(an)); }
 
         static string Ler(string f, out Encoding enc)
@@ -125,7 +128,7 @@ namespace REIOtimizador
             try { using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam")) a.SteamPath = k == null ? null : k.GetValue("SteamPath") as string; } catch { }
             return a;
         }
-        static List<Jogo> Da(string id) { var an = An(); return id == "configjogos" ? Lista(an) : id == "cs2leve" ? Cs2(an) : id == "cs2res" ? Cs2Res(an) : id == "fpslivre" ? Destravar(an) : new List<Jogo>(); }
+        static List<Jogo> Da(string id) { var an = An(); return id == "configjogos" ? Lista(an) : id == "cs2leve" ? Cs2(an) : id == "cs2res" ? Cs2Res(an) : id == "cs2reflex" ? Cs2Reflex(an) : id == "fpslivre" ? Destravar(an) : new List<Jogo>(); }
         static Jogo DoArquivo(string id, string f) { return Da(id).FirstOrDefault(x => x.Arquivos().Any(y => string.Equals(y, f, StringComparison.OrdinalIgnoreCase))); }
 
         // Troca só as linhas que o app mudou (de -> para) no arquivo de agora: tecla, sensibilidade e o que mais a pessoa mexeu depois ficam.

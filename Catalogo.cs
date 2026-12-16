@@ -137,8 +137,9 @@ namespace REIOtimizador
             Add("cs2cfg", "CS2: config competitiva", "Aplica o autoexec competitivo do Gabriel (o original fica guardado).", "Gabriel", false, Otim.TemCS2() ? null : "CS2 não está instalado", Otim.ConfigCS2, null, GPU);
             Add("fpslivre", "FPS destravado nos jogos", "Muito jogo sai de fábrica preso em 60 FPS ou com V-Sync. Tira essa trava do Roblox (60 → 240), Minecraft, LoL, CS2, Apex, GTA V, Rocket League e de jogos em Unreal que você já abriu. Não mexe na qualidade da imagem. Feche os jogos antes; se notar a imagem cortando, é só desligar.", "Claude", false, null,
                 id => ConfigJogos.FpsLivre(id, an), null, GPU);
-            Add("cs2leve", "CS2: imagem leve", "Sombras, texturas e efeitos no baixo e o suavizador CMAA2 no lugar do MSAA. Numa placa fraca simulada em 1080p: +42% de FPS e +33% de 1% low contra o médio. Não muda resolução nem tela cheia, e a sua imagem de antes fica guardada.", "Claude", false, Otim.TemCS2() ? null : "CS2 não está instalado", id => ConfigJogos.Cs2Leve(id, an), an.Fraco, GPU);
+            Add("cs2leve", "CS2: imagem leve", "Sombras, texturas e efeitos no baixo e o suavizador CMAA2 no lugar do MSAA. Numa placa fraca simulada em 1080p: cerca de +40% de FPS e +30% de 1% low contra o médio. Não muda resolução nem tela cheia, e a sua imagem de antes fica guardada.", "Claude", false, Otim.TemCS2() ? null : "CS2 não está instalado", id => ConfigJogos.Cs2Leve(id, an), an.Fraco, GPU);
             Add("cs2res", "CS2: resolução 1280x960", "A resolução 4:3 que muito profissional usa. Numa placa fraca simulada: +28% de FPS e +21% de 1% low contra 1080p. A imagem muda: fica menos nítida e, pela escala da placa de vídeo, esticada ou com barras dos lados. Só em tela cheia.", "Claude", false, Otim.TemCS2() ? null : "CS2 não está instalado", id => ConfigJogos.Cs2Resolucao(id, an), false, GPU);
+            Add("cs2reflex", "CS2: FPS acima da latência", "Desliga o NVIDIA Reflex do CS2. Numa placa fraca simulada: +13 a 17% de FPS e +15 a 17% de 1% low. Em troca, o mouse responde com um pouco mais de atraso quando a placa de vídeo está no limite. Teste: se a mira ficar pesada, é só desligar.", "Claude", false, !an.Nvidia ? "só para placas NVIDIA" : Otim.TemCS2() ? null : "CS2 não está instalado", id => ConfigJogos.Cs2SemReflex(id, an), false, GPU);
             Add("jogo", "Otimizar um jogo específico", "Escolha o .exe: prioridade alta, fora do núcleo da GPU, QoS de rede e pausa do HWiNFO.", "Claude", false, null, Otim.Jogo, null, GPU);
 
             // ---- Rede ----
@@ -458,7 +459,7 @@ namespace REIOtimizador
         // nvidiamax: no CS2 deixou o 0,1% low 9% pior; gsync: limita o FPS 3 abaixo da taxa do monitor de propósito;
         // nvidiadlss: o modelo transformer é mais pesado que o antigo, então no mesmo modo de DLSS o FPS cai;
         // fullscreen: troca o modo de tela de todos os jogos sem ganho medido; memoria: tira a compressão de memória sem ganho medido
-        static readonly HashSet<string> ARRISCADOS = new HashSet<string> { "nvidiamax", "gsync", "nvidiadlss", "fullscreen", "memoria", "freiofundo", "cs2res" };
+        static readonly HashSet<string> ARRISCADOS = new HashSet<string> { "nvidiamax", "gsync", "nvidiadlss", "fullscreen", "memoria", "freiofundo", "cs2res", "cs2reflex" };
         public static bool Arriscado(string id) { return ARRISCADOS.Contains(id); }
     }
 }
