@@ -60,7 +60,7 @@ namespace REIOtimizador
             Add("timer", "Timer do sistema em 0,5 ms", "Permite ao Windows usar o timer mais preciso, o que reduz atraso de quadro.", "Gemini", true,
                 build > 0 && build < 22000 ? "só tem efeito no Windows 11 (no 10 o timer é de cada programa)" : null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Session Manager\kernel", "GlobalTimerResolutionRequests", "DWord", "1", true), null, ENE);
-            Add("timerestavel", "Timer estável", "Desliga o tick dinâmico do kernel: menos variação no tempo de cada quadro.", "Claude", true, an.Notebook ? "em notebook gasta bateria sem ganho que compense" : null, Otim.TimerEstavel, null, ENE);
+            Add("timerestavel", "Timer estável", "Desliga o tick dinâmico do kernel. Opcional: não há ganho de FPS medido, e acordar os núcleos parados o tempo todo pode tirar um pouco do turbo do processador.", "Claude", true, an.Notebook ? "em notebook gasta bateria sem ganho que compense" : null, Otim.TimerEstavel, false, ENE);
             Add("memoria", "Kernel fixo na RAM", "Mantém o núcleo do Windows na memória e desliga a compressão de páginas.", "Gemini", true, an.RamGB > 0 && an.RamGB < 16 ? "precisa de 16 GB de RAM" : null, Otim.Memoria, false, ENE);
             Add("throttling", "Sem Power Throttling", "Impede o Windows de reduzir a CPU de programas em segundo plano.", "Gemini", true, an.Notebook ? "não indicado em notebook" : IntelHibrido(an) ? "Intel com núcleos P e E: o Windows usa o Power Throttling para mandar o que está em segundo plano para os núcleos E (use 'Jogos sem Power Throttling')" : an.Incerto.Contains("notebook") ? "não deu para confirmar se é notebook" : null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", "PowerThrottlingOff", "DWord", "1", true), null, ENE);
@@ -145,7 +145,7 @@ namespace REIOtimizador
                 ConfigJogos.SemGta(), id => ConfigJogos.GtaFiveM(id, an), null, GPU);
             Add("fivemleve", "FiveM: citizen leve", "Para PC fraco: menos grama e entulho, sombra mais curta, sem raios de luz nem neblina volumétrica, carros e pessoas simples mais cedo, sirenes e lanternas sem sombra. A imagem muda. Servidor com modo puro ignora a citizen e roda como sempre. Desligar devolve a sua.", "Claude", false,
                 FiveM.Motivo(), FiveM.CitizenLeve, false, GPU);
-            Add("cs2cfg", "CS2: config competitiva", "Aplica o autoexec competitivo do Gabriel (o original fica guardado).", "Gabriel", false, Otim.TemCS2() ? null : "CS2 não está instalado", Otim.ConfigCS2, null, GPU);
+            Add("cs2cfg", "CS2: config competitiva", "Soma o autoexec competitivo do Gabriel ao seu: o que você já tinha no arquivo continua lá, e desligar tira só a parte do app.", "Gabriel", false, Otim.TemCS2() ? null : "CS2 não está instalado", Otim.ConfigCS2, null, GPU);
             Add("fpslivre", "FPS destravado nos jogos", "Muito jogo vem preso em 60 FPS ou com V-Sync. Tira essa trava do Roblox, Minecraft, LoL, CS2, GTA V, Rust, dos jogos em Unreal e de vários outros (busque pelo nome do jogo). A qualidade da imagem não muda. Se notar a imagem cortando, é só desligar.", "Claude", false, null,
                 id => ConfigJogos.FpsLivre(id, an), null, GPU);
             Add("unrealleve", "Jogos Unreal mais leves", "Nos jogos em Unreal Engine já abertos neste PC, baixa sombras, iluminação global, reflexos, efeitos e folhagem. Textura e resolução ficam. PUBG, Marvel Rivals e Valorant ficam de fora: não aceitam programa mexendo no arquivo.", "Claude", false,
@@ -280,7 +280,7 @@ namespace REIOtimizador
             int wsearch; int.TryParse(Convert.ToString(Ler(Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Services\WSearch", "Start")), out wsearch);
             Add("indexeducada", "Sem indexar na bateria", "Para quem deixa a busca do Windows ligada: na bateria, a indexação de arquivos para e só volta na tomada. É a política oficial do Windows.", "Claude", false,
                 !an.Notebook ? "só para notebook" : wsearch == 4 ? "a indexação está desligada neste PC" : null,
-                id => Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\Windows Search", "PreventIndexOnBattery", "DWord", "1", false), null, SIS);
+                id => Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\Windows Search", "PreventIndexOnBattery", "DWord", "1", false), !an.Fraco, SIS); // em PC fraco a indexação inteira já sai
             Add("hibernacao", "Sem hibernação", "Apaga o hiberfil.sys e libera vários GB de disco.", "Claude", false, an.Notebook ? "notebook usa hibernação" : an.Incerto.Contains("notebook") ? "não deu para confirmar se é notebook" : null, Otim.Hibernacao, an.Fraco && an.DiscoSsd, SIS); // sem hiberfil.sys não existe Inicialização Rápida
             Add("desligarrapido", "Desligar mais rápido", "Ao desligar, o Windows espera 2 s por programas travados e 5 s por serviços (e não 5 a 20 s).", "Claude", true, null, id =>
             {
@@ -318,7 +318,7 @@ namespace REIOtimizador
                 id => Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate", "ExcludeWUDriversInQualityUpdate", "DWord", "1", false), false, SIS);
             Add("reservado", "Sem armazenamento reservado", "Libera os ~7 GB que o Windows guarda para atualizações. Bom em SSD pequeno.", "Claude", false,
                 build > 0 && build < 18362 ? "precisa do Windows 10 1903 ou mais novo" : null, Otim.ArmazenamentoReservado, an.Fraco, SIS);
-            Add("xbox", "Serviços Xbox desligados", "Login e nuvem do Xbox. Deixe ligado se joga pelo Game Pass ou pela Microsoft Store.", "Claude", false, null, id =>
+            Add("xbox", "Serviços Xbox desligados", "Login e nuvem do Xbox. Não dá FPS e impede de entrar no Game Pass, no Forza e em outros jogos da Microsoft: só para quem não joga nenhum. Fica fora dos botões de 1 clique.", "Claude", false, null, id =>
             {
                 Core.SetServico(id, "XblAuthManager", 4); Core.SetServico(id, "XblGameSave", 4); Core.SetServico(id, "XboxNetApiSvc", 4);
                 Core.Log("   XboxGipSvc mantido (controles de Xbox precisam dele)");
@@ -484,11 +484,12 @@ namespace REIOtimizador
         // nunca entram num botão de 1 clique (Recomendado, Só jogos, Máximo), só ligando um por um:
         // nvidiamax: no CS2 deixou o 0,1% low 9% pior; gsync: limita o FPS 3 abaixo da taxa do monitor de propósito;
         // nvidiadlss: o modelo transformer é mais pesado que o antigo, então no mesmo modo de DLSS o FPS cai;
+        // xbox: sem o serviço de login, Game Pass e Forza não abrem, e o FPS não muda; timerestavel: sem ganho medido, e núcleo que não descansa tira turbo dos outros;
         // fullscreen: troca o modo de tela de todos os jogos sem ganho medido; memoria: tira a compressão de memória sem ganho medido
         // Máximo e Só jogos: estes dependem do PC (disco, PC fraco) e só entram onde já vêm marcados
         static readonly HashSet<string> DEPENDE = new HashSet<string> { "fastboot", "hibernacao", "cs2leve", "unrealleve" };
         public static bool UmClique(Item i) { return !i.Acao && i.Id != "jogo" && !Arriscado(i.Id) && (i.Marcado != false || !DEPENDE.Contains(i.Id)); }
-        static readonly HashSet<string> ARRISCADOS = new HashSet<string> { "nvidiamax", "gsync", "nvidiadlss", "fullscreen", "memoria", "freiofundo", "cs2res", "cs2reflex", "fivemleve", "compactarjogos" };
+        static readonly HashSet<string> ARRISCADOS = new HashSet<string> { "xbox", "timerestavel", "nvidiamax", "gsync", "nvidiadlss", "fullscreen", "memoria", "freiofundo", "cs2res", "cs2reflex", "fivemleve", "compactarjogos" };
         // valem para cada jogo instalado: aplicar de novo pega jogo instalado depois e jogo que o app passou a conhecer
         static readonly HashSet<string> POR_JOGO = new HashSet<string> { "configjogos", "fpslivre", "gtafivem", "unrealleve", "jogosconhecidos", "jogosgpu", "throttlingjogos" };
         public static bool PorJogo(string id) { return POR_JOGO.Contains(id); }
