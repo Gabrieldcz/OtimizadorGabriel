@@ -26,7 +26,8 @@ namespace REIOtimizador
         {
             switch (chave)
             {
-                case "chill": case "teto": case "aa": case "mlaa": case "aniso": return v != 0 ? "0" : null;
+                case "chill": case "teto": case "mlaa": return v != 0 ? "0" : null;
+                case "aa": case "aniso": return v >= 100 ? "0" : null; // o resto do número é o nível guardado
                 case "vsync": return v >= 2 ? "1" : null; // 1 = só quando o jogo pede (o padrão da AMD)
                 case "tess": return fraco && !(v / 100 == 2 && v % 100 <= 8) ? "208" : null; // em PC fraco; no resto a AMD já escolhe
                 default: return null;
@@ -68,7 +69,7 @@ namespace REIOtimizador
             foreach (var m in meus)
             {
                 var x = o.Split('\n').Select(l => l.Trim().Split('|')).FirstOrDefault(l => l.Length == 4 && l[0] == m.Alvo && l[2] == m.Nome);
-                if (x == null || x[3] == m.Depois) continue;
+                int v; if (x == null || !int.TryParse(x[3], out v) || Alvo(m.Nome, v, true) == null) continue; // só se voltou a prender: escolha melhor da pessoa fica
                 Core.Run(Core.Tool(EXE), "por \"" + m.Alvo + "\" " + m.Nome + " " + m.Depois, 20000);
                 if (Core.Codigo == 0) { fix++; Core.Log("guardião: Radeon: " + NOME[m.Nome] + " corrigido"); }
             }
@@ -79,7 +80,8 @@ namespace REIOtimizador
         {
             if (!Core.TemTool(EXE)) return false;
             Core.Run(Core.Tool(EXE), "por \"" + m.Alvo + "\" " + m.Nome + " " + m.Antes, 20000);
-            if (Core.Codigo == 2 || Core.Codigo == 3) { Core.Log("   a placa AMD ou a opção não está mais neste PC; nada para voltar"); return true; }
+            if (Core.Codigo == 3 || (Core.Codigo == 2 && !File.Exists(Path.Combine(Environment.SystemDirectory, "amdadlx64.dll")))) { Core.Log("   a placa AMD ou a opção não está mais neste PC; nada para voltar"); return true; }
+            if (Core.Codigo == 2) Core.Log("   o driver AMD não respondeu agora; reinicie o PC e tente de novo (o valor de antes continua guardado)");
             return Core.Codigo == 0;
         }
     }

@@ -27,7 +27,6 @@ static int nome(IADLXGPU* g, int grava, int* v) { \
 LIGA(chill, IADLX3DChill, GetChill)
 LIGA(teto, IADLX3DFrameRateTargetControl, GetFrameRateTargetControl)
 LIGA(mlaa, IADLX3DMorphologicalAntiAliasing, GetMorphologicalAntiAliasing)
-LIGA(aniso, IADLX3DAnisotropicFiltering, GetAnisotropicFiltering)
 
 static int vsync(IADLXGPU* g, int grava, int* v)
 {
@@ -40,14 +39,47 @@ static int vsync(IADLXGPU* g, int grava, int* v)
     }
     p->pVtbl->Release(p); return r;
 }
+// ligado * 100 + nível
+static int aniso(IADLXGPU* g, int grava, int* v)
+{
+    IADLX3DAnisotropicFiltering* p = NULL; adlx_bool s = 0, l = 0; ADLX_ANISOTROPIC_FILTERING_LEVEL n; int r = 3;
+    if (!OK(S->pVtbl->GetAnisotropicFiltering(S, g, &p)) || !p) return 3;
+    if (OK(p->pVtbl->IsSupported(p, &s)) && s)
+    {
+        int quer = *v; r = 0;
+        if (grava)
+        {
+            if (!OK(p->pVtbl->SetEnabled(p, (adlx_bool)(quer / 100)))) r = 4;
+            else if (quer / 100 && quer % 100) p->pVtbl->SetLevel(p, (ADLX_ANISOTROPIC_FILTERING_LEVEL)(quer % 100));
+        }
+        if (!OK(p->pVtbl->IsEnabled(p, &l))) r = 4;
+        else { *v = l ? 100 : 0; if (OK(p->pVtbl->GetLevel(p, &n))) *v += (int)n; if (grava && (l ? *v != quer : quer / 100 != 0)) r = 4; }
+    }
+    p->pVtbl->Release(p); return r;
+}
+// modo * 100 + nível * 10 + método; nível e método só contam quando o driver força a suavização
 static int aa(IADLXGPU* g, int grava, int* v)
 {
-    IADLX3DAntiAliasing* p = NULL; adlx_bool s = 0; ADLX_ANTI_ALIASING_MODE m; int r = 3;
+    IADLX3DAntiAliasing* p = NULL; adlx_bool s = 0; ADLX_ANTI_ALIASING_MODE m; ADLX_ANTI_ALIASING_LEVEL n; ADLX_ANTI_ALIASING_METHOD t; int r = 3;
     if (!OK(S->pVtbl->GetAntiAliasing(S, g, &p)) || !p) return 3;
     if (OK(p->pVtbl->IsSupported(p, &s)) && s)
     {
-        r = 0; if (grava && !OK(p->pVtbl->SetMode(p, (ADLX_ANTI_ALIASING_MODE)*v))) r = 4;
-        if (OK(p->pVtbl->GetMode(p, &m))) { if (grava && (int)m != *v) r = 4; *v = (int)m; } else r = 4;
+        int quer = *v; r = 0;
+        if (grava)
+        {
+            if (!OK(p->pVtbl->SetMode(p, (ADLX_ANTI_ALIASING_MODE)(quer / 100)))) r = 4;
+            else if (quer / 100)
+            {
+                if (quer / 10 % 10) p->pVtbl->SetLevel(p, (ADLX_ANTI_ALIASING_LEVEL)(quer / 10 % 10));
+                p->pVtbl->SetMethod(p, (ADLX_ANTI_ALIASING_METHOD)(quer % 10));
+            }
+        }
+        if (!OK(p->pVtbl->GetMode(p, &m))) r = 4;
+        else
+        {
+            *v = (int)m * 100; if (OK(p->pVtbl->GetLevel(p, &n))) *v += (int)n * 10; if (OK(p->pVtbl->GetMethod(p, &t))) *v += (int)t;
+            if (grava && (m ? *v != quer : quer / 100 != 0)) r = 4;
+        }
     }
     p->pVtbl->Release(p); return r;
 }
@@ -76,8 +108,9 @@ static int tess(IADLXGPU* g, int grava, int* v)
     p->pVtbl->Release(p); return r;
 }
 
+// mlaa antes de aa: com a morfológica ligada o driver não aceita "usar o do jogo" (e o desfazer anda de trás para frente)
 static struct { const char* chave; int (*f)(IADLXGPU*, int, int*); } OPC[] = {
-    { "chill", chill }, { "teto", teto }, { "vsync", vsync }, { "aa", aa }, { "mlaa", mlaa }, { "aniso", aniso }, { "tess", tess } };
+    { "chill", chill }, { "teto", teto }, { "vsync", vsync }, { "mlaa", mlaa }, { "aa", aa }, { "aniso", aniso }, { "tess", tess } };
 
 int main(int c, char** a)
 {
