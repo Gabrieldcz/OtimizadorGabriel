@@ -121,6 +121,28 @@ namespace REIOtimizador
             catch { }
         }
 
+        // Launchers e programas que não precisam ficar abertos desde o boot (cada um abre sozinho quando a pessoa usa).
+        // Fora de propósito: nuvem (pararia de sincronizar), antivírus, Discord, drivers, mouse/teclado e o Afterburner.
+        // Medido em 16/12/2026: só a Steam parada na bandeja ocupa uns 940 MB.
+        static readonly string[] SO_QUANDO_USAR = { "steam.exe", "epicgameslauncher.exe", "eadesktop.exe", "ealauncher.exe", "origin.exe", "ubisoftconnect.exe", "upc.exe", "battle.net.exe", "battle.net launcher.exe",
+            "galaxyclient.exe", "riotclientservices.exe", "spotify.exe", "skype.exe", "ms-teams.exe", "teams.exe", "utorrent.exe", "bittorrent.exe", "qbittorrent.exe", "ccleaner.exe", "ccleaner64.exe", "itunes.exe", "ituneshelper.exe" };
+        public static List<AppInicio> Launchers()
+        {
+            return Listar().Where(a => a.Ligado && (SO_QUANDO_USAR.Contains((Path.GetFileName(a.Exe ?? "") ?? "").ToLowerInvariant())
+                || System.Text.RegularExpressions.Regex.IsMatch(a.Comando ?? "", @"(?i)Update\.exe""?\s+--processStart\s+""?(Teams|Spotify)\.exe"))).ToList();
+        }
+        public static void SemLaunchers(string id)
+        {
+            var l = Launchers();
+            foreach (var a in l)
+            {
+                var v = new byte[12]; v[0] = 3; BitConverter.GetBytes(DateTime.Now.ToFileTimeUtc()).CopyTo(v, 4);
+                Core.Log("   " + a.Nome + ": só abre quando você abrir");
+                Core.SetReg(id, a.HiveAprov == RegistryHive.CurrentUser ? "HKCU" : "HKLM", a.ChaveAprov, a.ValorAprov, "Binary", Convert.ToBase64String(v), false);
+            }
+            if (l.Count == 0) Core.Log("   nenhum launcher conhecido abre com o Windows");
+        }
+
         // liga ou desliga (só muda o byte de aprovação; o item não é apagado)
         public static bool Definir(AppInicio a, bool ligar)
         {
