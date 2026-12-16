@@ -94,6 +94,7 @@ namespace REIOtimizador
             l.Add(Mta(s => MtaPerfil(s, fraco)));
             l.Add(Cyberpunk(s => CyberpunkPerfil(s, fraco)));
             l.Add(Rust(an, s => RustPerfil(s, fraco)));
+            l.Add(Tarkov(s => TarkovPerfil(s, fraco)));
             l.Add(Forza(s => ForzaPerfil(s, fraco)));
             l.Add(WarThunder(an, s => Regex.Replace(Regex.Replace(s, @"(?m)^(\s*motionBlur:b=)yes", "${1}no"), @"(?m)^(\s*ssaa:r=)(?:[2-9]|1\.\d*[1-9])\S*", "${1}1"))); // ssaa acima de 1 desenha o jogo maior que a tela
             l.AddRange(Source1(an, s => Source1Leve(s, fraco)));
@@ -292,6 +293,17 @@ namespace REIOtimizador
         {
             return new Jogo { Nome = "Rust", Processos = new[] { "RustClient", "Rust" }, Trocar = trocar, Arquivos = () => Jogos.Pastas(an).Where(p => Path.GetFileName(p.TrimEnd('\\', '/')).Equals("Rust", StringComparison.OrdinalIgnoreCase)).Select(p => Path.Combine(p, @"cfg\client.cfg")) };
         }
+        // Escape from Tarkov: só valores que o menu do jogo oferece. Textura, visibilidade, LOD e DLSS/FSR ficam.
+        internal static string TarkovPerfil(string s, bool fraco)
+        {
+            foreach (var t in new[] { "HighQualityFog", "GrassShadow", "ChromaticAberrations", "Noise", "ZBlur" }) s = Regex.Replace(s, "(\"" + t + "\": )true", "${1}false");
+            s = Regex.Replace(s, "(\"ShadowsQuality\": )(\\d)", m => m.Groups[1].Value + Math.Min(int.Parse(m.Groups[2].Value), fraco ? 0 : 1));
+            s = Regex.Replace(s, "(\"ShadowDistance\": )(\\d+)\\.0", m => m.Groups[1].Value + Math.Min(int.Parse(m.Groups[2].Value), fraco ? 30 : 60) + ".0");
+            s = Regex.Replace(s, "(\"SSR\": \")(?:" + (fraco ? "Low|Medium|High|Ultra" : "High|Ultra") + ")\"", "${1}" + (fraco ? "Off" : "Medium") + "\"");
+            return Regex.Replace(s, "(\"CloudsQuality\": \")(?:Medium|High)\"", "${1}Low\"");
+        }
+        static Jogo Tarkov(Func<string, string> trocar)
+        { return new Jogo { Nome = "Escape from Tarkov", Processos = new[] { "EscapeFromTarkov", "EscapeFromTarkov_BE" }, Trocar = trocar, Arquivos = () => new[] { Path.Combine(Roaming, @"Battlestate Games\Escape from Tarkov\Settings\Graphics.ini") } }; }
         static Jogo WarThunder(Analise an, Func<string, string> trocar)
         {
             return new Jogo { Nome = "War Thunder", Processos = new[] { "aces" }, Trocar = trocar,
@@ -524,6 +536,12 @@ namespace REIOtimizador
         // Unreal: FrameRateLimit 0 = sem limite (vale para qualquer jogo que use o arquivo padrão da engine).
         static string SemTetoUnreal(string s)
         {
+            // PUBG: quem manda é o tipo do limite; em Unlimited o próprio jogo grava 1000
+            if (s.IndexOf("InGameFrameRateLimitType=", StringComparison.Ordinal) >= 0)
+            {
+                if (!Regex.IsMatch(s, @"(?m)^InGameFrameRateLimitType=Unlimited")) s = Ini(Ini(s, "InGameFrameRateLimitType", "Unlimited"), "FrameRateLimit", "1000.000000");
+                return Ini(Ini(s, "bUseInGameSmoothedFrameRate", "False"), "bUseVSync", "False");
+            }
             s = Regex.Replace(s, @"(?im)^(FrameRateLimit)=(\d+(?:\.\d+)?)[ \t]*(?=\r?$)", m => double.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture) > 0 ? m.Groups[1].Value + "=0.000000" : m.Value);
             return Ini(Ini(s, "bUseVSync", "False"), "bFrameRateUncapped", "True");
         }
@@ -568,6 +586,7 @@ namespace REIOtimizador
             l.AddRange(Gta(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = s => Xml(s, "VSync", "0") }));
             l.Add(Cyberpunk(s => SimNaoCp(Regex.Replace(s, "(\"name\": \"VSync\",\\s*\"type\": \"string_list\",\\s*\"is_dynamic\": true,\\s*\"value\": )\"[^\"]*\"(,\\s*\"index\": )[1-9]\\d*", "${1}\"UI-Settings-Video-QualitySetting-Off\"${2}0"), "MaximumFPS_OnOff")));
             l.Add(Rust(an, s => Regex.Replace(s, "(?m)^((?:graphics\\.vsync|fps\\.limit) \")[1-9]\\d*(?=\")", "${1}0")));
+            l.Add(Tarkov(s => Regex.Replace(Regex.Replace(s, "(\"VSync\": )true", "${1}false"), "(\"DisableGameFramerateLimit\": )false", "${1}true"))); // de fábrica: 120 na partida
             // MTA vem com V-Sync ligado e limite 100. Acima disso a física do San Andreas quebra e o servidor corta de novo: só desfaz limite menor.
             l.Add(Mta(s => TagMta(TagMta(s, "vsync", v => 0), "fps_limit", v => v > 0 && v < 100 ? 100 : v)));
             // SA-MP vem em 50 FPS de fábrica e aceita até 90 (documentação do open.mp)
