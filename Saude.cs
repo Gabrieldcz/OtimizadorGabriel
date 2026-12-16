@@ -103,14 +103,14 @@ namespace REIOtimizador
             if (!aberta) return null;
             if (System.Text.RegularExpressions.Regex.IsMatch(json ?? "", "\"irEnabled\"\\s*:\\s*true"))
                 return "O Replay Instantâneo da NVIDIA está ligado: a placa grava o jogo o tempo todo. Se não usa os clipes, aperte Alt+Z no jogo e desligue o Replay Instantâneo.";
-            return "A sobreposição da NVIDIA (Alt+Z) está ligada. Os filtros de jogo dela já custaram até 15% de FPS em teste do Tom's Hardware (dezembro de 2024), mesmo sem usar nenhum. Se não usa, desligue em NVIDIA App > Configurações > Recursos > Sobreposição.";
+            return null; // os filtros de jogo, que pesavam até sem uso, vêm desligados desde o NVIDIA App 11.0.1: a sobreposição aberta sozinha não é problema
         }
 
         // Placa gigabit presa em 100 Mbps: quase sempre cabo com um par rompido ou mal encaixado (100 Mbps só precisa de dois dos quatro pares).
         public static string DicaCabo(IEnumerable<string> redes)
         {
             foreach (var x in redes ?? new string[0])
-                if (System.Text.RegularExpressions.Regex.IsMatch(x, @"(?i)gigabit|\bGbE\b|2\.5G|\b5G|10G|I21[0-9]|I22[0-9]") && System.Text.RegularExpressions.Regex.IsMatch(x, @"\(100 Mbps\)") && !System.Text.RegularExpressions.Regex.IsMatch(x, @"(?i)Wi-?Fi|Wireless|802\.11"))
+                if (System.Text.RegularExpressions.Regex.IsMatch(x, @"(?i)gigabit|\bGbE\b|\b(2\.5|5|10)\s?G(bE|igabit|BASE)|I21[0-9]|I22[0-9]") && System.Text.RegularExpressions.Regex.IsMatch(x, @"\(100 Mbps\)") && !System.Text.RegularExpressions.Regex.IsMatch(x, @"(?i)Wi-?Fi|Wireless|802\.11|WLAN|Dual Band|GHz|Modem|WWAN|Mobile|Celular|Bluetooth"))
                     return "A placa de rede é gigabit, mas o cabo está ligando a só 100 Mbps, e os downloads de jogo ficam até 10 vezes mais lentos. Encaixe de novo as duas pontas e troque a porta do roteador. Se continuar, é o cabo ou um roteador que só vai a 100.";
             return null;
         }
