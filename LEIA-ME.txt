@@ -4,7 +4,7 @@ Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
 Versão 5.3: cada otimização tem um interruptor (igual ao do Windows 11):
 ligou, aplica na hora; desligou, volta só aquela. 116 otimizações e
-11 limpezas em
+12 limpezas em
 8 categorias no menu da esquerda: Energia & CPU, GPU & Jogos, Rede,
 Periféricos (mouse, teclado, áudio, USB), Interface, Sistema,
 Privacidade e Limpeza.

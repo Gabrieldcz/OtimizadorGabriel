@@ -325,7 +325,7 @@ namespace REIOtimizador
             bCompleta.Click += (s, e) => Completa();
             foreach (var b in new[] { bRecomendado, bJogos, bMaximo, bCompleta }) b.Enabled = false;
 
-            cBios = new Cartao("Dicas de BIOS (o app não mexe na BIOS)") { Visible = false };
+            cBios = new Cartao("Dicas para este PC (o app não muda isso sozinho)") { Visible = false };
             lblBios = Rotulo("", Tema.Corpo, Tema.Destaque, false); lblBios.Location = new Point(Tema.P(16), Tema.P(36));
             cBios.Controls.Add(lblBios);
 
