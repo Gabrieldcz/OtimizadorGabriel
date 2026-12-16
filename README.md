@@ -2,6 +2,10 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
+## Próxima versão
+
+- **Aviso de disco com erro** agora diz qual é o disco e ignora pen drive, HD externo e disco virtual que já foram tirados. Antes eles geravam alarme falso.
+
 ## Versão 5.6
 
 - **Jogos novos com 1 clique**: instalou um jogo depois, ou o app passou a conhecer mais jogos? Uma faixa no topo mostra quais estão sem os ajustes que você já ligou, e o botão aplica só neles. O que você mudou nos outros fica, e "Agora não" dispensa o aviso.

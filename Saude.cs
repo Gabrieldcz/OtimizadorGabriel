@@ -22,6 +22,50 @@ namespace REIOtimizador
             return n;
         }
 
+        // { número do disco (-1 = o evento não diz), id do evento }
+        static List<int[]> ErrosDeDisco(int dias)
+        {
+            var l = new List<int[]>();
+            string xp = "*[System[Provider[@Name='disk'] and (EventID=7 or EventID=11 or EventID=51 or EventID=153) and TimeCreated[timediff(@SystemTime) <= " + (long)dias * 86400000 + "]]]";
+            using (var r = new EventLogReader(new EventLogQuery("System", PathType.LogName, xp)))
+                for (EventRecord e = r.ReadEvent(); e != null && l.Count < 2000; e = r.ReadEvent())
+                    using (e)
+                    {
+                        var m = e.Properties.Select(p => System.Text.RegularExpressions.Regex.Match(Convert.ToString(p.Value), @"(?i)\\Harddisk(\d+)")).FirstOrDefault(x => x.Success);
+                        l.Add(new[] { m == null ? -1 : int.Parse(m.Groups[1].Value), e.Id });
+                    }
+            return l;
+        }
+        // Pen drive, HD externo ou disco virtual tirado sem ejetar também deixa erro no registro: só conta disco interno que está no PC agora.
+        // nome: número do disco -> modelo, ou null se ele não está mais aqui ou não é interno
+        internal static string DicaDisco(List<int[]> erros, Func<int, string> nome)
+        {
+            foreach (var g in erros.Where(e => e[0] >= 0).GroupBy(e => e[0]).Where(g => g.Count() >= 3).OrderByDescending(g => g.Count()))
+            {
+                string n = nome(g.Key); if (string.IsNullOrEmpty(n)) continue;
+                return "O Windows registrou " + g.Count() + " erros de leitura ou escrita no disco " + n + " nos últimos 30 dias" + (g.Any(e => e[1] != 153) ? " (inclusive setor ruim ou falha do controlador)" : "")
+                    + ": o PC congela enquanto tenta de novo. Guarde uma cópia do que é importante e, com o PC desligado, " + (n.IndexOf("NVMe", StringComparison.OrdinalIgnoreCase) >= 0 ? "confira se ele está bem encaixado no slot." : "encaixe de novo o cabo dele nas duas pontas (cabo frouxo é a causa mais comum).");
+            }
+            return null;
+        }
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+        static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(string nome, uint acesso, uint partilha, IntPtr seg, uint modo, uint flags, IntPtr molde);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle h, uint codigo, byte[] entra, int nEntra, byte[] sai, int nSai, out int veio, IntPtr ov);
+        internal static string NomeInterno(int n)
+        {
+            using (var h = CreateFile(@"\\.\PhysicalDrive" + n, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero)) // acesso 0: só pergunta o que é, não lê o disco
+            {
+                var b = new byte[1024]; int veio;
+                if (h.IsInvalid || !DeviceIoControl(h, 0x2D1400, new byte[12], 12, b, b.Length, out veio, IntPtr.Zero) || veio < 32) return null;
+                int bus = BitConverter.ToInt32(b, 28), p = BitConverter.ToInt32(b, 16);
+                if (b[10] != 0 || bus == 7 || bus == 4 || bus == 9 || bus == 12 || bus == 13 || bus == 14 || bus == 15) return null; // removível, USB, FireWire, iSCSI, cartão, virtual
+                int f = p; while (p > 0 && f < b.Length && b[f] != 0) f++;
+                string t = p > 0 && p < b.Length ? System.Text.Encoding.ASCII.GetString(b, p, f - p).Trim() : "";
+                return (t == "" ? "número " + n : t) + (bus == 17 ? " (NVMe)" : "");
+            }
+        }
+
         public static List<string> Exame(Analise an)
         {
             var r = new List<string>();
@@ -35,8 +79,8 @@ namespace REIOtimizador
             });
             ver("disco", () =>
             {
-                int ruins = Eventos("disk", 30, 7, 11, 51), lentos = Eventos("disk", 30, 153);
-                if (ruins + lentos >= 3) r.Add("O Windows registrou " + (ruins + lentos) + " erros de leitura ou escrita em disco nos últimos 30 dias" + (ruins > 0 ? " (inclusive setor ruim ou falha do controlador)" : "") + ": o PC congela enquanto tenta de novo. Guarde uma cópia do que é importante e, com o PC desligado, encaixe de novo o cabo do disco nas duas pontas (cabo frouxo é a causa mais comum). Se foi um pen drive ou HD externo tirado sem ejetar, pode ignorar.");
+                string d = DicaDisco(ErrosDeDisco(30), NomeInterno);
+                if (d != null) r.Add(d);
             });
             ver("memória e processador", () =>
             {
