@@ -17,6 +17,22 @@ namespace REIOtimizador
         }
         static string Ver(string v) { return v == null ? "(não existe)" : v.Length > 60 ? v.Substring(0, 60) + "…" : v; }
 
+        // o que não é registro, mas tem um estado que dá para fotografar: antes, ligado e depois de desfazer
+        static string Foto(string id)
+        {
+            switch (id)
+            {
+                case "energia": return Core.Run("powercfg.exe", "/list", 10000);
+                case "timerestavel": return Core.Run("bcdedit.exe", "/enum {current}", 15000);
+                case "defender": return Core.PS("Get-MpPreference | Select-Object EnableLowCpuPriority, ScanAvgCPULoadFactor, ScanOnlyIfIdleEnabled | ConvertTo-Json -Compress", 30000);
+                case "horadojogo": string l = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Hora do jogo.lnk"); return "atalho: " + File.Exists(l);
+                case "fpslivre": case "cs2leve": case "cs2res": case "configjogos":
+                    return string.Join("\n", Core.Backup.Where(m => m.Tipo == "arquivo").Select(m => m.Alvo).Concat(alvos).Distinct().OrderBy(x => x).Select(f => f + " " + (File.Exists(f) ? Convert.ToBase64String(System.Security.Cryptography.MD5.Create().ComputeHash(File.ReadAllBytes(f))) : "-")));
+            }
+            return null;
+        }
+        static List<string> alvos = new List<string>();
+
         public static int Rodar(string saida)
         {
             var rel = new StringBuilder(); int certos = 0, errados = 0, fora = 0;
@@ -31,6 +47,16 @@ namespace REIOtimizador
                 {
                     Core.Simular = true; Core.Backup.Clear(); it.Aplicar();
                     var plano = Core.Backup.ToList(); Core.Backup.Clear(); Core.Simular = false;
+                    alvos = plano.Where(m => m.Tipo == "arquivo").Select(m => m.Alvo).ToList();
+                    string foto = plano.Count == 0 ? null : Foto(it.Id);
+                    if (foto != null)
+                    {
+                        it.Aplicar(); string ligado = Foto(it.Id); int f2 = Reverter.Item(it.Id); string depois = Foto(it.Id);
+                        string erro = (ligado == foto ? " | ligar não mudou nada" : "") + (depois != foto ? " | NÃO VOLTOU ao que era" : "") + (f2 > 0 ? " | " + f2 + " não desfez" : "");
+                        if (erro == "") certos++; else errados++;
+                        rel.AppendLine((erro == "" ? "OK     " : "FALHOU ") + it.Id.PadRight(18) + " estado do Windows mudou e voltou igual" + erro);
+                        continue;
+                    }
                     if (plano.Count == 0 || plano.Any(m => m.Tipo != "reg")) { fora++; rel.AppendLine("--     " + it.Id.PadRight(18) + " " + (plano.Count == 0 ? "nada a mudar neste PC" : "de fora: mexe em " + string.Join(", ", plano.Select(m => m.Tipo).Distinct()))); continue; }
                     var antes = plano.Select(Ler).ToList(); var erros = new List<string>();
                     it.Aplicar();
