@@ -112,7 +112,7 @@ namespace REIOtimizador
             return Kv(Kv(Kv(s, "setting.defaultres", "1280"), "setting.defaultresheight", "960"), "setting.aspectratiomode", "0"); // 0 = 4:3
         }
         static List<Jogo> Cs2Res(Analise an) { return Cs2(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = Res960 }).ToList(); }
-        // Medido em 16/12/2026, placa presa em 600 MHz, 1080p leve, 3 rodadas: Reflex ligado 257 FPS (1% low 114), desligado 299 (131); repetido: 262 (116) contra 296 (135). Em troca, mais atraso.
+        // Medido em 16/12/2026, placa presa em 600 MHz, 1080p leve, 3 rodadas: Reflex ligado 257 FPS (1% low 114), desligado 299 (131); repetido: 262 (116) contra 296 (135); 3a vez: 283 (117) contra 292 (139). Em troca, mais atraso.
         static List<Jogo> Cs2Reflex(Analise an) { return Cs2(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = s => Kv(s, "setting.r_low_latency", "0") }).ToList(); }
         public static void Cs2SemReflex(string id, Analise an) { Aplicar(id, an, Cs2Reflex(an)); }
         public static void Cs2Resolucao(string id, Analise an) { Aplicar(id, an, Cs2Res(an)); }

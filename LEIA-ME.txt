@@ -2,8 +2,8 @@
 Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
 Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
-Versão 5.1: cada otimização tem um interruptor (igual ao do Windows 11):
-ligou, aplica na hora; desligou, volta só aquela. 99 otimizações e
+Versão 5.2: cada otimização tem um interruptor (igual ao do Windows 11):
+ligou, aplica na hora; desligou, volta só aquela. 109 otimizações e
 8 limpezas em
 8 categorias no menu da esquerda: Energia & CPU, GPU & Jogos, Rede,
 Periféricos (mouse, teclado, áudio, USB), Interface, Sistema,
@@ -24,8 +24,9 @@ Novidades da 5.2 (uma noite de testes, do PC fraco ao forte):
 - Novo: "CS2: imagem leve". Com a placa presa em 600 MHz para imitar
   uma fraca: cerca de +40% de FPS e +30% de 1% low contra o médio.
 - Novos, opcionais: "CS2: resolução 1280x960" (+28% de FPS contra
-  1080p, menos nítido) e "CS2: FPS acima da latência" (+13 a 17% sem o
-  Reflex; o mouse fica com um pouco mais de atraso).
+  1080p, menos nítido) e "CS2: FPS acima da latência" (sem o Reflex:
+  +11 a 18% de 1% low e até +17% de FPS; o mouse fica com um pouco
+  mais de atraso).
 - Desfazer uma config de jogo mexe só no que o app mudou: teclas e
   sensibilidade que você trocou depois ficam.
 - Avisa se o monitor está ligado na placa-mãe ou se a placa de vídeo

@@ -11,12 +11,14 @@ Rodada de uma noite pensada em todo tipo de PC, com atenção ao fraco (4 núcle
 - **Afterburner sem winget**: se o winget faltar, baixa do endereço oficial e só roda se o SHA-256 bater.
 - **Perfil NVIDIA relido do driver**: cada opção vale por si. Os drivers da série 621 não têm mais o Low Latency Ultra, e o app avisa.
 - **CS2: imagem leve** (novo): cerca de +40% de FPS e +30% de 1% low contra o médio, com a placa presa em 600 MHz para imitar uma fraca.
-- **CS2: resolução 1280x960** e **CS2: FPS acima da latência** (novos, opcionais, fora dos botões de 1 clique): +28% de FPS contra 1080p e +13 a 17% sem o Reflex. A primeira perde nitidez, a segunda aumenta um pouco o atraso do mouse.
+- **CS2: resolução 1280x960** e **CS2: FPS acima da latência** (novos, opcionais, fora dos botões de 1 clique): +28% de FPS contra 1080p e, sem o Reflex, +11 a 18% de 1% low e até +17% de FPS (três sessões). A primeira perde nitidez, a segunda aumenta um pouco o atraso do mouse.
 - **Atalho "Hora do jogo"** (novo): fecha navegador, nuvem e torrent antes de jogar e reabre tudo depois. Com 4 núcleos, programas pesados abertos custaram 22% do FPS no CS2.
 - **Navegador leve e Steam leve** (novos): abas paradas dormem; a Steam devolve uns 50 MB da placa de vídeo e 40 MB de RAM.
 - **Launchers só quando você abrir** (novo): Steam, Epic, EA, Ubisoft, Battle.net, Riot, Spotify e Teams saem da inicialização do Windows.
 - **Soltar o freio do PC** (novo): desfaz ajustes ruins de outros otimizadores. Com menos de 16 GB o SysMain fica ligado, porque é ele que liga a compressão de memória.
 - **Exame de saúde**: avisa processador freado por calor, disco com erro, memória instável, disco do Windows cheio, jogo no HD com SSD sobrando e limite de FPS esquecido no driver NVIDIA ou no Radeon Software, e Steam gravando os jogos em segundo plano.
+- **Erros de montagem**: avisa se o cabo do monitor está na placa-mãe ou se a placa de vídeo está num slot de poucas pistas.
+- **Desfazer mais cuidadoso nos jogos**: volta só as linhas que o app mudou; teclas e sensibilidade trocadas depois ficam. Dá para desligar uma otimização sem perder as outras do mesmo jogo.
 - **RX 400/500, Vega e Radeon VII**: o app acha e instala o driver do ramo próprio da AMD.
 - **`--auditar=arquivo.txt`**: liga cada item de registro no Windows de verdade, relê, desfaz e confere se voltou igual. Achou dois itens que o Windows recusava em silêncio; agora o app avisa.
 
