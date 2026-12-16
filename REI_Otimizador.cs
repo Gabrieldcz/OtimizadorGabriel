@@ -1464,6 +1464,8 @@ $r -join ','", 30000).Trim();
                     else if (string.IsNullOrEmpty(m.Antes) && !m.Existia) { if (File.Exists(m.Alvo)) File.Delete(m.Alvo); } // não havia original: remove o que criamos
                     else Core.Log("   aviso: a cópia do original de " + m.Alvo + " não existe mais; o arquivo ficou como está.");
                     return true; // erro de arquivo vira exceção
+                case "compactado":
+                    return Compactar.Desfazer(m);
                 case "radeon":
                     return Radeon.Desfazer(m);
                 case "citizen":

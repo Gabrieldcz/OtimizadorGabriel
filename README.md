@@ -8,6 +8,7 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 - **FiveM: citizen leve** (novo, opcional, para PC fraco): gerada na hora a partir dos arquivos originais, conferidos por SHA-256, só diminuindo números. Menos grama e entulho, sombra mais curta, sem raios de luz. A citizen de antes volta ao desligar. Servidor com modo puro ignora a pasta. Ainda não medida dentro do FiveM.
 - **Minecraft turbinado** (novo): um perfil a mais no launcher oficial com Fabric, Sodium e outros mods de desempenho, conferidos por SHA-512. Minecraft 1.21.11, mesma cena, 4 núcleos: +77% de FPS e +81% de 1% low com o processador no limite (2 rodadas); +33% e +30% com a placa presa em 600 MHz (3 rodadas).
 - **Radeon: perfil de FPS** (novo): pela API oficial da AMD (ADLX), desliga Chill, limite de FPS, V-Sync e suavização forçados e, em PC fraco, limita a tesselação a 8x. Cada opção é relida do driver e volta ao desligar. Testado com um driver simulado; ainda não numa Radeon de verdade.
+- **Jogos menores no disco** (novo, opcional): para HD ou SSD quase cheio. Compactação transparente do Windows só nos arquivos que encolhem: 16,0 → 12,6 GB no Sons Of The Forest, 2,2 GB a menos no PEAK. Conteúdo conferido por SHA-256 e desfazer exato. Ainda não testado num HD de verdade.
 - **Jogos Unreal mais leves** (novo, opcional): em qualquer jogo feito na Unreal, baixa sombras, iluminação global, reflexos, efeitos e folhagem. Só reduz, e volta ao desligar. Ganho de FPS ainda não medido.
 - **Aplicar de novo** guarda o que você mudou no jogo desde a última vez, e desligar devolve isso.
 - **FPS destravado** também em Rainbow Six Siege, Dota 2, Euro/American Truck, FiveM e BlueStacks. No Valorant e no Overwatch o app só lê a config e avisa onde tirar o limite no menu do jogo.
@@ -204,6 +205,7 @@ Fonte em C# 5 / .NET Framework 4.8 (já vem no Windows 10/11):
 | `Sensores.cs` | uso de CPU, RAM e GPU ao vivo |
 | `OcSeguro.cs` | confere, testa e vigia o overclock da placa |
 | `PcFraco.cs` | ajustes para PC fraco, "Hora do jogo" e jogos no HD |
+| `Compactar.cs` | compactação transparente dos jogos, arquivo por arquivo, com lista para desfazer |
 | `Radeon.cs` | opções do Radeon Software pela API da AMD (cabeçalhos em `tools/adlx`, licença MIT) |
 | `FiveM.cs` | citizen leve do FiveM e cache de servidores |
 | `Minecraft.cs` | perfil turbinado no launcher do Minecraft |

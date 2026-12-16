@@ -288,6 +288,8 @@ namespace REIOtimizador
                 !Extras.PaginacaoDesligada() ? "a memória virtual já está ligada neste PC" : null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management", "PagingFiles", "MultiString", @"?:\pagefile.sys", true), null, SIS);
             object trim = Ler(Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Control\FileSystem", "DisableDeleteNotification");
+            Add("compactarjogos", "Jogos menores no disco", "Para jogo em HD ou em SSD quase cheio. Usa a compactação transparente do Windows só nos arquivos que encolhem: sobra espaço e o disco lê menos para carregar. Num jogo de 16 GB liberou 3,4 GB; tem jogo que já vem compactado e não ganha nada. Pode levar vários minutos por jogo em HD.", "Claude", false,
+                Compactar.Motivo(an), id => Compactar.Aplicar(id, an), false);
             Add("trim", "SSD com TRIM ligado", "Liga o TRIM quando ele foi desligado: sem ele o SSD fica mais lento com o tempo e se desgasta mais.", "Claude", false,
                 !an.DiscoSsd ? "sem SSD neste PC" : !(trim is int && (int)trim != 0) ? "o TRIM já está ligado" : null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\FileSystem", "DisableDeleteNotification", "DWord", "0", false), null, SIS);
@@ -478,7 +480,7 @@ namespace REIOtimizador
         // Máximo e Só jogos: estes dependem do PC (disco, PC fraco) e só entram onde já vêm marcados
         static readonly HashSet<string> DEPENDE = new HashSet<string> { "fastboot", "hibernacao", "cs2leve", "unrealleve" };
         public static bool UmClique(Item i) { return !i.Acao && i.Id != "jogo" && !Arriscado(i.Id) && (i.Marcado != false || !DEPENDE.Contains(i.Id)); }
-        static readonly HashSet<string> ARRISCADOS = new HashSet<string> { "nvidiamax", "gsync", "nvidiadlss", "fullscreen", "memoria", "freiofundo", "cs2res", "cs2reflex", "fivemleve" };
+        static readonly HashSet<string> ARRISCADOS = new HashSet<string> { "nvidiamax", "gsync", "nvidiadlss", "fullscreen", "memoria", "freiofundo", "cs2res", "cs2reflex", "fivemleve", "compactarjogos" };
         // valem para cada jogo instalado: aplicar de novo pega jogo instalado depois e jogo que o app passou a conhecer
         static readonly HashSet<string> POR_JOGO = new HashSet<string> { "configjogos", "fpslivre", "gtafivem", "unrealleve", "jogosconhecidos", "jogosgpu", "throttlingjogos" };
         public static bool PorJogo(string id) { return POR_JOGO.Contains(id); }
