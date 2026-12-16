@@ -470,7 +470,8 @@ namespace REIOtimizador
             if (atual == "apps") { RemoverSugeridos(); return; }
             if (!Catalogo.Ordem.Contains(atual)) return;
             var daPagina = itens.Where(i => i.Categoria == atual && i.Motivo == null && i.Id != "jogo").ToList();
-            if (ativar) { AtivarVarios(daPagina, atual); return; }
+            // limpeza marcada como demorada (componentes do Windows, desfragmentar) só roda pelo próprio cartão
+            if (ativar) { AtivarVarios(daPagina.Where(i => !i.Acao || i.Marcado != false).ToList(), atual); return; }
             var ativos = daPagina.Where(i => est.Ativos.Contains(i.Id)).ToList();
             var jogo = itens.FirstOrDefault(i => i.Id == "jogo" && i.Categoria == atual && est.Ativos.Contains(i.Id));
             if (jogo != null) ativos.Add(jogo);
