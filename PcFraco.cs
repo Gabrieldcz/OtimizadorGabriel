@@ -31,7 +31,7 @@ namespace REIOtimizador
             "qbittorrent.exe", "utorrent.exe", "phoneexperiencehost.exe", "widgets.exe", "widgetservice.exe" };
         // Onde o fundo fica enquanto o jogo roda: o último núcleo (até 4 núcleos) ou os dois últimos. Em Intel híbrido são os econômicos;
         // em Ryzen X3D de dois blocos, o bloco sem o cache. Mais de 64 threads: só prioridade.
-        // Medido em 16/12/2026 num jogo simulado com 4 núcleos e fundo pesado: só prioridade +8% de FPS; confinado no último núcleo, +36%.
+        // Medido em 16/12/2026 com 4 núcleos e fundo pesado: num jogo simulado, confinar no último núcleo deu +36% de FPS; no CS2 não mudou nada (-0,8% e +3,4%, ruído). Por isso é opcional.
         public static long NucleosDoFundo(int threads, int nucleos)
         {
             if (threads < 2 || threads > 62 || nucleos < 1) return 0;
@@ -44,6 +44,19 @@ namespace REIOtimizador
             long nucleos = NucleosDoFundo(Otim.An.Threads, Otim.An.Nucleos);
             Otim.Regra(id, "@fundo;freio=" + string.Join(",", FUNDO) + jogo + ";classe=belownormal;eco=1" + (nucleos != 0 ? string.Format(";nucleos=0x{0:X}", nucleos) : ""));
             Core.Log("   com um jogo na frente, " + FUNDO.Length + " programas de fundo conhecidos cedem CPU, disco e memória; saiu do jogo, tudo volta");
+        }
+
+        // Medido no CS2 em 16/12/2026 com 4 núcleos: fundo pesado aberto custa 22% do FPS, e frear ou confinar o fundo não recupera isso; fechar recupera.
+        public static void HoraDoJogo(string id)
+        {
+            string lnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Hora do jogo.lnk"), exe = Core.Tool("REI_HoraDoJogo.exe");
+            Core.Registrar(new Mudanca { Item = id, Tipo = "arquivo", Alvo = lnk, Nome = "atalho Hora do jogo", Antes = null, Existia = false });
+            if (Core.Simular) { Core.Log("   [simulação] criaria o atalho " + lnk); return; }
+            Func<string, string> q = s => "'" + s.Replace("'", "''") + "'";
+            Core.PS("$s = (New-Object -ComObject WScript.Shell).CreateShortcut(" + q(lnk) + "); $s.TargetPath = " + q(exe) + "; $s.WorkingDirectory = " + q(Path.GetDirectoryName(exe))
+                + "; $s.IconLocation = " + q(Path.Combine(Core.Base, "OtimizadorGabriel.exe") + ",0") + "; $s.Description = 'Fecha o que pesa no jogo e reabre depois'; $s.Save()", 20000);
+            if (!File.Exists(lnk)) throw new Exception("o Windows não deixou criar o atalho na Área de Trabalho");
+            Core.Log("   atalho 'Hora do jogo' criado na Área de Trabalho");
         }
 
         // Economia de memória oficial dos navegadores: com até 8 GB no nível máximo, acima disso no equilibrado.

@@ -12,6 +12,7 @@ g++ %F% -D_WIN32_WINNT=0x0A00 REI_GameTuner.cpp -o REI_GameTuner.exe -mwindows -
 g++ %F% REI_NvDrs.cpp     -o REI_NvDrs.exe     %L% || goto erro
 g++ %F% REI_Timer05.cpp   -o REI_Timer05.exe   -mwindows -lwinmm %L% || goto erro
 g++ %F% -D_WIN32_WINNT=0x0A00 REI_OcTeste.cpp -o REI_OcTeste.exe -ld3d11 -ldxgi -ld3dcompiler || goto erro
+g++ %F% -municode -mwindows -D_WIN32_WINNT=0x0A00 REI_HoraDoJogo.cpp -o REI_HoraDoJogo.exe -lrstrtmgr -lshell32 -luser32 || goto erro
 echo Ferramentas compiladas.
 exit /b 0
 :erro

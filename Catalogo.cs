@@ -175,7 +175,8 @@ namespace REIOtimizador
             }, null, PER);
             Add("autoplay", "Sem janela ao ligar pen drive", "Ligar pen drive, celular ou cartão não abre mais a janela de Reprodução Automática por cima do jogo (e um pen drive não roda nada sozinho).", "Claude", false, null,
                 id => Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\AutoplayHandlers", "DisableAutoplay", "DWord", "1", false), null, PER);
-            Add("freiofundo", "Jogo na frente, resto devagar", "Enquanto o jogo está na tela, navegador, launchers e programas de nuvem cedem a vez no processador, no disco e na memória. Saiu do jogo, tudo volta ao normal. Não fecha nada e não toca no jogo, no Discord nem no OBS.", "Claude", false, null, PcFraco.FreioFundo, false, PER);
+            Add("freiofundo", "Jogo na frente, resto devagar", "Enquanto o jogo está na tela, navegador, launchers e programas de nuvem cedem a vez no processador, no disco e na memória. Saiu do jogo, tudo volta ao normal. Não fecha nada e não toca no jogo, no Discord nem no OBS. O ganho depende do jogo: no CS2 não mudou o FPS.", "Claude", false, null, PcFraco.FreioFundo, false, PER);
+            Add("horadojogo", "Atalho 'Hora do jogo'", "Um atalho na Área de Trabalho: clique antes de jogar e navegador, nuvem e torrent se fecham com educação; quando terminar, ele reabre tudo com as abas (janela anônima não volta e download no meio para). Num teste de CS2 com 4 núcleos, programas pesados abertos custaram 22% do FPS.", "Claude", false, null, PcFraco.HoraDoJogo, null, PER);
             Add("discord", "Discord leve", "Sem aceleração de hardware, prioridade baixa e longe do núcleo da GPU.", "Gemini+Claude", false, an.Discord ? null : "Discord não está instalado", Otim.Discord, null, PER);
 
             // ---- Interface ----
