@@ -2,7 +2,7 @@
 Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
 Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
-Versão 5.7.1: cada otimização tem um interruptor (igual ao do Windows 11):
+Versão 5.8: cada otimização tem um interruptor (igual ao do Windows 11):
 ligou, aplica na hora; desligou, volta só aquela. 117 otimizações e
 12 limpezas em 8 categorias no menu da esquerda: Energia & CPU,
 GPU & Jogos, Rede, Periféricos (mouse, teclado, áudio, USB), Interface, Sistema,
@@ -18,6 +18,15 @@ Novidades da 5.8:
 - O que foi removido não volta numa conta nova: a cópia guardada pelo
   Windows sai junto. Mudou de ideia? Botão Reinstalar: apps voltam pela
   Microsoft Store e componentes pelo Windows Update (pode levar minutos).
+- Todas as opções foram cruzadas duas a duas, em PC forte, PC fraco e
+  notebook, para achar conflito e opção que não ajuda. Corrigido:
+  - "Serviços Xbox desligados" saiu do botão Máximo: não dá FPS e impedia
+    de entrar no Game Pass e no Forza.
+  - "Timer estável" saiu do Recomendado e do Máximo: não tem ganho medido.
+  - A config do CS2 agora soma ao seu autoexec em vez de trocar o arquivo.
+  - "Otimizar um jogo específico" não mexe mais no processo de jogos
+    conhecidos com anti-cheat: usa só a prioridade do Windows e a rede.
+  Se você ligou uma dessas antes, ela continua ligada: desligue no cartão.
 
 Novidades da 5.7.1:
 - Desfazer mais firme quando o jogo muda o próprio arquivo depois: ajuste novo

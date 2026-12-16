@@ -8,6 +8,9 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 - **O que foi removido não fica mais guardado**: a cópia que o Windows mantém para contas novas e atualizações grandes sai junto.
 - **Botão Reinstalar**: apps voltam pela Microsoft Store e componentes pelo Windows Update. Programas comuns abrem o próprio desinstalador.
 - **Obter Ajuda** saiu dos sugeridos: os solucionadores de problemas do Windows 11 abrem por ele.
+- **Opções cruzadas entre si**: todas foram comparadas duas a duas, em PC forte, PC fraco e notebook. "Serviços Xbox desligados" saiu do botão Máximo (não dá FPS e impedia de entrar no Game Pass e no Forza) e "Timer estável" saiu do Recomendado e do Máximo (sem ganho medido). Quem já tinha ligado continua com elas até desligar no cartão.
+- **Config do CS2** soma ao seu autoexec em vez de trocar o arquivo, e desligar tira só a parte do app.
+- **Otimizar um jogo específico** não mexe mais no processo de jogos conhecidos com anti-cheat: usa só a prioridade do Windows e a rede.
 
 ## Versão 5.7.1
 
