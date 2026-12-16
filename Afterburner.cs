@@ -390,6 +390,12 @@ namespace REIOtimizador
             return null;
         }
 
+        static bool AmdDeFabrica(Analise an)
+        {
+            var f = PerfisDaPlaca(PrefixoGpu(an.GpuPnp));
+            return f.Count > 0 && f.All(x => new[] { "CoreClk", "MemClk" }.All(c => { string s = LerIni(x, "Startup", c); return string.IsNullOrEmpty(s) || s == LerIni(x, "Defaults", c); }));
+        }
+
         // aplica X% sobre o clock de fábrica que o próprio perfil traz; se o formato não for o esperado, não mexe
         static bool SobeAmd(string id, string perfil, string chave, int pct)
         {
@@ -431,9 +437,13 @@ namespace REIOtimizador
             var p = Perfil(an);
             if (p == null) throw new Exception("sem perfil de overclock para " + an.GpuNome);
             Instalar(id);
-            // velocidade da memória de fábrica, para comparar depois (só quando a placa ainda está de fábrica)
-            int n0, m0; double banda = 0;
-            if (!Core.Simular && Core.TemTool("REI_OcTeste.exe") && OcSeguro.Ler(out n0, out m0) && Math.Abs(m0) < 30) banda = OcSeguro.Testar(8).Banda;
+            // velocidade de fábrica, para comparar depois (só quando a placa ainda está de fábrica)
+            int n0, m0; OcSeguro.Teste fabrica = null;
+            if (!Core.Simular && Core.TemTool("REI_OcTeste.exe") && (p.Porcento ? AmdDeFabrica(an) : OcSeguro.Ler(out n0, out m0) && Math.Abs(m0) < 30 && Math.Abs(n0) < 45))
+            {
+                Core.Log("   medindo a placa como veio de fábrica (8 s)…");
+                fabrica = OcSeguro.Testar(8); if (fabrica.Codigo != 0) fabrica = null;
+            }
             Fechar();
             var perfis = PerfisDaPlaca(PrefixoGpu(an.GpuPnp));
             if (perfis.Count == 0 && !Core.Simular) throw new Exception("o Afterburner não criou o perfil da placa; abra ele uma vez e tente de novo");
@@ -450,7 +460,7 @@ namespace REIOtimizador
                     SobeAmd(id, f, "MemClk", p.Memoria);
                 }
                 if (Core.Simular && perfis.Count == 0) Core.Log("   [simulação] gravaria núcleo/memória no perfil da placa");
-                Garantir(0, 0, true, banda);
+                Garantir(0, 0, true, fabrica);
                 return;
             }
             Core.Log("   perfil " + p.Serie + ": núcleo +" + p.Nucleo + " MHz, memória +" + p.Memoria + " MHz (aplicado agora e a cada vez que o Windows iniciar)");
@@ -464,7 +474,7 @@ namespace REIOtimizador
                 Ini(id, f, "Startup", "MemClkBoost", mem);
                 if (!jaTem) Ini(id, f, "Startup", "VFCurve", "");
             }
-            Garantir(p.Nucleo, p.Memoria, false, banda);
+            Garantir(p.Nucleo, p.Memoria, false, fabrica);
         }
 
         // valores do overclock que estão gravados no perfil (NVIDIA, em MHz)
@@ -495,8 +505,9 @@ namespace REIOtimizador
         }
 
         // abre o Afterburner, confere na placa se o valor entrou e testa; se a placa errar, desce de degrau até ficar firme
-        static void Garantir(int nucleo, int memoria, bool amd, double bandaFabrica)
+        static void Garantir(int nucleo, int memoria, bool amd, OcSeguro.Teste fabrica)
         {
+            double bandaFabrica = fabrica == null ? 0 : fabrica.Banda; bool reaberto = false;
             if (Core.Simular) { Core.Log("   [simulação] conferiria o overclock na placa e testaria a estabilidade"); return; }
             for (int degrau = 100; ; )
             {
@@ -515,6 +526,14 @@ namespace REIOtimizador
                 Core.Log("   testando a estabilidade da placa (30 s; a tela pode dar umas engasgadas)…");
                 var t = OcSeguro.Testar(30);
                 // GDDR6X e GDDR7 corrigem erro sozinhas: passou do ponto, não aparece erro, só fica mais lenta que de fábrica
+                // Radeon: não há leitura do valor, então a prova é a velocidade; se não subiu nada, abre o Afterburner mais uma vez
+                if (amd && t.Codigo == 0 && fabrica != null)
+                {
+                    bool subiu = OcSeguro.Subiu(fabrica, t);
+                    if (!subiu && !reaberto) { reaberto = true; Core.Log("   a placa não ficou mais rápida; abrindo o Afterburner de novo"); Fechar(); continue; }
+                    Core.Log(subiu ? string.Format(CultureInfo.GetCultureInfo("pt-BR"), "   conferido pela velocidade: cálculo {0:+0.0;-0.0}%, memória {1:+0.0;-0.0}%", (t.Calculo / fabrica.Calculo - 1) * 100, (t.Banda / fabrica.Banda - 1) * 100)
+                        : "   ATENÇÃO: o overclock ficou gravado, mas a placa não ficou mais rápida no teste; pode ser o limite de energia ou o driver segurando");
+                }
                 bool lenta = t.Codigo == 0 && bandaFabrica > 0 && t.Banda > 0 && t.Banda < bandaFabrica * 0.97;
                 if (t.Codigo == 0 && !lenta) { Core.Log("   placa firme: nenhum erro" + (bandaFabrica > 0 && t.Banda > 0 ? string.Format(CultureInfo.GetCultureInfo("pt-BR"), ", memória {0:0} -> {1:0} GB/s", bandaFabrica, t.Banda) : "")); OcSeguro.Anotar(degrau); return; }
                 if (t.Codigo != 1 && t.Codigo != 2 && !lenta) { Core.Log("   não deu para testar nesta placa; o Guardião vigia as quedas do driver"); OcSeguro.Anotar(degrau); return; }

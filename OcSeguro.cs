@@ -87,12 +87,18 @@ namespace REIOtimizador
         }
 
         // ---------------------------------------------------------------- teste de estabilidade
-        public class Teste { public int Codigo; public double Banda; public string Texto; }
+        public class Teste { public int Codigo; public double Banda, Calculo; public string Texto; }
+        // a placa ficou mais rápida que de fábrica? serve para qualquer marca (duas medições seguidas variam 0,7% no máximo)
+        public static bool Subiu(Teste antes, Teste depois)
+        {
+            return antes != null && depois != null && ((antes.Calculo > 0 && depois.Calculo > antes.Calculo * 1.012) || (antes.Banda > 0 && depois.Banda > antes.Banda * 1.012));
+        }
         public static Teste Testar(int segundos)
         {
             string o = Core.Run(Core.Tool("REI_OcTeste.exe"), segundos.ToString(), (segundos + 60) * 1000) ?? "";
             var t = new Teste { Codigo = Core.Codigo, Texto = o.Trim() };
             var m = Regex.Match(o, @"banda=([\d.]+)"); if (m.Success) double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out t.Banda);
+            m = Regex.Match(o, @"gcalc=([\d.]+)"); if (m.Success) double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out t.Calculo);
             if (!o.Contains("ok=")) t.Codigo = 3;
             return t;
         }

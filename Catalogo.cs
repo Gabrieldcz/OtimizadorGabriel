@@ -83,7 +83,7 @@ namespace REIOtimizador
             Add("amddriver", "AMD: driver mais novo", "Confere no site da AMD e, se tiver Adrenalin mais novo, baixa (uns " + (AmdExtra.RamoPolaris(an) ? "650 MB; a RX 400/500 e a Vega têm um pacote só delas" : "1,8 GB") + "), confere a assinatura e se o pacote é desta placa, e instala sozinho sem a telemetria. As configurações ficam.", "Claude", true,
                 !an.Amd ? "só para placas AMD" : an.Notebook ? "em notebook a AMD recomenda o driver do fabricante do notebook" : AmdExtra.SemDriver(an) ? "a AMD não lança mais driver para esta placa; o que está instalado é o que vale" : null,
                 id => AmdExtra.Driver(id, an), null, GPU);
-            Add("graficos", "HAGS e Modo de Jogo", "Agendamento de GPU por hardware, otimização de jogos em janela e Modo de Jogo.", "Gemini", true, null, Otim.Graficos, null, GPU);
+            Add("graficos", AmdExtra.Antiga(an) ? "Modo de Jogo e jogos em janela" : "HAGS e Modo de Jogo", AmdExtra.Antiga(an) ? "Modo de Jogo ligado e menos atraso nos jogos em janela. O agendamento por hardware (HAGS) não existe nesta placa, então não muda nada nela." : "Agendamento de GPU por hardware, otimização de jogos em janela e Modo de Jogo.", "Gemini", true, null, Otim.Graficos, null, GPU);
             Add("gamedvr", "Sem gravação em segundo plano", "Desliga o Game DVR, que grava o jogo o tempo todo e custa FPS (no CS2, ligado custou cerca de 3%).", "Gemini", false, null, id =>
             {
                 Core.SetReg(id, "HKCU", @"System\GameConfigStore", "GameDVR_Enabled", "DWord", "0", false);
