@@ -1,0 +1,162 @@
+// Minecraft turbinado: um perfil a mais no launcher oficial, com Fabric e os mods de desempenho do Modrinth.
+// Usa os mesmos mundos e opções de sempre; os mods ficam numa pasta do app e a instalação normal não é tocada.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace REIOtimizador
+{
+    public static class Minecraft
+    {
+        const string PERFIL = "otimizador-gabriel";
+        internal static string Raiz = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ".minecraft");
+        static string PastaMods { get { return Path.Combine(Core.Base, "minecraft"); } }
+
+        // o launcher do site e o da Microsoft Store usam arquivos diferentes na mesma pasta
+        static List<string> Perfis()
+        {
+            return new[] { "launcher_profiles.json", "launcher_profiles_microsoft_store.json" }.Select(n => Path.Combine(Raiz, n)).Where(File.Exists).ToList();
+        }
+        public static string Motivo() { return Perfis().Count == 0 ? "o launcher oficial do Minecraft Java não está neste PC" : null; }
+
+        static Dictionary<string, object> Ler(string f) { return Core.Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(f, Encoding.UTF8)); }
+        static Dictionary<string, object> Dic(object o) { return o as Dictionary<string, object> ?? new Dictionary<string, object>(); }
+        static string Txt(Dictionary<string, object> d, string k) { object v; return d.TryGetValue(k, out v) && v != null ? Convert.ToString(v, System.Globalization.CultureInfo.InvariantCulture) : ""; }
+        static object[] Itens(object o) { var l = o as System.Collections.ArrayList; return l != null ? l.ToArray() : o as object[] ?? new object[0]; }
+        static object[] Lista(string url) { return Itens(Core.Json.DeserializeObject(NvidiaExtra.Baixar(url))); }
+
+        static void Gravar(string f, Dictionary<string, object> d)
+        {
+            string tmp = f + ".otimizador"; // nunca deixa o arquivo do launcher pela metade
+            File.WriteAllText(tmp, Core.Json.Serialize(d), new UTF8Encoding(false));
+            File.Copy(tmp, f, true); File.Delete(tmp);
+        }
+
+        static bool LauncherAberto()
+        {
+            return Process.GetProcessesByName("MinecraftLauncher").Length > 0
+                || Process.GetProcessesByName("Minecraft").Any(p => { try { return p.MainModule.FileName.IndexOf("Launcher", StringComparison.OrdinalIgnoreCase) >= 0; } catch { return true; } });
+        }
+
+        // a versão que a pessoa jogou por último: um mundo aberto numa versão mais nova não volta para a antiga
+        static string VersaoUsada(string ultima)
+        {
+            var usados = new List<KeyValuePair<string, string>>();
+            foreach (var f in Perfis())
+                try
+                {
+                    foreach (var kv in Dic(Dic(Ler(f))["profiles"]))
+                    {
+                        var p = Dic(kv.Value); string v = Txt(p, "lastVersionId"), tipo = Txt(p, "type");
+                        if (kv.Key == PERFIL) continue;
+                        if (tipo == "latest-release" || v == "latest-release") v = ultima;
+                        if (Regex.IsMatch(v, @"^\d+(\.\d+){1,2}$")) usados.Add(new KeyValuePair<string, string>(Txt(p, "lastUsed"), v));
+                    }
+                }
+                catch (Exception e) { Core.Log("   aviso: não deu para ler " + Path.GetFileName(f) + " (" + e.Message + ")"); }
+            return usados.Count == 0 ? ultima : usados.OrderByDescending(x => x.Key, StringComparer.Ordinal).First().Value;
+        }
+
+        static bool MesmoHash(string f, string sha512)
+        {
+            using (var h = System.Security.Cryptography.SHA512.Create()) using (var s = File.OpenRead(f))
+                return BitConverter.ToString(h.ComputeHash(s)).Replace("-", "").Equals(sha512, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // sodium = desenho do mundo; lithium = lógica do jogo; ferrite-core = memória; entityculling = não desenha o que está atrás da parede;
+        // immediatelyfast = textos e interface; fabric-api = base que os outros pedem
+        static readonly string[] MODS = { "sodium", "fabric-api", "lithium", "ferrite-core", "entityculling", "immediatelyfast" };
+
+        static int BaixarMods(string mc, string pasta)
+        {
+            int n = 0;
+            foreach (var mod in MODS)
+            {
+                var v = Lista("https://api.modrinth.com/v2/project/" + mod + "/version?loaders=%5B%22fabric%22%5D&game_versions=%5B%22" + mc + "%22%5D").Select(Dic).ToList();
+                var boa = v.FirstOrDefault(x => Txt(x, "version_type") == "release") ?? (mod == "sodium" ? v.FirstOrDefault() : null);
+                if (boa == null)
+                {
+                    if (mod == "sodium") throw new Exception("o Sodium ainda não existe para o Minecraft " + mc + "; jogue uma vez numa versão a partir da 1.16 e ligue de novo");
+                    Core.Log("   " + mod + ": sem versão para o Minecraft " + mc + "; sigo sem ele"); continue;
+                }
+                var arqs = Itens(boa["files"]).Select(Dic).ToList();
+                var a = arqs.FirstOrDefault(x => Txt(x, "primary").Equals("true", StringComparison.OrdinalIgnoreCase)) ?? arqs.First();
+                string url = Txt(a, "url"), nome = Path.GetFileName(Txt(a, "filename")), sha = Txt(Dic(a["hashes"]), "sha512");
+                if (!url.StartsWith("https://cdn.modrinth.com/", StringComparison.OrdinalIgnoreCase) || !nome.EndsWith(".jar", StringComparison.OrdinalIgnoreCase)) throw new Exception("endereço inesperado para o mod " + mod);
+                string f = Path.Combine(pasta, nome);
+                NvidiaExtra.BaixarArquivo(url, f, mod);
+                if (!MesmoHash(f, sha)) { File.Delete(f); throw new Exception("o mod " + mod + " baixado não é o original (SHA-512 diferente)"); }
+                n++;
+            }
+            return n;
+        }
+
+        // metade da RAM nunca: o Windows e a placa de vídeo também precisam dela, e memória demais no Java causa travadas de limpeza
+        internal static int MemoriaGb(int ram) { return ram > 0 && ram <= 8 ? 2 : ram <= 12 ? 3 : 4; }
+
+        public static void Turbinar(string id, Analise an)
+        {
+            var arqs = Perfis();
+            if (arqs.Count == 0) throw new Exception("o launcher oficial do Minecraft não está neste PC");
+            if (Core.Simular)
+            {
+                Core.Registrar(new Mudanca { Item = id, Tipo = "mcperfil", Alvo = arqs[0], Nome = PERFIL, Existia = false });
+                Core.Log("   [simulação] criaria o perfil 'Minecraft turbinado' com Fabric e Sodium"); return;
+            }
+            if (LauncherAberto()) throw new Exception("feche o launcher do Minecraft e ligue de novo (ele regrava os perfis ao sair)");
+            string ultima = Txt(Dic(Dic(Core.Json.DeserializeObject(NvidiaExtra.Baixar("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")))["latest"]), "release");
+            string mc = VersaoUsada(ultima);
+            Core.Log("   versão do Minecraft: " + mc + (mc == ultima ? " (a mais nova)" : " (a última que você jogou)"));
+
+            // tudo é baixado e conferido antes de mexer no launcher
+            string nova = Path.Combine(PastaMods, "novo"), pasta = Path.Combine(PastaMods, "mods-" + mc);
+            if (Directory.Exists(nova)) Directory.Delete(nova, true);
+            Directory.CreateDirectory(nova);
+            int mods; string versao, json;
+            try
+            {
+                mods = BaixarMods(mc, nova);
+                string loader = Lista("https://meta.fabricmc.net/v2/versions/loader").Select(Dic).Where(x => Txt(x, "stable").Equals("true", StringComparison.OrdinalIgnoreCase)).Select(x => Txt(x, "version")).First();
+                json = NvidiaExtra.Baixar("https://meta.fabricmc.net/v2/versions/loader/" + mc + "/" + loader + "/profile/json");
+                versao = Txt(Dic(Core.Json.DeserializeObject(json)), "id");
+                if (!Regex.IsMatch(versao, @"^fabric-loader-[\w.+-]+$")) throw new Exception("o Fabric respondeu algo inesperado");
+                if (Directory.Exists(pasta)) Directory.Delete(pasta, true);
+                Directory.Move(nova, pasta);
+            }
+            catch { try { Directory.Delete(nova, true); } catch { } throw; }
+
+            string dirV = Path.Combine(Raiz, "versions", versao), arqV = Path.Combine(dirV, versao + ".json");
+            bool jaTinha = File.Exists(arqV); // a pessoa já usava este Fabric: o desfazer não apaga
+            if (!jaTinha) { Directory.CreateDirectory(dirV); File.WriteAllText(arqV, json, new UTF8Encoding(false)); }
+            string agora = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'");
+            // o launcher separa os argumentos por espaço: por isso os mods ficam numa pasta sem espaço no nome
+            string java = "-Xmx" + MemoriaGb(an == null ? 0 : an.RamGB) + "G -XX:+UnlockExperimentalVMOptions -XX:+UseG1GC -XX:G1NewSizePercent=20 -XX:G1ReservePercent=20 -XX:MaxGCPauseMillis=50 -XX:G1HeapRegionSize=32M -Dfabric.modsFolder=" + pasta;
+            foreach (var f in arqs)
+            {
+                Core.Registrar(new Mudanca { Item = id, Tipo = "mcperfil", Alvo = f, Nome = PERFIL, Antes = jaTinha ? null : dirV, Depois = pasta, Existia = false });
+                var d = Ler(f); var ps = d.ContainsKey("profiles") ? Dic(d["profiles"]) : new Dictionary<string, object>();
+                ps[PERFIL] = new Dictionary<string, object> { { "name", "Minecraft turbinado (" + mc + ")" }, { "type", "custom" }, { "created", agora }, { "lastUsed", agora }, { "icon", "Redstone_Block" }, { "lastVersionId", versao }, { "javaArgs", java } };
+                d["profiles"] = ps; Gravar(f, d);
+            }
+            Core.Log("   perfil 'Minecraft turbinado (" + mc + ")' criado no launcher com " + mods + " mods conferidos; os mundos e as opções são os mesmos");
+        }
+
+        public static bool Desfazer(Mudanca m)
+        {
+            if (LauncherAberto()) { Core.Log("   o launcher do Minecraft está aberto: feche e tente de novo (ele regrava os perfis ao sair)"); return false; }
+            if (File.Exists(m.Alvo))
+            {
+                var d = Ler(m.Alvo); object o;
+                if (d.TryGetValue("profiles", out o) && Dic(o).Remove(m.Nome)) Gravar(m.Alvo, d);
+            }
+            // só apaga o que o app criou: a pasta do Fabric que ele baixou e a pasta de mods dele
+            if (!string.IsNullOrEmpty(m.Antes) && Path.GetFileName(m.Antes).StartsWith("fabric-loader-") && Directory.Exists(m.Antes)) Directory.Delete(m.Antes, true);
+            if (Directory.Exists(PastaMods)) Directory.Delete(PastaMods, true);
+            return true;
+        }
+    }
+}

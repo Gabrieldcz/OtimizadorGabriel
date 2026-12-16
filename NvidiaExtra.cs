@@ -47,7 +47,7 @@ namespace REIOtimizador
                 {
                     f.Write(buf, 0, n); lido += n;
                     int pct = total > 0 ? (int)(lido * 100 / total) : -1;
-                    if (pct >= 0 && pct / 10 != ultimo) { ultimo = pct / 10; Core.Log("   baixando " + oque + ": " + pct + "% (" + lido / 1048576 + " de " + total / 1048576 + " MB)"); }
+                    if (pct >= 0 && pct / 10 != ultimo && total > 8 * 1048576) { ultimo = pct / 10; Core.Log("   baixando " + oque + ": " + pct + "% (" + lido / 1048576 + " de " + total / 1048576 + " MB)"); }
                 }
             }
             if (File.Exists(destino)) File.Delete(destino);
