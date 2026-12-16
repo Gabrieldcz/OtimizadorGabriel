@@ -61,7 +61,8 @@ static bool jogo_na_frente() {
     wchar_t p[1024]; DWORD n = 1024; bool ok = QueryFullProcessImageNameW(h, 0, p, &n); CloseHandle(h); if (!ok) return false;
     std::wstring f = lower(p), exe = f.substr(f.find_last_of(L'\\') + 1);
     if (g_freio.jogos.count(exe)) return true;
-    if (g_freio.freio.count(exe) || f.find(L"wallpaper_engine") != std::wstring::npos || f.find(L"\\launcher\\") != std::wstring::npos || f.find(L"\\riot client\\") != std::wstring::npos) return false;
+    if (g_freio.freio.count(exe) || f.find(L"wallpaper_engine") != std::wstring::npos || f.find(L"\\launcher\\") != std::wstring::npos || f.find(L"\\riot client\\") != std::wstring::npos
+        || f.find(L"\\social club\\") != std::wstring::npos || exe == L"robloxstudiobeta.exe") return false;
     for (const wchar_t* s : { L"\\steamapps\\common\\", L"\\epic games\\", L"\\riot games\\", L"\\xboxgames\\", L"\\ea games\\", L"\\ubisoft game launcher\\games\\", L"\\gog galaxy\\games\\",
         L"\\rockstar games\\", L"\\fivem.app\\", L"\\roblox\\versions\\", L"\\bluestacks_nxt\\" })
         if (f.find(s) != std::wstring::npos) return true;
