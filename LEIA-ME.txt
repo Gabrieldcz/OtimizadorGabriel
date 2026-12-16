@@ -3,7 +3,7 @@ Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
 Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
 Versão 5.3: cada otimização tem um interruptor (igual ao do Windows 11):
-ligou, aplica na hora; desligou, volta só aquela. 114 otimizações e
+ligou, aplica na hora; desligou, volta só aquela. 115 otimizações e
 11 limpezas em
 8 categorias no menu da esquerda: Energia & CPU, GPU & Jogos, Rede,
 Periféricos (mouse, teclado, áudio, USB), Interface, Sistema,
@@ -29,6 +29,12 @@ Novidades da 5.3 (jogos e limpeza):
   Chill, limite de FPS, V-Sync e suavização forçados; em PC fraco segura a
   tesselação em 8x. Relê cada opção do driver e volta tudo ao desligar.
   Testado com um driver simulado, ainda não numa Radeon de verdade.
+- Novo, opcional: "Jogos Unreal mais leves". Em qualquer jogo feito na
+  Unreal, baixa sombras, iluminação, reflexos, efeitos e folhagem. Só reduz,
+  e volta ao desligar. O ganho de FPS ainda não foi medido, por isso não
+  entra no Recomendado nem no Máximo.
+- Aplicar de novo guarda o que você mudou no jogo desde a última vez, e
+  desligar devolve isso.
 - "FPS destravado" agora também em Rainbow Six Siege, Dota 2, Euro Truck,
   American Truck, FiveM e BlueStacks (Free Fire).
 - Valorant e Overwatch: o app só lê a config e avisa se o jogo está
