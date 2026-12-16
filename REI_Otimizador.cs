@@ -21,8 +21,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyDescription("Analisa, mede, otimiza e mede de novo o PC para jogos. Com backup e desfazer.")]
 [assembly: System.Reflection.AssemblyCompany("Gabriel")]
 [assembly: System.Reflection.AssemblyCopyright("Gabriel 2026")]
-[assembly: System.Reflection.AssemblyVersion("5.7.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("5.7.1.0")]
+[assembly: System.Reflection.AssemblyVersion("5.8.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("5.8.0.0")]
 
 namespace REIOtimizador
 {
@@ -1102,7 +1102,7 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
             string exe = Path.GetFileName(Est.JogoExe);
             Core.SetReg(id, "HKLM", @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\" + exe + @"\PerfOptions", "CpuPriorityClass", "DWord", "3", false);
             // a prioridade já vem do Windows (linha acima); em jogo com anti-cheat de kernel o ajustador não encosta no processo
-            bool longe = JOGOS.Any(g => g[0].Equals(exe, StringComparison.OrdinalIgnoreCase)) && !SEM_ANTICHEAT_KERNEL.Contains(exe);
+            bool longe = exe.StartsWith("FiveM", StringComparison.OrdinalIgnoreCase) || JOGOS.Any(g => g[0].Equals(exe, StringComparison.OrdinalIgnoreCase)) && !SEM_ANTICHEAT_KERNEL.Contains(exe);
             string regra = exe + ";priority=high";
             if (UsaAfinidade()) regra += string.Format(";affinity=0x{0:X}", MascaraTotal() & ~(1L << Est.GpuIrqCpu));
             if (!longe && !string.IsNullOrEmpty(An.HwinfoExe))
@@ -1426,26 +1426,45 @@ $r -join ','", 30000).Trim();
         public static bool TemCS2() { return CS2CfgDirs().Count > 0; }
 
         // a parte do app no autoexec fica entre estas marcas: o resto do arquivo é da pessoa
-        const string CS2_INI = "// >>> Otimizador Gabriel", CS2_FIM = "// <<< Otimizador Gabriel";
-        internal static string SemBlocoCs2(string s)
+        const string CS2_INI = "// >>> Otimizador Gabriel", CS2_FIM = "// <<< Otimizador Gabriel", CS2_ANTIGO = "[Otimizador Gabriel] autoexec CS2 carregado";
+        static string ConteudoCs2() { using (var r = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("cs2_autoexec.cfg"))) return r.ReadToEnd(); }
+        // tira do texto as linhas idênticas às do app; o que sobrar foi a pessoa que escreveu
+        static string SemLinhasDoApp(string s, string conteudo)
         {
-            return Regex.Replace(s, @"\r?\n// >>> Otimizador Gabriel[\s\S]*?// <<< Otimizador Gabriel(\r?\n)?", m => m.Index + m.Length < s.Length ? "\r\n" : ""); // a pessoa escreveu depois: não cola uma linha na outra
+            var nossas = new HashSet<string>(conteudo.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0)) { CS2_INI, CS2_FIM };
+            string r = string.Join("\n", s.Split('\n').Where(x => !nossas.Contains(x.Trim())));
+            return r.Trim().Length == 0 ? "" : r.TrimStart('\r', '\n');
         }
-        // true = tirou só a parte do app; false = arquivo de versão antiga, que trocava tudo
+        // só o que é da pessoa. guardado = o original que a versão antiga (até a 5.7.1) tirou do lugar ao trocar o arquivo inteiro
+        internal static string ParteDaPessoaCs2(string s, string guardado)
+        {
+            string c = ConteudoCs2();
+            s = Regex.Replace(s, @"(^|\r?\n)// >>> Otimizador Gabriel[\s\S]*?// <<< Otimizador Gabriel(\r?\n)?", m => m.Index > 0 && m.Index + m.Length < s.Length ? "\r\n" : ""); // a pessoa escreveu depois: não cola uma linha na outra
+            int i = s.IndexOf(CS2_INI, StringComparison.Ordinal);
+            if (i >= 0) return s.Substring(0, i) + SemLinhasDoApp(s.Substring(i), c); // a marca do fim foi apagada
+            if (!s.Contains(CS2_ANTIGO)) return s;
+            string sobra = SemLinhasDoApp(s, c), dela = guardado == null ? "" : ParteDaPessoaCs2(guardado, null);
+            return sobra.Length == 0 ? dela : dela.Length == 0 ? sobra : dela.TrimEnd('\r', '\n') + "\r\n" + sobra;
+        }
         internal static bool DesfazerCs2(Mudanca m)
         {
-            if (!File.Exists(m.Alvo)) return true; // a pessoa apagou: não recria
-            Encoding enc; string s = ConfigJogos.Ler(m.Alvo, out enc);
-            if (!s.Contains(CS2_INI)) return false;
-            string r = SemBlocoCs2(s);
-            if (!m.Existia && r.Trim().Length == 0) File.Delete(m.Alvo); else File.WriteAllText(m.Alvo, r, enc);
+            if (!File.Exists(m.Alvo))
+            {
+                if (Core.DiscoAusente(m.Alvo)) throw new Exception("o disco do CS2 não está ligado");
+                return true; // a pessoa apagou: não recria
+            }
+            Encoding enc, e2; string s = ConfigJogos.Ler(m.Alvo, out enc), g = !string.IsNullOrEmpty(m.Antes) && File.Exists(m.Antes) ? ConfigJogos.Ler(m.Antes, out e2) : null;
+            string r = ParteDaPessoaCs2(s, g);
+            if (!m.Existia && r.Trim().Length == 0) File.Delete(m.Alvo); else if (r != s) File.WriteAllText(m.Alvo, r, enc);
+            // a cópia só sai quando o arquivo voltou igual a ela; senão fica guardada
+            if (g != null && r == g) try { File.Delete(m.Antes); } catch { }
             return true;
         }
 
         public static void ConfigCS2(string id)
         {
             string conteudo = "";
-            try { using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("cs2_autoexec.cfg")) using (var r = new StreamReader(s)) conteudo = r.ReadToEnd(); }
+            try { conteudo = ConteudoCs2(); }
             catch (Exception e) { Core.Log("   ERRO ao ler autoexec embutido: " + e.Message); return; }
             foreach (var cfg in CS2CfgDirs())
             {
@@ -1464,12 +1483,9 @@ $r -join ','", 30000).Trim();
                 if (Core.Simular) { Core.Log("   [simulação] escreveria autoexec.cfg em " + cfg); continue; }
                 try
                 {
-                    Encoding enc = new UTF8Encoding(false); string dela = existia ? ConfigJogos.Ler(ae, out enc) : "";
-                    // versão antiga do app trocava o arquivo inteiro: volta para o que a pessoa tinha (guardado) antes de somar
-                    if (!dela.Contains(CS2_INI) && dela.Contains("[Otimizador Gabriel] autoexec CS2 carregado"))
-                        dela = pendente && bk != null && File.Exists(bk) ? ConfigJogos.Ler(bk, out enc) : "";
-                    if (dela.Contains("[Otimizador Gabriel] autoexec CS2 carregado") && !dela.Contains(CS2_INI)) dela = "";
-                    File.WriteAllText(ae, SemBlocoCs2(dela) + "\r\n" + CS2_INI + "\r\n" + conteudo.Trim() + "\r\n" + CS2_FIM + "\r\n", enc); Core.Log("   CS2 autoexec aplicado: " + ae + (existia ? " (o seu continua no arquivo)" : ""));
+                    Encoding enc = new UTF8Encoding(false), e2;
+                    string dela = !existia ? "" : ParteDaPessoaCs2(ConfigJogos.Ler(ae, out enc), pendente && File.Exists(bk) ? ConfigJogos.Ler(bk, out e2) : null);
+                    File.WriteAllText(ae, dela + "\r\n" + CS2_INI + "\r\n" + conteudo.Trim() + "\r\n" + CS2_FIM + "\r\n", enc); Core.Log("   CS2 autoexec aplicado: " + ae + (existia ? " (o seu continua no arquivo)" : ""));
                 }
                 catch (Exception e) { Core.Log("   ERRO ao escrever autoexec: " + e.Message); }
             }
@@ -1559,7 +1575,7 @@ $r -join ','", 30000).Trim();
                     return Core.Codigo == 0 || !TarefaExiste(m.Alvo); // a tarefa sumiu (atualização do Windows): nada a voltar
                 case "arquivo":
                     if ((m.Nome ?? "").StartsWith("jogo:")) return ConfigJogos.Voltar(m, new List<string>());
-                    if (m.Nome == "cs2cfg" && Otim.DesfazerCs2(m)) { if (!string.IsNullOrEmpty(m.Antes)) try { File.Delete(m.Antes); } catch { } return true; }
+                    if (m.Nome == "cs2cfg") return Otim.DesfazerCs2(m);
                     if (m.Nome == "discord") { foreach (var pr in Process.GetProcessesByName("Discord")) try { pr.Kill(); } catch { } Thread.Sleep(2000); }
                     if (!string.IsNullOrEmpty(m.Antes) && File.Exists(m.Antes))
                     {
