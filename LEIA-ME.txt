@@ -22,7 +22,14 @@ Novidades da 5.2 (uma noite de testes, do PC fraco ao forte):
 - Perfil NVIDIA: cada opção é relida do driver; se o driver não tiver
   mais uma delas, o app avisa.
 - Novo: "CS2: imagem leve". Com a placa presa em 600 MHz para imitar
-  uma fraca: +42% de FPS e +33% de 1% low contra o médio.
+  uma fraca: cerca de +40% de FPS e +30% de 1% low contra o médio.
+- Novos, opcionais: "CS2: resolução 1280x960" (+28% de FPS contra
+  1080p, menos nítido) e "CS2: FPS acima da latência" (+13 a 17% sem o
+  Reflex; o mouse fica com um pouco mais de atraso).
+- Desfazer uma config de jogo mexe só no que o app mudou: teclas e
+  sensibilidade que você trocou depois ficam.
+- Avisa se o monitor está ligado na placa-mãe ou se a placa de vídeo
+  está num slot de poucas pistas.
 - Novo: atalho "Hora do jogo". Fecha navegador, nuvem e torrent antes
   de jogar e reabre depois (com 4 núcleos, programas pesados abertos
   custaram 22% do FPS no CS2).

@@ -10,7 +10,8 @@ Rodada de uma noite pensada em todo tipo de PC, com atenção ao fraco (4 núcle
 - **Overclock que se confere**: depois de aplicar, o app lê na placa se entrou, testa a estabilidade e baixa sozinho se a placa errar ou o driver cair. Desfazer volta a placa aos valores de fábrica na hora. Tabela nova para GTX 750 e 900. Nas Radeon, confere pela velocidade antes e depois.
 - **Afterburner sem winget**: se o winget faltar, baixa do endereço oficial e só roda se o SHA-256 bater.
 - **Perfil NVIDIA relido do driver**: cada opção vale por si. Os drivers da série 621 não têm mais o Low Latency Ultra, e o app avisa.
-- **CS2: imagem leve** (novo): +42% de FPS e +33% de 1% low contra o médio, com a placa presa em 600 MHz para imitar uma fraca.
+- **CS2: imagem leve** (novo): cerca de +40% de FPS e +30% de 1% low contra o médio, com a placa presa em 600 MHz para imitar uma fraca.
+- **CS2: resolução 1280x960** e **CS2: FPS acima da latência** (novos, opcionais, fora dos botões de 1 clique): +28% de FPS contra 1080p e +13 a 17% sem o Reflex. A primeira perde nitidez, a segunda aumenta um pouco o atraso do mouse.
 - **Atalho "Hora do jogo"** (novo): fecha navegador, nuvem e torrent antes de jogar e reabre tudo depois. Com 4 núcleos, programas pesados abertos custaram 22% do FPS no CS2.
 - **Navegador leve e Steam leve** (novos): abas paradas dormem; a Steam devolve uns 50 MB da placa de vídeo e 40 MB de RAM.
 - **Launchers só quando você abrir** (novo): Steam, Epic, EA, Ubisoft, Battle.net, Riot, Spotify e Teams saem da inicialização do Windows.
