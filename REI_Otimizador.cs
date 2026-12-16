@@ -1476,8 +1476,22 @@ $r -join ','", 30000).Trim();
             for (int i = Core.Backup.Count - 1; i >= 0; i--)
             {
                 var m = Core.Backup[i];
-                if (m.Item != id) { if (m.Tambem != null) m.Tambem.Remove(id); continue; }
-                if (m.Tambem != null && m.Tambem.Count > 0) { m.Item = m.Tambem[0]; m.Tambem.RemoveAt(0); continue; }
+                bool arqJogo = m.Tipo == "arquivo" && (m.Nome ?? "").StartsWith("jogo:") && !Core.Simular;
+                if (m.Item != id)
+                {
+                    if (m.Tambem == null || !m.Tambem.Remove(id) || !arqJogo) continue;
+                    bool fez; try { fez = ConfigJogos.Refazer(m); } catch (Exception e) { Core.Log("   ERRO ao refazer " + m.Nome + ": " + e.Message); fez = false; }
+                    if (!fez) { m.Tambem.Add(id); falhas++; }
+                    continue;
+                }
+                if (m.Tambem != null && m.Tambem.Count > 0)
+                {
+                    string era = m.Item; m.Item = m.Tambem[0]; m.Tambem.RemoveAt(0);
+                    if (!arqJogo) continue;
+                    bool fez; try { fez = ConfigJogos.Refazer(m); } catch (Exception e) { Core.Log("   ERRO ao refazer " + m.Nome + ": " + e.Message); fez = false; }
+                    if (!fez) { m.Tambem.Insert(0, m.Item); m.Item = era; falhas++; }
+                    continue;
+                }
                 bool ok;
                 try { ok = Core.Simular || Desfazer(m); }
                 catch (Exception e) { Core.Log("   ERRO ao desfazer " + m.Nome + ": " + e.Message); ok = false; }

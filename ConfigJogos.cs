@@ -94,7 +94,28 @@ namespace REIOtimizador
             if (Valor(s, "setting.fullscreen") != "1") { Core.Log("   CS2: o jogo está em janela; a resolução menor só ajuda em tela cheia. Mude em Vídeo > Modo de exibição e ative de novo"); return s; }
             return Kv(Kv(Kv(s, "setting.defaultres", "1280"), "setting.defaultresheight", "960"), "setting.aspectratiomode", "0"); // 0 = 4:3
         }
-        public static void Cs2Resolucao(string id, Analise an) { Aplicar(id, an, Cs2(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = Res960 }).ToList()); }
+        static List<Jogo> Cs2Res(Analise an) { return Cs2(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = Res960 }).ToList(); }
+        public static void Cs2Resolucao(string id, Analise an) { Aplicar(id, an, Cs2Res(an)); }
+
+        // Duas otimizações no mesmo arquivo de jogo e uma delas foi desligada: volta o original e refaz só as que continuam ligadas.
+        public static bool Refazer(Mudanca m)
+        {
+            if (string.IsNullOrEmpty(m.Antes) || !File.Exists(m.Antes)) return false;
+            var donas = new List<string> { m.Item }; if (m.Tambem != null) donas.AddRange(m.Tambem);
+            string s; Encoding enc;
+            using (var sr = new StreamReader(m.Antes, new UTF8Encoding(false), true)) { s = sr.ReadToEnd(); enc = sr.CurrentEncoding; }
+            foreach (var id in donas.Distinct())
+            {
+                var l = id == "configjogos" ? Lista(Otim.An) : id == "cs2leve" ? Cs2(Otim.An) : id == "cs2res" ? Cs2Res(Otim.An) : id == "fpslivre" ? Destravar(Otim.An) : null;
+                var j = l == null ? null : l.FirstOrDefault(x => x.Arquivos().Any(f => string.Equals(f, m.Alvo, StringComparison.OrdinalIgnoreCase)));
+                if (j == null) return false;
+                if (j.Processos.Any(p => Process.GetProcessesByName(p).Length > 0)) { Core.Log("   " + j.Nome + " está aberto: feche o jogo e tente de novo"); return false; }
+                s = j.Trocar(s);
+            }
+            File.WriteAllText(m.Alvo, s, enc);
+            Core.Log("   " + m.Nome + ": voltou só a parte desta; continua valendo " + string.Join(" e ", donas.Distinct()));
+            return true;
+        }
 
         public static void Aplicar(string id, Analise an) { Aplicar(id, an, Lista(an)); }
 
