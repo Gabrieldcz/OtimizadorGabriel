@@ -316,8 +316,6 @@ namespace REIOtimizador
                     string r6 = Path.Combine(Docs, @"My Games\Rainbow Six - Siege"); // uma pasta por conta da Ubisoft
                     return Directory.Exists(r6) ? Directory.GetDirectories(r6).Select(p => Path.Combine(p, "GameSettings.ini")) : new string[0]; },
                 Trocar = s => Ini(Ini(s, "VSync", "0"), "FPSLimit", "0") }); // o próprio arquivo explica: abaixo de 30 = sem limite
-            l.Add(new Jogo { Nome = "Overwatch", Processos = new[] { "Overwatch" }, Arquivos = () => new[] { Path.Combine(Docs, @"Overwatch\Settings\Settings_v0.ini") },
-                Trocar = s => Aspas(Aspas(Aspas(Aspas(s, "UseCustomFrameRates", "1"), "VerticalSyncEnabled", "0"), "LimitToRefresh", "0"), "FrameRateCap", "600") }); // 600 é o máximo do jogo
             foreach (var truck in new[] { new[] { "Euro Truck Simulator 2", "eurotrucks2" }, new[] { "American Truck Simulator", "amtrucks" } })
             {
                 string pasta = truck[0];
@@ -344,12 +342,48 @@ namespace REIOtimizador
             foreach (var p0 in pastas)
             {
                 string p = p0, nome = Path.GetFileName(p);
+                if (nome.Equals("VALORANT", StringComparison.OrdinalIgnoreCase)) continue; // a Riot não diz se aceita programa mexendo na config: só dica (DicasConta)
                 try { if (!ArquivosUnreal(p).Any(File.Exists)) continue; } catch { continue; }
                 string raiz = nome.Replace(" ", ""); if (raiz == "FortniteGame") raiz = "FortniteClient";
                 var abertos = Process.GetProcesses().Select(x => x.ProcessName).Where(n => n.StartsWith(raiz, StringComparison.OrdinalIgnoreCase)).ToArray();
                 l.Add(new Jogo { Nome = nome, Processos = abertos, Arquivos = () => ArquivosUnreal(p), Trocar = trocar });
             }
             return l;
+        }
+
+        // Valorant e Overwatch: config ligada à conta e anti-cheat. O app só lê e diz o que mudar no menu do próprio jogo.
+        static string Solto(string s, string chave) { var m = Regex.Match(s, @"(?m)^[ \t]*" + Regex.Escape(chave) + "[ \\t]*=[ \\t]*\"?([^\"\\r\\n]*)"); return m.Success ? m.Groups[1].Value.Trim() : ""; }
+        internal static List<string> Dicas(string valorant, string overwatch, bool fraco)
+        {
+            var r = new List<string>(); var inv = System.Globalization.CultureInfo.InvariantCulture; double n; int q;
+            if (valorant != null)
+            {
+                const string B = "EAresBoolSettingName::", I = "EAresIntSettingName::";
+                if (Solto(valorant, B + "LimitFramerateAlways").Equals("True", StringComparison.OrdinalIgnoreCase) && double.TryParse(Solto(valorant, "EAresFloatSettingName::MaxFramerateAlways"), System.Globalization.NumberStyles.Float, inv, out n) && n > 1)
+                    r.Add("O Valorant está preso em " + (int)n + " FPS. Para FPS máximo, no jogo: Configurações > Vídeo, desligue o limite de FPS \"sempre\".");
+                if (fraco && new[] { "MaterialQuality", "DetailQuality", "UIQuality" }.Any(k => int.TryParse(Solto(valorant, I + k), out q) && q > 0))
+                    r.Add("O Valorant está com gráficos acima do baixo. Neste PC, no jogo: Configurações > Vídeo > Qualidade gráfica, deixe material, detalhe e interface no Baixo.");
+            }
+            if (overwatch != null)
+            {
+                bool vs = Solto(overwatch, "VerticalSyncEnabled") == "1", teto = int.TryParse(Solto(overwatch, "FrameRateCap"), out q) && q > 0 && q < 240 && Solto(overwatch, "UseCustomFrameRates") == "1";
+                if (vs || teto) r.Add("O Overwatch está com " + (teto ? "limite de " + Solto(overwatch, "FrameRateCap") + " FPS" : "") + (vs && teto ? " e " : "") + (vs ? "V-Sync ligado" : "") + ". Para FPS máximo, no jogo: Opções > Vídeo, " + (teto ? "suba o limite de FPS para 600" : "") + (vs && teto ? " e " : "") + (vs ? "desligue o V-Sync" : "") + ".");
+            }
+            return r;
+        }
+        public static List<string> DicasConta(Analise an)
+        {
+            string v = null, o = null; Encoding e;
+            try
+            {
+                string cfg = Path.Combine(Local, @"VALORANT\Saved\Config"), ow = Path.Combine(Docs, @"Overwatch\Settings\Settings_v0.ini");
+                // uma pasta por conta: vale a que jogou por último
+                string f = !Directory.Exists(cfg) ? null : Directory.GetDirectories(cfg).SelectMany(c => new[] { Path.Combine(c, @"Windows\RiotUserSettings.ini"), Path.Combine(c, @"WindowsClient\RiotUserSettings.ini") }).Where(File.Exists).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
+                if (f != null) v = Ler(f, out e);
+                if (File.Exists(ow)) o = Ler(ow, out e);
+            }
+            catch { }
+            return Dicas(v, o, an.Fraco);
         }
 
         public static void FpsLivre(string id, Analise an) { Aplicar(id, an, Destravar(an)); }

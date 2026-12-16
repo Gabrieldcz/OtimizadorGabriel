@@ -667,6 +667,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
             if (noHd != null) a.Recomendacoes.Add(noHd);
             long semExame = relogio.ElapsedMilliseconds;
             a.Recomendacoes.AddRange(Saude.Exame(a));
+            a.Recomendacoes.AddRange(ConfigJogos.DicasConta(a));
             Core.Log("Exame do PC levou " + (relogio.ElapsedMilliseconds / 1000.0).ToString("0.0") + " s (saúde: " + (relogio.ElapsedMilliseconds - semExame) + " ms)");
             return a;
         }
