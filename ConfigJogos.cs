@@ -88,6 +88,8 @@ namespace REIOtimizador
             l.Add(Rdr(s => RdrPerfil(s, an.Fraco)));
             l.AddRange(Caminhao(s => CaminhaoPerfil(s, an.Fraco)));
             l.Add(EaFc(s => EaFcPerfil(s, an.Fraco)));
+            l.Add(Dota(an, s => DotaPerfil(s, an.Fraco)));
+            l.Add(Siege(s => SiegePerfil(s, an.Fraco)));
             l.Add(Forza(s => ForzaPerfil(s, an.Fraco)));
             l.Add(WarThunder(an, s => Regex.Replace(Regex.Replace(s, @"(?m)^(\s*motionBlur:b=)yes", "${1}no"), @"(?m)^(\s*ssaa:r=)(?:[2-9]|1\.\d*[1-9])\S*", "${1}1"))); // ssaa acima de 1 desenha o jogo maior que a tela
             l.AddRange(Source1(an, s => Source1Leve(s, an.Fraco)));
@@ -194,6 +196,35 @@ namespace REIOtimizador
         static Jogo Forza(Func<string, string> trocar)
         {
             return new Jogo { Nome = "Forza Horizon 6", Processos = new[] { "forzahorizon6" }, Trocar = trocar, Arquivos = () => new[] { Path.Combine(Local, @"ForzaHorizon6\LocalStorage_Shared\ForzaUserConfigSelections\UserConfigSelections") } };
+        }
+        // Dota 2: "setting.nome" "valor". Só baixa; resolução, escala, textura e suavização ficam. Com useadvanced 0 o jogo escolhe tudo sozinho e ignora o resto.
+        internal static string DotaPerfil(string s, bool fraco)
+        {
+            //                        opção, fraco, outros
+            foreach (var t in new[] { "r_ssao 0 0", "r_deferred_height_fog 0 0", "r_deferred_additive_pass 0 0", "r_deferred_specular_bloom 0 0", "dota_ambient_creatures 0 0", "dota_ambient_cloth 0 0", "dota_portrait_animate 0 0",
+                "r_dota_allow_wind_on_trees 0 0", "cl_globallight_shadow_mode 0 1", "r_grass_quality 0 1", "r_deferred_specular 0 9", "r_dota_normal_maps 0 9", "r_dota_allow_parallax_mapping 0 9", "shaderquality 0 9" })
+            { var p = t.Split(' '); s = Regex.Replace(s, "(\"setting\\." + p[0] + "\"\\s+\")(\\d{1,2})(?=\")", m => m.Groups[1].Value + Math.Min(int.Parse(m.Groups[2].Value), int.Parse(p[fraco ? 1 : 2]))); }
+            if (fraco) s = Kv(s, "setting.dota_cheap_water", "1");
+            return Kv(s, "setting.useadvanced", "1");
+        }
+        static Jogo Dota(Analise an, Func<string, string> trocar)
+        {
+            return new Jogo { Nome = "Dota 2", Processos = new[] { "dota2" }, Trocar = trocar, Arquivos = () => Jogos.Pastas(an).Where(p => Path.GetFileName(p.TrimEnd('\\', '/')).Equals("dota 2 beta", StringComparison.OrdinalIgnoreCase)).Select(p => Path.Combine(p, @"game\dota\cfg\video.txt")) };
+        }
+        // Rainbow Six: os números só valem com o preset em Custom. Textura e LOD ficam, e a sombra não sai: no baixo o jogo deixa de desenhar a dos inimigos.
+        internal static string SiegePerfil(string s, bool fraco)
+        {
+            if (Regex.IsMatch(s, @"(?m)^QualityPresetName=Custom\s*$"))
+                foreach (var t in new[] { "AO 0 0", "LensEffects 0 0", "DepthOfField 0 0", "MotionBlur 0 0", "Reflection 0 1", "Shadow 1 2", "Shading 1 9" })
+                { var p = t.Split(' '); s = Regex.Replace(s, @"(?m)^(" + p[0] + @"=)(\d{1,2})(?=\s*$)", m => m.Groups[1].Value + Math.Min(int.Parse(m.Groups[2].Value), int.Parse(p[fraco ? 1 : 2]))); }
+            else if (fraco) s = Regex.Replace(s, @"(?m)^(QualityPresetName=)(?:Very ?)?(?:High|Ultra)\+?(?=\s*$)", "${1}Medium");
+            return s;
+        }
+        static Jogo Siege(Func<string, string> trocar)
+        {
+            return new Jogo { Nome = "Rainbow Six Siege", Processos = new[] { "RainbowSix", "RainbowSix_DX11", "RainbowSix_Vulkan", "RainbowSix_BE" }, Trocar = trocar, Arquivos = () => {
+                string r6 = Path.Combine(Docs, @"My Games\Rainbow Six - Siege"); // uma pasta por conta da Ubisoft
+                return Directory.Exists(r6) ? Directory.GetDirectories(r6).Select(p => Path.Combine(p, "GameSettings.ini")) : new string[0]; } };
         }
         static Jogo WarThunder(Analise an, Func<string, string> trocar)
         {
@@ -445,13 +476,9 @@ namespace REIOtimizador
             // emulador de Android (Free Fire): as mesmas opções de Configurações > Desempenho, em cada instância
             l.Add(new Jogo { Nome = "BlueStacks", Processos = new[] { "HD-Player", "HD-MultiInstanceManager" }, Arquivos = () => PastasBlueStacks().Select(p => Path.Combine(p, "bluestacks.conf")), Trocar = EmuladorLivre });
             l.AddRange(Gta(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = s => Xml(s, "VSync", "0") }));
-            l.Add(new Jogo { Nome = "Rainbow Six Siege", Processos = new[] { "RainbowSix", "RainbowSix_DX11", "RainbowSix_Vulkan", "RainbowSix_BE" }, Arquivos = () => {
-                    string r6 = Path.Combine(Docs, @"My Games\Rainbow Six - Siege"); // uma pasta por conta da Ubisoft
-                    return Directory.Exists(r6) ? Directory.GetDirectories(r6).Select(p => Path.Combine(p, "GameSettings.ini")) : new string[0]; },
-                Trocar = s => Ini(Ini(s, "VSync", "0"), "FPSLimit", "0") }); // o próprio arquivo explica: abaixo de 30 = sem limite
+            l.Add(Siege(s => Ini(Ini(s, "VSync", "0"), "FPSLimit", "0"))); // o próprio arquivo explica: abaixo de 30 = sem limite
             l.AddRange(Caminhao(s => Regex.Replace(s, "(?m)^(uset r_vsync )\"[^\"]*\"", "$1\"0\"")));
-            l.Add(new Jogo { Nome = "Dota 2", Processos = new[] { "dota2" }, Arquivos = () => Jogos.Pastas(an).Where(p => Path.GetFileName(p.TrimEnd('\\', '/')).Equals("dota 2 beta", StringComparison.OrdinalIgnoreCase)).Select(p => Path.Combine(p, @"game\dota\cfg\video.txt")),
-                Trocar = s => Kv(s, "setting.mat_vsync", "0") });
+            l.Add(Dota(an, s => Kv(s, "setting.mat_vsync", "0")));
             l.Add(Rdr(s => Xml(s, "vSync", "0")));
             // V-Sync e limite fora (0 = sem limite); as cenas e replays saem da metade dos quadros
             l.Add(EaFc(s => Regex.Replace(Regex.Replace(s, @"(?m)^((?:WAITFORVSYNC|MAX_FRAME_RATE)\s*=\s*)\d+(?=\s*$)", "${1}0"), @"(?m)^(NIS_AT_FULL_FPS\s*=\s*)0(?=\s*$)", "${1}1")));
