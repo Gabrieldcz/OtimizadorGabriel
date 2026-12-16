@@ -21,8 +21,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyDescription("Analisa, mede, otimiza e mede de novo o PC para jogos. Com backup e desfazer.")]
 [assembly: System.Reflection.AssemblyCompany("Gabriel")]
 [assembly: System.Reflection.AssemblyCopyright("Gabriel 2026")]
-[assembly: System.Reflection.AssemblyVersion("5.2.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("5.2.1.0")]
+[assembly: System.Reflection.AssemblyVersion("5.2.2.0")]
+[assembly: System.Reflection.AssemblyFileVersion("5.2.2.0")]
 
 namespace REIOtimizador
 {
@@ -1663,7 +1663,7 @@ $r -join ','", 30000).Trim();
             {
                 if (!nova) { TrazerParaFrente(); return 0; }
                 Application.Run(new Janela(args));
-                Afterburner.Concluir();
+                Afterburner.ConcluirComAviso();
             }
             return 0;
         }

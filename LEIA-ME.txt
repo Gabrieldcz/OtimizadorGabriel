@@ -2,7 +2,7 @@
 Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
 Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
-Versão 5.2.1: cada otimização tem um interruptor (igual ao do Windows 11):
+Versão 5.2.2: cada otimização tem um interruptor (igual ao do Windows 11):
 ligou, aplica na hora; desligou, volta só aquela. 109 otimizações e
 8 limpezas em
 8 categorias no menu da esquerda: Energia & CPU, GPU & Jogos, Rede,
@@ -11,7 +11,13 @@ Privacidade e Limpeza.
 Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
 Máximo e Completa com teste (mede antes, aplica e mede depois).
 
-Correções da 5.2.1:
+Correções da 5.2.1 e da 5.2.2:
+- Ligar o overclock de novo logo depois de desligar não apaga mais o
+  perfil novo.
+- "Máximo" e "Só jogos" não baixam mais a imagem do CS2 em PC forte, e o
+  Máximo não deixa mais o boot lento em PC com HD.
+- "Jogo na frente, resto devagar": programa aberto durante o jogo também
+  volta ao normal depois.
 - Fortnite e Marvel Rivals: com "Configs leves" e "FPS destravado" ligadas
   juntas, desligar as duas podia deixar os gráficos no mínimo. Agora volta
   a config original.
