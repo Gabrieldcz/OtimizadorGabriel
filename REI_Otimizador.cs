@@ -1187,11 +1187,15 @@ $r -join ','", 30000).Trim();
             new[]{"VALORANT-Win64-Shipping.exe","Valorant"}, new[]{"FortniteClient-Win64-Shipping.exe","Fortnite"},
             new[]{"Minecraft.Windows.exe","Minecraft"}, new[]{"r5apex.exe","Apex"}, new[]{"League of Legends.exe","LoL"},
             new[]{"RainbowSix.exe","R6"}, new[]{"eldenring.exe","Elden Ring"}, new[]{"dota2.exe","Dota 2"},
-            new[]{"RocketLeague.exe","Rocket League"}, new[]{"Overwatch.exe","Overwatch"}, new[]{"TslGame.exe","PUBG"}, new[]{"deadlock.exe","Deadlock"}
+            new[]{"RocketLeague.exe","Rocket League"}, new[]{"Overwatch.exe","Overwatch"}, new[]{"TslGame.exe","PUBG"}, new[]{"deadlock.exe","Deadlock"},
+            new[]{"RobloxPlayerBeta.exe","Roblox"}, new[]{"cod.exe","Call of Duty"}, new[]{"RustClient.exe","Rust"}, new[]{"Marvel-Win64-Shipping.exe","Marvel Rivals"},
+            new[]{"bf6.exe","Battlefield 6"}, new[]{"Warframe.x64.exe","Warframe"}, new[]{"RDR2.exe","Red Dead 2"}, new[]{"witcher3.exe","Witcher 3"},
+            new[]{"Cyberpunk2077.exe","Cyberpunk"}, new[]{"ForzaHorizon5.exe","Forza Horizon 5"}, new[]{"helldivers2.exe","Helldivers 2"}, new[]{"Palworld-Win64-Shipping.exe","Palworld"}
         };
         static readonly HashSet<string> SEM_ANTICHEAT_KERNEL = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "cs2.exe", "dota2.exe", "deadlock.exe", "Minecraft.Windows.exe" };
         static readonly HashSet<string> JOGOS_QOS = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
-            "cs2.exe","VALORANT-Win64-Shipping.exe","FortniteClient-Win64-Shipping.exe","r5apex.exe","League of Legends.exe","RainbowSix.exe","Overwatch.exe","dota2.exe"
+            "cs2.exe","VALORANT-Win64-Shipping.exe","FortniteClient-Win64-Shipping.exe","r5apex.exe","League of Legends.exe","RainbowSix.exe","Overwatch.exe","dota2.exe",
+            "RobloxPlayerBeta.exe","cod.exe","RustClient.exe","Marvel-Win64-Shipping.exe","bf6.exe"
         };
         public static void JogosConhecidos(string id)
         {
