@@ -131,7 +131,7 @@ namespace REIOtimizador
                 !an.Amd ? "só para placas AMD" : null, Otim.AmdTelemetria, null, GPU);
             Add("amdulps", "AMD sem ULPS", "Tira a economia profunda da placa AMD, que causa travadinhas e tela preta ao sair do descanso.", "Claude", true,
                 !an.Amd ? "só para placas AMD" : an.Notebook ? "em notebook deixa a placa de vídeo sempre ligada" : Otim.ChavesUlps().Count == 0 ? "o driver AMD deste PC não usa ULPS" : null, Otim.AmdUlps, null, GPU);
-            Add("jogosconhecidos", "Jogos conhecidos turbinados", "CS2, GTA V, Valorant, Fortnite, LoL, Apex e outros: prioridade alta e QoS de rede. No CS2, tirar isso piorou o P99 em 3,8%.", "Claude", false, null, Otim.JogosConhecidos, null, GPU);
+            Add("jogosconhecidos", "Jogos conhecidos turbinados", "CS2, GTA V, Valorant, Fortnite, LoL, Apex, Roblox, Call of Duty e outros (28 jogos): prioridade alta e QoS de rede. No CS2, tirar isso piorou o P99 em 3,8%.", "Claude", false, null, Otim.JogosConhecidos, null, GPU);
             Add("configjogos", "Configs leves nos jogos", "Fortnite (modo Desempenho), Apex, Minecraft, GTA V, Rocket League, Marvel Rivals e Deadlock: tira o que mais pesa e quase não se vê (sombras pesadas, desfoque, V-Sync). O original de cada jogo fica guardado.", "Claude", false, null,
                 id => ConfigJogos.Aplicar(id, an), null, GPU);
             Add("cs2cfg", "CS2: config competitiva", "Aplica o autoexec competitivo do Gabriel (o original fica guardado).", "Gabriel", false, Otim.TemCS2() ? null : "CS2 não está instalado", Otim.ConfigCS2, null, GPU);
@@ -178,6 +178,8 @@ namespace REIOtimizador
                 id => Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\AutoplayHandlers", "DisableAutoplay", "DWord", "1", false), null, PER);
             Add("freiofundo", "Jogo na frente, resto devagar", "Enquanto o jogo está na tela, navegador, launchers e programas de nuvem cedem a vez no processador, no disco e na memória. Saiu do jogo, tudo volta ao normal. Não fecha nada e não toca no jogo, no Discord nem no OBS. O ganho depende do jogo: no CS2 não mudou o FPS.", "Claude", false, null, PcFraco.FreioFundo, false, PER);
             Add("horadojogo", "Atalho 'Hora do jogo'", "Um atalho na Área de Trabalho: clique antes de jogar e navegador, nuvem e torrent se fecham com educação; quando terminar, ele reabre tudo com as abas (janela anônima não volta e download no meio para). Num teste de CS2 com 4 núcleos, programas pesados abertos custaram 22% do FPS.", "Claude", false, null, PcFraco.HoraDoJogo, null, PER);
+            Add("steamleve", "Steam leve", "Desliga a aceleração de vídeo da janela da Steam (é a opção do menu dela): sobram uns 50 MB da placa de vídeo e 40 MB de RAM para o jogo, medido aqui. A loja rola um pouco menos suave. Vale quando a Steam abrir de novo.", "Claude", false,
+                string.IsNullOrEmpty(an.SteamPath) ? "a Steam não está instalada" : null, id => Core.SetReg(id, "HKCU", @"Software\Valve\Steam", "GPUAccelWebViewsV3", "DWord", "0", false), an.RamGB > 0 && an.RamGB <= 8, PER);
             Add("discord", "Discord leve", "Sem aceleração de hardware, prioridade baixa e longe do núcleo da GPU.", "Gemini+Claude", false, an.Discord ? null : "Discord não está instalado", Otim.Discord, null, PER);
 
             // ---- Interface ----
