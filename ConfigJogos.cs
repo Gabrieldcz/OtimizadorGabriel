@@ -77,11 +77,6 @@ namespace REIOtimizador
                 new Jogo { Nome = "Rocket League", Processos = new[] { "RocketLeague" },
                     Arquivos = () => new[] { Path.Combine(Docs, @"My Games\Rocket League\TAGame\Config\TASystemSettings.ini") },
                     Trocar = s => { foreach (var k in new[] { "MotionBlur", "DepthOfField", "Bloom", "LensFlares", "LightShafts", "Distortion", "AmbientOcclusion", "UseVsync" }) s = Ini(s, k, "False"); return s; } },
-                new Jogo { Nome = "Marvel Rivals", Processos = new[] { "Marvel-Win64-Shipping", "MarvelRivals_Launcher" },
-                    Arquivos = () => new[] { Path.Combine(Local, @"Marvel\Saved\Config\Windows\GameUserSettings.ini") },
-                    Trocar = s => {
-                        foreach (var k in new[] { "sg.GlobalIlluminationQuality", "sg.ShadowQuality", "sg.ReflectionQuality", "sg.EffectsQuality", "sg.PostProcessQuality" }) s = Ini(s, k, "0");
-                        return Ini(s, "bUseVSync", "False"); } },
                 new Jogo { Nome = "Deadlock", Processos = new[] { "deadlock" },
                     Arquivos = () => Jogos.Pastas(an).Where(p => Path.GetFileName(p).Equals("Deadlock", StringComparison.OrdinalIgnoreCase)).Select(p => Path.Combine(p, @"game\citadel\cfg\video.txt")),
                     Trocar = s => { foreach (var k in new[] { "setting.r_citadel_motion_blur", "r_citadel_motion_blur", "setting.r_depth_of_field", "r_depth_of_field" }) s = Kv(s, k, "0"); return s; } },
@@ -94,7 +89,6 @@ namespace REIOtimizador
             l.Add(Mta(s => MtaPerfil(s, fraco)));
             l.Add(Cyberpunk(s => CyberpunkPerfil(s, fraco)));
             l.Add(Rust(an, s => RustPerfil(s, fraco)));
-            l.Add(Tarkov(s => TarkovPerfil(s, fraco)));
             l.Add(Forza(s => ForzaPerfil(s, fraco)));
             l.Add(WarThunder(an, s => Regex.Replace(Regex.Replace(s, @"(?m)^(\s*motionBlur:b=)yes", "${1}no"), @"(?m)^(\s*ssaa:r=)(?:[2-9]|1\.\d*[1-9])\S*", "${1}1"))); // ssaa acima de 1 desenha o jogo maior que a tela
             l.AddRange(Source1(an, s => Source1Leve(s, fraco)));
@@ -293,18 +287,6 @@ namespace REIOtimizador
         {
             return new Jogo { Nome = "Rust", Processos = new[] { "RustClient", "Rust" }, Trocar = trocar, Arquivos = () => Jogos.Pastas(an).Where(p => Path.GetFileName(p.TrimEnd('\\', '/')).Equals("Rust", StringComparison.OrdinalIgnoreCase)).Select(p => Path.Combine(p, @"cfg\client.cfg")) };
         }
-        // Escape from Tarkov: só valores que o menu do jogo oferece. Textura, visibilidade, LOD e DLSS/FSR ficam.
-        internal static string TarkovPerfil(string s, bool fraco)
-        {
-            if (Regex.IsMatch(s, "\"GraphicsQuality\": (?!null)")) return s; // num preset pronto do menu quem manda é o jogo
-            foreach (var t in new[] { "HighQualityFog", "GrassShadow", "ChromaticAberrations", "Noise", "ZBlur" }) s = Regex.Replace(s, "(\"" + t + "\": )true", "${1}false");
-            s = Regex.Replace(s, "(\"ShadowsQuality\": )(\\d)", m => m.Groups[1].Value + Math.Min(int.Parse(m.Groups[2].Value), fraco ? 0 : 1));
-            s = Regex.Replace(s, "(\"ShadowDistance\": )(\\d+)\\.0", m => m.Groups[1].Value + Math.Min(int.Parse(m.Groups[2].Value), fraco ? 30 : 60) + ".0");
-            s = Regex.Replace(s, "(\"SSR\": \")(?:" + (fraco ? "Low|Medium|High|Ultra" : "High|Ultra") + ")\"", "${1}" + (fraco ? "Off" : "Medium") + "\"");
-            return Regex.Replace(s, "(\"CloudsQuality\": \")(?:Medium|High)\"", "${1}Low\"");
-        }
-        static Jogo Tarkov(Func<string, string> trocar)
-        { return new Jogo { Nome = "Escape from Tarkov", Processos = new[] { "EscapeFromTarkov", "EscapeFromTarkov_BE" }, Trocar = trocar, Arquivos = () => new[] { Path.Combine(Roaming, @"Battlestate Games\Escape from Tarkov\Settings\Graphics.ini") } }; }
         static Jogo WarThunder(Analise an, Func<string, string> trocar)
         {
             return new Jogo { Nome = "War Thunder", Processos = new[] { "aces" }, Trocar = trocar,
@@ -493,6 +475,11 @@ namespace REIOtimizador
             if (jogo != null && jogo.Processos.Any(p => Process.GetProcessesByName(p).Length > 0)) { Core.Log("   " + jogo.Nome + " está aberto: feche o jogo e tente de novo (ele regrava o arquivo ao sair)"); return false; }
             if (jogo == null && m.Alvo.IndexOf(@"\VALORANT\", StringComparison.OrdinalIgnoreCase) >= 0 && Process.GetProcesses().Any(p => p.ProcessName.StartsWith("VALORANT", StringComparison.OrdinalIgnoreCase)))
             { Core.Log("   o Valorant está aberto: feche e tente de novo"); return false; } // mudado pela 5.2; a 5.3 não escreve mais nele
+            foreach (var x in new[] { @"\TslGame\|TslGame|o PUBG", @"\Marvel\|Marvel-Win64-Shipping|o Marvel Rivals" }) // mudados até a 5.3; a 5.4 não escreve mais neles
+            {
+                var p = x.Split('|');
+                if (jogo == null && m.Alvo.IndexOf(p[0], StringComparison.OrdinalIgnoreCase) >= 0 && Process.GetProcessesByName(p[1]).Length > 0) { Core.Log("   " + p[2] + " está aberto: feche e tente de novo"); return false; }
+            }
             Encoding enc; string para = Ler(m.Antes, out enc), marca = m.Antes + ".app", s = null;
             foreach (var id in donas) { var j = DoArquivo(id, m.Alvo); if (j != null) para = j.Trocar(para); }
             string de = null; Encoding e2;
@@ -556,12 +543,6 @@ namespace REIOtimizador
                 int lim; if (int.TryParse(dbd.Groups[1].Value, out lim) && lim > 0 && lim < 120) s = Ini(Ini(s, "FPSLimitMode", "120"), "FrameRateLimit", "120.000000");
                 return Ini(s, "bUseVSync", "False");
             }
-            // PUBG: quem manda é o tipo do limite; em Unlimited o próprio jogo grava 1000
-            if (s.IndexOf("InGameFrameRateLimitType=", StringComparison.Ordinal) >= 0)
-            {
-                if (!Regex.IsMatch(s, @"(?m)^InGameFrameRateLimitType=Unlimited")) s = Ini(Ini(s, "InGameFrameRateLimitType", "Unlimited"), "FrameRateLimit", "1000.000000");
-                return Ini(Ini(s, "bUseInGameSmoothedFrameRate", "False"), "bUseVSync", "False");
-            }
             s = Regex.Replace(s, @"(?im)^(FrameRateLimit)=(\d+(?:\.\d+)?)[ \t]*(?=\r?$)", m => double.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture) > 0 ? m.Groups[1].Value + "=0.000000" : m.Value);
             return Ini(Ini(s, "bUseVSync", "False"), "bFrameRateUncapped", "True");
         }
@@ -606,7 +587,6 @@ namespace REIOtimizador
             l.AddRange(Gta(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = s => Xml(s, "VSync", "0") }));
             l.Add(Cyberpunk(s => SimNaoCp(Regex.Replace(s, "(\"name\": \"VSync\",\\s*\"type\": \"string_list\",\\s*\"is_dynamic\": true,\\s*\"value\": )\"[^\"]*\"(,\\s*\"index\": )[1-9]\\d*", "${1}\"UI-Settings-Video-QualitySetting-Off\"${2}0"), "MaximumFPS_OnOff")));
             l.Add(Rust(an, s => Regex.Replace(s, "(?m)^((?:graphics\\.vsync|fps\\.limit) \")[1-9]\\d*(?=\")", "${1}0")));
-            l.Add(Tarkov(s => Regex.Replace(Regex.Replace(s, "(\"VSync\": )true", "${1}false"), "(\"DisableGameFramerateLimit\": )false", "${1}true"))); // de fábrica: 120 na partida
             // MTA vem com V-Sync ligado e limite 100. Acima disso a física do San Andreas quebra e o servidor corta de novo: só desfaz limite menor.
             l.Add(Mta(s => TagMta(TagMta(s, "vsync", v => 0), "fps_limit", v => v > 0 && v < 100 ? 100 : v)));
             // SA-MP vem em 50 FPS de fábrica e aceita até 90 (documentação do open.mp)
@@ -645,6 +625,7 @@ namespace REIOtimizador
             foreach (var p0 in pastas)
             {
                 string p = p0, nome = Path.GetFileName(p);
+                if (nome.Equals("TslGame", StringComparison.OrdinalIgnoreCase) || nome.Equals("Marvel", StringComparison.OrdinalIgnoreCase)) continue; // PUBG e Marvel Rivals: as regras proíbem mexer no .ini: só dica (DicasRegra)
                 if (nome.Equals("VALORANT", StringComparison.OrdinalIgnoreCase)) continue; // a Riot não diz se aceita programa mexendo na config: só dica (DicasConta)
                 try { if (!ArquivosUnreal(p).Any(File.Exists)) continue; } catch { continue; }
                 string raiz = nome.Replace(" ", ""); if (raiz == "FortniteGame") raiz = "FortniteClient";
@@ -655,7 +636,7 @@ namespace REIOtimizador
         }
 
         // Qualidade da imagem em qualquer jogo feito na Unreal: só baixa o que mais pesa, e só se estiver acima do nível.
-        // Textura, distância de visão, suavização e resolução ficam como a pessoa deixou. Fortnite e Marvel Rivals têm perfil próprio em "Configs leves".
+        // Textura, distância de visão, suavização e resolução ficam como a pessoa deixou. Fortnite tem perfil próprio em "Configs leves".
         internal static string UnrealMenor(string s, int nivel)
         {
             return Regex.Replace(s, @"(?im)^(sg\.(?:Shadow|GlobalIllumination|Reflection|PostProcess|Effects|Foliage|Shading|Volumetrics|Raytracing\w*)Quality)=(\d+)(?=[ \t]*\r?$)",
@@ -701,6 +682,51 @@ namespace REIOtimizador
             }
             return r;
         }
+        // Call of Duty (de 2019 para cá), PUBG, Marvel Rivals e Tarkov: as regras falam em banir quem usa programa para mudar arquivo do jogo. Aqui o app só lê e diz o que mudar no menu.
+        static string LerCod(string s, string chave) { var m = Regex.Match(s, "(?m)^" + chave + "(?:@\\S*)? = \"?([^\"/\\r\\n]*)"); return m.Success ? m.Groups[1].Value.Trim() : ""; }
+        internal static List<string> DicasRegra(string cod, string tarkov, string pubg, string rivals, bool fraco)
+        {
+            var r = new List<string>(); int q;
+            if (cod != null)
+            {
+                var l = new List<string>(); string vs = LerCod(cod, "VSync");
+                if (vs != "" && vs != "disabled") l.Add("desligue o V-Sync");
+                if (LerCod(cod, "CapFps") == "true" && int.TryParse(LerCod(cod, "MaxFpsInGame"), out q) && q < 240) l.Add("tire o limite de " + q + " FPS na partida");
+                if (LerCod(cod, "DxrMode") != "" && Regex.IsMatch(cod, @"(?m)^DxrMode(?:@\S*)? = (?!Off)\w")) l.Add("desligue o Ray Tracing");
+                var alto = new[] { "ShadowQuality sombras", "ScreenSpaceShadowQuality sombras_em_espaço_de_tela", "SSRQuality reflexos", "AmbientLightingQuality iluminação_ambiente", "WeatherGridVolumesQuality clima_volumétrico", "VolumetricQuality qualidade_volumétrica", "TerrainQuality terreno", "ParticleQuality partículas" }
+                    .Select(x => x.Split(' ')).Where(x => Regex.IsMatch(cod, "(?mi)^" + x[0] + "(?:@\\S*)? = (?:QUALITY_)?(?:very[_ ]?)?(?:high|ultra)")).Select(x => x[1].Replace('_', ' ')).ToArray();
+                if (alto.Length > 0) l.Add((fraco ? "deixe no mínimo: " : "baixe um ou dois níveis: ") + string.Join(", ", alto));
+                if (l.Count > 0) r.Add("Call of Duty: para FPS máximo, nos gráficos do jogo, " + string.Join("; ", l) + ". O app não muda esse arquivo porque as regras da Activision não deixam.");
+            }
+            if (tarkov != null)
+            {
+                var l = new List<string>(); var g = Regex.Match(tarkov, "\"GameFramerate\": (\\d+)");
+                if (tarkov.IndexOf("\"DisableGameFramerateLimit\": false", StringComparison.Ordinal) >= 0) l.Add("desligue o limite de FPS na partida" + (g.Success ? " (está em " + g.Groups[1].Value + ")" : ""));
+                if (tarkov.IndexOf("\"VSync\": true", StringComparison.Ordinal) >= 0) l.Add("desligue o V-Sync");
+                if (Regex.IsMatch(tarkov, "\"ShadowsQuality\": [" + (fraco ? "1" : "2") + "-9]")) l.Add("baixe as sombras");
+                if (Regex.IsMatch(tarkov, "\"SSR\": \"(?:" + (fraco ? "Low|Medium|" : "") + "High|Ultra)\"")) l.Add(fraco ? "desligue os reflexos (SSR)" : "baixe os reflexos (SSR)");
+                if (l.Count > 0) r.Add("Escape from Tarkov: para FPS máximo, nos gráficos do jogo, " + string.Join("; ", l) + ". O app não muda esse arquivo por causa das regras do jogo.");
+            }
+            if (pubg != null)
+            {
+                var l = new List<string>(); string tipo = Solto(pubg, "InGameFrameRateLimitType");
+                if (tipo != "" && tipo != "Unlimited") l.Add("deixe o limite de FPS na partida em Ilimitado");
+                if (Solto(pubg, "bUseVSync").Equals("True", StringComparison.OrdinalIgnoreCase)) l.Add("desligue o V-Sync");
+                if (l.Count > 0) r.Add("PUBG: para FPS máximo, nos gráficos do jogo, " + string.Join("; ", l) + ". O app não muda esse arquivo porque as regras da PUBG não deixam.");
+            }
+            if (rivals != null)
+            {
+                var l = new List<string>(); double n;
+                if (double.TryParse(Solto(rivals, "FrameRateLimit"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out n) && n > 0 && n < 240) l.Add("tire o limite de " + (int)n + " FPS");
+                if (Solto(rivals, "bUseVSync").Equals("True", StringComparison.OrdinalIgnoreCase)) l.Add("desligue o V-Sync");
+                var alto = new[] { "GlobalIllumination iluminação_global", "Shadow sombras", "Reflection reflexos", "Effects efeitos", "PostProcess pós-processamento" }.Select(x => x.Split(' '))
+                    .Where(x => int.TryParse(Solto(rivals, "sg." + x[0] + "Quality"), out q) && q > (fraco ? 0 : 1)).Select(x => x[1].Replace('_', ' ')).ToArray();
+                if (alto.Length > 0) l.Add((fraco ? "deixe no mínimo: " : "deixe no baixo: ") + string.Join(", ", alto));
+                if (l.Count > 0) r.Add("Marvel Rivals: para FPS máximo, nos gráficos do jogo, " + string.Join("; ", l) + ". O app não muda esse arquivo porque as regras da NetEase não deixam.");
+            }
+            return r;
+        }
+        static string MaisNovo(IEnumerable<string> arqs) { try { Encoding e; var f = arqs.Where(File.Exists).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault(); return f == null ? null : Ler(f, out e); } catch { return null; } }
         public static List<string> DicasConta(Analise an)
         {
             string v = null, o = null; Encoding e;
@@ -713,7 +739,9 @@ namespace REIOtimizador
                 if (File.Exists(ow)) o = Ler(ow, out e);
             }
             catch { }
-            return Dicas(v, o, an.Fraco);
+            var pastas = new[] { Path.Combine(Local, @"Activision\Call of Duty\players"), Path.Combine(Docs, @"Call of Duty\players") }.Where(Directory.Exists);
+            string cod = MaisNovo(pastas.SelectMany(p => Directory.GetFiles(p, "s.1.0.cod*.txt*"))), pub = MaisNovo(ArquivosUnreal(Path.Combine(Local, "TslGame"))), riv = MaisNovo(ArquivosUnreal(Path.Combine(Local, "Marvel")));
+            return Dicas(v, o, an.Fraco).Concat(DicasRegra(cod, MaisNovo(new[] { Path.Combine(Roaming, @"Battlestate Games\Escape from Tarkov\Settings\Graphics.ini") }), pub, riv, an.Fraco)).ToList();
         }
 
         public static void FpsLivre(string id, Analise an) { Aplicar(id, an, Destravar(an)); }

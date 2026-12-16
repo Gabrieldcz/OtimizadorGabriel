@@ -19,8 +19,11 @@ Novidades da 5.4:
 - "Configs leves" agora pega o Red Dead Redemption 2, o Euro Truck 2, o
   American Truck, o EA FC, o Forza Horizon 6, o War Thunder, o Dota 2 e o Rainbow Six. "FPS destravado" agora
   pega Red Dead 2, The Witcher 3, Black Ops 3, EA FC, Forza 6 e War Thunder. O ganho ainda não foi medido.
-- Valheim, Rust, Tarkov e Cyberpunk 2077 também entraram nas duas, e o
-  PUBG no FPS destravado. No Cyberpunk o
+- Valheim, Rust e Cyberpunk 2077 também entraram nas duas.
+- PUBG, Marvel Rivals, Tarkov e Call of Duty: o app só lê e diz o que mudar no menu do
+  jogo. As regras deles proíbem programa mexendo nos arquivos. Até a 5.3
+  ele mexia no PUBG e no Marvel Rivals: se você ligou, desligue que
+  volta como era. No Cyberpunk o
   Ray Tracing é desligado; textura e DLSS/FSR ficam como você deixou.
 - San Andreas online: o SA-MP vem preso em 50 FPS de fábrica e agora vai a
   90, o máximo que ele aceita. O MTA perde o V-Sync que vem ligado.

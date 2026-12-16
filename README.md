@@ -7,7 +7,7 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 - **Wi-Fi sem picos no jogo** (novo): com o jogo na tela, o Wi-Fi para de procurar outras redes e usa o modo de baixa latência do driver. Usa a API do Windows e não grava nada: saiu do jogo, volta sozinho. Testado com um driver simulado; ainda não num Wi-Fi de verdade.
 - **Euro Truck Simulator 2 e American Truck** nas configs leves: escala, retrovisores, sombras, reflexos e grama, conforme o PC. Só reduz; conferido em dois arquivos reais do jogo, sem medir FPS.
 - **Um jogo travado não para os outros**: se o arquivo de um jogo estiver preso ou numa pasta protegida pelo Windows, o app avisa e segue para o próximo. Arquivo com acento em codificação antiga volta byte a byte.
-- **Escape from Tarkov** nas duas (de fábrica ele limita a 120 FPS na partida) e **PUBG** no FPS destravado.
+- **PUBG, Marvel Rivals, Escape from Tarkov e Call of Duty** (Warzone e os de 2019 para cá): o app lê a config e diz o que mudar no menu do jogo. Ele **não escreve** nesses arquivos, porque as regras deles não deixam. Até a 5.3 o app mexia no PUBG ("FPS destravado" e "Jogos Unreal mais leves") e no Marvel Rivals ("Configs leves" e "FPS destravado"): quem ligou pode desligar e o arquivo volta como era.
 - **Dead by Daylight** vai a 120 FPS, o máximo que o jogo aceita. Antes só um dos dois valores mudava e o limite de 60 continuava valendo.
 - **Rust** nas duas: efeitos, grama, sombras de luzes e qualidade de malha; a distância de visão não muda.
 - **Cyberpunk 2077** nas duas: baixa sombras, névoa, nuvens, reflexos e Ray Tracing usando a lista de valores que o próprio jogo grava no arquivo; textura, DLSS/FSR e resolução ficam como estão.
