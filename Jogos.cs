@@ -70,7 +70,7 @@ namespace REIOtimizador
         }
 
         // jogos que não moram na pasta de uma loja: FiveM, Roblox, o Java do launcher do Minecraft e o BlueStacks
-        static IEnumerable<string> Avulsos()
+        internal static IEnumerable<string> Avulsos()
         {
             string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
             string pf = Environment.GetEnvironmentVariable("ProgramW6432") ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), x86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);

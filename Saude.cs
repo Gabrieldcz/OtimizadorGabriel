@@ -56,7 +56,7 @@ namespace REIOtimizador
             });
             ver("programas pesados", () =>
             {
-                string d = Pesados.Dica(Pesados.Medir(), an.Threads, an.RamGB, Jogos.Pastas(an)); if (d != null) r.Add(d);
+                string d = Pesados.Dica(Pesados.Medir(), an.Threads, an.RamGB, Jogos.Pastas(an).Where(p => p.IndexOf("wallpaper_engine", StringComparison.OrdinalIgnoreCase) < 0).Concat(Jogos.Avulsos().Select(Path.GetDirectoryName))); if (d != null) r.Add(d);
             });
             return r;
         }

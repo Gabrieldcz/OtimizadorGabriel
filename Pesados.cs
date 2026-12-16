@@ -24,7 +24,7 @@ namespace REIOtimizador
                         string exe = p.MainModule.FileName; // protegido (antivírus, anti-cheat) lança e fica de fora
                         if (exe.StartsWith(win, StringComparison.OrdinalIgnoreCase)) continue;
                         double aberto = (DateTime.Now - p.StartTime).TotalSeconds;
-                        r.Add(new Uso { Nome = Amigavel(p), Pasta = Path.GetDirectoryName(exe), Nucleos = aberto >= 600 ? p.TotalProcessorTime.TotalSeconds / aberto : 0, MB = p.PrivateMemorySize64 / 1048576.0 });
+                        r.Add(new Uso { Nome = Amigavel(p), Pasta = Path.GetDirectoryName(exe), Nucleos = aberto >= 600 ? p.TotalProcessorTime.TotalSeconds / aberto : 0, MB = p.WorkingSet64 / 1048576.0 });
                     }
                     catch { }
             return r.GroupBy(u => u.Nome, StringComparer.OrdinalIgnoreCase).Select(g => new Uso { Nome = g.Key, Pasta = g.First().Pasta, Nucleos = g.Sum(x => x.Nucleos), MB = g.Sum(x => x.MB) }).ToList();
