@@ -22,30 +22,36 @@ namespace REIOtimizador
             return n;
         }
 
-        // { número do disco (-1 = o evento não diz), id do evento }
+        // { número do disco (-1 = o evento não diz), id do evento, dia }
         static List<int[]> ErrosDeDisco(int dias)
         {
             var l = new List<int[]>();
             string xp = "*[System[Provider[@Name='disk'] and (EventID=7 or EventID=11 or EventID=51 or EventID=153) and TimeCreated[timediff(@SystemTime) <= " + (long)dias * 86400000 + "]]]";
-            using (var r = new EventLogReader(new EventLogQuery("System", PathType.LogName, xp)))
-                for (EventRecord e = r.ReadEvent(); e != null && l.Count < 2000; e = r.ReadEvent())
+            var quantos = new Dictionary<int, int>(); int lidos = 0; // o limite é por disco: um HD externo ruim não pode esconder o interno
+            using (var r = new EventLogReader(new EventLogQuery("System", PathType.LogName, xp) { ReverseDirection = true }))
+                for (EventRecord e = r.ReadEvent(); e != null && lidos++ < 10000; e = r.ReadEvent())
                     using (e)
                     {
                         var m = e.Properties.Select(p => System.Text.RegularExpressions.Regex.Match(Convert.ToString(p.Value), @"(?i)\\Harddisk(\d+)")).FirstOrDefault(x => x.Success);
-                        l.Add(new[] { m == null ? -1 : int.Parse(m.Groups[1].Value), e.Id });
+                        int n = m == null ? -1 : int.Parse(m.Groups[1].Value), q; quantos.TryGetValue(n, out q); quantos[n] = q + 1;
+                        if (q < MAX) l.Add(new[] { n, e.Id, e.TimeCreated.HasValue ? (int)(e.TimeCreated.Value.Date - DateTime.MinValue).TotalDays : 0 });
                     }
             return l;
         }
-        // Pen drive, HD externo ou disco virtual tirado sem ejetar também deixa erro no registro: só conta disco interno que está no PC agora.
-        // nome: número do disco -> modelo, ou null se ele não está mais aqui ou não é interno
+        // Pen drive, HD externo ou disco virtual tirado sem ejetar também deixa erro no registro, tudo no mesmo dia: esses não contam.
+        // Disco que sumiu mas deu erro em dias diferentes pode ser um interno com defeito ou cabo frouxo: aviso mais brando.
+        // nome: número do disco -> modelo; "" = externo ou virtual; null = não está no PC agora
         internal static string DicaDisco(List<int[]> erros, Func<int, string> nome)
         {
             foreach (var g in erros.Where(e => e[0] >= 0).GroupBy(e => e[0]).Where(g => g.Count() >= 3).OrderByDescending(g => g.Count()))
             {
-                string n = nome(g.Key); if (string.IsNullOrEmpty(n)) continue;
+                string n = nome(g.Key); if (string.IsNullOrEmpty(n)) continue; // ausente: visto logo abaixo
                 return "O Windows registrou " + g.Count() + " erros de leitura ou escrita no disco " + n + " nos últimos 30 dias" + (g.Any(e => e[1] != 153) ? " (inclusive setor ruim ou falha do controlador)" : "")
                     + ": o PC congela enquanto tenta de novo. Guarde uma cópia do que é importante e, com o PC desligado, " + (n.IndexOf("NVMe", StringComparison.OrdinalIgnoreCase) >= 0 ? "confira se ele está bem encaixado no slot." : "encaixe de novo o cabo dele nas duas pontas (cabo frouxo é a causa mais comum).");
             }
+            var sumiu = erros.Where(e => e[0] < 0 || nome(e[0]) == null).ToList();
+            if (sumiu.Count >= 3 && sumiu.Select(e => e[2]).Distinct().Count() >= 2)
+                return "O Windows registrou " + sumiu.Count + " erros, em dias diferentes, num disco que não está conectado agora. Se era um pen drive ou HD externo, pode ignorar. Se algum disco de dentro do PC some de vez em quando, guarde uma cópia do que é importante e, com o PC desligado, encaixe de novo o cabo dele nas duas pontas.";
             return null;
         }
         [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
@@ -59,7 +65,7 @@ namespace REIOtimizador
                 var b = new byte[1024]; int veio;
                 if (h.IsInvalid || !DeviceIoControl(h, 0x2D1400, new byte[12], 12, b, b.Length, out veio, IntPtr.Zero) || veio < 32) return null;
                 int bus = BitConverter.ToInt32(b, 28), p = BitConverter.ToInt32(b, 16);
-                if (b[10] != 0 || bus == 7 || bus == 4 || bus == 9 || bus == 12 || bus == 13 || bus == 14 || bus == 15) return null; // removível, USB, FireWire, iSCSI, cartão, virtual
+                if (b[10] != 0 || bus == 7 || bus == 4 || bus == 9 || bus == 12 || bus == 13 || bus == 14 || bus == 15) return ""; // removível, USB, FireWire, iSCSI, cartão, virtual
                 int f = p; while (p > 0 && f < b.Length && b[f] != 0) f++;
                 string t = p > 0 && p < b.Length ? System.Text.Encoding.ASCII.GetString(b, p, f - p).Trim() : "";
                 return (t == "" ? "número " + n : t) + (bus == 17 ? " (NVMe)" : "");

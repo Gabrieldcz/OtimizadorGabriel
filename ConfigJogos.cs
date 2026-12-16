@@ -623,6 +623,16 @@ namespace REIOtimizador
                 for (int i = 0; i < xp.Length; i++) if (Regex.IsMatch(xp[i], "^\\s*\"(Graphic|PostFX)")) xp[i] = xd[i];
                 return string.Join("\n", xp);
             }
+            // Farming Simulator: trocou a qualidade no menu? As escalas passam a ser da pessoa; V-Sync e limite de FPS continuam voltando
+            const string FARM = "<performanceClass>([^<]*)</performanceClass>";
+            Match fa = Regex.Match(atual, FARM), fd = Regex.Match(de, FARM);
+            if (fa.Success && fd.Success && fa.Groups[1].Value != fd.Groups[1].Value)
+            {
+                string[] xd = de.Split('\n'), xp = para.Split('\n');
+                if (xd.Length != xp.Length) return para;
+                for (int i = 0; i < xp.Length; i++) if (Regex.IsMatch(xp[i], "<(\\w+DistanceCoeff|maxNumShadowLights)>")) xp[i] = xd[i];
+                return string.Join("\n", xp);
+            }
             Match a = Regex.Match(atual, PR), d = Regex.Match(de, PR);
             if (!a.Success || !d.Success || d.Groups[1].Value != "Custom" || a.Groups[1].Value == "Custom") return para;
             string[] ld = de.Split('\n'), lp = para.Split('\n'), dono = DonoDaLinha(ld);
