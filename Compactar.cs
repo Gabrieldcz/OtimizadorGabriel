@@ -59,7 +59,9 @@ namespace REIOtimizador
             var riot = new HashSet<string>(Jogos.PastasRiot().Select(x => x.TrimEnd('\\')), StringComparer.OrdinalIgnoreCase);
             return Jogos.Pastas(an).Where(p =>
             {
-                if (riot.Contains(p.TrimEnd('\\'))) return false;
+                string eu = p.TrimEnd('\\') + "\\";
+                if (riot.Any(x => eu.StartsWith(x + "\\", StringComparison.OrdinalIgnoreCase) || (x + "\\").StartsWith(eu, StringComparison.OrdinalIgnoreCase))) return false;
+                try { if ((File.GetAttributes(p) & FileAttributes.ReparsePoint) != 0) return false; } catch { return false; } // atalho para outro disco: as contas seriam do disco errado
                 if (p.Length < 4 || p[1] != ':' || p.IndexOf("Riot Games", StringComparison.OrdinalIgnoreCase) >= 0) return false;
                 var d = Disco(p); if (d == null) return false;
                 return PcFraco.EhHd(p[0]) == true || d.AvailableFreeSpace < d.TotalSize * 0.15;
@@ -80,6 +82,7 @@ namespace REIOtimizador
         public static void Aplicar(string id, Analise an)
         {
             var pastas = Alvos(an); double total = 0; int feitos = 0; var abertos = new List<string>();
+            semEspaco = 0;
             if (Core.Simular) { Core.Log("   [simulação] compactaria " + pastas.Count + " jogo(s)"); return; }
             foreach (var p in pastas)
             {
@@ -87,7 +90,9 @@ namespace REIOtimizador
                 total += Pasta(id, p); feitos++;
             }
             if (feitos == 0 && abertos.Count > 0) throw new Exception("nada foi mudado: feche " + string.Join(", ", abertos) + " e ligue de novo");
-            if (!Core.Backup.Any(m => m.Tipo == "compactado")) throw new Exception("os seus jogos já vêm compactados de fábrica: não há espaço para ganhar");
+            if (!Core.Backup.Any(m => m.Tipo == "compactado"))
+                throw new Exception(semEspaco > 0 ? "falta espaço livre para trabalhar: libere uns " + (int)Math.Ceiling(semEspaco / 1e9 + 1) + " GB (a página Limpeza ajuda) e ligue de novo"
+                    : "não há o que ganhar: " + (abertos.Count > 0 ? string.Join(", ", abertos) + " está aberto e os outros jogos já vêm compactados" : "os seus jogos já vêm compactados de fábrica"));
             Core.Log("   espaço liberado: " + total.ToString("0.0") + " GB. Jogo que atualizar volta a crescer aos poucos; para compactar de novo, desligue e ligue");
         }
 
@@ -104,20 +109,22 @@ namespace REIOtimizador
             }
         }
 
+        static long semEspaco; // o menor arquivo que ficou de fora por falta de espaço para trabalhar
         internal static double Pasta(string id, string pasta)
         {
-            string ind = Indice(pasta); long antes = 0, depois = 0; int n = 0; bool anotado = false; var t = Stopwatch.StartNew();
+            string ind = Indice(pasta); long antes = 0, depois = 0; int n = 0, cheio = 0; bool anotado = false; var t = Stopwatch.StartNew();
             Directory.CreateDirectory(Path.GetDirectoryName(ind));
             var ja = new HashSet<string>(File.Exists(ind) ? File.ReadAllLines(ind, Encoding.UTF8) : new string[0], StringComparer.OrdinalIgnoreCase);
             Core.Log("   " + Path.GetFileName(pasta) + ": procurando o que encolhe…");
-            foreach (var f in Arquivos(pasta).ToList())
+            foreach (var f in Arquivos(pasta).Select(x => { try { return new { x, t = new FileInfo(x).Length }; } catch { return new { x, t = 0L }; } }).OrderBy(x => x.t).Select(x => x.x).ToList()) // do menor para o maior: cada um abre espaço para o próximo
                 try
                 {
                     var fi = new FileInfo(f);
                     if (fi.Length < 256 * 1024 || Regex.IsMatch(f, @"(?i)\.(exe|dll|sys|ini|cfg|log|sav)$")) continue;
                     if ((fi.Attributes & (FileAttributes.Compressed | FileAttributes.Encrypted | FileAttributes.SparseFile | FileAttributes.ReparsePoint | FileAttributes.Offline)) != 0) continue;
                     if (Compactado(f) || !Encolhe(f, fi.Length)) continue; // o que a própria pessoa compactou não é do app: não entra na lista
-                    var d = Disco(f); if (d == null || d.AvailableFreeSpace < fi.Length + (1L << 30)) continue; // o Windows grava a versão menor antes de soltar a grande
+                    var d = Disco(f); if (d == null) continue;
+                    if (d.AvailableFreeSpace < fi.Length + (1L << 30)) { cheio++; if (semEspaco == 0 || fi.Length < semEspaco) semEspaco = fi.Length; continue; } // o Windows grava a versão menor antes de soltar a grande
                     string rel = f.Substring(pasta.TrimEnd('\\').Length + 1);
                     if (!anotado) Core.Registrar(new Mudanca { Item = id, Tipo = "compactado", Alvo = pasta, Nome = Path.GetFileName(pasta), Antes = ind, Existia = true });
                     anotado = true;
@@ -128,7 +135,7 @@ namespace REIOtimizador
                 }
                 catch (Exception e) { if (!(e is IOException) && !(e is UnauthorizedAccessException)) Core.Log("   " + f + ": " + e.Message); }
             double gb = (antes - depois) / 1e9;
-            Core.Log("   " + Path.GetFileName(pasta) + ": " + (n == 0 ? "já vem compactado de fábrica; nada a ganhar" : n + " arquivo(s), " + gb.ToString("0.00") + " GB a menos em " + (int)t.Elapsed.TotalSeconds + " s"));
+            Core.Log("   " + Path.GetFileName(pasta) + ": " + (n == 0 && cheio > 0 ? "falta espaço livre para trabalhar" : n == 0 ? "já vem compactado de fábrica; nada a ganhar" : n + " arquivo(s), " + gb.ToString("0.00") + " GB a menos em " + (int)t.Elapsed.TotalSeconds + " s" + (cheio > 0 ? "; " + cheio + " arquivo(s) grandes ficaram de fora por falta de espaço livre" : "")));
             return gb;
         }
 
