@@ -354,6 +354,7 @@ namespace REIOtimizador
         static string BeamDesliga(string s, string chaves) { return Regex.Replace(s, "(\"(?:" + chaves + ")\":\\s*)true\\b", "${1}false"); }
         internal static string BeamPerfil(string s, bool fraco)
         {
+            if (s.Split('\n').Length < 5) return s; // tudo numa linha só não é o formato do jogo: sem linhas, não daria para desfazer só a parte do app
             string o = s;
             s = BeamDesliga(s, "PostFXMotionBlurEnabled|PostFXDOFGeneralEnabled");
             s = BeamNumero(BeamNumero(s, "GraphicDynReflectionFacesPerupdate", 1), "GraphicDynReflectionTexsize", 1);
@@ -370,7 +371,7 @@ namespace REIOtimizador
             // o nome do preset só continua valendo se nada mudou
             return s == o ? s : Regex.Replace(s, "(\"GraphicOverallQuality\":\\s*\")\\w+(?=\")", "${1}Custom");
         }
-        internal static string BeamLivre(string s) { return BeamDesliga(s, "vsync|fpsLimitEnabled|FPSLimiterEnabled"); }
+        internal static string BeamLivre(string s) { return s.Split('\n').Length < 5 ? s : BeamDesliga(s, "vsync|fpsLimitEnabled|FPSLimiterEnabled"); }
         static Jogo Beam(Func<string, string> trocar)
         {
             return new Jogo { Nome = "BeamNG.drive", Processos = new[] { "BeamNG.drive.x64", "BeamNG.drive" }, Trocar = trocar, Arquivos = () =>
@@ -554,6 +555,8 @@ namespace REIOtimizador
         static bool MesmaLinha(string x, string y)
         {
             if (x == y) return true;
+            // JSON: a última linha não tem vírgula e ganha uma quando o jogo grava outra chave depois dela
+            if (x.StartsWith("\"", StringComparison.Ordinal) && y.StartsWith("\"", StringComparison.Ordinal)) return x.TrimEnd(',') == y.TrimEnd(',');
             int a = x.IndexOf('='), b = y.IndexOf('='); double m, n; var inv = System.Globalization.CultureInfo.InvariantCulture; const System.Globalization.NumberStyles ns = System.Globalization.NumberStyles.AllowDecimalPoint | System.Globalization.NumberStyles.AllowLeadingSign;
             if (a <= 0 || a != b || string.CompareOrdinal(x, 0, y, 0, a) != 0) return false;
             string vx = x.Substring(a + 1).Trim(), vy = y.Substring(b + 1).Trim(); bool bx, by;
@@ -586,6 +589,16 @@ namespace REIOtimizador
         static string PresetDaPessoa(string atual, string de, string para)
         {
             const string PR = "\"name\": \"QuickPresets\"[^}]*?\"value\": \"([^\"]*)\"";
+            // BeamNG: escolheu um preset no menu depois do app? Os valores dele são da pessoa, mesmo os que coincidem com os do app
+            const string BEAM = "\"GraphicOverallQuality\":\\s*\"(\\w+)\"";
+            Match ba = Regex.Match(atual, BEAM), bd = Regex.Match(de, BEAM);
+            if (ba.Success && bd.Success && bd.Groups[1].Value == "Custom" && ba.Groups[1].Value != "Custom")
+            {
+                string[] xd = de.Split('\n'), xp = para.Split('\n');
+                if (xd.Length != xp.Length) return para;
+                for (int i = 0; i < xp.Length; i++) if (Regex.IsMatch(xp[i], "^\\s*\"(Graphic|PostFX)")) xp[i] = xd[i];
+                return string.Join("\n", xp);
+            }
             Match a = Regex.Match(atual, PR), d = Regex.Match(de, PR);
             if (!a.Success || !d.Success || d.Groups[1].Value != "Custom" || a.Groups[1].Value == "Custom") return para;
             string[] ld = de.Split('\n'), lp = para.Split('\n'), dono = DonoDaLinha(ld);
@@ -615,7 +628,9 @@ namespace REIOtimizador
                 if (ida == null && i > 0 && dt[i].StartsWith("\"value\"", StringComparison.Ordinal)) c = c.Where(k => k > 0 && at[k - 1] == dt[i - 1]).ToList();
                 if (c.Count != 1) continue;
                 string ponta = a[c[0]].Substring(0, a[c[0]].Length - a[c[0]].TrimStart().Length);
-                a[c[0]] = ponta + p[i].Trim(BRANCO) + (a[c[0]].EndsWith("\r") ? "\r" : "");
+                string nova = p[i].Trim(BRANCO);
+                if (nova.StartsWith("\"", StringComparison.Ordinal)) nova = nova.TrimEnd(',') + (at[c[0]].EndsWith(",", StringComparison.Ordinal) ? "," : "");
+                a[c[0]] = ponta + nova + (a[c[0]].EndsWith("\r") ? "\r" : "");
             }
             return string.Join("\n", a);
         }
@@ -1017,6 +1032,11 @@ namespace REIOtimizador
             lock (DE_JOGOS)
                 if (Vistos().Add(id + "|" + q)) try { Directory.CreateDirectory(Core.Base); File.WriteAllLines(VistosArq, vistos); } catch { }
         }
+        static void Esquecer(string id, string q)
+        {
+            lock (DE_JOGOS)
+                if (Vistos().Remove(id + "|" + q)) try { File.WriteAllLines(VistosArq, vistos); } catch { }
+        }
         public static void Dispensar(List<string> ativos) { foreach (var id in DE_JOGOS.Where(ativos.Contains)) foreach (var f in Novos(id).SelectMany(j => j.Arquivos())) Ver(id, f); }
         // Jogo instalado depois (ou que entrou no app numa versão nova) ainda sem a otimização que a pessoa já ligou.
         // Arquivo que já passou pelo app fica de fora: se está diferente agora, foi escolha da pessoa.
@@ -1059,7 +1079,7 @@ namespace REIOtimizador
                 List<string> arquivos; try { arquivos = j.Arquivos().Where(File.Exists).ToList(); } catch (Exception e) { Core.Log("   " + j.Nome + ": não deu para procurar a config (" + e.Message + "); pulado"); continue; }
                 foreach (var f in arquivos) try
                 {
-                    if (j.Processos.Any(p => Process.GetProcessesByName(p).Length > 0)) { Core.Log("   " + j.Nome + " está aberto: feche o jogo e ative de novo (ele regrava o arquivo ao sair)"); abertos.Add(j.Nome); continue; }
+                    if (j.Processos.Any(p => Process.GetProcessesByName(p).Length > 0)) { Core.Log("   " + j.Nome + " está aberto: feche o jogo e ative de novo (ele regrava o arquivo ao sair)"); abertos.Add(j.Nome); Esquecer(id, f); continue; }
                     if ((File.GetAttributes(f) & FileAttributes.ReadOnly) != 0) { Core.Log("   " + j.Nome + ": o arquivo está como somente leitura (alguém travou de propósito); não mexi"); travados.Add(j.Nome); continue; }
                     string antes; Encoding enc; // grava na mesma codificação: jogos em Unreal usam UTF-16 às vezes
                     antes = Ler(f, out enc);
@@ -1093,7 +1113,7 @@ namespace REIOtimizador
                     File.WriteAllText(f, depois, enc);
                     Core.Log("   " + j.Nome + ": config de desempenho aplicada (original guardado)"); feitos++; Ver(id, f);
                 }
-                catch (Exception e) { Core.Log("   aviso: " + j.Nome + ": não deu para mudar (" + e.Message + "); segui para o próximo"); falhou = j.Nome + ": " + e.Message; }
+                catch (Exception e) { Esquecer(id, f); Core.Log("   aviso: " + j.Nome + ": não deu para mudar (" + e.Message + "); segui para o próximo"); falhou = j.Nome + ": " + e.Message; }
             }
             if ((feitos > 0 || segura) && id == "configjogos" && (!soNovos || !File.Exists(ConfigArq)) && !Core.Simular) try { Directory.CreateDirectory(Path.GetDirectoryName(ConfigArq)); File.WriteAllText(ConfigArq, an.Fraco ? "fraco" : "normal"); } catch { }
             // item que já vale em outros jogos não vira erro por causa de um arquivo que sempre falha; o aviso fica no registro
