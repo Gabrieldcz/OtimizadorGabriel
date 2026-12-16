@@ -1232,12 +1232,22 @@ $r -join ','", 30000).Trim();
             new[]{"RocketLeague.exe","Rocket League"}, new[]{"Overwatch.exe","Overwatch"}, new[]{"TslGame.exe","PUBG"}, new[]{"deadlock.exe","Deadlock"},
             new[]{"RobloxPlayerBeta.exe","Roblox"}, new[]{"cod.exe","Call of Duty"}, new[]{"RustClient.exe","Rust"}, new[]{"Marvel-Win64-Shipping.exe","Marvel Rivals"},
             new[]{"bf6.exe","Battlefield 6"}, new[]{"Warframe.x64.exe","Warframe"}, new[]{"RDR2.exe","Red Dead 2"}, new[]{"witcher3.exe","Witcher 3"},
-            new[]{"Cyberpunk2077.exe","Cyberpunk"}, new[]{"ForzaHorizon5.exe","Forza Horizon 5"}, new[]{"helldivers2.exe","Helldivers 2"}, new[]{"Palworld-Win64-Shipping.exe","Palworld"}
+            new[]{"Cyberpunk2077.exe","Cyberpunk"}, new[]{"ForzaHorizon5.exe","Forza Horizon 5"}, new[]{"helldivers2.exe","Helldivers 2"}, new[]{"Palworld-Win64-Shipping.exe","Palworld"},
+            // nomes conferidos na lista pública de jogos do Discord; o Apex, o R6 e o Call of Duty trocaram de executável
+            new[]{"r5apex_dx12.exe","Apex"}, new[]{"RainbowSix_DX11.exe","R6"}, new[]{"RainbowSix_Vulkan.exe","R6"},
+            new[]{"cod24-cod.exe","Call of Duty"}, new[]{"cod25-cod.exe","Call of Duty"}, new[]{"cod26-cod.exe","Call of Duty"}, new[]{"BlackOps3.exe","Black Ops 3"},
+            new[]{"FC24.exe","EA FC"}, new[]{"FC25.exe","EA FC"}, new[]{"FC26.exe","EA FC"}, new[]{"DeltaForceClient-Win64-Shipping.exe","Delta Force"},
+            new[]{"PioneerGame.exe","ARC Raiders"}, new[]{"Discovery.exe","The Finals"}, new[]{"EscapeFromTarkov.exe","Tarkov"}, new[]{"DayZ_x64.exe","DayZ"},
+            new[]{"DeadByDaylight-Win64-Shipping.exe","Dead by Daylight"}, new[]{"DeadByDaylight-EGS-Shipping.exe","Dead by Daylight"}, new[]{"aces.exe","War Thunder"},
+            new[]{"GenshinImpact.exe","Genshin Impact"}, new[]{"eurotrucks2.exe","Euro Truck 2"}, new[]{"amtrucks.exe","American Truck"},
+            new[]{"ForzaHorizon6.exe","Forza Horizon 6"}, new[]{"ForzaHorizon4.exe","Forza Horizon 4"}, new[]{"left4dead2.exe","Left 4 Dead 2"}, new[]{"crossfire.exe","CrossFire"},
+            new[]{"gta_sa.exe","GTA San Andreas"}, new[]{"BeamNG.drive.x64.exe","BeamNG"}
         };
         static readonly HashSet<string> SEM_ANTICHEAT_KERNEL = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "cs2.exe", "dota2.exe", "deadlock.exe", "Minecraft.Windows.exe" };
         static readonly HashSet<string> JOGOS_QOS = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
             "cs2.exe","VALORANT-Win64-Shipping.exe","FortniteClient-Win64-Shipping.exe","r5apex.exe","League of Legends.exe","RainbowSix.exe","Overwatch.exe","dota2.exe",
-            "RobloxPlayerBeta.exe","cod.exe","RustClient.exe","Marvel-Win64-Shipping.exe","bf6.exe"
+            "RobloxPlayerBeta.exe","cod.exe","RustClient.exe","Marvel-Win64-Shipping.exe","bf6.exe",
+            "r5apex_dx12.exe","RainbowSix_DX11.exe","RainbowSix_Vulkan.exe","cod24-cod.exe","cod25-cod.exe","cod26-cod.exe","FC24.exe","FC25.exe","FC26.exe","DeltaForceClient-Win64-Shipping.exe","PioneerGame.exe","Discovery.exe","EscapeFromTarkov.exe"
         };
         // o FiveM usa um executável por versão do GTA que o servidor pede
         static IEnumerable<string[]> ExesFiveM() { return new[] { "", "b2060_", "b2189_", "b2372_", "b2545_", "b2612_", "b2699_", "b2802_", "b2944_", "b3095_", "b3258_", "b3323_", "b3407_", "b3570_", "b3751_", "b3788_", "b3889_" }.Select(b => new[] { "FiveM_" + b + "GTAProcess.exe", "FiveM" }); }
@@ -1245,20 +1255,21 @@ $r -join ','", 30000).Trim();
         {
             long aff = UsaAfinidade() ? (MascaraTotal() & ~(1L << Est.GpuIrqCpu)) : 0;
             Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Services\Tcpip\QoS", "Do not use NLA", "String", "1", true); // sem isso o Windows fora de domínio ignora a política
+            var qos = new List<string>();
             foreach (var g in JOGOS.Concat(ExesFiveM()))
             {
                 string exe = g[0];
+                if (JOGOS_QOS.Contains(exe)) qos.Add(exe);
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\" + exe + @"\PerfOptions", "CpuPriorityClass", "DWord", "3", false);
                 // a prioridade alta já vem do Windows (IFEO acima); o GameTuner só entra para a afinidade e nunca em jogo com anti-cheat de kernel
                 if (aff != 0 && SEM_ANTICHEAT_KERNEL.Contains(exe)) Regra(id, exe + ";priority=high" + string.Format(";affinity=0x{0:X}", aff));
-                if (JOGOS_QOS.Contains(exe))
-                {
-                    string nm = "OtimizadorGabriel_Jogo_" + Regex.Replace(exe, "[^a-zA-Z0-9]", "");
-                    string q = Core.PS("if (Get-NetQosPolicy -Name '" + nm + "' -ErrorAction SilentlyContinue){'EXISTE'} elseif(-not $" + (Core.Simular ? "true" : "false") + "){New-NetQosPolicy -Name '" + nm + "' -AppPathNameMatchCondition '" + exe + "' -DSCPAction 46 -NetworkProfile All | Out-Null;'CRIADA'}else{'SIM'}", 30000).Trim();
-                    if (q.Contains("CRIADA")) Core.Registrar(new Mudanca { Item = id, Tipo = "qos", Alvo = nm, Nome = "qos" });
-                }
             }
-            Core.Log("   " + (JOGOS.Length + 1) + " jogos conhecidos otimizados (prioridade alta" + (aff != 0 ? ", fora do núcleo da GPU" : "") + ", QoS nos competitivos)");
+            // um PowerShell só para todas: abrir um por jogo levava a maior parte do tempo. A linha sai antes do próximo, então o que foi criado fica anotado mesmo se parar no meio
+            string feito = Core.PS("$tem=@(Get-NetQosPolicy -ErrorAction SilentlyContinue | ForEach-Object {$_.Name}); foreach($e in '" + string.Join("','", qos) + "'){ $n='OtimizadorGabriel_Jogo_'+($e -replace '[^a-zA-Z0-9]',''); if($tem -contains $n){\"EXISTE $n\"} elseif($" + (Core.Simular ? "true" : "false") + "){\"SIM $n\"} else { try { New-NetQosPolicy -Name $n -AppPathNameMatchCondition $e -DSCPAction 46 -NetworkProfile All -ErrorAction Stop | Out-Null; \"CRIADA $n\" } catch { \"ERRO $n $($_.Exception.Message)\" } } }", 120000);
+            foreach (Match m in Regex.Matches(feito, @"(?m)^(CRIADA|ERRO) (OtimizadorGabriel_Jogo_\w+)(.*)$"))
+                if (m.Groups[1].Value == "CRIADA") Core.Registrar(new Mudanca { Item = id, Tipo = "qos", Alvo = m.Groups[2].Value, Nome = "qos" });
+                else Core.Log("   aviso: " + m.Groups[2].Value + m.Groups[3].Value.TrimEnd());
+            Core.Log("   " + (JOGOS.Select(g => g[1]).Distinct().Count() + 1) + " jogos conhecidos otimizados (prioridade alta" + (aff != 0 ? ", fora do núcleo da GPU" : "") + ", QoS nos competitivos)");
         }
         public static void FullscreenOtim(string id)
         {
@@ -1412,6 +1423,22 @@ $r -join ','", 30000).Trim();
         const string OK = "<<DESFEITO_OK>>";
         public static bool TarefaExiste(string nome) { Core.Run("schtasks.exe", "/Query /TN \"" + nome + "\"", 10000); return Core.Codigo == 0; }
 
+        // prioridade por jogo: cada executável ganha uma chave própria; ao desfazer, ela sai se não sobrou nada dentro
+        static void SemChaveVazia(string h, string p)
+        {
+            const string RAIZ = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\";
+            try
+            {
+                while (p.StartsWith(RAIZ, StringComparison.OrdinalIgnoreCase) && p.Length > RAIZ.Length)
+                {
+                    using (var k = Core.Root(h).OpenSubKey(p)) if (k != null && (k.ValueCount > 0 || k.SubKeyCount > 0)) return;
+                    Core.Root(h).DeleteSubKey(p, false);
+                    p = p.Substring(0, p.LastIndexOf('\\'));
+                }
+            }
+            catch { } // chave vazia não faz diferença para o Windows
+        }
+
         public static bool Desfazer(Mudanca m)
         {
             switch (m.Tipo)
@@ -1419,8 +1446,8 @@ $r -join ','", 30000).Trim();
                 case "reg":
                     string h = m.Alvo.Substring(0, 4), p = m.Alvo.Substring(5), ka, va;
                     bool exA = Core.RegGet(h, p, m.Nome, out ka, out va);
-                    if (exA == m.Existia && (!exA || (ka == m.Kind && va == m.Antes))) return true; // já está como era antes (ex.: o Windows nem deixou mudar)
-                    if (m.Existia) Core.RegSetRaw(h, p, m.Nome, m.Kind, m.Antes); else Core.RegDelete(h, p, m.Nome);
+                    if (exA == m.Existia && (!exA || (ka == m.Kind && va == m.Antes))) { if (!exA) SemChaveVazia(h, p); return true; } // já está como era antes (ex.: o Windows nem deixou mudar)
+                    if (m.Existia) Core.RegSetRaw(h, p, m.Nome, m.Kind, m.Antes); else { Core.RegDelete(h, p, m.Nome); SemChaveVazia(h, p); }
                     return true; // erro no registro vira exceção
                 case "power_ativo":
                     if (string.IsNullOrEmpty(m.Antes)) return true;
