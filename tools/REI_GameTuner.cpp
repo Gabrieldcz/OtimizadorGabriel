@@ -33,8 +33,10 @@ static void logf(const char* fmt, ...) {
 // ---------------- freio dos programas de fundo
 struct Freio { bool on = false; std::set<std::wstring> freio, jogos; };
 static Freio g_freio; static DWORD g_freio_classe = BELOW_NORMAL_PRIORITY_CLASS; static DWORD_PTR g_freio_nucleos = 0; static bool g_freio_eco = false;
-struct Guardado { std::wstring exe; DWORD classe; ULONG mem; ULONG io; ULONGLONG nasc; DWORD_PTR aff; PROCESS_POWER_THROTTLING_STATE eco; };
+struct Guardado { std::wstring exe; DWORD classe; ULONG mem; ULONG io; ULONGLONG nasc, quando; DWORD_PTR aff; PROCESS_POWER_THROTTLING_STATE eco; };
 static std::map<DWORD, Guardado> g_freados;
+static std::map<DWORD, DWORD> g_pai; // processo -> quem o abriu (nesta volta)
+static std::map<DWORD, ULONGLONG> g_vistos; // filhos de fora da lista que ja foram conferidos
 typedef LONG (NTAPI* NtSIP)(HANDLE, ULONG, PVOID, ULONG);
 typedef LONG (NTAPI* NtQIP)(HANDLE, ULONG, PVOID, ULONG, PULONG);
 static const ULONG PROC_IO_PRIORITY = 33;
@@ -61,6 +63,31 @@ static bool jogo_na_frente() {
 
 static void mem_prio(HANDLE h, ULONG v) { MEMORY_PRIORITY_INFORMATION m{ v }; SetProcessInformation(h, ProcessMemoryPriority, &m, sizeof(m)); }
 
+static ULONGLONG agora() { FILETIME f; GetSystemTimeAsFileTime(&f); return ((ULONGLONG)f.dwHighDateTime << 32) | f.dwLowDateTime; }
+
+// quem nasce de um processo freado herda os nucleos e a prioridade baixa dele: acha o valor de antes do freio no pai
+static const Guardado* pai_freado(DWORD pid, ULONGLONG nasc) {
+    auto p = g_pai.find(pid); if (p == g_pai.end()) return nullptr;
+    auto f = g_freados.find(p->second); return f != g_freados.end() && nasc > f->second.quando ? &f->second : nullptr;
+}
+
+// programa fora da lista (um jogo aberto pelo launcher, por exemplo) que herdou o freio do pai: solta na hora
+static void soltar_filhos() {
+    for (auto& kv : g_pai) {
+        if (g_freados.count(kv.first) || !g_freados.count(kv.second)) continue;
+        HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, kv.first); if (!h) continue;
+        ULONGLONG nasc = nascimento(h); auto v = g_vistos.find(kv.first);
+        const Guardado* p = v != g_vistos.end() && v->second == nasc ? nullptr : pai_freado(kv.first, nasc);
+        if (p) {
+            DWORD_PTR pm = 0, sm = 0;
+            if (p->aff && GetProcessAffinityMask(h, &pm, &sm) && pm == (p->aff & g_freio_nucleos)) SetProcessAffinityMask(h, p->aff);
+            if (p->classe && GetPriorityClass(h) == g_freio_classe) SetPriorityClass(h, p->classe);
+            g_vistos[kv.first] = nasc;
+        }
+        CloseHandle(h);
+    }
+}
+
 static void frear(const std::multimap<std::wstring, DWORD>& procs, NtSIP set, NtQIP get) {
     int novos = 0;
     for (auto& nome : g_freio.freio) {
@@ -68,8 +95,9 @@ static void frear(const std::multimap<std::wstring, DWORD>& procs, NtSIP set, Nt
         for (auto it = r.first; it != r.second; ++it) {
             if (g_freados.count(it->second)) continue;
             HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, it->second); if (!h) continue;
-            Guardado g; g.exe = nome; g.classe = GetPriorityClass(h); g.nasc = nascimento(h);
-            MEMORY_PRIORITY_INFORMATION m{ MEMORY_PRIORITY_NORMAL }; GetProcessInformation(h, ProcessMemoryPriority, &m, sizeof(m)); g.mem = m.MemoryPriority;
+            Guardado g; g.exe = nome; g.classe = GetPriorityClass(h); g.nasc = nascimento(h); g.quando = agora();
+            const Guardado* pai = pai_freado(it->second, g.nasc); if (pai) g.quando = g.nasc; /* ja nasceu freado: os filhos dele tambem */ if (pai && g.classe == g_freio_classe) g.classe = pai->classe;
+            MEMORY_PRIORITY_INFORMATION m{ MEMORY_PRIORITY_NORMAL }; GetProcessInformation(h, ProcessMemoryPriority, &m, sizeof(m)); g.mem = m.MemoryPriority; if (pai && g.mem == MEMORY_PRIORITY_LOW) g.mem = pai->mem;
             ULONG io = 2; if (get) get(h, PROC_IO_PRIORITY, &io, sizeof(io), nullptr); g.io = io;
             // quem ja esta em prioridade ociosa (aba escondida do navegador) continua assim
             if (g.classe && g.classe != IDLE_PRIORITY_CLASS) SetPriorityClass(h, g_freio_classe);
@@ -77,17 +105,21 @@ static void frear(const std::multimap<std::wstring, DWORD>& procs, NtSIP set, Nt
             ULONG baixa = 1; if (set && io > 1) set(h, PROC_IO_PRIORITY, &baixa, sizeof(baixa));
             // so prioridade recupera pouco (o Windows poe a thread do jogo na fila de um nucleo ocupado); confinar em poucos nucleos resolve
             DWORD_PTR sm = 0; g.aff = 0;
-            if (g_freio_nucleos && GetProcessAffinityMask(h, &g.aff, &sm) && (g.aff & g_freio_nucleos)) SetProcessAffinityMask(h, g.aff & g_freio_nucleos); else g.aff = 0;
+            if (g_freio_nucleos && GetProcessAffinityMask(h, &g.aff, &sm) && (g.aff & g_freio_nucleos)) {
+                if (pai && pai->aff && g.aff == (pai->aff & g_freio_nucleos)) g.aff = pai->aff;
+                SetProcessAffinityMask(h, g.aff & g_freio_nucleos);
+            } else g.aff = 0;
             g.eco = PROCESS_POWER_THROTTLING_STATE{ 1, 0, 0 };
             if (g_freio_eco) { GetProcessInformation(h, ProcessPowerThrottling, &g.eco, sizeof(g.eco)); g.eco.Version = 1; PROCESS_POWER_THROTTLING_STATE e = g.eco; e.ControlMask |= 1; e.StateMask |= 1; SetProcessInformation(h, ProcessPowerThrottling, &e, sizeof(e)); }
             CloseHandle(h); g_freados[it->second] = g; novos++;
         }
     }
+    soltar_filhos();
     if (novos) logf("jogo na frente: %d processo(s) de fundo com prioridade baixa", novos);
 }
 
 static void soltar(NtSIP set) {
-    int n = 0;
+    int n = 0; soltar_filhos(); // quem nasceu entre a ultima volta e a saida do jogo
     for (auto& kv : g_freados) {
         HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, kv.first); if (!h) continue;
         if (nascimento(h) == kv.second.nasc) { // mesmo processo (o numero pode ter sido reaproveitado pelo Windows)
@@ -100,7 +132,7 @@ static void soltar(NtSIP set) {
         CloseHandle(h);
     }
     if (n) logf("saiu do jogo: %d processo(s) de volta ao normal", n);
-    g_freados.clear();
+    g_freados.clear(); g_vistos.clear();
 }
 
 static std::wstring trim(const std::wstring& s) { size_t a = s.find_first_not_of(L" \t\r\n"), b = s.find_last_not_of(L" \t\r\n"); return a == std::wstring::npos ? L"" : s.substr(a, b - a + 1); }
@@ -162,10 +194,10 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     std::set<DWORD> tuned;
     for (;;) {
         std::multimap<std::wstring, DWORD> procs;
-        HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        g_pai.clear(); HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if (snap != INVALID_HANDLE_VALUE) {
             PROCESSENTRY32W pe{}; pe.dwSize = sizeof(pe);
-            if (Process32FirstW(snap, &pe)) do { std::wstring n = pe.szExeFile; for (auto& c : n) c = towlower(c); procs.insert({n, pe.th32ProcessID}); } while (Process32NextW(snap, &pe));
+            if (Process32FirstW(snap, &pe)) do { std::wstring n = pe.szExeFile; for (auto& c : n) c = towlower(c); procs.insert({n, pe.th32ProcessID}); g_pai[pe.th32ProcessID] = pe.th32ParentProcessID; } while (Process32NextW(snap, &pe));
             CloseHandle(snap);
         }
         if (g_freio.on) {
