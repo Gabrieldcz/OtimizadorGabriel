@@ -33,13 +33,14 @@ namespace REIOtimizador
         {
             string tmp = f + ".otimizador"; // nunca deixa o arquivo do launcher pela metade
             File.WriteAllText(tmp, Core.Json.Serialize(d), new UTF8Encoding(false));
-            File.Copy(tmp, f, true); File.Delete(tmp);
+            try { File.Replace(tmp, f, null); } // troca de uma vez: faltando luz no meio, fica o de antes inteiro
+            finally { if (File.Exists(tmp)) File.Delete(tmp); }
         }
 
         static bool LauncherAberto()
         {
             return Process.GetProcessesByName("MinecraftLauncher").Length > 0
-                || Process.GetProcessesByName("Minecraft").Any(p => { try { return p.MainModule.FileName.IndexOf("Launcher", StringComparison.OrdinalIgnoreCase) >= 0; } catch { return true; } });
+                || Process.GetProcessesByName("Minecraft").Any(p => { try { return p.MainModule.FileName.IndexOf("Launcher", StringComparison.OrdinalIgnoreCase) >= 0 || p.MainModule.FileName.Contains("4297127D64EC6"); } catch { return true; } });
         }
 
         // a versão que a pessoa jogou por último: um mundo aberto numa versão mais nova não volta para a antiga
@@ -130,19 +131,30 @@ namespace REIOtimizador
             catch { try { Directory.Delete(nova, true); } catch { } throw; }
 
             string dirV = Path.Combine(Raiz, "versions", versao), arqV = Path.Combine(dirV, versao + ".json");
-            bool jaTinha = File.Exists(arqV); // a pessoa já usava este Fabric: o desfazer não apaga
+            var travado = arqs.FirstOrDefault(x => (File.GetAttributes(x) & FileAttributes.ReadOnly) != 0);
+            if (travado != null) throw new Exception("o arquivo " + Path.GetFileName(travado) + " está como somente leitura; nada foi mudado no launcher");
+            bool jaTinha = false; // a pessoa já usava este Fabric: o desfazer não apaga. Arquivo quebrado não conta
+            try { jaTinha = File.Exists(arqV) && Txt(Ler(arqV), "id") == versao; } catch { }
+            foreach (var f in arqs) Core.Registrar(new Mudanca { Item = id, Tipo = "mcperfil", Alvo = f, Nome = PERFIL, Antes = jaTinha ? null : dirV, Depois = pasta, Existia = false });
             if (!jaTinha) { Directory.CreateDirectory(dirV); File.WriteAllText(arqV, json, new UTF8Encoding(false)); }
             string agora = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'");
             // o launcher separa os argumentos por espaço: por isso os mods ficam numa pasta sem espaço no nome
             string java = "-Xmx" + MemoriaGb(an == null ? 0 : an.RamGB) + "G -XX:+UnlockExperimentalVMOptions -XX:+UseG1GC -XX:G1NewSizePercent=20 -XX:G1ReservePercent=20 -XX:MaxGCPauseMillis=50 -XX:G1HeapRegionSize=32M -Dfabric.modsFolder=" + pasta;
             foreach (var f in arqs)
             {
-                Core.Registrar(new Mudanca { Item = id, Tipo = "mcperfil", Alvo = f, Nome = PERFIL, Antes = jaTinha ? null : dirV, Depois = pasta, Existia = false });
                 var d = Ler(f); var ps = d.ContainsKey("profiles") ? Dic(d["profiles"]) : new Dictionary<string, object>();
                 ps[PERFIL] = new Dictionary<string, object> { { "name", "Minecraft turbinado (" + mc + ")" }, { "type", "custom" }, { "created", agora }, { "lastUsed", agora }, { "icon", "Redstone_Block" }, { "lastVersionId", versao }, { "javaArgs", java } };
                 d["profiles"] = ps; Gravar(f, d);
             }
             Core.Log("   perfil 'Minecraft turbinado (" + mc + ")' criado no launcher com " + mods + " mods conferidos; os mundos e as opções são os mesmos");
+        }
+
+        // um perfil que a pessoa criou depois com o mesmo Fabric
+        static bool UsadoPorOutro(string versao)
+        {
+            foreach (var f in Perfis())
+                try { if (Dic(Dic(Ler(f))["profiles"]).Any(kv => kv.Key != PERFIL && Txt(Dic(kv.Value), "lastVersionId") == versao)) return true; } catch { return true; }
+            return false;
         }
 
         public static bool Desfazer(Mudanca m)
@@ -154,7 +166,7 @@ namespace REIOtimizador
                 if (d.TryGetValue("profiles", out o) && Dic(o).Remove(m.Nome)) Gravar(m.Alvo, d);
             }
             // só apaga o que o app criou: a pasta do Fabric que ele baixou e a pasta de mods dele
-            if (!string.IsNullOrEmpty(m.Antes) && Path.GetFileName(m.Antes).StartsWith("fabric-loader-") && Directory.Exists(m.Antes)) Directory.Delete(m.Antes, true);
+            if (!string.IsNullOrEmpty(m.Antes) && Path.GetFileName(m.Antes).StartsWith("fabric-loader-") && Directory.Exists(m.Antes) && !UsadoPorOutro(Path.GetFileName(m.Antes))) Directory.Delete(m.Antes, true);
             if (Directory.Exists(PastaMods)) Directory.Delete(PastaMods, true);
             return true;
         }
