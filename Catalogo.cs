@@ -251,9 +251,9 @@ namespace REIOtimizador
             Add("defender", "Defender leve nas varreduras", "A varredura agendada do Windows Defender passa a rodar com o processador em prioridade baixa: se ela começar no meio do jogo, o jogo vem primeiro. A proteção em tempo real não muda.", "Claude", false, null,
                 Extras.DefenderLeve, null, SIS);
             int wsearch; int.TryParse(Convert.ToString(Ler(Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Services\WSearch", "Start")), out wsearch);
-            Add("indexeducada", "Indexação que espera o jogo", "Para quem deixa a busca do Windows ligada: a indexação respeita o modo de energia e para de trabalhar enquanto você joga ou está na bateria.", "Claude", false,
-                wsearch == 4 ? "a indexação está desligada neste PC" : null,
-                id => Core.SetReg(id, "HKLM", @"SOFTWARE\Microsoft\Windows Search\Gather\Windows\SystemIndex", "RespectPowerModes", "DWord", "1", false), null, SIS);
+            Add("indexeducada", "Sem indexar na bateria", "Para quem deixa a busca do Windows ligada: na bateria, a indexação de arquivos para e só volta na tomada. É a política oficial do Windows.", "Claude", false,
+                !an.Notebook ? "só para notebook" : wsearch == 4 ? "a indexação está desligada neste PC" : null,
+                id => Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\Windows Search", "PreventIndexOnBattery", "DWord", "1", false), null, SIS);
             Add("hibernacao", "Sem hibernação", "Apaga o hiberfil.sys e libera vários GB de disco.", "Claude", false, an.Notebook ? "notebook usa hibernação" : an.Incerto.Contains("notebook") ? "não deu para confirmar se é notebook" : null, Otim.Hibernacao, an.Fraco && an.DiscoSsd, SIS); // sem hiberfil.sys não existe Inicialização Rápida
             Add("desligarrapido", "Desligar mais rápido", "Ao desligar, o Windows espera 2 s por programas travados e 5 s por serviços (e não 5 a 20 s).", "Claude", true, null, id =>
             {
@@ -334,6 +334,7 @@ namespace REIOtimizador
             {
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", "DWord", "0", false);
                 Core.SetReg(id, "HKLM", POL + @"\Windows Feeds", "EnableFeeds", "DWord", "0", false);
+                if (Core.Negados > 0) Core.Log("   neste Windows só você pode tirar os Widgets: Configurações > Personalização > Barra de tarefas > Widgets");
             }, null, PRIV);
             Add("copilot", "Sem Copilot e Recall", "Desliga o Copilot e as capturas de tela do Recall. Onde não existem, nada muda.", "Claude", false, null, id =>
             {
