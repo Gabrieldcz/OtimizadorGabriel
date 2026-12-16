@@ -119,7 +119,8 @@ namespace REIOtimizador
             Core.Log("   Afterburner [" + secao + "] " + chave + ": " + curto(antes) + " -> " + curto(valor));
         }
 
-        public static bool DesfazerIni(Mudanca m)
+        public static bool DesfazerIni(Mudanca m) { lock (placa) return VoltarIni(m); }
+        static bool VoltarIni(Mudanca m)
         {
             if (!File.Exists(m.Alvo)) return true; // o Afterburner foi desinstalado: nada a voltar
             int b = m.Nome.IndexOf('|');
@@ -148,6 +149,17 @@ namespace REIOtimizador
             if (reabrir == null) return;
             FabricaAgora();
             if (Instalado && !Rodando && Reverter.TarefaExiste("MSIAfterburner")) Abrir();
+        }
+        // fechou o app logo depois de desligar o overclock: mostra o que falta em vez de ficar invisível
+        public static void ConcluirComAviso()
+        {
+            if (Core.Simular || reabrir == null) return;
+            using (var f = new System.Windows.Forms.Form { Text = "Otimizador Gabriel", FormBorderStyle = System.Windows.Forms.FormBorderStyle.FixedDialog, ControlBox = false, StartPosition = System.Windows.Forms.FormStartPosition.CenterScreen, ClientSize = new System.Drawing.Size(420, 90), BackColor = System.Drawing.Color.FromArgb(24, 24, 30) })
+            {
+                f.Controls.Add(new System.Windows.Forms.Label { Text = "Devolvendo a placa de vídeo aos valores de fábrica…\nEsta janela fecha sozinha em alguns segundos.", Dock = System.Windows.Forms.DockStyle.Fill, TextAlign = System.Drawing.ContentAlignment.MiddleCenter, ForeColor = System.Drawing.Color.White, Font = new System.Drawing.Font("Segoe UI", 10f) });
+                f.Shown += (s, e) => new Thread(() => { try { Concluir(); } catch { } try { f.BeginInvoke(new Action(f.Close)); } catch { } }) { IsBackground = true }.Start();
+                f.ShowDialog();
+            }
         }
         static void VoltarPlaca()
         {
@@ -195,7 +207,18 @@ namespace REIOtimizador
         {
             if (Core.Simular) return;
             if (reabrir != null) reabrir.Dispose();
-            reabrir = new System.Threading.Timer(_ => { try { PlacaDeFabrica(); } catch (Exception e) { Core.Log("aviso: " + e.Message); } if (Instalado && !Rodando && Reverter.TarefaExiste("MSIAfterburner")) Abrir(); }, null, 4000, Timeout.Infinite);
+            System.Threading.Timer t = null;
+            t = new System.Threading.Timer(_ =>
+            {
+                lock (placa)
+                {
+                    if (reabrir != t) return; // alguém já assumiu: ligou de novo, desinstalou ou fechou o app
+                    try { PlacaDeFabrica(); } catch (Exception e) { Core.Log("aviso: " + e.Message); }
+                    if (Instalado && !Rodando && Reverter.TarefaExiste("MSIAfterburner")) Abrir();
+                    if (reabrir == t) reabrir = null;
+                }
+            }, null, Timeout.Infinite, Timeout.Infinite);
+            reabrir = t; t.Change(4000, Timeout.Infinite);
         }
 
         // ---------------------------------------------------------------- instalação
@@ -336,7 +359,9 @@ namespace REIOtimizador
         // a seção [Startup] do perfil da placa é o "aplicar ao iniciar" do Afterburner: com ela, os valores entram sozinhos a cada boot
         static void AplicarNoBoot(string id, string perfil) { Ini(id, perfil, "Startup", "Format", "2"); }
 
-        public static void Configurar(string id, Analise an)
+        // ligar logo depois de desligar: espera a placa terminar de voltar, senão a volta apagaria o perfil novo
+        public static void Configurar(string id, Analise an) { FabricaAgora(); lock (placa) FazerConfig(id, an); }
+        static void FazerConfig(string id, Analise an)
         {
             Instalar(id);
             bool estava = Rodando;
@@ -532,7 +557,8 @@ namespace REIOtimizador
             return null;
         }
 
-        public static void Overclock(string id, Analise an)
+        public static void Overclock(string id, Analise an) { FabricaAgora(); lock (placa) FazerOverclock(id, an); }
+        static void FazerOverclock(string id, Analise an)
         {
             var p = Perfil(an);
             if (p == null) throw new Exception("sem perfil de overclock para " + an.GpuNome);
