@@ -50,8 +50,7 @@ namespace REIOtimizador
                 return "o Afterburner só monitora as Intel Arc (overclock nelas é pelo Intel Graphics Software)";
             if (!an.Nvidia && !an.Amd) return "precisa de placa de vídeo NVIDIA ou AMD";
             if (PrefixoGpu(an.GpuPnp) == null) return "a placa de vídeo não foi identificada";
-            if (!Instalado && Winget() == null) return "o Afterburner não está instalado e este Windows não tem o winget para instalar";
-            return null;
+            return null; // sem winget (Windows 10 antigo, LTSC) o app baixa o instalador oficial direto
         }
 
         public static string Winget()
