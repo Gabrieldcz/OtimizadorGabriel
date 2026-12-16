@@ -535,7 +535,7 @@ $o.impressoras = T { @(Get-CimInstance Win32_Printer -ErrorAction Stop | Where-O
 $o.plano = T { ((powercfg /getactivescheme) -join ' ') -replace '^.*\(', '' -replace '\)\s*$', '' } ''
 $o.redes = @(T { Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.Status -eq 'Up' } | ForEach-Object { '{0} - {1} ({2})' -f $_.Name, $_.InterfaceDescription, $_.LinkSpeed } } @())
 $o.ethernet = T { [bool](Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.Status -eq 'Up' -and $_.PhysicalMediaType -notmatch '802\.11|Wireless' -and $_.InterfaceDescription -notmatch 'Wi-?Fi|Wireless|WLAN|802\.11' }) } $false
-$o.wifi = T { [bool](Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PhysicalMediaType -match '802\.11' -or $_.InterfaceDescription -match 'Wi-?Fi|Wireless|WLAN|802\.11' }) } $false
+$o.wifi = T { [bool](Get-NetAdapter -Physical -ErrorAction Stop | Where-Object { $_.PhysicalMediaType -match '802\.11' -or $_.InterfaceDescription -match 'Wi-?Fi|Wireless|WLAN|802\.11' }) } $null
 $o.discord = Test-Path ""$env:APPDATA\discord\settings.json""
 $hw = Get-Process HWiNFO64 -ErrorAction SilentlyContinue | Select-Object -First 1
 $o.hwinfo = if ($hw -and $hw.Path) { $hw.Path } elseif (Test-Path 'C:\Program Files\HWiNFO64\HWiNFO64.exe') { 'C:\Program Files\HWiNFO64\HWiNFO64.exe' } else { '' }
@@ -574,7 +574,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
             a.Windows = S("windows"); a.Notebook = B("notebook") && !gabineteDesktop; a.Vbs = I("vbs"); a.Hypervisor = B("hypervisor");
             a.DiscoSsd = B("discoSsd"); a.Discos = L("discos"); a.Wsl = B("wsl"); a.Docker = B("docker"); a.HyperV = B("hyperv");
             a.Vmp = B("vmp"); a.Sandbox = B("sandbox"); a.Impressoras = I("impressoras"); a.Plano = S("plano");
-            foreach (var k in new[] { "notebook", "discoSsd", "vmp", "impressoras" }) { object v; if (!d.TryGetValue(k, out v) || v == null) a.Incerto.Add(k); }
+            foreach (var k in new[] { "notebook", "discoSsd", "vmp", "impressoras", "wifi" }) { object v; if (!d.TryGetValue(k, out v) || v == null) a.Incerto.Add(k); }
             // notebook também pelo próprio Windows (bateria), que funciona mesmo sem o WMI
             var ps2 = new POWERSTATUS();
             bool psOk = GetSystemPowerStatus(ps2);
@@ -1265,10 +1265,11 @@ $r -join ','", 30000).Trim();
                 if (aff != 0 && SEM_ANTICHEAT_KERNEL.Contains(exe)) Regra(id, exe + ";priority=high" + string.Format(";affinity=0x{0:X}", aff));
             }
             // um PowerShell só para todas: abrir um por jogo levava a maior parte do tempo. A linha sai antes do próximo, então o que foi criado fica anotado mesmo se parar no meio
-            string feito = Core.PS("$tem=@(Get-NetQosPolicy -ErrorAction SilentlyContinue | ForEach-Object {$_.Name}); foreach($e in '" + string.Join("','", qos) + "'){ $n='OtimizadorGabriel_Jogo_'+($e -replace '[^a-zA-Z0-9]',''); if($tem -contains $n){\"EXISTE $n\"} elseif($" + (Core.Simular ? "true" : "false") + "){\"SIM $n\"} else { try { New-NetQosPolicy -Name $n -AppPathNameMatchCondition $e -DSCPAction 46 -NetworkProfile All -ErrorAction Stop | Out-Null; \"CRIADA $n\" } catch { \"ERRO $n $($_.Exception.Message)\" } } }", 120000);
+            string feito = Core.PS("$tem=@(Get-NetQosPolicy -ErrorAction SilentlyContinue | ForEach-Object {$_.Name}); foreach($e in '" + string.Join("','", qos) + "'){ $n='OtimizadorGabriel_Jogo_'+($e -replace '[^a-zA-Z0-9]',''); if($tem -contains $n){\"EXISTE $n\"} elseif($" + (Core.Simular ? "true" : "false") + "){\"SIM $n\"} else { try { New-NetQosPolicy -Name $n -AppPathNameMatchCondition $e -DSCPAction 46 -NetworkProfile All -ErrorAction Stop | Out-Null; \"CRIADA $n\" } catch { \"ERRO $n $($_.Exception.Message)\" } } }; 'FIM'", 120000);
             foreach (Match m in Regex.Matches(feito, @"(?m)^(CRIADA|ERRO) (OtimizadorGabriel_Jogo_\w+)(.*)$"))
                 if (m.Groups[1].Value == "CRIADA") Core.Registrar(new Mudanca { Item = id, Tipo = "qos", Alvo = m.Groups[2].Value, Nome = "qos" });
                 else Core.Log("   aviso: " + m.Groups[2].Value + m.Groups[3].Value.TrimEnd());
+            if (!Regex.IsMatch(feito, @"(?m)^FIM\s*$")) Core.Log("   aviso: o Windows não terminou de criar as regras de rede dos jogos; a prioridade entrou, mas ligue de novo depois para completar a rede");
             Core.Log("   " + (JOGOS.Select(g => g[1]).Distinct().Count() + 1) + " jogos conhecidos otimizados (prioridade alta" + (aff != 0 ? ", fora do núcleo da GPU" : "") + ", QoS nos competitivos)");
         }
         public static void FullscreenOtim(string id)
