@@ -470,8 +470,8 @@ namespace REIOtimizador
             if (atual == "apps") { RemoverSugeridos(); return; }
             if (!Catalogo.Ordem.Contains(atual)) return;
             var daPagina = itens.Where(i => i.Categoria == atual && i.Motivo == null && i.Id != "jogo").ToList();
-            // limpeza marcada como demorada (componentes do Windows, desfragmentar) só roda pelo próprio cartão
-            if (ativar) { AtivarVarios(daPagina.Where(i => !i.Acao || i.Marcado != false).ToList(), atual); return; }
+            // limpeza demorada (componentes do Windows, desfragmentar) e o que muda a imagem ou tem risco só pelo próprio cartão
+            if (ativar) { AtivarVarios(daPagina.Where(i => (!i.Acao || i.Marcado != false) && !Catalogo.Arriscado(i.Id)).ToList(), atual); return; }
             var ativos = daPagina.Where(i => est.Ativos.Contains(i.Id)).ToList();
             var jogo = itens.FirstOrDefault(i => i.Id == "jogo" && i.Categoria == atual && est.Ativos.Contains(i.Id));
             if (jogo != null) ativos.Add(jogo);
@@ -486,7 +486,7 @@ namespace REIOtimizador
         void AtivarVarios(List<Item> lista, string nome)
         {
             if (ocupado || an == null) return;
-            var pend = lista.Where(i => i.Motivo == null && (i.Acao || !est.Ativos.Contains(i.Id))).ToList();
+            var pend = lista.Where(i => i.Motivo == null && (i.Acao || !est.Ativos.Contains(i.Id) || Catalogo.PorJogo(i.Id))).ToList();
             if (pend.Count == 0) { Status("Tudo de \"" + nome + "\" já está ativo.", -2); return; }
             Rodar("Aplicando " + pend.Count + " otimização(ões)…", () =>
             {
