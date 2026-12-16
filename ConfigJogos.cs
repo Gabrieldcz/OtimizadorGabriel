@@ -455,7 +455,7 @@ namespace REIOtimizador
             l.Add(Rdr(s => Xml(s, "vSync", "0")));
             // V-Sync e limite fora (0 = sem limite); as cenas e replays saem da metade dos quadros
             l.Add(EaFc(s => Regex.Replace(Regex.Replace(s, @"(?m)^((?:WAITFORVSYNC|MAX_FRAME_RATE)\s*=\s*)\d+(?=\s*$)", "${1}0"), @"(?m)^(NIS_AT_FULL_FPS\s*=\s*)0(?=\s*$)", "${1}1")));
-            l.Add(Forza(s => Regex.Replace(OpcaoForza(s, "VSync", 0), "(<PresentInterval value=\")[2-9](?=\")", "${1}1"))); // 2 = um quadro a cada duas atualizações da tela
+            l.Add(Forza(s => OpcaoForza(s, "VSync", 0))); // o PresentInterval acompanha a geração de quadros (2 = 2x): não é trava
             l.Add(WarThunder(an, s => Regex.Replace(s, @"(?m)^(\s*(?:adaptive_)?vsync:b=)yes", "${1}no")));
             // The Witcher 3: um arquivo para o DX11 e outro para o DX12; LimitFPS=0 é "ilimitado" no menu
             l.Add(new Jogo { Nome = "The Witcher 3", Processos = new[] { "witcher3" }, Arquivos = () => new[] { "user.settings", "dx12user.settings" }.Select(x => Path.Combine(Docs, "The Witcher 3", x)),
