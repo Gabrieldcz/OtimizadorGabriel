@@ -1241,7 +1241,16 @@ $r -join ','", 30000).Trim();
             new[]{"DeadByDaylight-Win64-Shipping.exe","Dead by Daylight"}, new[]{"DeadByDaylight-EGS-Shipping.exe","Dead by Daylight"}, new[]{"aces.exe","War Thunder"},
             new[]{"GenshinImpact.exe","Genshin Impact"}, new[]{"eurotrucks2.exe","Euro Truck 2"}, new[]{"amtrucks.exe","American Truck"},
             new[]{"ForzaHorizon6.exe","Forza Horizon 6"}, new[]{"ForzaHorizon4.exe","Forza Horizon 4"}, new[]{"left4dead2.exe","Left 4 Dead 2"}, new[]{"crossfire.exe","CrossFire"},
-            new[]{"gta_sa.exe","GTA San Andreas"}, new[]{"BeamNG.drive.x64.exe","BeamNG"}
+            new[]{"gta_sa.exe","GTA San Andreas"}, new[]{"BeamNG.drive.x64.exe","BeamNG"},
+            // só nomes próprios: executável genérico (game.exe, client.exe) pegaria programa errado
+            new[]{"ProjectZomboid64.exe","Project Zomboid"}, new[]{"acs.exe","Assetto Corsa"}, new[]{"AC2-Win64-Shipping.exe","Assetto Corsa Competizione"}, new[]{"SkyrimSE.exe","Skyrim"}, new[]{"Fallout4.exe","Fallout 4"}, new[]{"valheim.exe","Valheim"},
+            new[]{"ArkAscended.exe","ARK Ascended"}, new[]{"ShooterGame.exe","ARK"}, new[]{"7DaysToDie.exe","7 Days to Die"}, new[]{"HogwartsLegacy.exe","Hogwarts Legacy"}, new[]{"GoW.exe","God of War"}, new[]{"nightreign.exe","Elden Ring Nightreign"}, new[]{"MonsterHunterWilds.exe","Monster Hunter Wilds"},
+            new[]{"PathOfExile.exe","Path of Exile"}, new[]{"PathOfExileSteam.exe","Path of Exile"}, new[]{"PathOfExile_x64.exe","Path of Exile"}, new[]{"PathOfExile_x64Steam.exe","Path of Exile"}, new[]{"Diablo IV.exe","Diablo IV"}, new[]{"Wow.exe","World of Warcraft"}, new[]{"SoTGame.exe","Sea of Thieves"},
+            new[]{"Phasmophobia.exe","Phasmophobia"}, new[]{"TS4_x64.exe","The Sims 4"}, new[]{"GTAIV.exe","GTA IV"}, new[]{"HLL-Win64-Shipping.exe","Hell Let Loose"}, new[]{"SquadGame.exe","Squad"}, new[]{"ArmaReforgerSteam.exe","Arma Reforger"}, new[]{"arma3_x64.exe","Arma 3"},
+            new[]{"enlisted.exe","Enlisted"}, new[]{"WorldOfTanks.exe","World of Tanks"}, new[]{"Polaris-Win64-Shipping.exe","Tekken 8"}, new[]{"StreetFighter6.exe","Street Fighter 6"}, new[]{"Stalker2-Win64-Shipping.exe","Stalker 2"}, new[]{"b1-Win64-Shipping.exe","Black Myth: Wukong"},
+            new[]{"bg3.exe","Baldur's Gate 3"}, new[]{"bg3_dx11.exe","Baldur's Gate 3"}, new[]{"tlou-i.exe","The Last of Us"}, new[]{"Spider-Man.exe","Spider-Man"}, new[]{"TheForest.exe","The Forest"}, new[]{"StarRail.exe","Honkai: Star Rail"}, new[]{"ZenlessZoneZero.exe","Zenless Zone Zero"},
+            new[]{"F1_25.exe","F1 25"}, new[]{"bf1.exe","Battlefield 1"}, new[]{"bfv.exe","Battlefield V"}, new[]{"BF2042.exe","Battlefield 2042"}, new[]{"bf4.exe","Battlefield 4"}, new[]{"Once_Human.exe","Once Human"}, new[]{"wwm.exe","Where Winds Meet"}, new[]{"FallGuys_client_game.exe","Fall Guys"},
+            new[]{"HuntGame.exe","Hunt: Showdown"}, new[]{"csgo.exe","CS:GO"}, new[]{"VRChat.exe","VRChat"}, new[]{"ReadyOrNot-Win64-Shipping.exe","Ready or Not"}, new[]{"HaloInfinite.exe","Halo Infinite"}, new[]{"SonsOfTheForest.exe","Sons of the Forest"}
         };
         static readonly HashSet<string> SEM_ANTICHEAT_KERNEL = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "cs2.exe", "dota2.exe", "deadlock.exe", "Minecraft.Windows.exe" };
         static readonly HashSet<string> JOGOS_QOS = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
