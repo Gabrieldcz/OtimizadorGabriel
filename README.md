@@ -2,6 +2,16 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
+## Versão 5.9.5
+
+Funcionar igual no Windows 10 (21H2/22H2 e LTSC), não só no 11:
+- **Driver mais novo (NVIDIA e AMD)**: o extrator do Windows 10 não abre o pacote do driver; agora o app usa o 7-Zip do PC ou baixa o 7zr.exe oficial do GitHub do 7-Zip, conferido pelo SHA-256.
+- **HAGS e Modo de Jogo**: no Windows 10 só grava o que existe nele (HAGS a partir da 2004; jogos em janela é só do 11), e o texto diz isso.
+- **Modo de energia**: confere se o Windows aceitou; se não aceitou, o item não fica ligado.
+- **Textos do Windows 10**: guardião residente (o timer de 0,5 ms só chega nos jogos no 11) e barra de tarefas (no 10 some a Cortana).
+- **Edge** não instalado (LTSC 2019): os itens dele mostram o motivo em vez de aplicar sem efeito.
+- **Remover bloatware sem Microsoft Store**: avisa que o app não volta e não mostra Reinstalar.
+
 ## Versão 5.9.4
 
 Rodada de caça de bugs (só correções):
