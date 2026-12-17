@@ -510,6 +510,7 @@ if (-not $gd) { $gd = $g | Select-Object -First 1 }
 $o.gpus = $g.Count
 if ($gd) { $o.gpu = [string]$gd.Name; $o.gpuPnp = [string]$gd.PNPDeviceID; $o.gpuDriver = [string]$gd.DriverVersion }
 $o.pistas = T { (@('DEVPKEY_PciDevice_CurrentLinkWidth','DEVPKEY_PciDevice_MaxLinkWidth') | ForEach-Object { [string](Get-PnpDeviceProperty -InstanceId $o.gpuPnp -KeyName $_ -ErrorAction Stop).Data }) -join '/' } ''
+$o.igpu = T { if ($gd -and $gd.CurrentHorizontalResolution) { [string](@($g | Where-Object { $_.PNPDeviceID -ne $gd.PNPDeviceID -and -not $_.CurrentHorizontalResolution -and (($_.PNPDeviceID -match 'VEN_8086' -and $_.Name -notmatch 'Arc\(TM\) A\d|Arc A\d|Arc B\d') -or ($_.PNPDeviceID -match 'VEN_1002' -and $_.Name -match 'Radeon\(TM\) Graphics|Radeon Graphics|Vega \d|Radeon\(TM\) \d+M')) })[0].Name) } else { '' } } ''
 $o.telaEm = T { if ($gd -and -not $gd.CurrentHorizontalResolution) { [string](@($g | Where-Object { $_.CurrentHorizontalResolution })[0].Name) } else { '' } } ''
 $o.gpuPdo = T { [string](Get-PnpDeviceProperty -InstanceId $o.gpuPnp -KeyName DEVPKEY_Device_PDOName -ErrorAction Stop).Data } ''
 $m = @(T { Get-CimInstance Win32_PhysicalMemory -ErrorAction Stop } @())
@@ -558,7 +559,8 @@ $o | ConvertTo-Json -Depth 4 -Compress
             else Core.Log("aviso: o PowerShell não respondeu à análise; usando a análise básica. " + Primeira(outp));
             if (d == null) d = new Dictionary<string, object>();
             AnaliseBasica(d);
-            if (Core.Simular && PcTeste == "fraco") PerfilFraco(d);
+            if (Core.Simular && (PcTeste == "fraco" || PcTeste == "fracoigpu")) PerfilFraco(d);
+            if (Core.Simular && PcTeste == "fracoigpu") { d["gpus"] = 2; d["igpu"] = "Intel(R) HD Graphics"; } // o mesmo PC com o vídeo do i5 ligado na BIOS
             Func<string, string> S = k => { object v; return d.TryGetValue(k, out v) && v != null ? v.ToString() : ""; };
             Func<string, bool> B = k => { object v; return d.TryGetValue(k, out v) && v is bool && (bool)v; };
             Func<string, int> I = k => { double x = Core.D(d, k); return double.IsNaN(x) ? 0 : (int)x; };
@@ -668,6 +670,11 @@ $o | ConvertTo-Json -Depth 4 -Compress
             a.Fraco = a.RamGB <= 8 || !a.DiscoSsd || a.Threads <= 4 || gpuIntegrada;
             if (a.Fraco) a.Recomendacoes.Add("Este PC ganha mais com o app do que um PC forte: o botão Recomendado já vem com os ajustes que aliviam o processador, a memória e o disco dele.");
             if (!a.Notebook && !a.Incerto.Contains("notebook") && !gpuIntegrada) a.Recomendacoes.AddRange(Saude.Montagem(gn, S("telaEm"), S("pistas")));
+            // PC de mesa com o vídeo do processador ligado à toa (monitor já na placa de vídeo): só recomenda, quem mexe na BIOS é a pessoa
+            if (!a.Notebook && !a.Incerto.Contains("notebook") && !gpuIntegrada && S("igpu") != "" && S("telaEm") == "")
+                a.Recomendacoes.Add("O vídeo integrado do processador (" + S("igpu") + ") está ligado, mas o monitor está na placa de vídeo (" + gn + "). Ele não ajuda no jogo, separa um pedaço da RAM para ele e o Windows pode mandar programas para ele. "
+                    + "Na BIOS (tecla Del ao ligar o PC), deixe 'Init Display First' (ou 'Primary Display') em PEG/PCIe e desligue o 'Internal Graphics' (ou 'iGPU'). Só deixe ligado se usa um segundo monitor nele ou o Quick Sync para gravar. "
+                    + "Enquanto isso, 'Jogos na placa de vídeo dedicada' (página GPU & Jogos) já põe jogos e emuladores na placa."); 
             Core.Log("Placa de vídeo: pistas PCIe " + (S("pistas") == "" ? "não lidas" : S("pistas")) + (S("telaEm") == "" ? "" : ", monitor em " + S("telaEm")));
             string noHd = PcFraco.JogosNoHd(a);
             if (noHd != null) a.Recomendacoes.Add(noHd);

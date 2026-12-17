@@ -11,6 +11,8 @@ Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
 Máximo e Completa com teste (mede antes, aplica e mede depois).
 
 Novidades da 5.9:
+- Aviso de BIOS para PC de mesa com o vídeo do processador ligado à toa
+  (monitor já na placa de vídeo): o app só explica, não mexe na BIOS.
 - O guardião põe na placa dedicada os jogos e emuladores instalados depois,
   no próximo logon (e o Roblox depois de cada atualização).
 - "Jogos na placa de vídeo dedicada" agora pega jogos de GOG, Ubisoft, EA,
