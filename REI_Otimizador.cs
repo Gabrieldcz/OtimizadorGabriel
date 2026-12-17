@@ -1725,24 +1725,28 @@ $r -join ','", 30000).Trim();
         public static void Guardiao()
         {
             if (Core.Simular) { Core.Log("guardião: em simulação não reaplica nada"); return; }
-            int fix = 0;
+            int fix = 0; string nota = "";
             // a janela também mexe no backup (ligar, desfazer): com ela aberta, reaplicar poderia prender um valor que a pessoa acabou de desfazer
-            using (var mb = new Mutex(false, Jogos.MUTEX_BACKUP))
+            try
             {
-                bool tem = false;
-                try { tem = mb.WaitOne(10000); } catch (AbandonedMutexException) { tem = true; }
-                try
+                using (var mb = new Mutex(false, Jogos.MUTEX_BACKUP))
                 {
-                    Mutex jan;
-                    if (!tem) Core.Log("guardião: outro guardião já está rodando");
-                    else if (Mutex.TryOpenExisting(@"Global\OtimizadorGabriel_Janela", out jan)) { jan.Dispose(); Core.Log("guardião: o app está aberto; a reaplicação fica para o próximo logon"); }
-                    else fix = Reaplicar();
+                    bool tem = false;
+                    try { tem = mb.WaitOne(10000); } catch (AbandonedMutexException) { tem = true; }
+                    try
+                    {
+                        Mutex jan;
+                        if (!tem) { nota = " (o backup estava em uso; fica para o próximo logon)"; Core.Log("guardião: o backup estava em uso por outro processo do app; fica para o próximo logon"); }
+                        else if (Mutex.TryOpenExisting(@"Global\OtimizadorGabriel_Janela", out jan)) { jan.Dispose(); nota = " (app aberto; fica para o próximo logon)"; Core.Log("guardião: o app está aberto; a reaplicação fica para o próximo logon"); }
+                        else fix = Reaplicar();
+                    }
+                    finally { if (tem) mb.ReleaseMutex(); }
                 }
-                finally { if (tem) mb.ReleaseMutex(); }
             }
+            catch (Exception e) { Core.Log("guardião: " + e.Message); }
             // jogos novos: a varredura demora e fica fora da trava (ele pega a trava só para gravar)
             try { fix += Jogos.NovosNoLogon(); } catch (Exception e) { Core.Log("guardião: jogos novos: " + e.Message); }
-            File.WriteAllText(Path.Combine(Core.Base, "guardiao_ultimo.txt"), DateTime.Now.ToString("s") + " | corrigidos=" + fix, Encoding.UTF8);
+            File.WriteAllText(Path.Combine(Core.Base, "guardiao_ultimo.txt"), DateTime.Now.ToString("s") + " | corrigidos=" + fix + nota, Encoding.UTF8);
         }
 
         static int Reaplicar()

@@ -14,7 +14,11 @@ namespace REIOtimizador
         public static string Motivo(Analise an)
         {
             if (!an.Amd) return "só para placas AMD";
-            return File.Exists(Path.Combine(Environment.SystemDirectory, "amdadlx64.dll")) ? null : "o driver AMD deste PC é antigo e não tem a interface que o app usa: ative 'AMD: driver mais novo' (página GPU & Jogos), reinicie e abra o app de novo";
+            if (File.Exists(Path.Combine(Environment.SystemDirectory, "amdadlx64.dll"))) return null;
+            // o caminho muda conforme o item "AMD: driver mais novo" vale ou não neste PC
+            if (AmdExtra.SemDriver(an)) return "a AMD não lança mais driver para esta placa, e o que está instalado não tem a interface que o app usa";
+            if (an.Notebook) return "o driver AMD deste notebook é antigo e não tem a interface que o app usa: atualize pelo site do fabricante do notebook e abra o app de novo";
+            return "o driver AMD deste PC é antigo e não tem a interface que o app usa: ative 'AMD: driver mais novo' (página GPU & Jogos), reinicie e abra o app de novo";
         }
 
         static readonly Dictionary<string, string> NOME = new Dictionary<string, string> {
