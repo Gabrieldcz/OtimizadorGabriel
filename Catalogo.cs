@@ -27,6 +27,14 @@ namespace REIOtimizador
             lista.Add(new Item { Id = id, Titulo = titulo, Descricao = descricao, Origem = origem, Reboot = reboot, Motivo = motivo, Marcado = marcado, Categoria = categoria, Acao = categoria == LIMP, Aplicar = () => f(id) });
         }
 
+        // o Edge novo (Chromium) não vem no Windows 10 LTSC 2019 e pode ter sido removido: sem ele, as políticas do Edge não fazem nada
+        static string EdgeFalta()
+        {
+            foreach (var pf in new[] { Environment.GetEnvironmentVariable("ProgramFiles(x86)"), Environment.GetEnvironmentVariable("ProgramFiles") })
+                if (!string.IsNullOrEmpty(pf) && System.IO.File.Exists(System.IO.Path.Combine(pf, @"Microsoft\Edge\Application\msedge.exe"))) return null;
+            return "o Edge não está instalado neste PC";
+        }
+
         // número do build do Windows (22000 ou mais = Windows 11); 0 se não deu para ler
         public static int Build()
         {
@@ -93,7 +101,10 @@ namespace REIOtimizador
             Add("amddriver", "AMD: driver mais novo", "Confere no site da AMD e, se tiver Adrenalin mais novo, baixa (uns " + (AmdExtra.RamoPolaris(an) ? "650 MB; a RX 400/500 e a Vega têm um pacote só delas" : "1,8 GB") + "), confere a assinatura e se o pacote é desta placa, e instala sozinho sem a telemetria. As configurações ficam.", "Claude", true,
                 !an.Amd ? "só para placas AMD" : an.Notebook ? "em notebook a AMD recomenda o driver do fabricante do notebook" : AmdExtra.SemDriver(an) ? "a AMD não lança mais driver para esta placa; o que está instalado é o que vale" : null,
                 id => AmdExtra.Driver(id, an), null, GPU);
-            Add("graficos", AmdExtra.Antiga(an) ? "Modo de Jogo e jogos em janela" : "HAGS e Modo de Jogo", AmdExtra.Antiga(an) ? "Modo de Jogo ligado e menos atraso nos jogos em janela. O agendamento por hardware (HAGS) não existe nesta placa, então não muda nada nela." : "Agendamento de GPU por hardware, otimização de jogos em janela e Modo de Jogo.", "Gemini", true, null, Otim.Graficos, null, GPU);
+            bool w11 = build == 0 || build >= 22000, hags = build == 0 || build >= 19041; // jogos em janela: só Windows 11; HAGS: Windows 10 2004+
+            Add("graficos", AmdExtra.Antiga(an) ? (w11 ? "Modo de Jogo e jogos em janela" : "Modo de Jogo") : hags ? "HAGS e Modo de Jogo" : "Modo de Jogo",
+                AmdExtra.Antiga(an) ? (w11 ? "Modo de Jogo ligado e menos atraso nos jogos em janela. " : "Modo de Jogo ligado. ") + "O agendamento por hardware (HAGS) não existe nesta placa, então não muda nada nela." :
+                (hags ? "Agendamento de GPU por hardware, " : "") + (w11 ? "otimização de jogos em janela e " : "") + "Modo de Jogo" + (w11 ? "." : " (a otimização de jogos em janela só existe no Windows 11)."), "Gemini", true, null, Otim.Graficos, null, GPU);
             Add("gamedvr", "Sem gravação em segundo plano", "Desliga o Game DVR, que grava o jogo o tempo todo e custa FPS (no CS2, ligado custou cerca de 3%).", "Gemini", false, null, id =>
             {
                 Core.SetReg(id, "HKCU", @"System\GameConfigStore", "GameDVR_Enabled", "DWord", "0", false);
@@ -223,7 +234,7 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKCU", @"Control Panel\Desktop", "MenuShowDelay", "String", "0", false);
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize", "StartupDelayInMSec", "DWord", "0", false);
             }, null, INT);
-            Add("barralimpa", "Barra de tarefas limpa", "Busca vira só o ícone e somem os botões de Visão de Tarefas e Chat.", "Claude", true, null, id =>
+            Add("barralimpa", "Barra de tarefas limpa", "Busca vira só o ícone e somem os botões de Visão de Tarefas e " + (build > 0 && build < 22000 ? "Cortana." : "Chat.") + "", "Claude", true, null, id =>
             {
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Search", "SearchboxTaskbarMode", "DWord", "1", true);
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "ShowTaskViewButton", "DWord", "0", true);
@@ -328,7 +339,7 @@ namespace REIOtimizador
                 Core.SetServico(id, "XblAuthManager", 4); Core.SetServico(id, "XblGameSave", 4); Core.SetServico(id, "XboxNetApiSvc", 4);
                 Core.Log("   XboxGipSvc mantido (controles de Xbox precisam dele)");
             }, false, SIS);
-            Add("residentes", "Guardião e timer residente", "Mantém o timer em 0,5 ms (vale nos jogos junto com 'Timer do sistema em 0,5 ms') e reaplica tudo após reiniciar ou atualizar o Windows.", "Claude", false, null, Otim.Residentes, null, SIS);
+            Add("residentes", build > 0 && build < 22000 ? "Guardião residente" : "Guardião e timer residente", build > 0 && build < 22000 ? "Reaplica tudo após reiniciar ou atualizar o Windows (o timer residente de 0,5 ms só chega nos jogos no Windows 11)." : "Mantém o timer em 0,5 ms (vale nos jogos junto com 'Timer do sistema em 0,5 ms') e reaplica tudo após reiniciar ou atualizar o Windows.", "Claude", false, null, Otim.Residentes, null, SIS);
 
             // ---- Privacidade & Debloat (só registro e políticas: vale no Windows 10 e no 11; o que é de um só, o outro ignora) ----
             const string POL = @"SOFTWARE\Policies\Microsoft\Windows";
@@ -415,7 +426,7 @@ namespace REIOtimizador
             }, false, PRIV);
             Add("localizacao", "Sem localização", "Desliga a localização do PC. Clima, mapas e \"Localizar meu dispositivo\" deixam de saber onde você está.", "Claude", false, null,
                 id => Core.SetReg(id, "HKLM", POL + @"\LocationAndSensors", "DisableLocation", "DWord", "1", false), false, PRIV);
-            Add("edgefundo", "Edge sem rodar escondido", "O Edge para de abrir junto com o Windows e de continuar rodando depois de fechado.", "Claude", false, null, id =>
+            Add("edgefundo", "Edge sem rodar escondido", "O Edge para de abrir junto com o Windows e de continuar rodando depois de fechado.", "Claude", false, EdgeFalta(), id =>
             {
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "StartupBoostEnabled", "DWord", "0", false);
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "BackgroundModeEnabled", "DWord", "0", false);
@@ -444,7 +455,7 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKCU", @"Software\Policies\Microsoft\office\16.0\common\feedback", "enabled", "DWord", "0", false);
                 Core.SetReg(id, "HKCU", @"Software\Policies\Microsoft\office\16.0\common\feedback", "surveyenabled", "DWord", "0", false);
             }, null, PRIV);
-            Add("edgeleve", "Edge sem barra e propaganda", "Tira a barra lateral (com o Copilot), o assistente de compras e as recomendações e avisos promocionais do Edge.", "Claude", false, null, id =>
+            Add("edgeleve", "Edge sem barra e propaganda", "Tira a barra lateral (com o Copilot), o assistente de compras e as recomendações e avisos promocionais do Edge.", "Claude", false, EdgeFalta(), id =>
             {
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "HubsSidebarEnabled", "DWord", "0", false);
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Edge", "EdgeShoppingAssistantEnabled", "DWord", "0", false);

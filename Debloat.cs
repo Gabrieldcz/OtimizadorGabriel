@@ -215,16 +215,20 @@ namespace REIOtimizador
             return r.OrderBy(a => a.Feito ? 2 : a.Sugerido ? 0 : 1).ThenBy(a => a.Nome, StringComparer.CurrentCultureIgnoreCase).ToList();
         }
 
+        // Windows sem Microsoft Store (10 LTSC, ou a Loja foi removida): app removido não tem como voltar
+        static bool? temLoja;
+        static bool TemLoja { get { if (temLoja == null) try { using (var k = Microsoft.Win32.Registry.ClassesRoot.OpenSubKey(@"ms-windows-store\shell\open\command")) temLoja = k != null; } catch { temLoja = true; } return temLoja.Value; } }
+
         static AppInicio Item(string id, string nome, string oque, bool sugerido, string familia, Bitmap icone)
         {
-            return new AppInicio { Nome = nome, Origem = oque, Comando = id, Empresa = familia, Sugerido = sugerido, Botao = id.StartsWith("prog:") ? "Desinstalar" : "Remover", Situacao = (sugerido ? "Sugerido remover" : "Remova só se não usa") + ((oque ?? "").IndexOf("descontinuad", StringComparison.OrdinalIgnoreCase) >= 0 ? " (descontinuado: pode não ter como reinstalar)" : ""), Icone = icone };
+            return new AppInicio { Nome = nome, Origem = oque, Comando = id, Empresa = familia, Sugerido = sugerido, Botao = id.StartsWith("prog:") ? "Desinstalar" : "Remover", Situacao = (sugerido ? "Sugerido remover" : "Remova só se não usa") + (id.StartsWith("appx:") && !TemLoja ? " (sem a Microsoft Store neste Windows: não tem como reinstalar)" : (oque ?? "").IndexOf("descontinuad", StringComparison.OrdinalIgnoreCase) >= 0 ? " (descontinuado: pode não ter como reinstalar)" : ""), Icone = icone };
         }
 
         // depois de remover: o que tem como voltar ganha o botão Reinstalar
         public static void Removido(AppInicio a)
         {
             a.Feito = true; a.Situacao = "Removido";
-            a.Botao = a.Comando.StartsWith("comp:") || (a.Comando.StartsWith("appx:") && !string.IsNullOrEmpty(a.Empresa)) ? "Reinstalar" : null;
+            a.Botao = a.Comando.StartsWith("comp:") || (a.Comando.StartsWith("appx:") && !string.IsNullOrEmpty(a.Empresa) && TemLoja) ? "Reinstalar" : null;
         }
 
         public static string NomesCopias() { return string.Join(", ", copias.Select(c => (string)Achar(c)[1]).Distinct()); }

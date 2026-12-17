@@ -483,7 +483,7 @@ namespace REIOtimizador
                 if (falta("threads")) d["threads"] = Environment.ProcessorCount;
                 if (falta("nucleos")) d["nucleos"] = Math.Max(1, Environment.ProcessorCount / 2);
                 if (falta("ramGB")) { var m = new MEMSTATUS(); if (GlobalMemoryStatusEx(m)) d["ramGB"] = (int)Math.Round(m.ullTotalPhys / 1073741824.0); }
-                if (falta("windows")) using (var k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion")) if (k != null) d["windows"] = (k.GetValue("ProductName") ?? "Windows") + " (build " + (k.GetValue("CurrentBuild") ?? "?") + ")";
+                if (falta("windows")) using (var k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion")) if (k != null) d["windows"] = (Catalogo.Build() >= 22000 ? Convert.ToString(k.GetValue("ProductName") ?? "Windows").Replace("Windows 10", "Windows 11") : (k.GetValue("ProductName") ?? "Windows")) + " (build " + (k.GetValue("CurrentBuild") ?? "?") + ")"; // no 11 o ProductName ainda diz "Windows 10"
             }
             catch (Exception ex) { Core.Log("aviso: análise básica incompleta: " + ex.Message); }
         }
@@ -1029,17 +1029,22 @@ $o | ConvertTo-Json -Depth 4 -Compress
 
         public static void Graficos(string id)
         {
-            Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode", "DWord", "2", true);
+            int build = Catalogo.Build(); // 0 = não deu para ler: aplica tudo como antes
+            // HAGS existe a partir do Windows 10 2004 (19041); "otimização de jogos em janela" só no Windows 11
+            if (build == 0 || build >= 19041) Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode", "DWord", "2", true);
             string k, v; Core.RegGet("HKCU", @"Software\Microsoft\DirectX\UserGpuPreferences", "DirectXUserGlobalSettings", out k, out v);
             string nv = v ?? "";
-            if (Regex.IsMatch(nv, "SwapEffectUpgradeEnable=\\d")) nv = Regex.Replace(nv, "SwapEffectUpgradeEnable=\\d", "SwapEffectUpgradeEnable=1");
-            else nv = nv + (nv.Length > 0 && !nv.EndsWith(";") ? ";" : "") + "SwapEffectUpgradeEnable=1;";
+            if (build == 0 || build >= 22000)
+            {
+                if (Regex.IsMatch(nv, "SwapEffectUpgradeEnable=\\d")) nv = Regex.Replace(nv, "SwapEffectUpgradeEnable=\\d", "SwapEffectUpgradeEnable=1");
+                else nv = nv + (nv.Length > 0 && !nv.EndsWith(";") ? ";" : "") + "SwapEffectUpgradeEnable=1;";
+            }
             if (Catalogo.Build() >= 18362) // "Taxa de atualização variável" existe desde o Windows 10 1903
             {
                 if (Regex.IsMatch(nv, "VRROptimizeEnable=\\d")) nv = Regex.Replace(nv, "VRROptimizeEnable=\\d", "VRROptimizeEnable=1");
-                else nv = nv + "VRROptimizeEnable=1;";
+                else nv = nv + (nv.Length > 0 && !nv.EndsWith(";") ? ";" : "") + "VRROptimizeEnable=1;";
             }
-            Core.SetReg(id, "HKCU", @"Software\Microsoft\DirectX\UserGpuPreferences", "DirectXUserGlobalSettings", "String", nv, false);
+            if (nv != (v ?? "")) Core.SetReg(id, "HKCU", @"Software\Microsoft\DirectX\UserGpuPreferences", "DirectXUserGlobalSettings", "String", nv, false);
             Core.SetReg(id, "HKCU", @"Software\Microsoft\GameBar", "AutoGameModeEnabled", "DWord", "1", false);
             Core.SetReg(id, "HKCU", @"Software\Microsoft\GameBar", "AllowAutoGameMode", "DWord", "1", false);
         }

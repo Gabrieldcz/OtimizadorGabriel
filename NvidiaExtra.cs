@@ -27,12 +27,14 @@ namespace REIOtimizador
             using (var r = req.GetResponse()) using (var s = new StreamReader(r.GetResponseStream(), Encoding.UTF8)) return s.ReadToEnd();
         }
 
-        // Abre o pacote do driver (7-Zip autoextraível, compressão LZMA). O tar do Windows 11 abre; o do Windows 10 (bsdtar 3.5.2,
-        // só zlib) não. Plano B: o 7-Zip instalado no PC; plano C: o 7zr.exe oficial do GitHub do 7-Zip (ip7z), conferido pelo SHA-256.
+        // Abre o pacote do driver (7-Zip autoextraível, compressão LZMA). O tar do Windows 11 novo abre; o do Windows 10 (bsdtar 3.5.2,
+        // só zlib) e o dos primeiros Windows 11 não. Plano B: o 7-Zip instalado no PC; plano C: o 7zr.exe oficial do GitHub do 7-Zip (ip7z), conferido pelo SHA-256.
         internal static bool ExtrairPacote(string pacote, string destino, string setup, int tempo)
         {
             Core.Run(Path.Combine(Environment.SystemDirectory, "tar.exe"), "-xf \"" + pacote + "\" -C \"" + destino + "\"", tempo);
-            if (File.Exists(Path.Combine(destino, setup))) return true;
+            Func<bool> pronto = () => { try { var fi = new FileInfo(Path.Combine(destino, setup)); return fi.Exists && fi.Length > 0; } catch { return false; } };
+            if (pronto()) return true;
+            try { foreach (var d in Directory.GetDirectories(destino)) Directory.Delete(d, true); foreach (var f in Directory.GetFiles(destino)) File.Delete(f); } catch { } // o que o tar deixou pela metade
             string z = null;
             foreach (var v in new[] { Microsoft.Win32.RegistryView.Registry64, Microsoft.Win32.RegistryView.Registry32 })
                 try
@@ -68,7 +70,7 @@ namespace REIOtimizador
             }
             Core.Log("   extraindo com o 7-Zip (" + Path.GetFileName(z) + ")…");
             Core.Run(z, "x -y \"-o" + destino + "\" \"" + pacote + "\"", tempo);
-            return File.Exists(Path.Combine(destino, setup));
+            return pronto();
         }
 
         // referer: a AMD só entrega o arquivo para quem vem do site dela (sem ele responde 302 para uma página de erro)

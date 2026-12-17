@@ -414,6 +414,10 @@ namespace REIOtimizador
             try { PowerGetEffectiveOverlayScheme(out atual); } catch { }
             if (atual.ToString() == MELHOR_DESEMPENHO) { Core.Log("   = o modo de energia já está em 'Melhor desempenho'"); return; }
             Core.Comando(id, "powershell.exe", Overlay(MELHOR_DESEMPENHO), Overlay(atual.ToString()), "modo de energia do Windows em 'Melhor desempenho'");
+            if (Core.Simular) return;
+            Guid depois = Guid.Empty;
+            try { PowerGetEffectiveOverlayScheme(out depois); } catch { }
+            if (depois.ToString() != MELHOR_DESEMPENHO) throw new Exception("o Windows não aceitou o modo 'Melhor desempenho' com o plano de energia ativo; nada mudou");
         }
     }
 }
