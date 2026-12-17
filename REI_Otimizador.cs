@@ -481,7 +481,7 @@ namespace REIOtimizador
         {
             d["cpu"] = "Intel(R) Core(TM) i5-3330S CPU @ 2.70GHz"; d["nucleos"] = 4; d["threads"] = 4; d["placa"] = "Gigabyte H61M-S1"; d["bios"] = "F2";
             d["gpus"] = 1; d["gpu"] = "Radeon RX 580 Series"; d["gpuPnp"] = @"PCI\VEN_1002&DEV_67DF&SUBSYS_E3871DA2&REV_E7\4&2283F625&0&0008"; d["gpuDriver"] = "30.0.15021.11005"; d["gpuPdo"] = ""; d["pistas"] = "16/16"; d["telaEm"] = ""; d["rebar"] = "";
-            d["ramGB"] = 8; d["ramMHz"] = 1333; d["ramVel"] = 1600; d["ramTipo"] = 24; d["ramPentes"] = 2; d["ramCanais"] = 1;
+            d["vtx"] = true; d["ramGB"] = 8; d["ramMHz"] = 1333; d["ramVel"] = 1600; d["ramTipo"] = 24; d["ramPentes"] = 2; d["ramCanais"] = 1;
             d["discoSsd"] = false; d["discos"] = new object[] { "ST1000DM010 (HDD, 932 GB)" }; d["notebook"] = false; d["chassis"] = "3";
             d["vbs"] = 0; d["hypervisor"] = false; d["wsl"] = false; d["docker"] = false; d["hyperv"] = false; d["vmp"] = false; d["sandbox"] = false;
             d["redes"] = new object[] { "Ethernet - Realtek PCIe GbE Family Controller (100 Mbps)" }; d["ethernet"] = true; d["wifi"] = true; d["erroDispositivos"] = new object[0];
@@ -498,7 +498,7 @@ $ErrorActionPreference = 'SilentlyContinue'
 function T($b, $padrao) { try { $r = & $b; if ($null -eq $r) { $padrao } else { $r } } catch { $padrao } }
 $o = [ordered]@{}
 $c = T { Get-CimInstance Win32_Processor -ErrorAction Stop | Select-Object -First 1 } $null
-if ($c) { $o.cpu = ([string]$c.Name).Trim(); $o.nucleos = [int]$c.NumberOfCores; $o.threads = [int]$c.NumberOfLogicalProcessors }
+if ($c) { $o.cpu = ([string]$c.Name).Trim(); $o.nucleos = [int]$c.NumberOfCores; $o.threads = [int]$c.NumberOfLogicalProcessors; $o.vtx = [bool]$c.VirtualizationFirmwareEnabled }
 $bb = T { Get-CimInstance Win32_BaseBoard -ErrorAction Stop | Select-Object -First 1 } $null
 if ($bb) { $o.placa = ([string]$bb.Manufacturer + ' ' + [string]$bb.Product).Trim() }
 $o.bios = T { [string](Get-CimInstance Win32_BIOS -ErrorAction Stop | Select-Object -First 1).SMBIOSBIOSVersion } ''
@@ -671,6 +671,16 @@ $o | ConvertTo-Json -Depth 4 -Compress
             Core.Log("Placa de vídeo: pistas PCIe " + (S("pistas") == "" ? "não lidas" : S("pistas")) + (S("telaEm") == "" ? "" : ", monitor em " + S("telaEm")));
             string noHd = PcFraco.JogosNoHd(a);
             if (noHd != null) a.Recomendacoes.Add(noHd);
+            // emulador de Android sem a virtualização do processador (VT-x/SVM, desligada na BIOS) roda muitas vezes mais lento;
+            // com o Hyper-V ligado o Windows sempre diz "desligada", então aí não dá para saber
+            if (d.ContainsKey("vtx") && !B("vtx") && !a.Hypervisor)
+                try
+                {
+                    string emu = Jogos.EmuladorAndroid();
+                    if (emu != null) a.Recomendacoes.Add("Você tem o " + emu + " e a virtualização do processador está DESLIGADA na BIOS: emulador de Android sem ela roda bem mais lento e trava. Na BIOS, ligue '"
+                        + (Regex.IsMatch(a.Cpu ?? "", "(?i)AMD|Ryzen") ? "SVM Mode" : "Intel Virtualization Technology (VT-x)") + "' (fica em Advanced ou CPU Configuration). É de graça e o app não mexe na BIOS.");
+                }
+                catch (Exception ex) { Core.Log("aviso: não deu para procurar emuladores (" + ex.Message + ")"); }
             long semExame = relogio.ElapsedMilliseconds;
             a.Recomendacoes.AddRange(Saude.Exame(a));
             a.Recomendacoes.AddRange(ConfigJogos.DicasConta(a));

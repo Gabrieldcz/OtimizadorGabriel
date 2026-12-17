@@ -90,6 +90,22 @@ namespace REIOtimizador
         static readonly Regex EMU_NOME = new Regex(@"(?i)RetroArch|PCSX2|RPCS3|Dolphin|Ryujinx|yuzu|suyu|sudachi|citron|Citra|Lime3DS|Azahar|Cemu|PPSSPP|DuckStation|xemu|Xenia|shadPS4|Vita3K|melonDS|mGBA|Flycast|Redream|ePSXe|Project64|Snes9x|BlueStacks|LDPlayer|MuMu|NoxPlayer|\bNox\b|MEmu|GameLoop|TxGameAssistant");
         static readonly Regex EMU_EXE = new Regex(@"(?i)^(retroarch|pcsx2(-qt)?(x64)?(-avx2)?|rpcs3|Dolphin|DolphinWX|Ryujinx|yuzu|suyu|sudachi|citron|citra-qt|lime3ds(-gui)?|azahar|Cemu|PPSSPPWindows(64)?|duckstation-qt(-x64)?(-ReleaseLTCG)?|xemu|xenia(_canary)?|shadPS4|Vita3K|melonDS|mGBA|flycast|redream|ePSXe|Project64|snes9x(-x64)?|HD-Player|dnplayer|MuMuPlayer|MuMuNxDevice|Nox|MEmu|AndroidEmulatorEn|AndroidEmulatorEx|AndroidEmulator)\.exe$");
 
+        // nome do primeiro emulador de Android instalado, ou null
+        internal static string EmuladorAndroid()
+        {
+            foreach (var e in Emuladores())
+            {
+                string n = Path.GetFileNameWithoutExtension(e).ToLowerInvariant();
+                if (n == "hd-player") return "BlueStacks";
+                if (n == "dnplayer") return "LDPlayer";
+                if (n.StartsWith("mumu")) return "MuMu";
+                if (n == "nox") return "Nox";
+                if (n == "memu") return "MEmu";
+                if (n.StartsWith("androidemulator")) return "GameLoop";
+            }
+            return null;
+        }
+
         internal static List<string> Emuladores()
         {
             var pastas = new List<string>();
