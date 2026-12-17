@@ -2,13 +2,23 @@
 Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
 Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
-Versão 5.8.1: cada otimização tem um interruptor (igual ao do Windows 11):
+Versão 5.9: cada otimização tem um interruptor (igual ao do Windows 11):
 ligou, aplica na hora; desligou, volta só aquela. 117 otimizações e
 12 limpezas em 8 categorias no menu da esquerda: Energia & CPU,
 GPU & Jogos, Rede, Periféricos (mouse, teclado, áudio, USB), Interface, Sistema,
 Privacidade e Limpeza.
 Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
 Máximo e Completa com teste (mede antes, aplica e mede depois).
+
+Novidades da 5.9:
+- "Jogos na placa de vídeo dedicada" agora pega os emuladores (RetroArch,
+  PCSX2, RPCS3, Yuzu, Ryujinx, Cemu, PPSSPP, BlueStacks, LDPlayer, MuMu,
+  GameLoop e outros), em PC de mesa e notebook com duas placas.
+- "Otimizar um jogo específico" também põe o .exe na placa dedicada.
+- Plano de energia: vídeo Intel e vídeo híbrido AMD no máximo desempenho.
+- "Radeon: perfil de FPS": liga o Anti-Lag e desliga o Enhanced Sync.
+- Emuladores com prioridade alta em "Jogos conhecidos turbinados".
+- Aviso de virtualização desligada na BIOS para emulador de Android.
 
 Novidades da 5.8.1:
 - "FiveM: citizen massinha" (era "citizen leve"), opcional, para PC fraco:

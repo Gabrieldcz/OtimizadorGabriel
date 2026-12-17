@@ -2,6 +2,15 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
+## Versão 5.9
+
+- **Jogos na placa de vídeo dedicada** agora pega também os emuladores (RetroArch, PCSX2, RPCS3, Dolphin, Ryujinx, Yuzu, Citra, Cemu, PPSSPP, DuckStation, BlueStacks, LDPlayer, MuMu, Nox, MEmu, GameLoop e outros), achados pela lista de programas instalados e pelos atalhos, mesmo os portáteis. Vale para PC de mesa e notebook com duas placas (vídeo do processador + placa de vídeo) e entra no Recomendado.
+- **Otimizar um jogo específico**: o .exe escolhido (jogo ou emulador) também vai para a placa dedicada quando o PC tem duas.
+- **Plano de energia**: o vídeo Intel fica em "Máximo desempenho" (vinha em Equilibrado) quando é ele que roda o jogo, e no notebook AMD híbrido a opção "Switchable Dynamic Graphics" fica em "Maximizar desempenho". Só quando o driver tem a opção.
+- **Radeon: perfil de FPS** liga o Radeon Anti-Lag (menos atraso entre o mouse e a tela, como a baixa latência da NVIDIA) e desliga o Enhanced Sync, que é um tipo de V-Sync. O Chill sai antes, porque o driver não deixa os dois juntos.
+- **Jogos conhecidos turbinados**: 20 emuladores ganham a mesma prioridade alta dos jogos (no Android, a janela e a máquina virtual).
+- **Avisos novos**: emulador de Android com a virtualização desligada na BIOS (roda bem mais lento), e o aviso do cabo na placa-mãe agora indica a placa dedicada até trocar o cabo.
+
 ## Versão 5.8.1
 
 - **FiveM: citizen massinha** (opcional, para PC fraco; era "citizen leve"): luz chapada e imagem limpa, noite um pouco mais clara, quase sem grama e entulho, sem chuva caindo, brilho nem reflexo na água, render mais curto, carros e pessoas simples mais cedo. Os valores ficam dentro do que o próprio jogo usa em algum clima ou interior.
