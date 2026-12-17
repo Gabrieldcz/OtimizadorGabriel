@@ -51,10 +51,11 @@ namespace REIOtimizador
                 if (!quais(x[2])) continue;
                 int v; if (!int.TryParse(x[3], out v) || !NOME.ContainsKey(x[2])) continue;
                 string alvo = Alvo(x[2], v, an.Fraco); if (alvo == null) continue;
-                pedidos++;
-                bool novo = Core.Find("radeon", x[0], x[2]) == null;
                 // "antes" é sempre o que a pessoa tinha na primeira leitura (o V-Sync relido depois do Enhanced Sync volta ao valor dela)
                 string antes = linhas.Where(l => l[0] == x[0] && l[2] == x[2]).Select(l => l[3]).FirstOrDefault() ?? x[3];
+                int a0; if (x[2] == "vsync" && ls != linhas && int.TryParse(antes, out a0) && a0 < 2) alvo = antes; // ela tinha "sempre desligado": volta a ele, não a "o jogo decide"
+                pedidos++;
+                bool novo = Core.Find("radeon", x[0], x[2]) == null;
                 Core.Registrar(new Mudanca { Item = id, Tipo = "radeon", Alvo = x[0], Nome = x[2], Antes = antes, Depois = alvo, Existia = true });
                 Core.Run(Core.Tool(EXE), "por \"" + x[0] + "\" " + x[2] + " " + alvo, 20000);
                 if (Core.Codigo == 0) { certos++; if (x[2] == "esync") esyncSaiu = true; Core.Log("   " + x[1] + ": " + NOME[x[2]] + (x[2] == "tess" ? "" : x[2] == "antilag" ? " ligado" : " desligado")); continue; }
@@ -69,6 +70,7 @@ namespace REIOtimizador
             {
                 string o2 = Core.Run(Core.Tool(EXE), "ler", 20000) ?? "";
                 if (Core.Codigo == 0) passo(o2.Split('\n').Select(x => x.Trim().Split('|')).Where(x => x.Length == 4).ToList(), k => k == "vsync");
+                else Core.Log("   aviso: não deu para reler o V-Sync depois do Enhanced Sync; confira no Radeon Software se ele ficou ligado");
             }
             if (pedidos == 0) Core.Log("   o Radeon Software já está sem limite de FPS nem efeito forçado");
             else if (certos == 0) throw new Exception("o driver AMD recusou as mudanças");
@@ -86,7 +88,7 @@ namespace REIOtimizador
                 foreach (var m in meus)
                 {
                     var x = o.Split('\n').Select(l => l.Trim().Split('|')).FirstOrDefault(l => l.Length == 4 && l[0] == m.Alvo && l[2] == m.Nome);
-                    int v; if (x == null || !int.TryParse(x[3], out v) || Alvo(m.Nome, v, true) == null) continue; // só se voltou a prender: escolha melhor da pessoa fica
+                    int v; if (x == null || !int.TryParse(x[3], out v) || Alvo(m.Nome, v, m.Nome != "antilag") == null) continue; // só se voltou a prender: escolha melhor da pessoa fica
                     Core.Run(Core.Tool(EXE), "por \"" + m.Alvo + "\" " + m.Nome + " " + m.Depois, 20000);
                     if (Core.Codigo == 0) { fix++; if (m.Nome == "esync") esync = true; Core.Log("guardião: Radeon: " + NOME[m.Nome] + " corrigido"); }
                 }

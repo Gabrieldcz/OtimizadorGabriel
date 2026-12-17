@@ -510,7 +510,7 @@ if (-not $gd) { $gd = $g | Select-Object -First 1 }
 $o.gpus = $g.Count
 if ($gd) { $o.gpu = [string]$gd.Name; $o.gpuPnp = [string]$gd.PNPDeviceID; $o.gpuDriver = [string]$gd.DriverVersion }
 $o.pistas = T { (@('DEVPKEY_PciDevice_CurrentLinkWidth','DEVPKEY_PciDevice_MaxLinkWidth') | ForEach-Object { [string](Get-PnpDeviceProperty -InstanceId $o.gpuPnp -KeyName $_ -ErrorAction Stop).Data }) -join '/' } ''
-$o.igpu = T { if ($gd -and $gd.CurrentHorizontalResolution) { [string](@($g | Where-Object { $_.PNPDeviceID -ne $gd.PNPDeviceID -and -not $_.CurrentHorizontalResolution -and (($_.PNPDeviceID -match 'VEN_8086' -and $_.Name -notmatch 'Arc\(TM\) A\d|Arc A\d|Arc B\d') -or ($_.PNPDeviceID -match 'VEN_1002' -and $_.Name -match 'Radeon\(TM\) Graphics|Radeon Graphics|Vega \d|Radeon\(TM\) \d+M')) })[0].Name) } else { '' } } ''
+$o.igpu = T { if ($gd -and $gd.CurrentHorizontalResolution) { [string](@($g | Where-Object { $_.PNPDeviceID -ne $gd.PNPDeviceID -and -not $_.CurrentHorizontalResolution -and (($_.PNPDeviceID -match 'VEN_8086' -and $_.Name -notmatch 'Arc.*\b[AB]\d{2,3}') -or ($_.PNPDeviceID -match 'VEN_1002' -and $_.Name -match 'Radeon\(TM\) Graphics|Radeon Graphics|Vega \d|Radeon\(TM\) \d+M')) })[0].Name) } else { '' } } ''
 $o.telaEm = T { if ($gd -and -not $gd.CurrentHorizontalResolution) { [string](@($g | Where-Object { $_.CurrentHorizontalResolution })[0].Name) } else { '' } } ''
 $o.gpuPdo = T { [string](Get-PnpDeviceProperty -InstanceId $o.gpuPnp -KeyName DEVPKEY_Device_PDOName -ErrorAction Stop).Data } ''
 $m = @(T { Get-CimInstance Win32_PhysicalMemory -ErrorAction Stop } @())
@@ -673,7 +673,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
             // PC de mesa com o vídeo do processador ligado à toa (monitor já na placa de vídeo): só recomenda, quem mexe na BIOS é a pessoa
             if (!a.Notebook && !a.Incerto.Contains("notebook") && !gpuIntegrada && S("igpu") != "" && S("telaEm") == "")
                 a.Recomendacoes.Add("O vídeo integrado do processador (" + S("igpu") + ") está ligado, mas o monitor está na placa de vídeo (" + gn + "). Ele não ajuda no jogo, separa um pedaço da RAM para ele e o Windows pode mandar programas para ele. "
-                    + "Na BIOS (tecla Del ao ligar o PC), deixe 'Init Display First' (ou 'Primary Display') em PEG/PCIe e desligue o 'Internal Graphics' (ou 'iGPU'). Só deixe ligado se usa um segundo monitor nele ou o Quick Sync para gravar. "
+                    + "Na BIOS (tecla Del ou F2 ao ligar o PC), deixe 'Init Display First' (ou 'Primary Display') em PEG/PCIe e desligue o 'Internal Graphics' (ou 'iGPU'). Só deixe ligado se usa um segundo monitor nele ou o Quick Sync para gravar. "
                     + "Enquanto isso, 'Jogos na placa de vídeo dedicada' (página GPU & Jogos) já põe jogos e emuladores na placa."); 
             Core.Log("Placa de vídeo: pistas PCIe " + (S("pistas") == "" ? "não lidas" : S("pistas")) + (S("telaEm") == "" ? "" : ", monitor em " + S("telaEm")));
             string noHd = PcFraco.JogosNoHd(a);
@@ -1295,7 +1295,7 @@ $r -join ','", 30000).Trim();
             new[]{"NoxVMHandle.exe","Nox"}, new[]{"MEmuHeadless.exe","MEmu"}, new[]{"AndroidEmulatorEn.exe","GameLoop"}, new[]{"AndroidEmulatorEx.exe","GameLoop"}, new[]{"aow_exe.exe","GameLoop"},
         };
         // emulador não tem anti-cheat: no "jogo específico" ele pode ter a regra completa do ajustador
-        static readonly HashSet<string> EMULADORES = new HashSet<string> { "RetroArch", "PCSX2", "RPCS3", "Dolphin", "Ryujinx", "Yuzu", "Citra", "Cemu", "PPSSPP", "DuckStation", "xemu", "Xenia", "shadPS4", "Vita3K", "BlueStacks", "LDPlayer", "MuMu", "Nox", "MEmu", "GameLoop" };
+        static readonly HashSet<string> EMULADORES = new HashSet<string> { "RetroArch", "PCSX2", "RPCS3", "Dolphin", "Ryujinx", "Yuzu", "Citra", "Cemu", "PPSSPP", "DuckStation", "xemu", "Xenia", "shadPS4", "Vita3K", "BlueStacks", "LDPlayer", "MuMu", "Nox", "MEmu" }; // o GameLoop roda PUBG Mobile e Free Fire com o anti-cheat da Tencent: fica como jogo
         public static string NomesDosJogos { get { return string.Join(", ", JOGOS.Select(g => g[1]).Distinct()) + ", FiveM"; } }
         static readonly HashSet<string> SEM_ANTICHEAT_KERNEL = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "cs2.exe", "dota2.exe", "deadlock.exe", "Minecraft.Windows.exe" };
         static readonly HashSet<string> JOGOS_QOS = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
@@ -1840,6 +1840,9 @@ $r -join ','", 30000).Trim();
             using (var unico = new Mutex(true, @"Global\OtimizadorGabriel_Janela" + (Core.Simular ? "_sim" : ""), out nova))
             {
                 if (!nova) { TrazerParaFrente(); return 0; }
+                // o guardião pode estar pondo jogos novos no backup neste momento: espera ele gravar antes de a janela ler (até 2 min)
+                if (!Core.Simular)
+                    try { using (var mb = new Mutex(false, Jogos.MUTEX_BACKUP)) { bool tem; try { tem = mb.WaitOne(120000); } catch (AbandonedMutexException) { tem = true; } if (tem) mb.ReleaseMutex(); } } catch { }
                 Application.Run(new Janela(args));
                 Afterburner.ConcluirComAviso();
             }

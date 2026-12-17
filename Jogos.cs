@@ -85,7 +85,7 @@ namespace REIOtimizador
                                     {
                                         if (a == null) continue;
                                         string pub = Convert.ToString(a.GetValue("Publisher")) ?? "", nome = Convert.ToString(a.GetValue("DisplayName")) ?? "", loc = Convert.ToString(a.GetValue("InstallLocation")) ?? "";
-                                        if (Regex.IsMatch(pub, @"(?i)^(Electronic Arts|Blizzard Entertainment)") && !Regex.IsMatch(nome, @"(?i)^EA app|Origin|Battle\.net|Launcher|Installer") && loc.Trim().Length > 3)
+                                        if (Regex.IsMatch(pub, @"(?i)^(Electronic Arts|Blizzard Entertainment)") && !Regex.IsMatch(nome, @"(?i)^(EA app|Origin|Battle\.net)\b|\bLauncher\b|\bInstaller\b") && loc.Trim().Length > 3)
                                             r.Add(loc.Trim().Trim('"').TrimEnd('\\'));
                                     }
                                 }
@@ -171,11 +171,12 @@ namespace REIOtimizador
         }
 
         // .exe de emulador até 'nivel' pastas abaixo, sem descer na árvore inteira (pasta de thumbnails do RetroArch tem milhares de arquivos)
+        static readonly Regex DADOS_EMU = new Regex(@"(?i)^(thumbnails|saves?|states|screenshots|shaders?|cache|logs?|playlists|assets|cores|bios|roms|games|textures|memcards|downloads)$");
         static void Descer(string d, int nivel, List<string> r)
         {
             try { r.AddRange(Directory.EnumerateFiles(d, "*.exe").Where(x => EMU_EXE.IsMatch(Path.GetFileName(x)))); } catch { }
             if (nivel <= 0 || r.Count > 40) return;
-            try { foreach (var s in Directory.EnumerateDirectories(d).Take(200)) Descer(s, nivel - 1, r); } catch { }
+            try { foreach (var s in Directory.EnumerateDirectories(d).Where(s => !DADOS_EMU.IsMatch(Path.GetFileName(s))).Take(200)) Descer(s, nivel - 1, r); } catch { }
         }
 
         static List<string> AcharEmuladores()
@@ -260,8 +261,9 @@ namespace REIOtimizador
         // os .exe de cada pasta de jogo (sem instaladores, relatórios de erro e anti-cheat)
         public static List<string> Executaveis(Analise an)
         {
-            var r = new List<string>();
-            foreach (var p in Pastas(an).Concat(PastasOutras()).Distinct(StringComparer.OrdinalIgnoreCase)) r.AddRange(ExesDe(p));
+            var r = new List<string>(); var vistas = new List<string>();
+            foreach (var p in Pastas(an).Concat(PastasOutras()).Distinct(StringComparer.OrdinalIgnoreCase)) { var e = ExesDe(p); if (e.Count > 0) vistas.Add(p); r.AddRange(e); }
+            GuardarVistas(vistas);
             r.AddRange(Avulsos());
             return r.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
@@ -280,28 +282,66 @@ namespace REIOtimizador
         // Guardião (a cada logon): jogo ou emulador instalado depois de ligar "Jogos na placa de vídeo dedicada" ou "Jogos sem Power Throttling"
         // entra também, sem precisar ligar de novo. O Roblox muda de pasta a cada atualização e perdia a placa dedicada.
         // Só percorre as pastas de jogo que ainda não viu (no HD do PC fraco, varrer tudo a cada logon pesaria).
+        // pastas de jogo já percorridas (só as que tinham .exe: download pela metade é visto de novo depois)
+        static string ArqVistas { get { return Path.Combine(Core.Base, "guardiao_pastas.txt"); } }
+        static HashSet<string> LerVistas()
+        {
+            var v = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try { if (File.Exists(ArqVistas)) foreach (var l in File.ReadAllLines(ArqVistas, Encoding.UTF8)) if (l.Trim() != "") v.Add(l.Trim()); } catch { }
+            return v;
+        }
+        static void GuardarVistas(IEnumerable<string> novas)
+        {
+            if (Core.Simular) return;
+            try { var v = LerVistas(); int antes = v.Count; foreach (var p in novas) v.Add(p); if (v.Count != antes) File.WriteAllLines(ArqVistas, v.ToArray(), Encoding.UTF8); } catch { }
+        }
+
+        [DllImport("kernel32.dll")] static extern bool SetPriorityClass(IntPtr h, uint c);
+        [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+
         internal static int NovosNoLogon()
         {
-            bool gpu = Core.Backup.Any(m => m.Item == "jogosgpu"), thr = Core.Backup.Any(m => m.Item == "throttlingjogos");
+            var est = Core.CarregarEstado(); // o que está ligado de verdade (o item pode estar ligado sem nenhum jogo ainda)
+            bool gpu = est.Ativos.Contains("jogosgpu"), thr = est.Ativos.Contains("throttlingjogos");
             if (!gpu && !thr) return 0;
+            // o guardião e a janela gravam o mesmo backup: com a janela aberta fica para o próximo logon; a janela espera este mutex antes de ler o backup
+            using (var mb = new System.Threading.Mutex(false, MUTEX_BACKUP))
+            {
+                bool tem = false;
+                try { try { tem = mb.WaitOne(0); } catch (System.Threading.AbandonedMutexException) { tem = true; } if (!tem) return 0;
+                    System.Threading.Mutex jan;
+                    if (System.Threading.Mutex.TryOpenExisting(@"Global\OtimizadorGabriel_Janela", out jan)) { jan.Dispose(); Core.Log("guardião: app aberto, jogos novos ficam para o próximo logon"); return 0; }
+                    // disco e CPU em modo de fundo: no HD do PC fraco o logon não pode travar
+                    try { SetPriorityClass(GetCurrentProcess(), 0x00100000); } catch { }
+                    try { return Novos(gpu, thr); }
+                    finally { try { SetPriorityClass(GetCurrentProcess(), 0x00200000); } catch { } }
+                }
+                finally { if (tem) mb.ReleaseMutex(); }
+            }
+        }
+        internal const string MUTEX_BACKUP = @"Global\OtimizadorGabriel_Backup";
+
+        static int Novos(bool gpu, bool thr)
+        {
+            Core.CarregarBackup(); // o que está no disco agora
             var a = new Analise();
             try { using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam")) a.SteamPath = k == null ? null : k.GetValue("SteamPath") as string; } catch { }
-            string f = Path.Combine(Core.Base, "jogos_vistos.txt");
-            var vistos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            try { if (File.Exists(f)) foreach (var l in File.ReadAllLines(f, Encoding.UTF8)) vistos.Add(l.Trim()); } catch { }
-            var pastas = Pastas(a).Concat(PastasOutras()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            var exes = pastas.Where(p => !vistos.Contains(p)).SelectMany(ExesDe).Concat(Avulsos()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var vistos = LerVistas(); var novasVistas = new List<string>(); var exes = new List<string>();
+            foreach (var p in Pastas(a).Concat(PastasOutras()).Distinct(StringComparer.OrdinalIgnoreCase).Where(p => !vistos.Contains(p)))
+            { var e = ExesDe(p); if (e.Count > 0) { novasVistas.Add(p); exes.AddRange(e); } }
+            exes = exes.Concat(Avulsos()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             const string K = @"HKCU\Software\Microsoft\DirectX\UserGpuPreferences";
             int n = 0;
             foreach (var e in exes)
             {
-                if (gpu && !Core.Backup.Any(m => m.Tipo == "reg" && m.Alvo == K && string.Equals(m.Nome, e, StringComparison.OrdinalIgnoreCase)))
+                // só conta se já é do jogosgpu: se for só do "jogo específico", entra junto (Tambem), para não sair da placa quando ele for desligado
+                if (gpu && !Core.Backup.Any(m => m.Tipo == "reg" && m.Alvo == K && string.Equals(m.Nome, e, StringComparison.OrdinalIgnoreCase) && (m.Item == "jogosgpu" || (m.Tambem != null && m.Tambem.Contains("jogosgpu")))))
                 { UmNaDedicada("jogosgpu", e); n++; Core.Log("guardião: na placa dedicada: " + e); }
                 string cmd = "/powerthrottling disable /path \"" + e + "\"";
                 if (thr && !Core.Backup.Any(m => m.Item == "throttlingjogos" && string.Equals(m.Depois, cmd, StringComparison.OrdinalIgnoreCase)))
                 { Core.Comando("throttlingjogos", "powercfg.exe", cmd, "/powerthrottling reset /path \"" + e + "\"", "sem Power Throttling: " + e); n++; }
             }
-            try { File.WriteAllLines(f, pastas, Encoding.UTF8); } catch { }
+            GuardarVistas(novasVistas);
             return n;
         }
 
