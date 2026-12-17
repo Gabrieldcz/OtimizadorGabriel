@@ -1891,13 +1891,16 @@ $r -join ','", 30000).Trim();
                 if (!nova) { TrazerParaFrente(); return 0; }
                 // o guardião pode estar pondo jogos novos no backup neste momento: espera ele gravar antes de a janela ler (até 2 min)
                 if (!Core.Simular && !EsperarGuardiao()) return 0; // o aviso foi fechado à força (desligamento ou Gerenciador de Tarefas): não abre no meio
-                Application.Run(new Janela(args));
+                var jan = new Janela(args);
+                if (avisoMostrado) jan.Shown += (s, e) => { try { jan.Activate(); } catch { } }; // o aviso tinha o foco: a janela não pode abrir escondida atrás das outras
+                Application.Run(jan);
                 Afterburner.ConcluirComAviso();
             }
             return 0;
         }
 
         // espera o backup ficar livre; se o guardião estiver no meio (logo depois de ligar o PC, em HD pode levar meio minuto), mostra um aviso pequeno para ninguém achar que o app travou
+        static bool avisoMostrado;
         static bool EsperarGuardiao()
         {
             try
@@ -1909,7 +1912,7 @@ $r -join ','", 30000).Trim();
                 }
             }
             catch { return true; }
-            bool pronto = false;
+            bool pronto = false; avisoMostrado = true;
             using (var f = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.CenterScreen, Text = "Otimizador Gabriel", BackColor = Tema.Painel,
                 AutoScaleMode = AutoScaleMode.Dpi, AutoScaleDimensions = new SizeF(96f, 96f), ClientSize = new Size(440, 96), TopMost = true })
             {
