@@ -1866,12 +1866,42 @@ $r -join ','", 30000).Trim();
             {
                 if (!nova) { TrazerParaFrente(); return 0; }
                 // o guardião pode estar pondo jogos novos no backup neste momento: espera ele gravar antes de a janela ler (até 2 min)
-                if (!Core.Simular)
-                    try { using (var mb = new Mutex(false, Jogos.MUTEX_BACKUP)) { bool tem; try { tem = mb.WaitOne(120000); } catch (AbandonedMutexException) { tem = true; } if (tem) mb.ReleaseMutex(); else Core.Log("aviso: o guardião ainda gravava o backup depois de 2 min; a janela abriu assim mesmo"); } } catch { }
+                if (!Core.Simular) EsperarGuardiao();
                 Application.Run(new Janela(args));
                 Afterburner.ConcluirComAviso();
             }
             return 0;
+        }
+
+        // espera o backup ficar livre; se o guardião estiver no meio (logo depois de ligar o PC, em HD pode levar meio minuto), mostra um aviso pequeno para ninguém achar que o app travou
+        static void EsperarGuardiao()
+        {
+            try
+            {
+                using (var mb = new Mutex(false, Jogos.MUTEX_BACKUP))
+                {
+                    bool livre; try { livre = mb.WaitOne(0); } catch (AbandonedMutexException) { livre = true; }
+                    if (livre) { mb.ReleaseMutex(); return; }
+                }
+            }
+            catch { return; }
+            bool pronto = false;
+            using (var f = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.CenterScreen, Text = "Otimizador Gabriel", BackColor = Tema.Painel,
+                AutoScaleMode = AutoScaleMode.Dpi, AutoScaleDimensions = new SizeF(96f, 96f), ClientSize = new Size(440, 96), TopMost = true })
+            {
+                f.Controls.Add(new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Tema.Texto, Font = new Font("Segoe UI", 10f),
+                    Text = "Otimizador Gabriel\nO guardião está terminando de conferir o PC.\nA janela abre sozinha em alguns segundos." });
+                // só fecha quando o guardião terminar (ou o Windows estiver desligando)
+                f.FormClosing += (s, e) => { if (!pronto && e.CloseReason != CloseReason.WindowsShutDown && e.CloseReason != CloseReason.TaskManagerClosing) e.Cancel = true; };
+                var t = new Thread(() =>
+                {
+                    try { using (var mb = new Mutex(false, Jogos.MUTEX_BACKUP)) { bool tem; try { tem = mb.WaitOne(120000); } catch (AbandonedMutexException) { tem = true; } if (tem) mb.ReleaseMutex(); else Core.Log("aviso: o guardião ainda gravava o backup depois de 2 min; a janela abriu assim mesmo"); } } catch { }
+                    pronto = true;
+                    try { f.BeginInvoke((Action)f.Close); } catch { }
+                }) { IsBackground = true };
+                f.Shown += (s, e) => t.Start();
+                Application.Run(f);
+            }
         }
 
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
