@@ -27,6 +27,8 @@ static int nome(IADLXGPU* g, int grava, int* v) { \
 LIGA(chill, IADLX3DChill, GetChill)
 LIGA(teto, IADLX3DFrameRateTargetControl, GetFrameRateTargetControl)
 LIGA(mlaa, IADLX3DMorphologicalAntiAliasing, GetMorphologicalAntiAliasing)
+LIGA(esync, IADLX3DEnhancedSync, GetEnhancedSync)
+LIGA(antilag, IADLX3DAntiLag, GetAntiLag)
 
 static int vsync(IADLXGPU* g, int grava, int* v)
 {
@@ -108,9 +110,10 @@ static int tess(IADLXGPU* g, int grava, int* v)
     p->pVtbl->Release(p); return r;
 }
 
-// mlaa antes de aa: com a morfológica ligada o driver não aceita "usar o do jogo" (e o desfazer anda de trás para frente)
+// mlaa antes de aa: com a morfológica ligada o driver não aceita "usar o do jogo" (e o desfazer anda de trás para frente).
+// antilag por último: ele não liga com o Chill ligado, então o Chill sai antes (e no desfazer o Anti-Lag sai antes de o Chill voltar).
 static struct { const char* chave; int (*f)(IADLXGPU*, int, int*); } OPC[] = {
-    { "chill", chill }, { "teto", teto }, { "vsync", vsync }, { "mlaa", mlaa }, { "aa", aa }, { "aniso", aniso }, { "tess", tess } };
+    { "chill", chill }, { "teto", teto }, { "esync", esync }, { "vsync", vsync }, { "mlaa", mlaa }, { "aa", aa }, { "aniso", aniso }, { "tess", tess }, { "antilag", antilag } };
 
 int main(int c, char** a)
 {
