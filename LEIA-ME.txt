@@ -2,13 +2,19 @@
 Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
 Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
-Versão 5.9: cada otimização tem um interruptor (igual ao do Windows 11):
+Versão 5.9.1: cada otimização tem um interruptor (igual ao do Windows 11):
 ligou, aplica na hora; desligou, volta só aquela. 117 otimizações e
 12 limpezas em 8 categorias no menu da esquerda: Energia & CPU,
 GPU & Jogos, Rede, Periféricos (mouse, teclado, áudio, USB), Interface, Sistema,
 Privacidade e Limpeza.
 Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
 Máximo e Completa com teste (mede antes, aplica e mede depois).
+
+Novidades da 5.9.1:
+- O guardião só reaplica com o app fechado: o que você desfez no app não volta
+  sozinho por cima.
+- Radeon com driver antigo (ex.: RX 580): o cartão explica que é só ativar
+  'AMD: driver mais novo', reiniciar e abrir o app de novo.
 
 Novidades da 5.9:
 - Aviso de BIOS para PC de mesa com o vídeo do processador ligado à toa

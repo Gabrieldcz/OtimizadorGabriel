@@ -2,6 +2,11 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
+## Versão 5.9.1
+
+- **Guardião**: só reaplica as otimizações com o app fechado; o que a pessoa desfez no app não volta sozinho por cima. Os jogos novos continuam entrando na placa dedicada no logon.
+- **Radeon com driver antigo** (como a RX 580 com driver de 2022): o cartão do perfil de FPS indica ativar "AMD: driver mais novo", reiniciar e abrir o app de novo.
+
 ## Versão 5.9
 
 - **Aviso de BIOS (só recomenda)**: PC de mesa com o vídeo do processador ligado à toa, com o monitor já na placa de vídeo (como um i5-3330S com RX 580): o app explica como deixar 'Init Display First' em PEG e desligar o 'Internal Graphics', o que libera a RAM reservada para ele e tira dele qualquer programa. Não aparece se houver um segundo monitor no vídeo integrado.
