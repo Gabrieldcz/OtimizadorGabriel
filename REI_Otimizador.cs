@@ -1725,6 +1725,28 @@ $r -join ','", 30000).Trim();
         public static void Guardiao()
         {
             if (Core.Simular) { Core.Log("guardião: em simulação não reaplica nada"); return; }
+            int fix = 0;
+            // a janela também mexe no backup (ligar, desfazer): com ela aberta, reaplicar poderia prender um valor que a pessoa acabou de desfazer
+            using (var mb = new Mutex(false, Jogos.MUTEX_BACKUP))
+            {
+                bool tem = false;
+                try { tem = mb.WaitOne(10000); } catch (AbandonedMutexException) { tem = true; }
+                try
+                {
+                    Mutex jan;
+                    if (!tem) Core.Log("guardião: outro guardião já está rodando");
+                    else if (Mutex.TryOpenExisting(@"Global\OtimizadorGabriel_Janela", out jan)) { jan.Dispose(); Core.Log("guardião: o app está aberto; a reaplicação fica para o próximo logon"); }
+                    else fix = Reaplicar();
+                }
+                finally { if (tem) mb.ReleaseMutex(); }
+            }
+            // jogos novos: a varredura demora e fica fora da trava (ele pega a trava só para gravar)
+            try { fix += Jogos.NovosNoLogon(); } catch (Exception e) { Core.Log("guardião: jogos novos: " + e.Message); }
+            File.WriteAllText(Path.Combine(Core.Base, "guardiao_ultimo.txt"), DateTime.Now.ToString("s") + " | corrigidos=" + fix, Encoding.UTF8);
+        }
+
+        static int Reaplicar()
+        {
             Core.CarregarBackup();
             int fix = 0;
             foreach (var m in Core.Backup)
@@ -1772,8 +1794,7 @@ $r -join ','", 30000).Trim();
             if (drs.Length > 0) { string o = Core.Run(Core.Tool("REI_NvDrs.exe"), "ensure " + string.Join(" ", drs), 20000); if (o.Contains("CORRIGIDO")) { fix++; Core.Log("guardião: NVIDIA " + o.Trim()); } }
             try { fix += Radeon.Vigiar(); } catch (Exception e) { Core.Log("guardião: Radeon: " + e.Message); }
             try { fix += OcSeguro.Vigiar(); } catch (Exception e) { Core.Log("guardião: overclock: " + e.Message); }
-            try { fix += Jogos.NovosNoLogon(); } catch (Exception e) { Core.Log("guardião: jogos novos: " + e.Message); }
-            File.WriteAllText(Path.Combine(Core.Base, "guardiao_ultimo.txt"), DateTime.Now.ToString("s") + " | corrigidos=" + fix, Encoding.UTF8);
+            return fix;
         }
     }
 
