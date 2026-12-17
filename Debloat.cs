@@ -217,7 +217,7 @@ namespace REIOtimizador
 
         static AppInicio Item(string id, string nome, string oque, bool sugerido, string familia, Bitmap icone)
         {
-            return new AppInicio { Nome = nome, Origem = oque, Comando = id, Empresa = familia, Sugerido = sugerido, Botao = id.StartsWith("prog:") ? "Desinstalar" : "Remover", Situacao = sugerido ? "Sugerido remover" : "Remova só se não usa", Icone = icone };
+            return new AppInicio { Nome = nome, Origem = oque, Comando = id, Empresa = familia, Sugerido = sugerido, Botao = id.StartsWith("prog:") ? "Desinstalar" : "Remover", Situacao = (sugerido ? "Sugerido remover" : "Remova só se não usa") + ((oque ?? "").IndexOf("descontinuad", StringComparison.OrdinalIgnoreCase) >= 0 ? " (descontinuado: pode não ter como reinstalar)" : ""), Icone = icone };
         }
 
         // depois de remover: o que tem como voltar ganha o botão Reinstalar

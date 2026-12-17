@@ -531,7 +531,7 @@ $m = @(T { Get-CimInstance Win32_PhysicalMemory -ErrorAction Stop } @())
 if ($m.Count -gt 0) { $o.ramGB = [int][math]::Round(($m | Measure-Object Capacity -Sum).Sum/1GB); $o.ramMHz = [int]($m | Select-Object -First 1).ConfiguredClockSpeed; $o.ramTipo = [int]($m | Select-Object -First 1).SMBIOSMemoryType; $o.ramPentes = $m.Count
   $o.ramVel = [int](($m | Measure-Object Speed -Minimum).Minimum)
   # canal de cada pente, quando a placa-mae informa no nome do slot (ChannelA-DIMM0, DIMM_A1, P0 CHANNEL B...)
-  $cn = @($m | ForEach-Object { $t = [string]$_.BankLabel + ' ' + [string]$_.DeviceLocator; $x = [regex]::Match($t, '(?i)CHANNEL[ _-]?([A-D])|DIMM[ _-]?([A-D])\d'); if ($x.Success) { ($x.Groups[1].Value + $x.Groups[2].Value).ToUpper() } })
+  $cn = @($m | ForEach-Object { $t = [string]$_.BankLabel + ' ' + [string]$_.DeviceLocator; $x = [regex]::Match($t, '(?i)CHANNEL[ _-]?([A-D])|DIMM[ _-]?([A-D])\d'); $c = [regex]::Match($t, '(?i)CONTROLLER[ _-]?(\d)'); if ($x.Success) { ($c.Groups[1].Value + $x.Groups[1].Value + $x.Groups[2].Value).ToUpper() } })
   $o.ramCanais = if ($cn.Count -eq $m.Count) { @($cn | Select-Object -Unique).Count } else { 0 } }
 $os = T { Get-CimInstance Win32_OperatingSystem -ErrorAction Stop } $null
 if ($os) { $o.windows = [string]$os.Caption + ' (build ' + [string]$os.BuildNumber + ')' }
@@ -541,7 +541,7 @@ $o.hypervisor = T { [bool](Get-CimInstance Win32_ComputerSystem -ErrorAction Sto
 $o.discoSsd = T { $pd = Get-Partition -DriveLetter C -ErrorAction Stop | Get-Disk -ErrorAction Stop | Get-PhysicalDisk -ErrorAction Stop; $md = [string]$pd.MediaType; if ($md -eq 'SSD') { $true } elseif ($md -eq 'HDD') { $false } elseif ([string]$pd.BusType -eq 'NVMe') { $true } else { $null } } $null
 $o.chassis = T { (@((Get-CimInstance Win32_SystemEnclosure -ErrorAction Stop).ChassisTypes) | ForEach-Object { [string]$_ }) -join ',' } ''
 $o.discos = @(T { Get-PhysicalDisk -ErrorAction Stop | ForEach-Object { '{0} ({1}, {2} GB)' -f $_.FriendlyName, $_.MediaType, [math]::Round($_.Size/1GB) } } @())
-$o.wsl = (Test-Path HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss) -or (Test-Path ""$env:windir\System32\wsl.exe"" -and (Test-Path HKLM:\SYSTEM\CurrentControlSet\Services\LxssManager))
+$o.wsl = (Test-Path HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss) -or ((Test-Path ""$env:windir\System32\wsl.exe"") -and (Test-Path HKLM:\SYSTEM\CurrentControlSet\Services\LxssManager))
 $o.docker = Test-Path 'C:\Program Files\Docker\Docker'
 $o.hyperv = Test-Path HKLM:\SYSTEM\CurrentControlSet\Services\vmms
 $o.vmp = T { (Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform -ErrorAction Stop).State -eq 'Enabled' } $null

@@ -52,7 +52,11 @@ namespace REIOtimizador
             // o chipset vem antes do plano de energia: o instalador da AMD pode trocar o plano ativo
             Add("chipsetamd", "AMD: chipset mais novo", "Para processador Ryzen: baixa do site da AMD o Chipset Software mais novo (plano de energia e drivers do processador, inclusive o do 3D V-Cache dos X3D), confere a assinatura e instala sozinho.", "Claude", true,
                 !System.Text.RegularExpressions.Regex.IsMatch(an.Cpu ?? "", @"(?i)Ryzen|Threadripper|Athlon (Silver|Gold|\d{3,4}G)") ? "só para processador AMD Ryzen (FX, A-series e Athlon antigos não usam este pacote)" : null, id => ChipsetAmd.Atualizar(id, an), null, ENE);
-            Add("energia", "Plano de energia máximo", "Cria e ativa um plano próprio: CPU sem estacionar núcleos, PCIe e USB sem economia. No CS2: +10% de FPS contra o Equilibrado; núcleos acordados deram +4%.", "Gemini+Claude", false, null, Otim.PlanoEnergia, null, ENE);
+            Add("energia", "Plano de energia máximo", "Cria e ativa um plano próprio: processador no desempenho máximo, " +
+                (an.Notebook ? "USB e Wi-Fi sem economia na tomada (na bateria continua economizando; núcleos ficam com o Windows). " :
+                 System.Text.RegularExpressions.Regex.IsMatch(an.Cpu ?? "", @"(?i)(79|99)[05]0X3D") ? "PCIe e USB sem economia (no X3D de dois CCDs, os núcleos ficam com o driver da AMD). " :
+                 "núcleos sem estacionar, " + (System.Text.RegularExpressions.Regex.IsMatch(an.GpuNome ?? "", @"(?i)\bArc\b.*\b[AB]\d{3}") ? "USB sem economia (PCIe fica como a Intel pede para a Arc). " : "PCIe e USB sem economia. ")) +
+                "No CS2: +10% de FPS contra o Equilibrado; núcleos acordados deram +4%.", "Gemini+Claude", false, null, Otim.PlanoEnergia, null, ENE);
             Add("modoenergia", "Modo de energia: máximo", "Coloca o 'Modo de energia' do Windows em Melhor desempenho. No notebook é ele que libera o turbo do processador e da placa.", "Claude", false,
                 !an.Notebook ? "no PC de mesa o plano de energia máximo já faz isso" : null, id => Jogos.ModoEnergia(id, an), null, ENE);
             Add("prioridade", "Prioridade para o app em foco", "Garante o modo 'Programas': o Windows dá mais tempo de CPU para o programa que está na frente (o jogo).", "Gemini", false, null,
