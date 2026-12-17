@@ -184,7 +184,17 @@ namespace REIOtimizador
             // o próprio app fica num lugar fixo para as tarefas agendadas
             string me = Application.ExecutablePath, fixo = Path.Combine(Base, "OtimizadorGabriel.exe");
             if (!string.Equals(me, fixo, StringComparison.OrdinalIgnoreCase))
-                try { File.Copy(me, fixo, true); } catch (Exception ex) { Log("aviso: não atualizou a cópia fixa do app (" + ex.Message + ")"); }
+            {
+                try { if (File.Exists(fixo + ".old")) File.Delete(fixo + ".old"); } catch { } // sobra da troca anterior (o guardião antigo já terminou)
+                try { File.Copy(me, fixo, true); }
+                catch (IOException)
+                {
+                    // o guardião da versão anterior está rodando dela (esperando o app fechar): exe em uso pode ser renomeado, então troca por baixo
+                    try { File.Move(fixo, fixo + ".old"); File.Copy(me, fixo, true); Log("cópia fixa do app atualizada (a anterior ainda estava rodando)"); }
+                    catch (Exception ex) { Log("aviso: não atualizou a cópia fixa do app (" + ex.Message + ")"); }
+                }
+                catch (Exception ex) { Log("aviso: não atualizou a cópia fixa do app (" + ex.Message + ")"); }
+            }
         }
 
         // ---------------- registro
@@ -1755,6 +1765,7 @@ $r -join ','", 30000).Trim();
                 }
             }
             catch (Exception e) { Core.Log("guardião: " + e.Message); }
+            if (nota.StartsWith(" (app aberto")) { File.WriteAllText(Path.Combine(Core.Base, "guardiao_ultimo.txt"), DateTime.Now.ToString("s") + " | corrigidos=0" + nota, Encoding.UTF8); return; } // a varredura de jogos novos também esperaria o app fechar
             // jogos novos: a varredura demora e fica fora da trava (ele pega a trava só para gravar)
             try { fix += Jogos.NovosNoLogon(); } catch (Exception e) { Core.Log("guardião: jogos novos: " + e.Message); }
             File.WriteAllText(Path.Combine(Core.Base, "guardiao_ultimo.txt"), DateTime.Now.ToString("s") + " | corrigidos=" + fix + nota, Encoding.UTF8);
@@ -1877,7 +1888,7 @@ $r -join ','", 30000).Trim();
             {
                 if (!nova) { TrazerParaFrente(); return 0; }
                 // o guardião pode estar pondo jogos novos no backup neste momento: espera ele gravar antes de a janela ler (até 2 min)
-                if (!Core.Simular) EsperarGuardiao();
+                if (!Core.Simular && !EsperarGuardiao()) return 0; // o aviso foi fechado à força (desligamento ou Gerenciador de Tarefas): não abre no meio
                 Application.Run(new Janela(args));
                 Afterburner.ConcluirComAviso();
             }
@@ -1885,17 +1896,17 @@ $r -join ','", 30000).Trim();
         }
 
         // espera o backup ficar livre; se o guardião estiver no meio (logo depois de ligar o PC, em HD pode levar meio minuto), mostra um aviso pequeno para ninguém achar que o app travou
-        static void EsperarGuardiao()
+        static bool EsperarGuardiao()
         {
             try
             {
                 using (var mb = new Mutex(false, Jogos.MUTEX_BACKUP))
                 {
                     bool livre; try { livre = mb.WaitOne(0); } catch (AbandonedMutexException) { livre = true; }
-                    if (livre) { mb.ReleaseMutex(); return; }
+                    if (livre) { mb.ReleaseMutex(); return true; }
                 }
             }
-            catch { return; }
+            catch { return true; }
             bool pronto = false;
             using (var f = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.CenterScreen, Text = "Otimizador Gabriel", BackColor = Tema.Painel,
                 AutoScaleMode = AutoScaleMode.Dpi, AutoScaleDimensions = new SizeF(96f, 96f), ClientSize = new Size(440, 96), TopMost = true })
@@ -1911,8 +1922,9 @@ $r -join ','", 30000).Trim();
                     try { f.BeginInvoke((Action)f.Close); } catch { }
                 }) { IsBackground = true };
                 f.Shown += (s, e) => t.Start();
-                Application.Run(f);
+                f.ShowDialog(); // modal, e não Application.Run: um segundo Run perderia o tratador de erros (ThreadException) da janela principal
             }
+            return pronto;
         }
 
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
