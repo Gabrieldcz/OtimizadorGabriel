@@ -14,7 +14,7 @@ namespace REIOtimizador
         public static string Motivo(Analise an)
         {
             if (!an.Amd) return "só para placas AMD";
-            return File.Exists(Path.Combine(Environment.SystemDirectory, "amdadlx64.dll")) ? null : "o driver AMD deste PC não tem a interface que o app usa; instale o driver completo da AMD (com o Radeon Software)";
+            return File.Exists(Path.Combine(Environment.SystemDirectory, "amdadlx64.dll")) ? null : "o driver AMD deste PC é antigo e não tem a interface que o app usa: ative 'AMD: driver mais novo' (página GPU & Jogos), reinicie e abra o app de novo";
         }
 
         static readonly Dictionary<string, string> NOME = new Dictionary<string, string> {
