@@ -139,6 +139,7 @@ namespace REIOtimizador
             Core.Log("   instalando o driver AMD " + novo.Versao + " (a tela pisca algumas vezes; leva uns minutos)…");
             Afterburner.Fechar();
             var telas = Tela.Listar();
+            bool tinhaPerfil = File.Exists(Path.Combine(Environment.SystemDirectory, "amdadlx64.dll")); // antes de instalar: o instalador já copia a DLL nova
             string log = Path.Combine(pasta, "instalacao.log");
             try { File.Delete(log); } catch { }
             Core.Run(setup, "-install -log \"" + log + "\"", 2400000); // sem -boot: não reinicia sozinho
@@ -148,7 +149,7 @@ namespace REIOtimizador
             if (!rc.Success || rc.Groups[1].Value != "0") throw new Exception("o instalador da AMD terminou com erro (" + (rc.Success ? "ResultCode " + rc.Groups[1].Value : "sem log") + ")");
             Core.Log("   driver AMD " + novo.Versao + " instalado (reinicie para terminar)");
             // driver antigo não tinha a interface do perfil de FPS: depois de reiniciar ele aparece
-            if (!File.Exists(Path.Combine(Environment.SystemDirectory, "amdadlx64.dll"))) Core.Log("   depois de reiniciar, abra o app de novo e ligue 'Radeon: perfil de FPS' (ou o Recomendado): ele só aparece com o driver novo");
+            if (!tinhaPerfil) Core.Log("   depois de reiniciar, abra o app de novo e ligue 'Radeon: perfil de FPS' (ou o Recomendado): ele só aparece com o driver novo");
             foreach (var t in Tela.Listar())
             {
                 var a = telas.FirstOrDefault(x => x.Device == t.Device);
