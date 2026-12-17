@@ -135,7 +135,20 @@ namespace REIOtimizador
             if (travado != null) throw new Exception("o arquivo " + Path.GetFileName(travado) + " está como somente leitura; nada foi mudado no launcher");
             bool jaTinha = false; // a pessoa já usava este Fabric: o desfazer não apaga. Arquivo quebrado não conta
             try { jaTinha = File.Exists(arqV) && Txt(Ler(arqV), "id") == versao; } catch { }
-            foreach (var f in arqs) Core.Registrar(new Mudanca { Item = id, Tipo = "mcperfil", Alvo = f, Nome = PERFIL, Antes = jaTinha ? null : dirV, Depois = pasta, Existia = false });
+            foreach (var f in arqs)
+            {
+                Core.Registrar(new Mudanca { Item = id, Tipo = "mcperfil", Alvo = f, Nome = PERFIL, Antes = jaTinha ? null : dirV, Depois = pasta, Existia = false });
+                // ligou de novo em outra versão: o registro antigo apontava para a pasta da versão velha. A nova passa a ser a que o desfazer apaga,
+                // e a velha (criada pelo app, e que o perfil deixa de usar) sai agora
+                var reg = Core.Find("mcperfil", f, PERFIL);
+                if (reg != null && reg.Antes != dirV)
+                {
+                    string velha = reg.Antes;
+                    if (velha != null) try { if (Directory.Exists(velha)) Directory.Delete(velha, true); } catch { }
+                    if (velha != null || !jaTinha) reg.Antes = jaTinha ? null : dirV;
+                }
+            }
+            Core.SalvarBackup();
             if (!jaTinha) { Directory.CreateDirectory(dirV); File.WriteAllText(arqV, json, new UTF8Encoding(false)); }
             string agora = DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'");
             // o launcher separa os argumentos por espaço: por isso os mods ficam numa pasta sem espaço no nome
