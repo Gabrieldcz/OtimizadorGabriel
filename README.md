@@ -2,6 +2,11 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
+## Versão 5.9.3
+
+- Depois do aviso de espera pelo guardião, a janela abre na frente das outras.
+- **Radeon**: depois de instalar o driver novo numa placa que não tinha a interface do perfil (ex.: RX 580 com driver antigo), o app lembra de reiniciar e ligar "Radeon: perfil de FPS"; se o driver ainda não responde (instalado e sem reiniciar), a mensagem diz que é só reiniciar, e nada é mudado.
+
 ## Versão 5.9.2
 
 - **Guardião**: só reaplica as otimizações com o app fechado; o que a pessoa desfez no app não volta sozinho por cima. Com o app aberto no logon, espera ele fechar (até 10 min) em vez de pular; isso vale também para o overclock seguro, que baixa o degrau quando o driver de vídeo caiu. Os jogos novos continuam entrando na placa dedicada no logon.
