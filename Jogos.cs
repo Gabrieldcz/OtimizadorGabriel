@@ -205,21 +205,22 @@ namespace REIOtimizador
             return r.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
+        // um .exe em "Alto desempenho"; mantém o que o Windows já guardou para ele (ex.: SwapEffectUpgradeEnable) e troca só a placa
+        internal static void UmNaDedicada(string id, string exe)
+        {
+            const string K = @"Software\Microsoft\DirectX\UserGpuPreferences";
+            string atual = null;
+            using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(K)) if (k != null) atual = k.GetValue(exe) as string;
+            string novo = "GpuPreference=2;" + Regex.Replace(atual ?? "", @"GpuPreference=\d+;?", "");
+            Core.SetReg(id, "HKCU", K, exe, "String", novo, false);
+        }
+
         // Configurações > Sistema > Tela > Gráficos: "Alto desempenho" (a placa dedicada) para cada jogo
         public static void PlacaDedicada(string id, Analise an)
         {
             var exes = Executaveis(an);
             if (exes.Count == 0) { Core.Log("   nenhum jogo encontrado; instale os jogos e ative de novo"); return; }
-            const string K = @"Software\Microsoft\DirectX\UserGpuPreferences";
-            foreach (var e in exes)
-            {
-                string atual = null;
-                using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(K)) if (k != null) atual = k.GetValue(e) as string;
-                // mantém o que o Windows já guardou para o jogo (ex.: SwapEffectUpgradeEnable) e troca só a placa
-                string novo = Regex.Replace(atual ?? "", @"GpuPreference=\d+;?", "");
-                novo = "GpuPreference=2;" + novo;
-                Core.SetReg(id, "HKCU", K, e, "String", novo, false);
-            }
+            foreach (var e in exes) UmNaDedicada(id, e);
             Core.Log("   " + exes.Count + " executável(is) na placa dedicada (" + Pastas(an).Count + " jogo(s) de loja, mais avulsos e emuladores)");
         }
 

@@ -1140,6 +1140,8 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
             string q = Core.PS("if (Get-NetQosPolicy -Name 'OtimizadorGabriel_Jogo_" + Regex.Replace(exe, "[^a-zA-Z0-9]", "") + "' -ErrorAction SilentlyContinue) { 'EXISTE' } elseif (-not $" + (Core.Simular ? "true" : "false") + ") { New-NetQosPolicy -Name 'OtimizadorGabriel_Jogo_" + exe + "' -AppPathNameMatchCondition '" + exe + "' -DSCPAction 46 -NetworkProfile All | Out-Null; 'CRIADA' } else { 'SIM' }", 30000).Trim();
             if (q.Contains("CRIADA")) Core.Registrar(new Mudanca { Item = id, Tipo = "qos", Alvo = "OtimizadorGabriel_Jogo_" + Regex.Replace(exe, "[^a-zA-Z0-9]", ""), Nome = "qos" });
             Core.Log("   QoS de rede (DSCP 46) para " + exe + ": " + q);
+            // PC ou notebook com duas placas: este jogo também roda sempre na dedicada
+            if (An.Gpus >= 2 && Path.IsPathRooted(Est.JogoExe ?? "")) { Jogos.UmNaDedicada(id, Est.JogoExe); Core.Log("   " + exe + " na placa de vídeo dedicada"); }
         }
 
         public static void Discord(string id)
