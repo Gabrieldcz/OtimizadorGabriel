@@ -300,15 +300,19 @@ namespace REIOtimizador
                 {
                     var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
                     var rel = js.Deserialize<Dictionary<string, object>>(Baixar("https://api.github.com/repos/Orbmu2k/nvidiaProfileInspector/releases/latest"));
-                    string url = null, versao = Convert.ToString(rel["tag_name"]);
+                    string url = null, hash = null, versao = Convert.ToString(rel["tag_name"]);
                     foreach (IDictionary a in (ArrayList)rel["assets"])
                     {
                         string u = Convert.ToString(a["browser_download_url"]);
-                        if (u.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && u.StartsWith("https://github.com/Orbmu2k/nvidiaProfileInspector/", StringComparison.OrdinalIgnoreCase)) { url = u; break; }
+                        if (u.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && u.StartsWith("https://github.com/Orbmu2k/nvidiaProfileInspector/", StringComparison.OrdinalIgnoreCase))
+                        { url = u; hash = a.Contains("digest") ? Convert.ToString(a["digest"]) : null; break; }
                     }
                     if (url == null) throw new Exception("a versão " + versao + " não tem o .zip");
                     string zip = Path.Combine(Core.Base, "nvidiaProfileInspector.zip");
                     BaixarArquivo(url, zip, "Profile Inspector " + versao);
+                    // o programa não é assinado: confere o SHA-256 que o GitHub publica para o arquivo (sem ele, não instala)
+                    string sha; using (var f = File.OpenRead(zip)) using (var s = System.Security.Cryptography.SHA256.Create()) sha = BitConverter.ToString(s.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
+                    if (hash == null || !hash.Equals("sha256:" + sha, StringComparison.OrdinalIgnoreCase)) { try { File.Delete(zip); } catch { } throw new Exception(hash == null ? "o GitHub não publicou o hash do arquivo" : "o arquivo baixado não bate com o hash publicado"); }
                     Directory.CreateDirectory(pasta);
                     using (var z = ZipFile.OpenRead(zip))
                         foreach (var e in z.Entries)
