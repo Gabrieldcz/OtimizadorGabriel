@@ -48,7 +48,7 @@ namespace REIOtimizador
             if (!Core.TemTool(EXE)) throw new Exception("a ferramenta do driver AMD não está disponível");
             string o = Core.Run(Core.Tool(EXE), "ler", 20000) ?? "";
             var linhas = o.Split('\n').Select(x => x.Trim().Split('|')).Where(x => x.Length == 4).ToList();
-            if (Core.Codigo != 0 || linhas.Count == 0) throw new Exception("o driver AMD não respondeu (" + Regex.Replace(o, @"\s+", " ").Trim() + "); atualize o driver e tente de novo");
+            if (Core.Codigo != 0 || linhas.Count == 0) throw new Exception("o driver AMD não respondeu (" + Regex.Replace(o, @"\s+", " ").Trim() + "); se acabou de instalar o driver, reinicie o PC e tente de novo; se não, atualize o driver (nada foi mudado)");
             int certos = 0, pedidos = 0; bool esyncSaiu = false;
             Action<List<string[]>, Func<string, bool>> passo = (ls, quais) => { foreach (var x in ls)
             {
