@@ -517,7 +517,8 @@ if ($bb) { $o.placa = ([string]$bb.Manufacturer + ' ' + [string]$bb.Product).Tri
 $o.bios = T { [string](Get-CimInstance Win32_BIOS -ErrorAction Stop | Select-Object -First 1).SMBIOSBIOSVersion } ''
 $g = @(T { Get-CimInstance Win32_VideoController -ErrorAction Stop | Where-Object { $_.PNPDeviceID -match '^PCI\\' } } @())
 $gd = $g | Where-Object { $_.PNPDeviceID -match 'VEN_10DE' } | Select-Object -First 1
-if (-not $gd) { $gd = $g | Where-Object { $_.PNPDeviceID -match 'VEN_1002' -and $_.Name -notmatch 'Radeon\(TM\) Graphics|Radeon Graphics|Vega \d' } | Select-Object -First 1 }
+if (-not $gd) { $gd = $g | Where-Object { $_.PNPDeviceID -match 'VEN_1002' -and $_.Name -notmatch 'Radeon\(TM\) Graphics|Radeon Graphics|Vega \d|Radeon(\(TM\))? \d{3}M' } | Select-Object -First 1 }
+if (-not $gd) { $gd = $g | Where-Object { $_.Name -match 'Arc.*\b[AB]\d{2,3}' } | Select-Object -First 1 }
 if (-not $gd) { $gd = $g | Where-Object { $_.Name -match 'Arc' } | Select-Object -First 1 }
 if (-not $gd) { $gd = $g | Select-Object -First 1 }
 $o.gpus = $g.Count
@@ -603,7 +604,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
             if (a.Incerto.Count > 0) Core.Log("aviso: a análise não confirmou: " + string.Join(", ", a.Incerto) + ". As otimizações que dependem disso ficam desligadas.");
             a.Redes = L("redes"); a.EthernetAtiva = B("ethernet"); a.WifiTem = B("wifi"); a.Discord = B("discord"); a.HwinfoExe = S("hwinfo"); a.SteamPath = S("steam");
             // recomendações que só a BIOS resolve (o app não mexe em BIOS)
-            if ((tipo == "DDR4" && a.RamMHz > 0 && a.RamMHz <= 2666) || (tipo == "DDR5" && a.RamMHz > 0 && a.RamMHz <= 4800))
+            if (!a.Notebook && ((tipo == "DDR4" && a.RamMHz > 0 && a.RamMHz <= 2666) || (tipo == "DDR5" && a.RamMHz > 0 && a.RamMHz <= 4800))) // notebook não tem XMP: é a velocidade do pente
                 a.Recomendacoes.Add(string.Format("RAM a {0} MT/s: provavelmente o XMP/EXPO está DESLIGADO na BIOS. Ligar costuma dar o maior ganho de FPS mínimo que existe.", a.RamMHz));
             string rebar = S("rebar"); int bar1;
             bool bar1Ok = int.TryParse(rebar, out bar1) && bar1 > 0;
