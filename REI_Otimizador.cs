@@ -938,6 +938,20 @@ $o | ConvertTo-Json -Depth 4 -Compress
                 if (v[2] != "") Core.Run("powercfg.exe", string.Format("-setacvalueindex {0} {1} {2} {3}", guid, v[0], v[1], v[2]), 10000);
                 if (v[3] != "") Core.Run("powercfg.exe", string.Format("-setdcvalueindex {0} {1} {2} {3}", guid, v[0], v[1], v[3]), 10000);
             }
+            // vídeo no máximo pelo próprio driver, só quando ele criou a opção no plano:
+            // Intel "Intel(R) Graphics Power Plan" (vem em Equilibrado; 2 = Máximo desempenho), quando o vídeo Intel é o que roda o jogo;
+            // AMD híbrida "Switchable Dynamic Graphics" (3 = Maximizar desempenho: qualquer programa pode ir para a placa dedicada).
+            foreach (var g in new[] {
+                new[] { "44f3beca-a7c0-460e-9df2-bb8b99e0cba6", "3619c3f2-afb2-4afc-b0e9-e7fef372de36", "2", !nb || An.Gpus < 2 ? "vídeo Intel" : "" },
+                new[] { "e276e160-7cb0-43c6-b20b-73f5dce39954", "a1662ab2-9d34-4e53-ba8b-2639b9e20857", "3", "vídeo híbrido AMD" } })
+            {
+                if (g[3] == "") continue;
+                string q = Core.Run("powercfg.exe", "/qh " + guid + " " + g[0] + " " + g[1], 10000) ?? "";
+                if (!Regex.IsMatch(q, @":\s*00" + g[2] + @"\s*$", RegexOptions.Multiline)) continue; // o driver não tem a opção (ou não tem esse nível)
+                Core.Run("powercfg.exe", string.Format("-setacvalueindex {0} {1} {2} {3}", guid, g[0], g[1], g[2]), 10000);
+                if (!nb) Core.Run("powercfg.exe", string.Format("-setdcvalueindex {0} {1} {2} {3}", guid, g[0], g[1], g[2]), 10000);
+                Core.Log("   " + g[3] + " no máximo desempenho" + (nb ? " na tomada" : ""));
+            }
             Core.Run("powercfg.exe", "-setactive " + guid, 10000);
             Core.Log("   plano 'Otimizador Gabriel - Maximo' ativo (" + guid + ")");
         }

@@ -1,5 +1,5 @@
-// Jogos instalados (Steam, Epic, Riot) e os ajustes que valem por jogo: placa de vídeo dedicada (notebook / PC com duas
-// placas) e Power Throttling desligado só nos jogos (no notebook, onde o desligamento global gasta bateria).
+// Jogos instalados (Steam, Epic, Riot, Rockstar, avulsos e emuladores) e os ajustes que valem por jogo: placa de vídeo dedicada
+// (PC ou notebook com duas placas) e Power Throttling desligado só nos jogos (no notebook, onde o desligamento global gasta bateria).
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -81,7 +81,91 @@ namespace REIOtimizador
             foreach (var p in new[] { Path.Combine(roaming, @".minecraft\runtime"), Path.Combine(x86, @"Minecraft Launcher\runtime"), Path.Combine(local, @"Packages\Microsoft.4297127D64EC6_8wekyb3d8bbwe\LocalCache\Local\runtime") })
                 busca(p, "javaw.exe", SearchOption.AllDirectories);
             foreach (var p in new[] { "BlueStacks_nxt", "BlueStacks_msi5" }) busca(Path.Combine(pf, p), "HD-Player.exe", SearchOption.TopDirectoryOnly);
+            r.AddRange(Emuladores());
             return r;
+        }
+
+        // Emuladores: o .exe que desenha a tela, que é o que precisa da placa dedicada (no BlueStacks, LDPlayer, MuMu e afins não é
+        // a máquina virtual). Acha pela lista de programas instalados, pelos atalhos (emulador portátil) e pelas pastas de costume.
+        static readonly Regex EMU_NOME = new Regex(@"(?i)RetroArch|PCSX2|RPCS3|Dolphin|Ryujinx|yuzu|suyu|sudachi|citron|Citra|Lime3DS|Azahar|Cemu|PPSSPP|DuckStation|xemu|Xenia|shadPS4|Vita3K|melonDS|mGBA|Flycast|Redream|ePSXe|Project64|Snes9x|BlueStacks|LDPlayer|MuMu|NoxPlayer|\bNox\b|MEmu|GameLoop|TxGameAssistant");
+        static readonly Regex EMU_EXE = new Regex(@"(?i)^(retroarch|pcsx2(-qt)?(x64)?(-avx2)?|rpcs3|Dolphin|DolphinWX|Ryujinx|yuzu|suyu|sudachi|citron|citra-qt|lime3ds(-gui)?|azahar|Cemu|PPSSPPWindows(64)?|duckstation-qt(-x64)?(-ReleaseLTCG)?|xemu|xenia(_canary)?|shadPS4|Vita3K|melonDS|mGBA|flycast|redream|ePSXe|Project64|snes9x(-x64)?|HD-Player|dnplayer|MuMuPlayer|MuMuNxDevice|Nox|MEmu|AndroidEmulatorEn|AndroidEmulatorEx|AndroidEmulator)\.exe$");
+
+        internal static List<string> Emuladores()
+        {
+            var pastas = new List<string>();
+            Action<string> pasta = d => { try { if (!string.IsNullOrEmpty(d)) { d = d.Trim().Trim('"').TrimEnd('\\'); if (Directory.Exists(d)) pastas.Add(d); } } catch { } };
+            Action<string> doExe = f => { try { if (string.IsNullOrEmpty(f)) return; f = f.Trim().Trim('"'); int v = f.LastIndexOf(".exe", StringComparison.OrdinalIgnoreCase); if (v > 0) pasta(Path.GetDirectoryName(f.Substring(0, v + 4))); } catch { } };
+            // 1) Programas instalados (Configurações > Aplicativos)
+            foreach (var raiz in new[] { Microsoft.Win32.Registry.LocalMachine, Microsoft.Win32.Registry.CurrentUser })
+                foreach (var ch in new[] { @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall" })
+                    try
+                    {
+                        using (var k = raiz.OpenSubKey(ch))
+                            if (k != null)
+                                foreach (var s in k.GetSubKeyNames())
+                                    try
+                                    {
+                                        using (var a = k.OpenSubKey(s))
+                                        {
+                                            if (a == null || !EMU_NOME.IsMatch(Convert.ToString(a.GetValue("DisplayName")) ?? "")) continue;
+                                            pasta(Convert.ToString(a.GetValue("InstallLocation")));
+                                            doExe(Convert.ToString(a.GetValue("DisplayIcon")));
+                                        }
+                                    }
+                                    catch { }
+                    }
+                    catch { }
+            // 2) Atalhos da área de trabalho e do menu Iniciar (RetroArch, Ryujinx, Cemu e outros costumam ser só uma pasta solta)
+            object sh = null;
+            try
+            {
+                var t = Type.GetTypeFromProgID("WScript.Shell");
+                if (t != null) sh = Activator.CreateInstance(t);
+                if (sh != null)
+                    foreach (var esp in new[] { Environment.SpecialFolder.DesktopDirectory, Environment.SpecialFolder.CommonDesktopDirectory, Environment.SpecialFolder.Programs, Environment.SpecialFolder.CommonPrograms })
+                    {
+                        string d = Environment.GetFolderPath(esp);
+                        if (string.IsNullOrEmpty(d) || !Directory.Exists(d)) continue;
+                        IEnumerable<string> lnks;
+                        try { lnks = Directory.EnumerateFiles(d, "*.lnk", esp == Environment.SpecialFolder.Programs || esp == Environment.SpecialFolder.CommonPrograms ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly).Take(2000).ToList(); }
+                        catch { continue; }
+                        foreach (var l in lnks)
+                        {
+                            if (!EMU_NOME.IsMatch(Path.GetFileNameWithoutExtension(l))) continue;
+                            object atalho = null;
+                            try
+                            {
+                                atalho = sh.GetType().InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, sh, new object[] { l });
+                                doExe(Convert.ToString(atalho.GetType().InvokeMember("TargetPath", System.Reflection.BindingFlags.GetProperty, null, atalho, null)));
+                            }
+                            catch { }
+                            finally { if (atalho != null) try { Marshal.ReleaseComObject(atalho); } catch { } }
+                        }
+                    }
+            }
+            catch { }
+            finally { if (sh != null) try { Marshal.ReleaseComObject(sh); } catch { } }
+            // 3) Pastas de costume
+            string pf = Environment.GetEnvironmentVariable("ProgramW6432") ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), x86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+            foreach (var d in new[] { @"C:\RetroArch-Win64", @"C:\RetroArch", @"C:\LDPlayer", Path.Combine(pf, "Netease"), Path.Combine(pf, @"Microvirt\MEmu"), Path.Combine(x86, @"Nox\bin"), Path.Combine(pf, @"TxGameAssistant\ui") })
+                pasta(d);
+            // nunca varrer uma pasta-raiz (ex.: DisplayIcon apontando para o Windows ou o Program Files)
+            var raizes = new HashSet<string>(new[] { pf, x86, Environment.GetFolderPath(Environment.SpecialFolder.Windows), Environment.GetFolderPath(Environment.SpecialFolder.System),
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) }
+                .Where(x => !string.IsNullOrEmpty(x)).Select(x => x.TrimEnd('\\')), StringComparer.OrdinalIgnoreCase);
+            var r = new List<string>();
+            foreach (var d in pastas.Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                if (raizes.Contains(d) || Path.GetPathRoot(d).TrimEnd('\\').Equals(d, StringComparison.OrdinalIgnoreCase)) continue;
+                try
+                {
+                    r.AddRange(Directory.EnumerateFiles(d, "*.exe", SearchOption.AllDirectories)
+                        .Where(x => x.Substring(d.Length).Count(ch => ch == '\\') <= 3 && EMU_EXE.IsMatch(Path.GetFileName(x))).Take(20));
+                }
+                catch { }
+            }
+            return r.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
         static readonly Regex NAO_JOGO = new Regex(@"(?i)unins|setup|install|redist|dxsetup|crash|report|easyanticheat|beservice|battleye|prereq|dotnet|vc_|ue4prereq|cefprocess|webhelper|update|patch|7z|cleanup|touchup|quicksfv|bugsplat|sentry|elevate");
@@ -120,7 +204,7 @@ namespace REIOtimizador
                 novo = "GpuPreference=2;" + novo;
                 Core.SetReg(id, "HKCU", K, e, "String", novo, false);
             }
-            Core.Log("   " + exes.Count + " executável(is) de " + Pastas(an).Count + " jogo(s) na placa dedicada");
+            Core.Log("   " + exes.Count + " executável(is) na placa dedicada (" + Pastas(an).Count + " jogo(s) de loja, mais avulsos e emuladores)");
         }
 
         public static void SemThrottlingNosJogos(string id, Analise an)
