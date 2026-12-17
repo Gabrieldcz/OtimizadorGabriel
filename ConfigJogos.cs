@@ -825,7 +825,8 @@ namespace REIOtimizador
             l.Add(new Jogo { Nome = "BlueStacks", Processos = new[] { "HD-Player", "HD-MultiInstanceManager" }, Arquivos = () => PastasBlueStacks().Select(p => Path.Combine(p, "bluestacks.conf")), Trocar = EmuladorLivre });
             l.AddRange(Gta(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = s => Xml(s, "VSync", "0") }));
             l.Add(Cyberpunk(s => SimNaoCp(Regex.Replace(s, "(\"name\": \"VSync\",\\s*\"type\": \"string_list\",\\s*\"is_dynamic\": true,\\s*\"value\": )\"[^\"]*\"(,\\s*\"index\": )[1-9]\\d*", "${1}\"UI-Settings-Video-QualitySetting-Off\"${2}0"), "MaximumFPS_OnOff")));
-            l.Add(Rust(an, s => Regex.Replace(s, "(?m)^((?:graphics\\.vsync|fps\\.limit) \")[1-9]\\d*(?=\")", "${1}0")));
+            // Rust é Unity: o limite aceita > 0 ou -1 (= sem limite, documentação da Unity); 0 não é valor válido (a versão anterior gravava 0)
+            l.Add(Rust(an, s => Regex.Replace(Regex.Replace(s, "(?m)^(graphics\\.vsync \")[1-9]\\d*(?=\")", "${1}0"), "(?m)^(fps\\.limit \")\\d+(?=\")", "${1}-1")));
             l.Add(Assetto(s => NaSecao(NaSecao(s, "VIDEO", "VSYNC", 0), "VIDEO", "FPS_CAP_MS", 0))); // 0 = sem limite, como o próprio jogo grava
             l.Add(Zomboid(ZomboidLivre));
             l.Add(Beam(BeamLivre));
