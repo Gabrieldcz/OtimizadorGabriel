@@ -16,7 +16,8 @@ Novidades da 5.9:
   GameLoop e outros), em PC de mesa e notebook com duas placas.
 - "Otimizar um jogo específico" também põe o .exe na placa dedicada.
 - Plano de energia: vídeo Intel e vídeo híbrido AMD no máximo desempenho.
-- "Radeon: perfil de FPS": liga o Anti-Lag e desliga o Enhanced Sync.
+- "Radeon: perfil de FPS": desliga o Enhanced Sync e, fora de PC fraco,
+  liga o Anti-Lag. Já usava? Desligue e ligue de novo o cartão.
 - Emuladores com prioridade alta em "Jogos conhecidos turbinados".
 - Aviso de virtualização desligada na BIOS para emulador de Android.
 

@@ -498,7 +498,7 @@ $ErrorActionPreference = 'SilentlyContinue'
 function T($b, $padrao) { try { $r = & $b; if ($null -eq $r) { $padrao } else { $r } } catch { $padrao } }
 $o = [ordered]@{}
 $c = T { Get-CimInstance Win32_Processor -ErrorAction Stop | Select-Object -First 1 } $null
-if ($c) { $o.cpu = ([string]$c.Name).Trim(); $o.nucleos = [int]$c.NumberOfCores; $o.threads = [int]$c.NumberOfLogicalProcessors; $o.vtx = [bool]$c.VirtualizationFirmwareEnabled }
+if ($c) { $o.cpu = ([string]$c.Name).Trim(); $o.nucleos = [int]$c.NumberOfCores; $o.threads = [int]$c.NumberOfLogicalProcessors; if ($null -ne $c.VirtualizationFirmwareEnabled -and $c.VMMonitorModeExtensions -eq $true) { $o.vtx = [bool]$c.VirtualizationFirmwareEnabled } }
 $bb = T { Get-CimInstance Win32_BaseBoard -ErrorAction Stop | Select-Object -First 1 } $null
 if ($bb) { $o.placa = ([string]$bb.Manufacturer + ' ' + [string]$bb.Product).Trim() }
 $o.bios = T { [string](Get-CimInstance Win32_BIOS -ErrorAction Stop | Select-Object -First 1).SMBIOSBIOSVersion } ''
@@ -1126,7 +1126,7 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
             string exe = Path.GetFileName(Est.JogoExe);
             Core.SetReg(id, "HKLM", @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\" + exe + @"\PerfOptions", "CpuPriorityClass", "DWord", "3", false);
             // a prioridade já vem do Windows (linha acima); em jogo com anti-cheat de kernel o ajustador não encosta no processo
-            bool longe = exe.StartsWith("FiveM", StringComparison.OrdinalIgnoreCase) || JOGOS.Any(g => g[0].Equals(exe, StringComparison.OrdinalIgnoreCase)) && !SEM_ANTICHEAT_KERNEL.Contains(exe);
+            bool longe = exe.StartsWith("FiveM", StringComparison.OrdinalIgnoreCase) || JOGOS.Any(g => g[0].Equals(exe, StringComparison.OrdinalIgnoreCase) && !EMULADORES.Contains(g[1])) && !SEM_ANTICHEAT_KERNEL.Contains(exe);
             string regra = exe + ";priority=high";
             if (UsaAfinidade()) regra += string.Format(";affinity=0x{0:X}", MascaraTotal() & ~(1L << Est.GpuIrqCpu));
             if (!longe && !string.IsNullOrEmpty(An.HwinfoExe))
@@ -1287,6 +1287,8 @@ $r -join ','", 30000).Trim();
             new[]{"HD-Player.exe","BlueStacks"}, new[]{"dnplayer.exe","LDPlayer"}, new[]{"Ld9BoxHeadless.exe","LDPlayer"}, new[]{"MuMuPlayer.exe","MuMu"}, new[]{"MuMuNxDevice.exe","MuMu"}, new[]{"MuMuVMMHeadless.exe","MuMu"},
             new[]{"NoxVMHandle.exe","Nox"}, new[]{"MEmuHeadless.exe","MEmu"}, new[]{"AndroidEmulatorEn.exe","GameLoop"}, new[]{"AndroidEmulatorEx.exe","GameLoop"}, new[]{"aow_exe.exe","GameLoop"},
         };
+        // emulador não tem anti-cheat: no "jogo específico" ele pode ter a regra completa do ajustador
+        static readonly HashSet<string> EMULADORES = new HashSet<string> { "RetroArch", "PCSX2", "RPCS3", "Dolphin", "Ryujinx", "Yuzu", "Citra", "Cemu", "PPSSPP", "DuckStation", "xemu", "Xenia", "shadPS4", "Vita3K", "BlueStacks", "LDPlayer", "MuMu", "Nox", "MEmu", "GameLoop" };
         public static string NomesDosJogos { get { return string.Join(", ", JOGOS.Select(g => g[1]).Distinct()) + ", FiveM"; } }
         static readonly HashSet<string> SEM_ANTICHEAT_KERNEL = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "cs2.exe", "dota2.exe", "deadlock.exe", "Minecraft.Windows.exe" };
         static readonly HashSet<string> JOGOS_QOS = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {

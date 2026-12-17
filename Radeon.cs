@@ -28,7 +28,9 @@ namespace REIOtimizador
             switch (chave)
             {
                 case "chill": case "teto": case "mlaa": case "esync": return v != 0 ? "0" : null;
-                case "antilag": return v == 0 ? "1" : null; // menos atraso entre o comando e a tela (o mesmo da baixa latência da NVIDIA)
+                // menos atraso entre o comando e a tela (como a baixa latência da NVIDIA), mas segura a CPU e custa FPS na placa que já está no limite:
+                // em PC fraco fica como a pessoa deixou (mesmo critério do Reflex no CS2, que lá deu até +17% de FPS desligado)
+                case "antilag": return !fraco && v == 0 ? "1" : null;
                 case "aa": case "aniso": return v >= 100 ? "0" : null; // o resto do número é o nível guardado
                 case "vsync": return v >= 2 ? "1" : null; // 1 = só quando o jogo pede (o padrão da AMD)
                 case "tess": return fraco && !(v / 100 == 2 && v % 100 <= 8) ? "208" : null; // em PC fraco; no resto a AMD já escolhe
@@ -43,20 +45,30 @@ namespace REIOtimizador
             string o = Core.Run(Core.Tool(EXE), "ler", 20000) ?? "";
             var linhas = o.Split('\n').Select(x => x.Trim().Split('|')).Where(x => x.Length == 4).ToList();
             if (Core.Codigo != 0 || linhas.Count == 0) throw new Exception("o driver AMD não respondeu (" + Regex.Replace(o, @"\s+", " ").Trim() + "); atualize o driver e tente de novo");
-            int certos = 0, pedidos = 0;
-            foreach (var x in linhas)
+            int certos = 0, pedidos = 0; bool esyncSaiu = false;
+            Action<List<string[]>, Func<string, bool>> passo = (ls, quais) => { foreach (var x in ls)
             {
+                if (!quais(x[2])) continue;
                 int v; if (!int.TryParse(x[3], out v) || !NOME.ContainsKey(x[2])) continue;
                 string alvo = Alvo(x[2], v, an.Fraco); if (alvo == null) continue;
                 pedidos++;
                 bool novo = Core.Find("radeon", x[0], x[2]) == null;
-                Core.Registrar(new Mudanca { Item = id, Tipo = "radeon", Alvo = x[0], Nome = x[2], Antes = x[3], Depois = alvo, Existia = true });
+                // "antes" é sempre o que a pessoa tinha na primeira leitura (o V-Sync relido depois do Enhanced Sync volta ao valor dela)
+                string antes = linhas.Where(l => l[0] == x[0] && l[2] == x[2]).Select(l => l[3]).FirstOrDefault() ?? x[3];
+                Core.Registrar(new Mudanca { Item = id, Tipo = "radeon", Alvo = x[0], Nome = x[2], Antes = antes, Depois = alvo, Existia = true });
                 Core.Run(Core.Tool(EXE), "por \"" + x[0] + "\" " + x[2] + " " + alvo, 20000);
-                if (Core.Codigo == 0) { certos++; Core.Log("   " + x[1] + ": " + NOME[x[2]] + (x[2] == "tess" ? "" : x[2] == "antilag" ? " ligado" : " desligado")); continue; }
+                if (Core.Codigo == 0) { certos++; if (x[2] == "esync") esyncSaiu = true; Core.Log("   " + x[1] + ": " + NOME[x[2]] + (x[2] == "tess" ? "" : x[2] == "antilag" ? " ligado" : " desligado")); continue; }
                 Core.Log("   " + x[1] + ": o driver recusou " + NOME[x[2]]);
                 // recusou: volta ao que era e tira do backup, para o interruptor não prometer o que não fez
                 Core.Run(Core.Tool(EXE), "por \"" + x[0] + "\" " + x[2] + " " + x[3], 20000);
                 if (novo) { Core.Backup.RemoveAll(b => b.Tipo == "radeon" && b.Alvo == x[0] && b.Nome == x[2]); Core.SalvarBackup(); }
+            } };
+            passo(linhas, k => true);
+            // a AMD documenta que, ao desligar o Enhanced Sync, o driver religa o V-Sync que estava guardado: relê e confere o V-Sync de novo
+            if (esyncSaiu)
+            {
+                string o2 = Core.Run(Core.Tool(EXE), "ler", 20000) ?? "";
+                if (Core.Codigo == 0) passo(o2.Split('\n').Select(x => x.Trim().Split('|')).Where(x => x.Length == 4).ToList(), k => k == "vsync");
             }
             if (pedidos == 0) Core.Log("   o Radeon Software já está sem limite de FPS nem efeito forçado");
             else if (certos == 0) throw new Exception("o driver AMD recusou as mudanças");
@@ -67,13 +79,18 @@ namespace REIOtimizador
         {
             var meus = Core.Backup.Where(m => m.Tipo == "radeon").ToList(); int fix = 0;
             if (meus.Count == 0 || !Core.TemTool(EXE)) return 0;
-            string o = Core.Run(Core.Tool(EXE), "ler", 20000) ?? "";
-            foreach (var m in meus)
+            // duas voltas: desligar o Enhanced Sync faz o driver religar o V-Sync guardado
+            for (int volta = 0; volta < 2; volta++)
             {
-                var x = o.Split('\n').Select(l => l.Trim().Split('|')).FirstOrDefault(l => l.Length == 4 && l[0] == m.Alvo && l[2] == m.Nome);
-                int v; if (x == null || !int.TryParse(x[3], out v) || Alvo(m.Nome, v, true) == null) continue; // só se voltou a prender: escolha melhor da pessoa fica
-                Core.Run(Core.Tool(EXE), "por \"" + m.Alvo + "\" " + m.Nome + " " + m.Depois, 20000);
-                if (Core.Codigo == 0) { fix++; Core.Log("guardião: Radeon: " + NOME[m.Nome] + " corrigido"); }
+                string o = Core.Run(Core.Tool(EXE), "ler", 20000) ?? ""; bool esync = false;
+                foreach (var m in meus)
+                {
+                    var x = o.Split('\n').Select(l => l.Trim().Split('|')).FirstOrDefault(l => l.Length == 4 && l[0] == m.Alvo && l[2] == m.Nome);
+                    int v; if (x == null || !int.TryParse(x[3], out v) || Alvo(m.Nome, v, true) == null) continue; // só se voltou a prender: escolha melhor da pessoa fica
+                    Core.Run(Core.Tool(EXE), "por \"" + m.Alvo + "\" " + m.Nome + " " + m.Depois, 20000);
+                    if (Core.Codigo == 0) { fix++; if (m.Nome == "esync") esync = true; Core.Log("guardião: Radeon: " + NOME[m.Nome] + " corrigido"); }
+                }
+                if (!esync) break;
             }
             return fix;
         }

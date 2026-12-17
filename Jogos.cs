@@ -106,11 +106,28 @@ namespace REIOtimizador
             return null;
         }
 
+        // a análise, a placa dedicada e o Power Throttling pedem a lista em seguida: guarda por 2 minutos
+        static List<string> emuCache; static DateTime emuQuando;
         internal static List<string> Emuladores()
         {
-            var pastas = new List<string>();
+            if (emuCache != null && (DateTime.UtcNow - emuQuando).TotalMinutes < 2) return emuCache.ToList();
+            emuCache = AcharEmuladores(); emuQuando = DateTime.UtcNow; return emuCache.ToList();
+        }
+
+        // .exe de emulador até 'nivel' pastas abaixo, sem descer na árvore inteira (pasta de thumbnails do RetroArch tem milhares de arquivos)
+        static void Descer(string d, int nivel, List<string> r)
+        {
+            try { r.AddRange(Directory.EnumerateFiles(d, "*.exe").Where(x => EMU_EXE.IsMatch(Path.GetFileName(x)))); } catch { }
+            if (nivel <= 0 || r.Count > 40) return;
+            try { foreach (var s in Directory.EnumerateDirectories(d).Take(200)) Descer(s, nivel - 1, r); } catch { }
+        }
+
+        static List<string> AcharEmuladores()
+        {
+            var pastas = new List<string>(); var diretos = new List<string>();
             Action<string> pasta = d => { try { if (!string.IsNullOrEmpty(d)) { d = d.Trim().Trim('"').TrimEnd('\\'); if (Directory.Exists(d)) pastas.Add(d); } } catch { } };
-            Action<string> doExe = f => { try { if (string.IsNullOrEmpty(f)) return; f = f.Trim().Trim('"'); int v = f.LastIndexOf(".exe", StringComparison.OrdinalIgnoreCase); if (v > 0) pasta(Path.GetDirectoryName(f.Substring(0, v + 4))); } catch { } };
+            Action<string> doExe = f => { try { if (string.IsNullOrEmpty(f)) return; f = f.Trim().Trim('"'); int v = f.LastIndexOf(".exe", StringComparison.OrdinalIgnoreCase); if (v <= 0) return; f = f.Substring(0, v + 4);
+                if (EMU_EXE.IsMatch(Path.GetFileName(f)) && File.Exists(f)) diretos.Add(f); pasta(Path.GetDirectoryName(f)); } catch { } };
             // 1) Programas instalados (Configurações > Aplicativos)
             foreach (var raiz in new[] { Microsoft.Win32.Registry.LocalMachine, Microsoft.Win32.Registry.CurrentUser })
                 foreach (var ch in new[] { @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall" })
@@ -168,18 +185,16 @@ namespace REIOtimizador
             // nunca varrer uma pasta-raiz (ex.: DisplayIcon apontando para o Windows ou o Program Files)
             var raizes = new HashSet<string>(new[] { pf, x86, Environment.GetFolderPath(Environment.SpecialFolder.Windows), Environment.GetFolderPath(Environment.SpecialFolder.System),
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) }
+                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"), Path.GetDirectoryName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)) }
                 .Where(x => !string.IsNullOrEmpty(x)).Select(x => x.TrimEnd('\\')), StringComparer.OrdinalIgnoreCase);
-            var r = new List<string>();
+            string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\') + "\\";
+            var r = new List<string>(diretos);
             foreach (var d in pastas.Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                if (raizes.Contains(d) || Path.GetPathRoot(d).TrimEnd('\\').Equals(d, StringComparison.OrdinalIgnoreCase)) continue;
-                try
-                {
-                    r.AddRange(Directory.EnumerateFiles(d, "*.exe", SearchOption.AllDirectories)
-                        .Where(x => x.Substring(d.Length).Count(ch => ch == '\\') <= 3 && EMU_EXE.IsMatch(Path.GetFileName(x))).Take(20));
-                }
-                catch { }
+                if (raizes.Contains(d) || Path.GetPathRoot(d).TrimEnd('\\').Equals(d, StringComparison.OrdinalIgnoreCase) || (d + "\\").StartsWith(win, StringComparison.OrdinalIgnoreCase)) continue;
+                Descer(d, 5, r); // MuMu 12 novo: ...\nx_device\12.0\shell\MuMuNxDevice.exe
             }
             return r.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
@@ -227,7 +242,7 @@ namespace REIOtimizador
         public static void SemThrottlingNosJogos(string id, Analise an)
         {
             var exes = Executaveis(an);
-            if (exes.Count == 0) { Core.Log("   nenhum jogo da Steam, Epic ou Riot encontrado; instale os jogos e ative de novo"); return; }
+            if (exes.Count == 0) { Core.Log("   nenhum jogo nem emulador encontrado; instale e ative de novo"); return; }
             foreach (var e in exes)
                 Core.Comando(id, "powercfg.exe", "/powerthrottling disable /path \"" + e + "\"", "/powerthrottling reset /path \"" + e + "\"", "sem Power Throttling: " + e); // caminho inteiro: há vários javaw.exe, e o Roblox muda de pasta a cada versão
         }
