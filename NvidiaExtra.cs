@@ -305,7 +305,7 @@ namespace REIOtimizador
                     {
                         string u = Convert.ToString(a["browser_download_url"]);
                         if (u.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && u.StartsWith("https://github.com/Orbmu2k/nvidiaProfileInspector/", StringComparison.OrdinalIgnoreCase))
-                        { url = u; hash = a.Contains("digest") ? Convert.ToString(a["digest"]) : null; break; }
+                        { url = u; hash = a.Contains("digest") ? a["digest"] as string : null; if (hash == "") hash = null; break; }
                     }
                     if (url == null) throw new Exception("a versão " + versao + " não tem o .zip");
                     string zip = Path.Combine(Core.Base, "nvidiaProfileInspector.zip");

@@ -144,7 +144,7 @@ namespace REIOtimizador
                 if (reg != null && reg.Antes != dirV)
                 {
                     string velha = reg.Antes;
-                    if (velha != null) try { if (Directory.Exists(velha)) Directory.Delete(velha, true); } catch { }
+                    if (velha != null && Path.GetFileName(velha).StartsWith("fabric-loader-") && !UsadoPorOutro(Path.GetFileName(velha))) try { if (Directory.Exists(velha)) Directory.Delete(velha, true); } catch { }
                     if (velha != null || !jaTinha) reg.Antes = jaTinha ? null : dirV;
                 }
             }

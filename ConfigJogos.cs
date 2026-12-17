@@ -881,7 +881,7 @@ namespace REIOtimizador
                 // o processo nem sempre começa com o nome da pasta (Tekken 8 = Polaris-Win64-Shipping): qualquer jogo Unreal aberto conta, senão
                 // o jogo regravaria o arquivo ao fechar e o original se perderia no desfazer
                 var abertos = Process.GetProcesses().Select(x => x.ProcessName).Where(n => n.StartsWith(raiz, StringComparison.OrdinalIgnoreCase)
-                    || n.EndsWith("-Win64-Shipping", StringComparison.OrdinalIgnoreCase) || n.EndsWith("-WinGDK-Shipping", StringComparison.OrdinalIgnoreCase)).Distinct().ToArray();
+                    || ((n.EndsWith("-Win64-Shipping", StringComparison.OrdinalIgnoreCase) || n.EndsWith("-WinGDK-Shipping", StringComparison.OrdinalIgnoreCase)) && !n.StartsWith("EOSOverlayRenderer", StringComparison.OrdinalIgnoreCase))).Distinct().ToArray();
                 l.Add(new Jogo { Nome = nome, Processos = abertos, Arquivos = () => ArquivosUnreal(p), Trocar = trocar });
             }
             return l;

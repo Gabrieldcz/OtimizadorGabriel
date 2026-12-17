@@ -517,7 +517,7 @@ if ($bb) { $o.placa = ([string]$bb.Manufacturer + ' ' + [string]$bb.Product).Tri
 $o.bios = T { [string](Get-CimInstance Win32_BIOS -ErrorAction Stop | Select-Object -First 1).SMBIOSBIOSVersion } ''
 $g = @(T { Get-CimInstance Win32_VideoController -ErrorAction Stop | Where-Object { $_.PNPDeviceID -match '^PCI\\' } } @())
 $gd = $g | Where-Object { $_.PNPDeviceID -match 'VEN_10DE' } | Select-Object -First 1
-if (-not $gd) { $gd = $g | Where-Object { $_.PNPDeviceID -match 'VEN_1002' -and $_.Name -notmatch 'Radeon\(TM\) Graphics|Radeon Graphics|Vega \d|Radeon(\(TM\))? \d{3}M' } | Select-Object -First 1 }
+if (-not $gd) { $gd = $g | Where-Object { $_.PNPDeviceID -match 'VEN_1002' -and $_.Name -notmatch 'Radeon\(TM\) Graphics|Radeon Graphics|Vega \d|Radeon(\(TM\))? \d{3,4}[MS]\b' } | Select-Object -First 1 }
 if (-not $gd) { $gd = $g | Where-Object { $_.Name -match 'Arc.*\b[AB]\d{2,3}' } | Select-Object -First 1 }
 if (-not $gd) { $gd = $g | Where-Object { $_.Name -match 'Arc' } | Select-Object -First 1 }
 if (-not $gd) { $gd = $g | Select-Object -First 1 }
@@ -1622,7 +1622,7 @@ $r -join ','", 30000).Trim();
                     if (m.Antes != "True") return true;
                     // o MMAgent só aceita mudança com o SysMain rodando: liga ele um instante se precisar
                     return Core.PS("$s = Get-Service SysMain -ErrorAction SilentlyContinue; $parado = $s -and $s.Status -ne 'Running'; $tipo = if ($s) { [string]$s.StartType } else { 'Manual' }; if ($parado) { Set-Service SysMain -StartupType Manual -ErrorAction SilentlyContinue; Start-Service SysMain -ErrorAction SilentlyContinue }; " +
-                        "Enable-MMAgent -" + m.Nome + " -ErrorAction Stop; if ($parado -and $tipo -ne 'Disabled') { Set-Service SysMain -StartupType $tipo -ErrorAction SilentlyContinue }; if ((Get-MMAgent)." + m.Nome + ") { '" + OK + "' }", 60000).Contains(OK);
+                        "Enable-MMAgent -" + m.Nome + " -ErrorAction Stop; if ($parado) { Stop-Service SysMain -Force -ErrorAction SilentlyContinue; Set-Service SysMain -StartupType $tipo -ErrorAction SilentlyContinue }; if ((Get-MMAgent)." + m.Nome + ") { '" + OK + "' }", 60000).Contains(OK);
                 case "drs":
                     if (!File.Exists(Core.Tool("REI_NvDrs.exe"))) return false;
                     if (m.Antes != null && m.Antes.StartsWith("0x")) Core.Run(Core.Tool("REI_NvDrs.exe"), "ensure " + m.Nome + "=" + m.Antes, 20000);
@@ -1863,7 +1863,8 @@ $r -join ','", 30000).Trim();
                         foreach (var m in gs) Desfazer(m);
                         Core.Log("guardião: G-SYNC desligado no monitor: V-Sync e limite do driver voltaram ao que eram"); gs.Clear();
                     }
-                    else if (tela != null && tela.Atual >= 60)
+                    // só com o monitor na taxa máxima dele: driver atualizado que voltou a tela para 60 Hz não prende os jogos em 57 FPS
+                    else if (tela != null && tela.Atual >= 60 && tela.Atual >= tela.Maximo)
                     {
                         var cap = gs.FirstOrDefault(m => m.Nome.Equals("0x10835002", StringComparison.OrdinalIgnoreCase));
                         string lim = (tela.Atual - Math.Max(3, tela.Atual / 40)).ToString();

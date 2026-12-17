@@ -265,6 +265,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     NtSIP ntset = (NtSIP)(void*)GetProcAddress(nt, "NtSetInformationProcess"); NtQIP ntget = (NtQIP)(void*)GetProcAddress(nt, "NtQueryInformationProcess");
     logf("REI_GameTuner iniciado (%zu regra(s))", g_rules.size());
     std::set<DWORD> tuned;
+    bool primeira = true;
     for (;;) {
         std::multimap<std::wstring, DWORD> procs;
         g_pai.clear(); HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -283,6 +284,8 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
         for (auto& r : g_rules) {
             std::wstring key = r.exe; for (auto& c : key) c = towlower(c);
             auto range = procs.equal_range(key); bool running = range.first != range.second;
+            // marca que sobrou de um tuner que saiu no meio do jogo: com o jogo fechado agora, ela não vale mais
+            if (primeira && !running) DeleteFileW(marca(r).c_str());
             for (auto it = range.first; it != range.second; ++it) {
                 DWORD pid = it->second; alive.insert(pid);
                 HANDLE hp = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
@@ -314,6 +317,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
             }
         }
         for (auto it = tuned.begin(); it != tuned.end();) { if (!alive.count(*it)) it = tuned.erase(it); else ++it; }
+        primeira = false;
         // o app pede para sair por este evento: antes de fechar, devolve a prioridade de quem estava freado
         if (!sair) Sleep(2000);
         else if (WaitForSingleObject(sair, 2000) == WAIT_OBJECT_0) { soltar(ntset); wifi_soltar(); logf("REI_GameTuner encerrado pelo app"); return 0; }

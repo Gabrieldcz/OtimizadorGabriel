@@ -59,7 +59,7 @@ static void Reabrir(DWORD sessao, const std::vector<Proc>& fechados, DWORD so) {
     if (so) return;
     // o Windows reabre os registrados no tempo dele: espera a lista parar de crescer (até 15 s) para não abrir o navegador duas vezes
     size_t antes = Achar(0).size(); int iguais = 0;
-    for (int i = 0; i < 11 && iguais < 3; i++) { Sleep(1000); size_t n = Achar(0).size(); iguais = n == antes ? iguais + 1 : 0; antes = n; }
+    for (int i = 0; i < 11 && iguais < 3; i++) { Sleep(1000); size_t n = Achar(0).size(); iguais = n == antes && n > 0 ? iguais + 1 : 0; antes = n; }
     // quem não se registrou para reabrir sozinho volta pelo caminho do programa; navegador volta com as abas
     auto agora = Achar(0); std::set<std::wstring> feito;
     for (auto& p : fechados) {
