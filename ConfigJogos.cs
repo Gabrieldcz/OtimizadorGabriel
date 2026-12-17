@@ -820,7 +820,7 @@ namespace REIOtimizador
                     string u = Path.Combine(Roaming, @"Minecraft Bedrock\Users");
                     if (Directory.Exists(u)) r.AddRange(Directory.GetDirectories(u).Select(x => Path.Combine(x, @"games\com.mojang\minecraftpe\options.txt")));
                     return r; },
-                Trocar = s => Regex.Replace(Dois(s, "gfx_vsync", "0"), @"(?m)^(gfx_max_framerate):([1-9]\d*)", m => m.Groups[1].Value + ":250") });
+                Trocar = s => Regex.Replace(Dois(s, "gfx_vsync", "0"), @"(?m)^(gfx_max_framerate):([1-9]\d*)", m => int.Parse(m.Groups[2].Value) < 250 ? m.Groups[1].Value + ":250" : m.Value) }); // nunca baixa o que já era maior
             // emulador de Android (Free Fire): as mesmas opções de Configurações > Desempenho, em cada instância
             l.Add(new Jogo { Nome = "BlueStacks", Processos = new[] { "HD-Player", "HD-MultiInstanceManager" }, Arquivos = () => PastasBlueStacks().Select(p => Path.Combine(p, "bluestacks.conf")), Trocar = EmuladorLivre });
             l.AddRange(Gta(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = s => Xml(s, "VSync", "0") }));

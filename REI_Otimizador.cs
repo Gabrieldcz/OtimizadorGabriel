@@ -57,6 +57,7 @@ namespace REIOtimizador
         public bool Notebook, Hypervisor, Wsl, Docker, HyperV, Vmp, Sandbox, Discord, Nvidia, Amd, EthernetAtiva, WifiTem, DiscoSsd;
         // dados que a análise não conseguiu ler: "não sei" nunca vira "não tem" (as otimizações que dependem deles ficam indisponíveis)
         public HashSet<string> Incerto = new HashSet<string>();
+        public bool GpuIntegrada; // a placa principal é o vídeo do processador (sem placa dedicada)
         public bool Fraco; // PC fraco: liga por padrão as otimizações mais agressivas (visual, indexação)
         public int Gpus;
         public string GpuNome = "?", GpuPnp, GpuDriver = "", HwinfoExe, SteamPath;
@@ -679,6 +680,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
                     a.Recomendacoes.Add("Resizable BAR DESLIGADO (a placa de vídeo só mostra " + jan + " MB de memória ao processador). Ligue 'Above 4G Decoding' e 'Re-Size BAR' na BIOS, com o CSM desligado."
                         + (Regex.IsMatch(gn, @"(?i)\bArc\b") ? " Na Intel Arc isso é obrigatório: a Intel diz que sem ReBAR ela perde desempenho em todos os jogos." : ""));
             }
+            a.GpuIntegrada = gpuIntegrada && a.Gpus < 2;
             a.Fraco = a.RamGB <= 8 || !a.DiscoSsd || a.Threads <= 4 || gpuIntegrada;
             if (a.Fraco) a.Recomendacoes.Add("Este PC ganha mais com o app do que um PC forte: o botão Recomendado já vem com os ajustes que aliviam o processador, a memória e o disco dele.");
             if (!a.Notebook && !a.Incerto.Contains("notebook") && !gpuIntegrada) a.Recomendacoes.AddRange(Saude.Montagem(gn, S("telaEm"), S("pistas")));

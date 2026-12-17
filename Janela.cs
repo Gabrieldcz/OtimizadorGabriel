@@ -331,8 +331,8 @@ namespace REIOtimizador
 
             lblUmClique = Rotulo("OTIMIZAR COM 1 CLIQUE", Tema.PequenaB, Tema.Suave);
             bRecomendado = new Bloco("Recomendado", "Liga tudo que é seguro e faz sentido para este PC.", "", true);
-            bJogos = new Bloco("Só jogos", "Energia, GPU, rede e periféricos. Não mexe no resto do Windows.", "", false);
-            bMaximo = new Bloco("Máximo", "Liga tudo que pode dar FPS neste PC, inclusive o mais agressivo. O que no teste deixou o jogo pior fica de fora.", "", false);
+            bJogos = new Bloco("Só jogos", "Energia, GPU, rede e periféricos, mais o guardião que mantém tudo aplicado. Não mexe no resto do Windows.", "", false);
+            bMaximo = new Bloco("Máximo", "Liga tudo de 1 clique que se aplica a este PC, inclusive os opcionais de privacidade e rede. O que no teste deixou o jogo pior fica de fora.", "", false);
             bCompleta = new Bloco("Completa com teste", "Mede antes, aplica o recomendado e mede de novo.", "", false);
             bRecomendado.Click += (s, e) => AtivarVarios(Catalogo.Recomendados(itens), "recomendado");
             bJogos.Click += (s, e) =>
@@ -491,17 +491,23 @@ namespace REIOtimizador
             if (!Catalogo.Ordem.Contains(atual)) return;
             var daPagina = itens.Where(i => i.Categoria == atual && i.Motivo == null && i.Id != "jogo").ToList();
             // limpeza demorada (componentes do Windows, desfragmentar) e o que muda a imagem ou tem risco só pelo próprio cartão
-            if (ativar) { AtivarVarios(daPagina.Where(i => (!i.Acao || i.Marcado != false) && !Catalogo.Arriscado(i.Id)).ToList(), atual); return; }
+            if (ativar) { AtivarVarios(daPagina.Where(i => i.Acao ? i.Marcado != false && !Catalogo.Arriscado(i.Id) : Catalogo.UmClique(i)).ToList(), atual); return; }
             var ativos = daPagina.Where(i => est.Ativos.Contains(i.Id)).ToList();
             var jogo = itens.FirstOrDefault(i => i.Id == "jogo" && i.Categoria == atual && est.Ativos.Contains(i.Id));
             if (jogo != null) ativos.Add(jogo);
             if (ativos.Count == 0) { Status("Nada ativo nesta página.", -2); return; }
             Rodar("Desfazendo " + ativos.Count + " otimização(ões)…", () =>
             {
-                for (int i = 0; i < ativos.Count; i++) { Status("Desfazendo (" + (i + 1) + "/" + ativos.Count + "): " + ativos[i].Titulo, 100 * i / ativos.Count); Core.Log("> Desfazer: " + ativos[i].Titulo); Otim.Desativar(ativos[i]); }
+                int falhas = 0;
+                for (int i = 0; i < ativos.Count; i++) { Status("Desfazendo (" + (i + 1) + "/" + ativos.Count + "): " + ativos[i].Titulo, 100 * i / ativos.Count); Core.Log("> Desfazer: " + ativos[i].Titulo); if (!Otim.Desativar(ativos[i])) falhas++; }
+                if (falhas > 0) return "Parte de " + falhas + " otimização(ões) de " + atual + " não voltou. O original continua guardado: veja em Backup e registro.";
                 return "Desfeito: " + ativos.Count + " otimização(ões) de " + atual + ".";
             }, false);
         }
+
+        // entra na conta do nível o que os botões de 1 clique ligam, mais o que a pessoa ligou à mão:
+        // o arriscado (G-SYNC com teto de FPS, DLSS novo...) e o que piora neste PC não aparecem como "falta"
+        bool Conta(Item i) { return Catalogo.UmClique(i) || est.Ativos.Contains(i.Id); }
 
         void AtivarVarios(List<Item> lista, string nome)
         {
@@ -1147,7 +1153,7 @@ namespace REIOtimizador
                 if (Core.Simular) Core.Log("[simulação] desfazer não executado");
                 else { Reverter.Tudo(); Otim.ZerarRegras(); }
                 est = Core.CarregarEstado(); Otim.Est = est;
-                MarcarReinicio();
+                if (!Core.Simular) MarcarReinicio();
                 if (!Core.Simular && Reverter.UltimasFalhas > 0) return Reverter.UltimasFalhas + " mudança(s) não voltaram e continuam no backup. Reinicie e clique em Desfazer tudo de novo.";
                 return "Tudo desfeito. Reinicie o PC para concluir.";
             }, false);
@@ -1321,11 +1327,11 @@ namespace REIOtimizador
             }
             foreach (var cat in Catalogo.Ordem)
             {
-                var daCat = itens.Where(i => i.Categoria == cat && i.Motivo == null).ToList();
+                var daCat = itens.Where(i => i.Categoria == cat && i.Motivo == null && (i.Acao || Conta(i))).ToList();
                 menu[cat].Contador = cat == Catalogo.LIMP ? daCat.Count.ToString() : daCat.Count(i => est.Ativos.Contains(i.Id)) + "/" + daCat.Count;
                 menu[cat].Invalidate();
             }
-            int total = itens.Count(i => !i.Acao && i.Motivo == null), ativas = itens.Count(i => !i.Acao && i.Motivo == null && est.Ativos.Contains(i.Id));
+            int total = itens.Count(i => !i.Acao && i.Motivo == null && Conta(i)), ativas = itens.Count(i => !i.Acao && i.Motivo == null && Conta(i) && est.Ativos.Contains(i.Id));
             nivel.Contador = ativas + " de " + total + " otimizações ativas";
             nivel.Valor = total == 0 ? 0 : (float)ativas / total;
             var av = new List<KeyValuePair<string, Color>>();

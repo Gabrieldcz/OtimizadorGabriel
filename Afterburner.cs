@@ -49,6 +49,7 @@ namespace REIOtimizador
             if (!an.Nvidia && !an.Amd && Regex.IsMatch(an.GpuNome ?? "", @"(?i)\bArc\b"))
                 return "o Afterburner só monitora as Intel Arc (overclock nelas é pelo Intel Graphics Software)";
             if (!an.Nvidia && !an.Amd) return "precisa de placa de vídeo NVIDIA ou AMD";
+            if (an.GpuIntegrada) return "sem placa de vídeo dedicada: no vídeo do processador não há overclock nem limite de energia para subir";
             if (PrefixoGpu(an.GpuPnp) == null) return "a placa de vídeo não foi identificada";
             return null; // sem winget (Windows 10 antigo, LTSC) o app baixa o instalador oficial direto
         }
