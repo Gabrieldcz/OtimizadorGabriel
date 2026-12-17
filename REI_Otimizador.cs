@@ -1722,25 +1722,36 @@ $r -join ','", 30000).Trim();
             return false;
         }
 
+        internal static int ESPERA_VOLTAS = 40, ESPERA_MS = 15000; // 10 min (o teste encurta)
+
         public static void Guardiao()
         {
             if (Core.Simular) { Core.Log("guardião: em simulação não reaplica nada"); return; }
             int fix = 0; string nota = "";
             // a janela também mexe no backup (ligar, desfazer): com ela aberta, reaplicar poderia prender um valor que a pessoa acabou de desfazer
+            // com o app aberto, espera ele fechar (confere a cada 15 s, até 10 min): quem abre o app logo no logon, olha e fecha não perde a conferência
+            // (inclusive a do overclock seguro, que baixa o degrau quando o driver de vídeo caiu)
             try
             {
-                using (var mb = new Mutex(false, Jogos.MUTEX_BACKUP))
+                for (int volta = 0; ; volta++)
                 {
-                    bool tem = false;
-                    try { tem = mb.WaitOne(10000); } catch (AbandonedMutexException) { tem = true; }
-                    try
+                    bool aberto = false, tem = false;
+                    using (var mb = new Mutex(false, Jogos.MUTEX_BACKUP))
                     {
-                        Mutex jan;
-                        if (!tem) { nota = " (o backup estava em uso; fica para o próximo logon)"; Core.Log("guardião: o backup estava em uso por outro processo do app; fica para o próximo logon"); }
-                        else if (Mutex.TryOpenExisting(@"Global\OtimizadorGabriel_Janela", out jan)) { jan.Dispose(); nota = " (app aberto; fica para o próximo logon)"; Core.Log("guardião: o app está aberto; a reaplicação fica para o próximo logon"); }
-                        else fix = Reaplicar();
+                        try { tem = mb.WaitOne(10000); } catch (AbandonedMutexException) { tem = true; }
+                        try
+                        {
+                            Mutex jan;
+                            if (!tem) { nota = " (o backup estava em uso; fica para o próximo logon)"; Core.Log("guardião: o backup estava em uso por outro processo do app; fica para o próximo logon"); }
+                            else if (Mutex.TryOpenExisting(@"Global\OtimizadorGabriel_Janela", out jan)) { jan.Dispose(); aberto = true; }
+                            else fix = Reaplicar();
+                        }
+                        finally { if (tem) mb.ReleaseMutex(); }
                     }
-                    finally { if (tem) mb.ReleaseMutex(); }
+                    if (!aberto) break;
+                    if (volta == 0) Core.Log("guardião: o app está aberto; espera ele fechar (até 10 min)");
+                    if (volta >= ESPERA_VOLTAS) { nota = " (app aberto; fica para o próximo logon)"; Core.Log("guardião: o app continuou aberto; a reaplicação fica para o próximo logon"); break; }
+                    Thread.Sleep(ESPERA_MS);
                 }
             }
             catch (Exception e) { Core.Log("guardião: " + e.Message); }
