@@ -1795,6 +1795,22 @@ $r -join ','", 30000).Trim();
             {
                 try
                 {
+                    // VBS/Integridade de Memória e o hipervisor: religar foi decisão da pessoa (Valorant/FACEIT exigem, WSL2 e Docker precisam)
+                    if (m.Item == "vbs") continue;
+                    if (m.Tipo == "reg" && m.Nome == "DirectXUserGlobalSettings")
+                    {
+                        // lista "k=v;k=v;": garante só as chaves do app e mantém o que a pessoa ligou depois (Auto HDR etc.)
+                        string h0 = m.Alvo.Substring(0, 4), p0 = m.Alvo.Substring(5), k0, v0;
+                        Core.RegGet(h0, p0, m.Nome, out k0, out v0); string atual = v0 ?? "", novo = atual;
+                        foreach (Match par in Regex.Matches(m.Depois ?? "", @"(SwapEffectUpgradeEnable|VRROptimizeEnable)=\d"))
+                        {
+                            string chave = par.Value.Substring(0, par.Value.IndexOf('='));
+                            if (Regex.IsMatch(novo, chave + "=\\d")) novo = Regex.Replace(novo, chave + "=\\d", par.Value);
+                            else novo = novo + (novo.Length > 0 && !novo.EndsWith(";") ? ";" : "") + par.Value + ";";
+                        }
+                        if (novo != atual) { Core.RegSetRaw(h0, p0, m.Nome, "String", novo); fix++; Core.Log("guardião: corrigido " + m.Alvo + "\\" + m.Nome); }
+                        continue;
+                    }
                     if (m.Tipo == "reg")
                     {
                         if (m.Alvo.Contains("\\StartupApproved\\")) continue; // quem religou um programa na Inicialização quis assim
