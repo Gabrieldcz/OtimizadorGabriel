@@ -33,7 +33,7 @@ namespace REIOtimizador
         {
             Core.Run(Path.Combine(Environment.SystemDirectory, "tar.exe"), "-xf \"" + pacote + "\" -C \"" + destino + "\"", tempo);
             Func<bool> pronto = () => { try { var fi = new FileInfo(Path.Combine(destino, setup)); return fi.Exists && fi.Length > 0; } catch { return false; } };
-            if (pronto()) return true;
+            if (Core.Codigo == 0 && pronto()) return true; // código diferente de 0 (ou tempo estourado): refaz com o 7-Zip
             try { foreach (var d in Directory.GetDirectories(destino)) Directory.Delete(d, true); foreach (var f in Directory.GetFiles(destino)) File.Delete(f); } catch { } // o que o tar deixou pela metade
             string z = null;
             foreach (var v in new[] { Microsoft.Win32.RegistryView.Registry64, Microsoft.Win32.RegistryView.Registry32 })
@@ -70,7 +70,7 @@ namespace REIOtimizador
             }
             Core.Log("   extraindo com o 7-Zip (" + Path.GetFileName(z) + ")…");
             Core.Run(z, "x -y \"-o" + destino + "\" \"" + pacote + "\"", tempo);
-            return pronto();
+            return Core.Codigo == 0 && pronto();
         }
 
         // referer: a AMD só entrega o arquivo para quem vem do site dela (sem ele responde 302 para uma página de erro)
@@ -192,9 +192,9 @@ namespace REIOtimizador
             try { if (Directory.Exists(ext)) Directory.Delete(ext, true); } catch { }
             Directory.CreateDirectory(ext);
             Core.Log("   extraindo o driver…");
-            ExtrairPacote(exe, ext, "setup.exe", 600000);
+            bool extraiu = ExtrairPacote(exe, ext, "setup.exe", 600000);
             string setup = Path.Combine(ext, "setup.exe");
-            if (!File.Exists(setup)) throw new Exception("não deu para extrair o driver; nada foi instalado (no Windows 10, instalar o 7-Zip resolve)");
+            if (!extraiu || !File.Exists(setup)) throw new Exception("não deu para extrair o driver; nada foi instalado (no Windows 10, instalar o 7-Zip resolve)");
             if (!AssinadoPelaNvidia(setup)) throw new Exception("o instalador extraído não tem a assinatura da NVIDIA; nada foi instalado");
 
             // só driver, áudio HDMI e PhysX (sem NVIDIA App/telemetria); sem -clean para não apagar as configurações do painel

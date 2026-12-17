@@ -190,6 +190,7 @@ namespace REIOtimizador
             string saida = Core.PS("Get-AppxPackage | ForEach-Object { 'T|' + $_.Name; if (-not $_.IsFramework -and -not $_.NonRemovable) { 'A|' + $_.Name + '|' + $_.InstallLocation + '|' + $_.PackageFamilyName } }\n" +
                 "try { Get-AppxProvisionedPackage -Online -ErrorAction Stop | ForEach-Object { 'P|' + $_.DisplayName } } catch { }", 90000);
             var vistos = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var tem = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var guardados = new List<string>();
+            if (!saida.StartsWith("ERRO") && saida.Contains("T|")) temLoja = Regex.IsMatch(saida, @"(?m)^T\|Microsoft\.WindowsStore\s*$");
             foreach (var linha in saida.Split('\n'))
             {
                 var p = linha.Trim().Split('|');
@@ -216,8 +217,9 @@ namespace REIOtimizador
         }
 
         // Windows sem Microsoft Store (10 LTSC, ou a Loja foi removida): app removido não tem como voltar
+        // lido da própria lista de apps (Get-AppxPackage); sem conseguir ler, supõe que tem (não tira o botão de quem tem a Loja)
         static bool? temLoja;
-        static bool TemLoja { get { if (temLoja == null) try { using (var k = Microsoft.Win32.Registry.ClassesRoot.OpenSubKey(@"ms-windows-store\shell\open\command")) temLoja = k != null; } catch { temLoja = true; } return temLoja.Value; } }
+        internal static bool TemLoja { get { return temLoja ?? true; } }
 
         static AppInicio Item(string id, string nome, string oque, bool sugerido, string familia, Bitmap icone)
         {

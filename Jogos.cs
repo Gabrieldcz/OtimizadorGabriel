@@ -413,11 +413,19 @@ namespace REIOtimizador
             Guid atual = Guid.Empty;
             try { PowerGetEffectiveOverlayScheme(out atual); } catch { }
             if (atual.ToString() == MELHOR_DESEMPENHO) { Core.Log("   = o modo de energia já está em 'Melhor desempenho'"); return; }
-            Core.Comando(id, "powershell.exe", Overlay(MELHOR_DESEMPENHO), Overlay(atual.ToString()), "modo de energia do Windows em 'Melhor desempenho'");
+            const string D = "modo de energia do Windows em 'Melhor desempenho'";
+            bool tinha = Core.Find("comando", "powershell.exe", D) != null;
+            Core.Comando(id, "powershell.exe", Overlay(MELHOR_DESEMPENHO), Overlay(atual.ToString()), D);
             if (Core.Simular) return;
             Guid depois = Guid.Empty;
             try { PowerGetEffectiveOverlayScheme(out depois); } catch { }
-            if (depois.ToString() != MELHOR_DESEMPENHO) throw new Exception("o Windows não aceitou o modo 'Melhor desempenho' com o plano de energia ativo; nada mudou");
+            if (depois.ToString() != MELHOR_DESEMPENHO)
+            {
+                // nada mudou: tira o registro para o item não aparecer ligado
+                var m = Core.Find("comando", "powershell.exe", D);
+                if (!tinha && m != null) { Core.Backup.Remove(m); Core.SalvarBackup(); }
+                throw new Exception("o Windows não aceitou o modo 'Melhor desempenho' com o plano de energia ativo; nada mudou");
+            }
         }
     }
 }

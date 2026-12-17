@@ -1044,7 +1044,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
                 if (Regex.IsMatch(nv, "VRROptimizeEnable=\\d")) nv = Regex.Replace(nv, "VRROptimizeEnable=\\d", "VRROptimizeEnable=1");
                 else nv = nv + (nv.Length > 0 && !nv.EndsWith(";") ? ";" : "") + "VRROptimizeEnable=1;";
             }
-            if (nv != (v ?? "")) Core.SetReg(id, "HKCU", @"Software\Microsoft\DirectX\UserGpuPreferences", "DirectXUserGlobalSettings", "String", nv, false);
+            if (nv.Length > 0) Core.SetReg(id, "HKCU", @"Software\Microsoft\DirectX\UserGpuPreferences", "DirectXUserGlobalSettings", "String", nv, false);
             Core.SetReg(id, "HKCU", @"Software\Microsoft\GameBar", "AutoGameModeEnabled", "DWord", "1", false);
             Core.SetReg(id, "HKCU", @"Software\Microsoft\GameBar", "AllowAutoGameMode", "DWord", "1", false);
         }

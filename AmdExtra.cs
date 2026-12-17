@@ -107,10 +107,10 @@ namespace REIOtimizador
             try { if (Directory.Exists(ext)) Directory.Delete(ext, true); } catch { }
             Directory.CreateDirectory(ext);
             Core.Log("   extraindo o driver…");
-            NvidiaExtra.ExtrairPacote(exe, ext, "Setup.exe", 900000);
+            bool extraiu = NvidiaExtra.ExtrairPacote(exe, ext, "Setup.exe", 900000);
             Action limpar = () => { try { Directory.Delete(ext, true); File.Delete(exe); } catch { } };
             string setup = Path.Combine(ext, "Setup.exe");
-            if (!File.Exists(setup)) { limpar(); throw new Exception("não deu para extrair o driver; nada foi instalado (no Windows 10, instalar o 7-Zip resolve)"); }
+            if (!extraiu || !File.Exists(setup)) { limpar(); throw new Exception("não deu para extrair o driver; nada foi instalado (no Windows 10, instalar o 7-Zip resolve)"); }
             if (!AssinadoPelaAmd(setup)) { limpar(); throw new Exception("o instalador extraído não tem a assinatura da AMD; nada foi instalado"); }
 
             // o pacote tem que listar esta placa (VEN_1002&DEV_xxxx) em algum INF de vídeo

@@ -667,7 +667,7 @@ namespace REIOtimizador
             int resta = linhasDeb.Count(x => !x.App.Feito), sug = linhasDeb.Count(x => !x.App.Feito && x.App.Sugerido);
             lblDebInfo.Text = (resta == 0 ? "Nada desnecessário instalado. Está limpo."
                 : resta + " item(ns) que vêm de fábrica ou entram sozinhos (" + sug + " sugerido(s) para remover). Eles ocupam espaço e alguns rodam em segundo plano.") + "\n" +
-                  "Apps voltam pela Microsoft Store e componentes pelo Windows Update, no botão Reinstalar (alguns descontinuados não existem mais lá). Programas comuns abrem o próprio desinstalador.";
+                  (Debloat.TemLoja ? "Apps voltam pela Microsoft Store e componentes pelo Windows Update, no botão Reinstalar (alguns descontinuados não existem mais lá)." : "Este Windows não tem a Microsoft Store: app removido não volta; componentes voltam pelo Windows Update, no botão Reinstalar.") + " Programas comuns abrem o próprio desinstalador.";
             menu["apps"].Contador = resta == 0 ? null : resta.ToString();
             menu["apps"].Invalidate();
             if (atual == "apps") btnAcaoA.Enabled = sug > 0 && !ocupado;
@@ -691,7 +691,7 @@ namespace REIOtimizador
             bool prog = Debloat.EhPrograma(l.App);
             if (MessageBox.Show(this, l.App.Nome == "Microsoft OneDrive" ? "Desinstalar o OneDrive?\n\nEle sai na hora, sem perguntar mais nada, de todas as contas deste PC. Os arquivos que estão só na nuvem continuam no site do OneDrive."
                 : prog ? "Abrir o desinstalador de " + l.App.Nome + "?\n\n" + l.App.Origem + ".\n\nQuem remove é o próprio programa. Para voltar, só instalando de novo."
-                : "Remover " + l.App.Nome + "?\n\n" + l.App.Origem + "." + (l.App.Comando.StartsWith("copias:") ? "\n\n" + Debloat.NomesCopias() + ".\n\nContas novas deste PC vão nascer sem eles. Para ter algum, só pela Microsoft Store." : "\n\nPara ter de volta, use o botão Reinstalar."),
+                : "Remover " + l.App.Nome + "?\n\n" + l.App.Origem + "." + (l.App.Comando.StartsWith("copias:") ? "\n\n" + Debloat.NomesCopias() + ".\n\nContas novas deste PC vão nascer sem eles. Para ter algum, só pela Microsoft Store." : l.App.Comando.StartsWith("appx:") && !Debloat.TemLoja ? "\n\nSem a Microsoft Store neste Windows, não tem como reinstalar." : "\n\nPara ter de volta, use o botão Reinstalar."),
                 "Remover bloatware", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             if (prog) Desinstalar(l); else RemoverApps(new List<LinhaApp> { l });
         }
@@ -736,7 +736,7 @@ namespace REIOtimizador
         {
             var ls = linhasDeb.Where(x => x.App.Sugerido && !x.App.Feito && !x.Ocupada).ToList();
             if (ls.Count == 0 || ocupado) return;
-            if (MessageBox.Show(this, "Remover estes " + ls.Count + " itens?\n\n" + string.Join(", ", ls.Select(x => x.App.Nome)) + (ls.Any(x => x.App.Comando.StartsWith("copias:")) ? "\n\nAs cópias são de: " + Debloat.NomesCopias() + ". Elas não têm botão Reinstalar, só pela Microsoft Store." : "") + "\n\nPara ter algum dos outros de volta, use o botão Reinstalar dele.", "Remover bloatware", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (MessageBox.Show(this, "Remover estes " + ls.Count + " itens?\n\n" + string.Join(", ", ls.Select(x => x.App.Nome)) + (ls.Any(x => x.App.Comando.StartsWith("copias:")) ? "\n\nAs cópias são de: " + Debloat.NomesCopias() + ". Elas não têm botão Reinstalar, só pela Microsoft Store." : "") + (Debloat.TemLoja ? "\n\nPara ter algum dos outros de volta, use o botão Reinstalar dele." : "\n\nSem a Microsoft Store neste Windows, os apps removidos não têm como voltar."), "Remover bloatware", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             RemoverApps(ls);
         }
 
