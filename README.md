@@ -2,6 +2,16 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
+## Versão 5.9.4
+
+Rodada de caça de bugs (só correções):
+- **Nunca limitar FPS**: Minecraft Bedrock vai para ilimitado (antes 250) e Rust para -1 (sem limite na Unity; antes 0, valor inválido).
+- **Guardião**: não desliga de novo o VBS que a pessoa religou; não apaga o Auto HDR da página de Gráficos; no G-SYNC (opcional) acompanha a taxa do monitor e devolve V-Sync e limite se o G-SYNC sair.
+- **Desfazer**: SysMain volta ao tipo de início exato; regra de rede do jogo específico é apagada; Minecraft turbinado em outra versão não deixa pasta; "Desfazer todas" avisa quando alguma não voltou; jogos Unreal abertos (Tekken 8, Lies of P) não têm a config regravada por cima.
+- **Jogos na placa dedicada**: a varredura não perde o jogo quando uma subpasta dá erro (Game Pass); Crash Bandicoot e Dispatch não são mais filtrados; Epic e Riot com ProgramData fora do C:.
+- **Análise**: APU Ryzen (680M, 780M, 8060S) e Arc do Core Ultra não viram "a placa"; aviso de RAM no mesmo canal certo nos Intel 12ª-14ª; sem XMP em notebook; chipset AMD só para Ryzen; Afterburner e MSI fora do vídeo integrado.
+- **Ferramentas**: Profile Inspector confere o SHA-256 publicado; GameTuner só reabre o HWiNFO que ele fechou; Hora do jogo não abre o navegador duas vezes; cancelar teste fecha a gravação de eventos.
+
 ## Versão 5.9.3
 
 - Depois do aviso de espera pelo guardião, a janela abre na frente das outras.

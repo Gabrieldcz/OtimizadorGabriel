@@ -2,13 +2,26 @@
 Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
 Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
-Versão 5.9.3: cada otimização tem um interruptor (igual ao do Windows 11):
+Versão 5.9.4: cada otimização tem um interruptor (igual ao do Windows 11):
 ligou, aplica na hora; desligou, volta só aquela. 117 otimizações e
 12 limpezas em 8 categorias no menu da esquerda: Energia & CPU,
 GPU & Jogos, Rede, Periféricos (mouse, teclado, áudio, USB), Interface, Sistema,
 Privacidade e Limpeza.
 Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
 Máximo e Completa com teste (mede antes, aplica e mede depois).
+
+Novidades da 5.9.4 (só correções):
+- Minecraft Bedrock e Rust ficam sem limite de FPS de verdade.
+- O guardião não desliga de novo o VBS que você religou e não apaga o
+  Auto HDR. No G-SYNC, acompanha a taxa do monitor.
+- Desfazer mais exato: SysMain, regra de rede do jogo, Minecraft turbinado,
+  jogos Unreal abertos não têm a config regravada.
+- Jogos do Game Pass e da Epic/Riot achados em mais casos; Crash Bandicoot
+  não é mais confundido com relatório de erro.
+- Análise: APU Ryzen e Arc do Core Ultra não viram "a placa"; aviso de RAM
+  certo nos Intel novos; sem XMP em notebook.
+- GameTuner só reabre o HWiNFO que ele fechou; Hora do jogo não abre o
+  navegador duas vezes; Profile Inspector conferido pelo SHA-256.
 
 Novidades da 5.9.3:
 - Depois do aviso de espera, a janela abre na frente.
