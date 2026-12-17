@@ -259,11 +259,11 @@ namespace REIOtimizador
         static readonly Regex NAO_JOGO = new Regex(@"(?i)unins|setup|install|redist|dxsetup|crash|report|easyanticheat|beservice|battleye|prereq|dotnet|vc_|ue4prereq|cefprocess|webhelper|update|patch|7z|cleanup|touchup|quicksfv|bugsplat|sentry|elevate");
 
         // os .exe de cada pasta de jogo (sem instaladores, relatórios de erro e anti-cheat)
-        public static List<string> Executaveis(Analise an)
+        public static List<string> Executaveis(Analise an, string id = null)
         {
             var r = new List<string>(); var vistas = new List<string>();
             foreach (var p in Pastas(an).Concat(PastasOutras()).Distinct(StringComparer.OrdinalIgnoreCase)) { var e = ExesDe(p); if (e.Count > 0) vistas.Add(p); r.AddRange(e); }
-            GuardarVistas(vistas);
+            GuardarVistas(id, vistas); // cada item tem a sua lista: ligar um não esconde o jogo novo do outro
             r.AddRange(Avulsos());
             return r.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
@@ -283,65 +283,82 @@ namespace REIOtimizador
         // entra também, sem precisar ligar de novo. O Roblox muda de pasta a cada atualização e perdia a placa dedicada.
         // Só percorre as pastas de jogo que ainda não viu (no HD do PC fraco, varrer tudo a cada logon pesaria).
         // pastas de jogo já percorridas (só as que tinham .exe: download pela metade é visto de novo depois)
-        static string ArqVistas { get { return Path.Combine(Core.Base, "guardiao_pastas.txt"); } }
-        static HashSet<string> LerVistas()
+        // pastas de jogo já percorridas, uma lista por item (só as que tinham .exe: download pela metade é visto de novo depois)
+        static string ArqVistas(string id) { return Path.Combine(Core.Base, "guardiao_pastas_" + id + ".txt"); }
+        static HashSet<string> LerVistas(string id)
         {
             var v = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            try { if (File.Exists(ArqVistas)) foreach (var l in File.ReadAllLines(ArqVistas, Encoding.UTF8)) if (l.Trim() != "") v.Add(l.Trim()); } catch { }
+            try { if (File.Exists(ArqVistas(id))) foreach (var l in File.ReadAllLines(ArqVistas(id), Encoding.UTF8)) if (l.Trim() != "") v.Add(l.Trim()); } catch { }
             return v;
         }
-        static void GuardarVistas(IEnumerable<string> novas)
+        static void GuardarVistas(string id, IEnumerable<string> novas)
         {
-            if (Core.Simular) return;
-            try { var v = LerVistas(); int antes = v.Count; foreach (var p in novas) v.Add(p); if (v.Count != antes) File.WriteAllLines(ArqVistas, v.ToArray(), Encoding.UTF8); } catch { }
+            if (Core.Simular || id == null) return;
+            try { var v = LerVistas(id); int antes = v.Count; foreach (var p in novas) v.Add(p); if (v.Count != antes) File.WriteAllLines(ArqVistas(id), v.ToArray(), Encoding.UTF8); } catch { }
         }
 
         [DllImport("kernel32.dll")] static extern bool SetPriorityClass(IntPtr h, uint c);
         [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+        internal const string MUTEX_BACKUP = @"Global\OtimizadorGabriel_Backup";
 
         internal static int NovosNoLogon()
         {
             var est = Core.CarregarEstado(); // o que está ligado de verdade (o item pode estar ligado sem nenhum jogo ainda)
             bool gpu = est.Ativos.Contains("jogosgpu"), thr = est.Ativos.Contains("throttlingjogos");
             if (!gpu && !thr) return 0;
-            // o guardião e a janela gravam o mesmo backup: com a janela aberta fica para o próximo logon; a janela espera este mutex antes de ler o backup
+            // 1) varredura sem segurar nada, em modo de fundo (no HD do PC fraco o logon não pode travar)
+            var vg = LerVistas("jogosgpu"); var vt = LerVistas("throttlingjogos");
+            var porPasta = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase); List<string> avulsos;
+            try { SetPriorityClass(GetCurrentProcess(), 0x00100000); } catch { }
+            try
+            {
+                var a = new Analise();
+                try { using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam")) a.SteamPath = k == null ? null : k.GetValue("SteamPath") as string; } catch { }
+                foreach (var p in Pastas(a).Concat(PastasOutras()).Distinct(StringComparer.OrdinalIgnoreCase).Where(p => (gpu && !vg.Contains(p)) || (thr && !vt.Contains(p))))
+                { var e = ExesDe(p); if (e.Count > 0) porPasta[p] = e; }
+                avulsos = Avulsos().ToList();
+            }
+            finally { try { SetPriorityClass(GetCurrentProcess(), 0x00200000); } catch { } }
+            // 2) só a gravação fica dentro do mutex do backup, que a janela espera antes de ler; com a janela aberta fica para o próximo logon
             using (var mb = new System.Threading.Mutex(false, MUTEX_BACKUP))
             {
                 bool tem = false;
-                try { try { tem = mb.WaitOne(0); } catch (System.Threading.AbandonedMutexException) { tem = true; } if (!tem) return 0;
+                try
+                {
+                    try { tem = mb.WaitOne(5000); } catch (System.Threading.AbandonedMutexException) { tem = true; }
+                    if (!tem) return 0;
                     System.Threading.Mutex jan;
                     if (System.Threading.Mutex.TryOpenExisting(@"Global\OtimizadorGabriel_Janela", out jan)) { jan.Dispose(); Core.Log("guardião: app aberto, jogos novos ficam para o próximo logon"); return 0; }
-                    // disco e CPU em modo de fundo: no HD do PC fraco o logon não pode travar
-                    try { SetPriorityClass(GetCurrentProcess(), 0x00100000); } catch { }
-                    try { return Novos(gpu, thr); }
-                    finally { try { SetPriorityClass(GetCurrentProcess(), 0x00200000); } catch { } }
+                    Core.CarregarBackup(); // o que está no disco agora
+                    int n = 0;
+                    if (gpu) n += Marcar("jogosgpu", porPasta.Where(x => !vg.Contains(x.Key)), avulsos);
+                    if (thr) n += Marcar("throttlingjogos", porPasta.Where(x => !vt.Contains(x.Key)), avulsos);
+                    return n;
                 }
                 finally { if (tem) mb.ReleaseMutex(); }
             }
         }
-        internal const string MUTEX_BACKUP = @"Global\OtimizadorGabriel_Backup";
 
-        static int Novos(bool gpu, bool thr)
+        static int Marcar(string id, IEnumerable<KeyValuePair<string, List<string>>> pastas, List<string> avulsos)
         {
-            Core.CarregarBackup(); // o que está no disco agora
-            var a = new Analise();
-            try { using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam")) a.SteamPath = k == null ? null : k.GetValue("SteamPath") as string; } catch { }
-            var vistos = LerVistas(); var novasVistas = new List<string>(); var exes = new List<string>();
-            foreach (var p in Pastas(a).Concat(PastasOutras()).Distinct(StringComparer.OrdinalIgnoreCase).Where(p => !vistos.Contains(p)))
-            { var e = ExesDe(p); if (e.Count > 0) { novasVistas.Add(p); exes.AddRange(e); } }
-            exes = exes.Concat(Avulsos()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var lista = pastas.ToList(); int n = 0;
             const string K = @"HKCU\Software\Microsoft\DirectX\UserGpuPreferences";
-            int n = 0;
-            foreach (var e in exes)
+            foreach (var e in lista.SelectMany(x => x.Value).Concat(avulsos).Distinct(StringComparer.OrdinalIgnoreCase))
             {
-                // só conta se já é do jogosgpu: se for só do "jogo específico", entra junto (Tambem), para não sair da placa quando ele for desligado
-                if (gpu && !Core.Backup.Any(m => m.Tipo == "reg" && m.Alvo == K && string.Equals(m.Nome, e, StringComparison.OrdinalIgnoreCase) && (m.Item == "jogosgpu" || (m.Tambem != null && m.Tambem.Contains("jogosgpu")))))
-                { UmNaDedicada("jogosgpu", e); n++; Core.Log("guardião: na placa dedicada: " + e); }
-                string cmd = "/powerthrottling disable /path \"" + e + "\"";
-                if (thr && !Core.Backup.Any(m => m.Item == "throttlingjogos" && string.Equals(m.Depois, cmd, StringComparison.OrdinalIgnoreCase)))
-                { Core.Comando("throttlingjogos", "powercfg.exe", cmd, "/powerthrottling reset /path \"" + e + "\"", "sem Power Throttling: " + e); n++; }
+                if (id == "jogosgpu")
+                {
+                    // só conta se já é do jogosgpu: se for só do "jogo específico", entra junto (Tambem), para não sair da placa quando ele for desligado
+                    if (Core.Backup.Any(m => m.Tipo == "reg" && m.Alvo == K && string.Equals(m.Nome, e, StringComparison.OrdinalIgnoreCase) && (m.Item == id || (m.Tambem != null && m.Tambem.Contains(id))))) continue;
+                    UmNaDedicada(id, e); n++; Core.Log("guardião: na placa dedicada: " + e);
+                }
+                else
+                {
+                    string cmd = "/powerthrottling disable /path \"" + e + "\"";
+                    if (Core.Backup.Any(m => m.Item == id && string.Equals(m.Depois, cmd, StringComparison.OrdinalIgnoreCase))) continue;
+                    Core.Comando(id, "powercfg.exe", cmd, "/powerthrottling reset /path \"" + e + "\"", "sem Power Throttling: " + e); n++;
+                }
             }
-            GuardarVistas(novasVistas);
+            GuardarVistas(id, lista.Select(x => x.Key));
             return n;
         }
 
@@ -358,7 +375,7 @@ namespace REIOtimizador
         // Configurações > Sistema > Tela > Gráficos: "Alto desempenho" (a placa dedicada) para cada jogo
         public static void PlacaDedicada(string id, Analise an)
         {
-            var exes = Executaveis(an);
+            var exes = Executaveis(an, id);
             if (exes.Count == 0) { Core.Log("   nenhum jogo encontrado; instale os jogos e ative de novo"); return; }
             foreach (var e in exes) UmNaDedicada(id, e);
             Core.Log("   " + exes.Count + " executável(is) na placa dedicada (" + Pastas(an).Count + " jogo(s) de loja, mais avulsos e emuladores)");
@@ -366,7 +383,7 @@ namespace REIOtimizador
 
         public static void SemThrottlingNosJogos(string id, Analise an)
         {
-            var exes = Executaveis(an);
+            var exes = Executaveis(an, id);
             if (exes.Count == 0) { Core.Log("   nenhum jogo nem emulador encontrado; instale e ative de novo"); return; }
             foreach (var e in exes)
                 Core.Comando(id, "powercfg.exe", "/powerthrottling disable /path \"" + e + "\"", "/powerthrottling reset /path \"" + e + "\"", "sem Power Throttling: " + e); // caminho inteiro: há vários javaw.exe, e o Roblox muda de pasta a cada versão

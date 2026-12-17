@@ -1842,7 +1842,7 @@ $r -join ','", 30000).Trim();
                 if (!nova) { TrazerParaFrente(); return 0; }
                 // o guardião pode estar pondo jogos novos no backup neste momento: espera ele gravar antes de a janela ler (até 2 min)
                 if (!Core.Simular)
-                    try { using (var mb = new Mutex(false, Jogos.MUTEX_BACKUP)) { bool tem; try { tem = mb.WaitOne(120000); } catch (AbandonedMutexException) { tem = true; } if (tem) mb.ReleaseMutex(); } } catch { }
+                    try { using (var mb = new Mutex(false, Jogos.MUTEX_BACKUP)) { bool tem; try { tem = mb.WaitOne(120000); } catch (AbandonedMutexException) { tem = true; } if (tem) mb.ReleaseMutex(); else Core.Log("aviso: o guardião ainda gravava o backup depois de 2 min; a janela abriu assim mesmo"); } } catch { }
                 Application.Run(new Janela(args));
                 Afterburner.ConcluirComAviso();
             }

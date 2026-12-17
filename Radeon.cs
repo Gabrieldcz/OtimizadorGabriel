@@ -88,6 +88,7 @@ namespace REIOtimizador
                 foreach (var m in meus)
                 {
                     var x = o.Split('\n').Select(l => l.Trim().Split('|')).FirstOrDefault(l => l.Length == 4 && l[0] == m.Alvo && l[2] == m.Nome);
+                    // o Anti-Lag volta mesmo se foi desligado no Radeon Software (atualização de driver desliga): para tirar, desligue o cartão no app
                     int v; if (x == null || !int.TryParse(x[3], out v) || Alvo(m.Nome, v, m.Nome != "antilag") == null) continue; // só se voltou a prender: escolha melhor da pessoa fica
                     Core.Run(Core.Tool(EXE), "por \"" + m.Alvo + "\" " + m.Nome + " " + m.Depois, 20000);
                     if (Core.Codigo == 0) { fix++; if (m.Nome == "esync") esync = true; Core.Log("guardião: Radeon: " + NOME[m.Nome] + " corrigido"); }
