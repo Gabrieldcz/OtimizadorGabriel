@@ -35,7 +35,7 @@ namespace REIOtimizador
             catch (Exception e) { Core.Log("   aviso: Steam: " + e.Message); }
             try
             {
-                string man = @"C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests";
+                string man = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"Epic\EpicGamesLauncher\Data\Manifests");
                 var js = new JavaScriptSerializer();
                 if (Directory.Exists(man))
                     foreach (var f in Directory.GetFiles(man, "*.item"))
@@ -113,7 +113,7 @@ namespace REIOtimizador
             var r = new List<string>();
             try
             {
-                string riot = @"C:\ProgramData\Riot Games\Metadata";
+                string riot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"Riot Games\Metadata");
                 if (Directory.Exists(riot))
                     foreach (var f in Directory.GetFiles(riot, "*.product_settings.yaml", SearchOption.AllDirectories))
                     {
@@ -256,7 +256,8 @@ namespace REIOtimizador
             return r.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
-        static readonly Regex NAO_JOGO = new Regex(@"(?i)unins|setup|install|redist|dxsetup|crash|report|easyanticheat|beservice|battleye|prereq|dotnet|vc_|ue4prereq|cefprocess|webhelper|update|patch|7z|cleanup|touchup|quicksfv|bugsplat|sentry|elevate");
+        static readonly Regex NAO_JOGO = new Regex(@"(?i)unins|setup|install|redist|dxsetup|crash(report|handler|pad|sender|mon|dump)|bugreport|reporter|errorreport|easyanticheat|beservice|battleye|prereq|dotnet|vc_|ue4prereq|cefprocess|cefsubprocess|start_protected_game|webhelper|update|patcher|^patch|7z|cleanup|touchup|quicksfv|bugsplat|sentry|elevate");
+        // "crash" e "patch" soltos tiravam jogos de verdade (Crash Bandicoot, Crashday, Dispatch)
 
         // os .exe de cada pasta de jogo (sem instaladores, relatórios de erro e anti-cheat)
         public static List<string> Executaveis(Analise an, string id = null)
@@ -268,15 +269,20 @@ namespace REIOtimizador
             return r.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
+        // pasta por pasta: uma subpasta sem permissão (comum no XboxGames) ou caminho longo não derruba o jogo inteiro
         static List<string> ExesDe(string p)
         {
-            try
+            var r = new List<string>();
+            Action<string, int> descer = null;
+            descer = (d, nivel) =>
             {
-                return Directory.EnumerateFiles(p, "*.exe", SearchOption.AllDirectories)
-                    .Where(x => x.Substring(p.Length).Count(ch => ch == '\\') <= 5 && !NAO_JOGO.IsMatch(Path.GetFileName(x)) && new FileInfo(x).Length > 200 * 1024)
-                    .Take(30).ToList();
-            }
-            catch { return new List<string>(); }
+                if (r.Count >= 30) return;
+                try { foreach (var x in Directory.EnumerateFiles(d, "*.exe")) { if (r.Count >= 30) return; try { if (!NAO_JOGO.IsMatch(Path.GetFileName(x)) && new FileInfo(x).Length > 200 * 1024) r.Add(x); } catch { } } } catch { }
+                if (nivel >= 5) return;
+                try { foreach (var s in Directory.EnumerateDirectories(d)) descer(s, nivel + 1); } catch { }
+            };
+            descer(p, 1);
+            return r;
         }
 
         // Guardião (a cada logon): jogo ou emulador instalado depois de ligar "Jogos na placa de vídeo dedicada" ou "Jogos sem Power Throttling"

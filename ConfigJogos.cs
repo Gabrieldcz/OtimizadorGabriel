@@ -820,7 +820,7 @@ namespace REIOtimizador
                     string u = Path.Combine(Roaming, @"Minecraft Bedrock\Users");
                     if (Directory.Exists(u)) r.AddRange(Directory.GetDirectories(u).Select(x => Path.Combine(x, @"games\com.mojang\minecraftpe\options.txt")));
                     return r; },
-                Trocar = s => Regex.Replace(Dois(s, "gfx_vsync", "0"), @"(?m)^(gfx_max_framerate):([1-9]\d*)", m => int.Parse(m.Groups[2].Value) < 250 ? m.Groups[1].Value + ":250" : m.Value) }); // nunca baixa o que já era maior
+                Trocar = s => Regex.Replace(Dois(s, "gfx_vsync", "0"), @"(?m)^(gfx_max_framerate):([1-9]\d*)", m => m.Groups[1].Value + ":0") }); // 0 = ilimitado (faixa 0-250, Minecraft Wiki)
             // emulador de Android (Free Fire): as mesmas opções de Configurações > Desempenho, em cada instância
             l.Add(new Jogo { Nome = "BlueStacks", Processos = new[] { "HD-Player", "HD-MultiInstanceManager" }, Arquivos = () => PastasBlueStacks().Select(p => Path.Combine(p, "bluestacks.conf")), Trocar = EmuladorLivre });
             l.AddRange(Gta(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = s => Xml(s, "VSync", "0") }));
@@ -877,7 +877,10 @@ namespace REIOtimizador
                 if (nome.Equals("VALORANT", StringComparison.OrdinalIgnoreCase)) continue; // a Riot não diz se aceita programa mexendo na config: só dica (DicasConta)
                 try { if (!ArquivosUnreal(p).Any(File.Exists)) continue; } catch { continue; }
                 string raiz = nome.Replace(" ", ""); if (raiz == "FortniteGame") raiz = "FortniteClient";
-                var abertos = Process.GetProcesses().Select(x => x.ProcessName).Where(n => n.StartsWith(raiz, StringComparison.OrdinalIgnoreCase)).ToArray();
+                // o processo nem sempre começa com o nome da pasta (Tekken 8 = Polaris-Win64-Shipping): qualquer jogo Unreal aberto conta, senão
+                // o jogo regravaria o arquivo ao fechar e o original se perderia no desfazer
+                var abertos = Process.GetProcesses().Select(x => x.ProcessName).Where(n => n.StartsWith(raiz, StringComparison.OrdinalIgnoreCase)
+                    || n.EndsWith("-Win64-Shipping", StringComparison.OrdinalIgnoreCase) || n.EndsWith("-WinGDK-Shipping", StringComparison.OrdinalIgnoreCase)).Distinct().ToArray();
                 l.Add(new Jogo { Nome = nome, Processos = abertos, Arquivos = () => ArquivosUnreal(p), Trocar = trocar });
             }
             return l;
