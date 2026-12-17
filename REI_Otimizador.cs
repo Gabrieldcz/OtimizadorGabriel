@@ -1166,7 +1166,7 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
             if (longe) Core.Log("   " + exe + " pode ter anti-cheat: só a prioridade do Windows e a rede, sem mexer no processo");
             else { Regra(id, regra); Core.Log("   regra do jogo: " + regra); }
             Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Services\Tcpip\QoS", "Do not use NLA", "String", "1", true); // sem isso o Windows fora de domínio ignora a política
-            string q = Core.PS("if (Get-NetQosPolicy -Name 'OtimizadorGabriel_Jogo_" + Regex.Replace(exe, "[^a-zA-Z0-9]", "") + "' -ErrorAction SilentlyContinue) { 'EXISTE' } elseif (-not $" + (Core.Simular ? "true" : "false") + ") { New-NetQosPolicy -Name 'OtimizadorGabriel_Jogo_" + exe + "' -AppPathNameMatchCondition '" + exe + "' -DSCPAction 46 -NetworkProfile All | Out-Null; 'CRIADA' } else { 'SIM' }", 30000).Trim();
+            string q = Core.PS("if (Get-NetQosPolicy -Name 'OtimizadorGabriel_Jogo_" + Regex.Replace(exe, "[^a-zA-Z0-9]", "") + "' -ErrorAction SilentlyContinue) { 'EXISTE' } elseif (-not $" + (Core.Simular ? "true" : "false") + ") { New-NetQosPolicy -Name 'OtimizadorGabriel_Jogo_" + Regex.Replace(exe, "[^a-zA-Z0-9]", "") + "' -AppPathNameMatchCondition '" + exe + "' -DSCPAction 46 -NetworkProfile All | Out-Null; 'CRIADA' } else { 'SIM' }", 30000).Trim();
             if (q.Contains("CRIADA")) Core.Registrar(new Mudanca { Item = id, Tipo = "qos", Alvo = "OtimizadorGabriel_Jogo_" + Regex.Replace(exe, "[^a-zA-Z0-9]", ""), Nome = "qos" });
             Core.Log("   QoS de rede (DSCP 46) para " + exe + ": " + q);
             // PC ou notebook com duas placas: este jogo também roda sempre na dedicada
@@ -1628,7 +1628,8 @@ $r -join ','", 30000).Trim();
                     else return true; // registro antigo sem valor lido: não há para onde voltar
                     return Core.Codigo == 0;
                 case "qos":
-                    return Core.PS("Get-NetQosPolicy -Name '" + m.Alvo + "' -ErrorAction SilentlyContinue | Remove-NetQosPolicy -Confirm:$false -ErrorAction Stop; '" + OK + "'", 30000).Contains(OK);
+                    // compara sem pontuação: versões antigas criavam a regra do "jogo específico" com o nome do exe com ponto (cs2.exe) e guardavam sem (cs2exe)
+                    return Core.PS("Get-NetQosPolicy -ErrorAction SilentlyContinue | Where-Object { ($_.Name -replace '[^a-zA-Z0-9_]','') -eq ('" + m.Alvo + "' -replace '[^a-zA-Z0-9_]','') } | Remove-NetQosPolicy -Confirm:$false -ErrorAction Stop; '" + OK + "'", 30000).Contains(OK);
                 case "comando":
                     if (string.IsNullOrEmpty(m.Antes)) return true;
                     if (m.Nome == "desinstalar o MSI Afterburner" || m.Nome == "desinstalar o RivaTuner") { Afterburner.FabricaAgora(); Afterburner.Fechar(); }
