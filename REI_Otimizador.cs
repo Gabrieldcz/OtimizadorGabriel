@@ -185,7 +185,7 @@ namespace REIOtimizador
             string me = Application.ExecutablePath, fixo = Path.Combine(Base, "OtimizadorGabriel.exe");
             if (!string.Equals(me, fixo, StringComparison.OrdinalIgnoreCase))
             {
-                try { if (File.Exists(fixo + ".old")) File.Delete(fixo + ".old"); } catch { } // sobra da troca anterior (o guardião antigo já terminou)
+                try { if (File.Exists(fixo + ".old") && File.Exists(fixo)) File.Delete(fixo + ".old"); } catch { } // sobra da troca anterior (o guardião antigo já terminou)
                 try { File.Copy(me, fixo, true); }
                 catch (IOException)
                 {
@@ -194,6 +194,8 @@ namespace REIOtimizador
                     catch (Exception ex) { Log("aviso: não atualizou a cópia fixa do app (" + ex.Message + ")"); }
                 }
                 catch (Exception ex) { Log("aviso: não atualizou a cópia fixa do app (" + ex.Message + ")"); }
+                // as tarefas agendadas apontam para a cópia fixa: se a troca parou no meio, a anterior volta para o lugar
+                try { if (!File.Exists(fixo) && File.Exists(fixo + ".old")) { File.Move(fixo + ".old", fixo); Log("cópia fixa anterior devolvida ao lugar"); } } catch { }
             }
         }
 
@@ -1737,7 +1739,7 @@ $r -join ','", 30000).Trim();
         public static void Guardiao()
         {
             if (Core.Simular) { Core.Log("guardião: em simulação não reaplica nada"); return; }
-            int fix = 0; string nota = "";
+            int fix = 0; string nota = ""; bool desistiu = false;
             // a janela também mexe no backup (ligar, desfazer): com ela aberta, reaplicar poderia prender um valor que a pessoa acabou de desfazer
             // com o app aberto, espera ele fechar (confere a cada 15 s, até 10 min): quem abre o app logo no logon, olha e fecha não perde a conferência
             // (inclusive a do overclock seguro, que baixa o degrau quando o driver de vídeo caiu)
@@ -1760,12 +1762,12 @@ $r -join ','", 30000).Trim();
                     }
                     if (!aberto) break;
                     if (volta == 0) Core.Log("guardião: o app está aberto; espera ele fechar (até 10 min)");
-                    if (volta >= ESPERA_VOLTAS) { nota = " (app aberto; fica para o próximo logon)"; Core.Log("guardião: o app continuou aberto; a reaplicação fica para o próximo logon"); break; }
+                    if (volta >= ESPERA_VOLTAS) { desistiu = true; nota = " (app aberto; fica para o próximo logon)"; Core.Log("guardião: o app continuou aberto; a reaplicação fica para o próximo logon"); break; }
                     Thread.Sleep(ESPERA_MS);
                 }
             }
             catch (Exception e) { Core.Log("guardião: " + e.Message); }
-            if (nota.StartsWith(" (app aberto")) { File.WriteAllText(Path.Combine(Core.Base, "guardiao_ultimo.txt"), DateTime.Now.ToString("s") + " | corrigidos=0" + nota, Encoding.UTF8); return; } // a varredura de jogos novos também esperaria o app fechar
+            if (desistiu) { File.WriteAllText(Path.Combine(Core.Base, "guardiao_ultimo.txt"), DateTime.Now.ToString("s") + " | corrigidos=0" + nota, Encoding.UTF8); return; } // a varredura de jogos novos também esperaria o app fechar
             // jogos novos: a varredura demora e fica fora da trava (ele pega a trava só para gravar)
             try { fix += Jogos.NovosNoLogon(); } catch (Exception e) { Core.Log("guardião: jogos novos: " + e.Message); }
             File.WriteAllText(Path.Combine(Core.Base, "guardiao_ultimo.txt"), DateTime.Now.ToString("s") + " | corrigidos=" + fix + nota, Encoding.UTF8);
