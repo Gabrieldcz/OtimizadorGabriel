@@ -1016,9 +1016,10 @@ $o | ConvertTo-Json -Depth 4 -Compress
                 if (Core.Simular) Core.Log("   [simulação] compressão de memória " + p[0] + " -> False, combinação de páginas " + p[1] + " -> False");
                 else
                 {
-                    string r = Core.PS("$s = Get-Service SysMain -ErrorAction SilentlyContinue; if ($s -and $s.Status -ne 'Running') { Set-Service SysMain -StartupType Manual -ErrorAction SilentlyContinue; Start-Service SysMain -ErrorAction SilentlyContinue; $volta = $true }; " +
+                    // o SysMain parado volta exatamente ao tipo de início que tinha (parado não quer dizer desativado)
+                    string r = Core.PS("$s = Get-Service SysMain -ErrorAction SilentlyContinue; $tipo = if ($s) { [string]$s.StartType } else { 'Manual' }; if ($s -and $s.Status -ne 'Running') { Set-Service SysMain -StartupType Manual -ErrorAction SilentlyContinue; Start-Service SysMain -ErrorAction SilentlyContinue; $volta = $true }; " +
                         "Disable-MMAgent -MemoryCompression -ErrorAction SilentlyContinue; Disable-MMAgent -PageCombining -ErrorAction SilentlyContinue; $m = Get-MMAgent; " +
-                        "if ($volta) { Stop-Service SysMain -Force -ErrorAction SilentlyContinue; Set-Service SysMain -StartupType Disabled -ErrorAction SilentlyContinue }; \"$($m.MemoryCompression)|$($m.PageCombining)\"", 60000).Trim();
+                        "if ($volta) { Stop-Service SysMain -Force -ErrorAction SilentlyContinue; Set-Service SysMain -StartupType $tipo -ErrorAction SilentlyContinue }; \"$($m.MemoryCompression)|$($m.PageCombining)\"", 60000).Trim();
                     if (r.EndsWith("False|False")) Core.Log("   compressão de memória e combinação de páginas desligadas");
                     else throw new Exception("o Windows não deixou desligar a compressão de memória (" + r + ")");
                 }
@@ -1620,8 +1621,8 @@ $r -join ','", 30000).Trim();
                 case "mmagent":
                     if (m.Antes != "True") return true;
                     // o MMAgent só aceita mudança com o SysMain rodando: liga ele um instante se precisar
-                    return Core.PS("$s = Get-Service SysMain -ErrorAction SilentlyContinue; $parado = $s -and $s.Status -ne 'Running'; if ($parado) { Set-Service SysMain -StartupType Manual -ErrorAction SilentlyContinue; Start-Service SysMain -ErrorAction SilentlyContinue }; " +
-                        "Enable-MMAgent -" + m.Nome + " -ErrorAction Stop; if ((Get-MMAgent)." + m.Nome + ") { '" + OK + "' }", 60000).Contains(OK);
+                    return Core.PS("$s = Get-Service SysMain -ErrorAction SilentlyContinue; $parado = $s -and $s.Status -ne 'Running'; $tipo = if ($s) { [string]$s.StartType } else { 'Manual' }; if ($parado) { Set-Service SysMain -StartupType Manual -ErrorAction SilentlyContinue; Start-Service SysMain -ErrorAction SilentlyContinue }; " +
+                        "Enable-MMAgent -" + m.Nome + " -ErrorAction Stop; if ($parado -and $tipo -ne 'Disabled') { Set-Service SysMain -StartupType $tipo -ErrorAction SilentlyContinue }; if ((Get-MMAgent)." + m.Nome + ") { '" + OK + "' }", 60000).Contains(OK);
                 case "drs":
                     if (!File.Exists(Core.Tool("REI_NvDrs.exe"))) return false;
                     if (m.Antes != null && m.Antes.StartsWith("0x")) Core.Run(Core.Tool("REI_NvDrs.exe"), "ensure " + m.Nome + "=" + m.Antes, 20000);
