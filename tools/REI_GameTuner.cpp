@@ -198,6 +198,13 @@ static void soltar(NtSIP set) {
 static std::wstring trim(const std::wstring& s) { size_t a = s.find_first_not_of(L" \t\r\n"), b = s.find_last_not_of(L" \t\r\n"); return a == std::wstring::npos ? L"" : s.substr(a, b - a + 1); }
 static std::string narrow(const std::wstring& w) { std::string s; for (wchar_t c : w) s += (c < 128 ? (char)c : '?'); return s; }
 
+// marca em disco de "fui eu que fechei": sobrevive ao tuner reiniciado no meio do jogo e evita abrir o HWiNFO de quem nunca usou
+static std::wstring marca(const Rule& r) {
+    wchar_t p[MAX_PATH]; GetModuleFileNameW(nullptr, p, MAX_PATH);
+    std::wstring d = p; d = d.substr(0, d.find_last_of(L'\\') + 1); std::wstring n = r.exe; for (auto& c : n) if (!iswalnum(c)) c = L'_';
+    return d + L"pausado_" + n + L".txt";
+}
+
 static void load_config() {
     wchar_t path[MAX_PATH]; GetModuleFileNameW(nullptr, path, MAX_PATH);
     std::wstring ini = path; ini = ini.substr(0, ini.find_last_of(L'\\') + 1) + L"REI_GameTuner.ini";
@@ -295,12 +302,14 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
                         if (hk) { if (TerminateProcess(hk, 0)) { r.paused = true; logf("  fechado %s pid=%lu", narrow(pn).c_str(), it->second); } CloseHandle(hk); }
                     }
                 }
+                if (r.paused) { HANDLE hm = CreateFileW(marca(r).c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr); if (hm != INVALID_HANDLE_VALUE) CloseHandle(hm); }
             } else if (!running && r.active) {
                 r.active = false; if (!r.pause.empty()) logf("%s fechado", narrow(r.exe).c_str());
-                // Reabre o que estiver pausado, mesmo que nao tenha sido este processo que fechou (ex.: tuner reiniciado no meio do jogo)
-                bool missing = false;
+                // Reabre só o que o tuner fechou (nesta execução ou numa anterior, pela marca em disco): quem não usava o HWiNFO não ganha ele aberto
+                bool missing = false, fechei = r.paused || GetFileAttributesW(marca(r).c_str()) != INVALID_FILE_ATTRIBUTES;
                 for (auto& pn : r.pause) { std::wstring k = pn; for (auto& c : k) c = towlower(c); if (procs.find(k) == procs.end()) missing = true; }
-                if (missing && !r.resumeTask.empty()) { Sleep(3000); run_task(r.resumeTask); logf("  reaberto via tarefa %s", narrow(r.resumeTask).c_str()); }
+                DeleteFileW(marca(r).c_str());
+                if (missing && fechei && !r.resumeTask.empty()) { Sleep(3000); run_task(r.resumeTask); logf("  reaberto via tarefa %s", narrow(r.resumeTask).c_str()); }
                 r.paused = false;
             }
         }
