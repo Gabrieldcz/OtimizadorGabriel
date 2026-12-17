@@ -128,7 +128,7 @@ namespace REIOtimizador
         {
             var r = new List<string>();
             if (!string.IsNullOrEmpty(telaEm) && System.Text.RegularExpressions.Regex.IsMatch(telaEm, "(?i)Intel|AMD|Radeon"))
-                r.Add("O monitor está ligado na PLACA-MÃE (" + telaEm + ") e não na placa de vídeo (" + gpu + "). Com o PC desligado, passe o cabo para a saída da placa de vídeo, que fica mais embaixo atrás do gabinete: do jeito que está, o jogo pode rodar no vídeo integrado ou perder FPS copiando cada quadro.");
+                r.Add("O monitor está ligado na PLACA-MÃE (" + telaEm + ") e não na placa de vídeo (" + gpu + "). Com o PC desligado, passe o cabo para a saída da placa de vídeo, que fica mais embaixo atrás do gabinete: do jeito que está, o jogo pode rodar no vídeo integrado ou perder FPS copiando cada quadro. Até trocar o cabo, ative 'Jogos na placa de vídeo dedicada' (página GPU & Jogos) para os jogos e emuladores pelo menos rodarem nela.");
             string[] p = (pistas ?? "").Split('/'); int agora, max;
             // x4 de fábrica (RX 6400/6500 XT e afins) não é defeito
             if (p.Length == 2 && int.TryParse(p[0], out agora) && int.TryParse(p[1], out max) && agora > 0 && agora <= 4 && max >= 8 && !System.Text.RegularExpressions.Regex.IsMatch(gpu ?? "", @"(?i)RX\s*(6[45]|7[34])00"))
