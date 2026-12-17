@@ -329,6 +329,9 @@ namespace REIOtimizador
                     if (!tem) return 0;
                     System.Threading.Mutex jan;
                     if (System.Threading.Mutex.TryOpenExisting(@"Global\OtimizadorGabriel_Janela", out jan)) { jan.Dispose(); Core.Log("guardião: app aberto, jogos novos ficam para o próximo logon"); return 0; }
+                    // a varredura pode ter levado minutos: a pessoa pode ter desligado um dos itens nesse meio tempo
+                    var est2 = Core.CarregarEstado(); gpu &= est2.Ativos.Contains("jogosgpu"); thr &= est2.Ativos.Contains("throttlingjogos");
+                    if (!gpu && !thr) return 0;
                     Core.CarregarBackup(); // o que está no disco agora
                     int n = 0;
                     if (gpu) n += Marcar("jogosgpu", porPasta.Where(x => !vg.Contains(x.Key)), avulsos);
