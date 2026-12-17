@@ -4,6 +4,7 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 
 ## Versão 5.9
 
+- **Guardião**: jogo ou emulador instalado depois de ligar "Jogos na placa de vídeo dedicada" ou "Jogos sem Power Throttling" entra sozinho no próximo logon (o Roblox, que muda de pasta a cada atualização, perdia a placa dedicada). Ele só percorre as pastas de jogo que ainda não viu, para não pesar no HD.
 - **Jogos na placa de vídeo dedicada** e **Jogos sem Power Throttling** agora pegam também os jogos de GOG, Ubisoft Connect, EA app, Battle.net e Xbox (Game Pass) e os emuladores (RetroArch, PCSX2, RPCS3, Dolphin, Ryujinx, Yuzu, Citra, Cemu, PPSSPP, DuckStation, BlueStacks, LDPlayer, MuMu, Nox, MEmu, GameLoop e outros), achados pela lista de programas instalados e pelos atalhos, mesmo os portáteis. Vale para PC de mesa e notebook com duas placas (vídeo do processador + placa de vídeo) e entra no Recomendado.
 - **Otimizar um jogo específico**: o .exe escolhido (jogo ou emulador) também vai para a placa dedicada quando o PC tem duas.
 - **Plano de energia**: o vídeo Intel fica em "Máximo desempenho" (vinha em Equilibrado; no notebook com placa dedicada fica como está), e no notebook AMD híbrido a opção "Switchable Dynamic Graphics" fica em "Maximizar desempenho". Só quando o driver tem a opção.

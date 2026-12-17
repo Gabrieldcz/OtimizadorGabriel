@@ -261,19 +261,48 @@ namespace REIOtimizador
         public static List<string> Executaveis(Analise an)
         {
             var r = new List<string>();
-            foreach (var p in Pastas(an).Concat(PastasOutras()).Distinct(StringComparer.OrdinalIgnoreCase))
-            {
-                try
-                {
-                    var exes = Directory.EnumerateFiles(p, "*.exe", SearchOption.AllDirectories)
-                        .Where(x => x.Substring(p.Length).Count(ch => ch == '\\') <= 5 && !NAO_JOGO.IsMatch(Path.GetFileName(x)) && new FileInfo(x).Length > 200 * 1024)
-                        .Take(30);
-                    r.AddRange(exes);
-                }
-                catch { }
-            }
+            foreach (var p in Pastas(an).Concat(PastasOutras()).Distinct(StringComparer.OrdinalIgnoreCase)) r.AddRange(ExesDe(p));
             r.AddRange(Avulsos());
             return r.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        static List<string> ExesDe(string p)
+        {
+            try
+            {
+                return Directory.EnumerateFiles(p, "*.exe", SearchOption.AllDirectories)
+                    .Where(x => x.Substring(p.Length).Count(ch => ch == '\\') <= 5 && !NAO_JOGO.IsMatch(Path.GetFileName(x)) && new FileInfo(x).Length > 200 * 1024)
+                    .Take(30).ToList();
+            }
+            catch { return new List<string>(); }
+        }
+
+        // Guardião (a cada logon): jogo ou emulador instalado depois de ligar "Jogos na placa de vídeo dedicada" ou "Jogos sem Power Throttling"
+        // entra também, sem precisar ligar de novo. O Roblox muda de pasta a cada atualização e perdia a placa dedicada.
+        // Só percorre as pastas de jogo que ainda não viu (no HD do PC fraco, varrer tudo a cada logon pesaria).
+        internal static int NovosNoLogon()
+        {
+            bool gpu = Core.Backup.Any(m => m.Item == "jogosgpu"), thr = Core.Backup.Any(m => m.Item == "throttlingjogos");
+            if (!gpu && !thr) return 0;
+            var a = new Analise();
+            try { using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam")) a.SteamPath = k == null ? null : k.GetValue("SteamPath") as string; } catch { }
+            string f = Path.Combine(Core.Base, "jogos_vistos.txt");
+            var vistos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try { if (File.Exists(f)) foreach (var l in File.ReadAllLines(f, Encoding.UTF8)) vistos.Add(l.Trim()); } catch { }
+            var pastas = Pastas(a).Concat(PastasOutras()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var exes = pastas.Where(p => !vistos.Contains(p)).SelectMany(ExesDe).Concat(Avulsos()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            const string K = @"HKCU\Software\Microsoft\DirectX\UserGpuPreferences";
+            int n = 0;
+            foreach (var e in exes)
+            {
+                if (gpu && !Core.Backup.Any(m => m.Tipo == "reg" && m.Alvo == K && string.Equals(m.Nome, e, StringComparison.OrdinalIgnoreCase)))
+                { UmNaDedicada("jogosgpu", e); n++; Core.Log("guardião: na placa dedicada: " + e); }
+                string cmd = "/powerthrottling disable /path \"" + e + "\"";
+                if (thr && !Core.Backup.Any(m => m.Item == "throttlingjogos" && string.Equals(m.Depois, cmd, StringComparison.OrdinalIgnoreCase)))
+                { Core.Comando("throttlingjogos", "powercfg.exe", cmd, "/powerthrottling reset /path \"" + e + "\"", "sem Power Throttling: " + e); n++; }
+            }
+            try { File.WriteAllLines(f, pastas, Encoding.UTF8); } catch { }
+            return n;
         }
 
         // um .exe em "Alto desempenho"; mantém o que o Windows já guardou para ele (ex.: SwapEffectUpgradeEnable) e troca só a placa
