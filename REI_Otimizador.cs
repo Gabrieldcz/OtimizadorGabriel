@@ -718,7 +718,15 @@ $o | ConvertTo-Json -Depth 4 -Compress
         public static void Cancelar()
         {
             Cancelado = true;
-            foreach (var n in new[] { "REI_FrameCap", "REI_Bench", "REI_DpcIsr" }) foreach (var p in Process.GetProcessesByName(n)) try { p.Kill(); } catch { }
+            var mortos = new HashSet<string>();
+            foreach (var n in new[] { "REI_FrameCap", "REI_Bench", "REI_DpcIsr" }) foreach (var p in Process.GetProcessesByName(n)) try { p.Kill(); p.WaitForExit(3000); mortos.Add(n); } catch { }
+            // a gravação de eventos do Windows não para sozinha quando o processo morre: ficaria ligada (pesando em cada quadro ou interrupção) até reiniciar
+            try
+            {
+                if (mortos.Contains("REI_FrameCap")) Core.Run("logman.exe", "stop REI_FRAMECAP_ETW -ets", 10000);
+                if (mortos.Contains("REI_DpcIsr")) Core.Run("logman.exe", "stop \"NT Kernel Logger\" -ets", 10000);
+            }
+            catch { }
             Core.Log("Teste cancelado pelo usuário.");
         }
 
@@ -1209,6 +1217,9 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
                 Core.RodarTarefa("OtimizadorGabriel_Timer");
             }
             Core.Tarefa(id, "OtimizadorGabriel_Guardiao", Path.Combine(Core.Base, "OtimizadorGabriel.exe"), "--guardiao", 60, "Reaplica as otimizações a cada logon");
+            string k, v;
+            if (Catalogo.Build() >= 22000 && !An.Notebook && !(Core.RegGet("HKLM", @"SYSTEM\CurrentControlSet\Control\Session Manager\kernel", "GlobalTimerResolutionRequests", out k, out v) && v == "1"))
+                Core.Log("   o timer residente só chega nos jogos com 'Timer do sistema em 0,5 ms' ligado (Energia & CPU)");
         }
 
         // ===== Periféricos =====

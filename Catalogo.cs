@@ -323,7 +323,7 @@ namespace REIOtimizador
                 Core.SetServico(id, "XblAuthManager", 4); Core.SetServico(id, "XblGameSave", 4); Core.SetServico(id, "XboxNetApiSvc", 4);
                 Core.Log("   XboxGipSvc mantido (controles de Xbox precisam dele)");
             }, false, SIS);
-            Add("residentes", "Guardião e timer residente", "Mantém o timer em 0,5 ms e reaplica tudo após reiniciar ou atualizar o Windows.", "Claude", false, null, Otim.Residentes, null, SIS);
+            Add("residentes", "Guardião e timer residente", "Mantém o timer em 0,5 ms (vale nos jogos junto com 'Timer do sistema em 0,5 ms') e reaplica tudo após reiniciar ou atualizar o Windows.", "Claude", false, null, Otim.Residentes, null, SIS);
 
             // ---- Privacidade & Debloat (só registro e políticas: vale no Windows 10 e no 11; o que é de um só, o outro ignora) ----
             const string POL = @"SOFTWARE\Policies\Microsoft\Windows";
