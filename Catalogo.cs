@@ -30,6 +30,7 @@ namespace REIOtimizador
         // número do build do Windows (22000 ou mais = Windows 11); 0 se não deu para ler
         public static int Build()
         {
+            if (Core.Simular && Analisador.PcTeste == "fracowin10") return 19045; // autoteste do Windows 10 22H2
             try { using (var k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion")) { int b; return k != null && int.TryParse(Convert.ToString(k.GetValue("CurrentBuildNumber")), out b) ? b : 0; } }
             catch { return 0; }
         }

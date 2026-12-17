@@ -27,6 +27,50 @@ namespace REIOtimizador
             using (var r = req.GetResponse()) using (var s = new StreamReader(r.GetResponseStream(), Encoding.UTF8)) return s.ReadToEnd();
         }
 
+        // Abre o pacote do driver (7-Zip autoextraível, compressão LZMA). O tar do Windows 11 abre; o do Windows 10 (bsdtar 3.5.2,
+        // só zlib) não. Plano B: o 7-Zip instalado no PC; plano C: o 7zr.exe oficial do GitHub do 7-Zip (ip7z), conferido pelo SHA-256.
+        internal static bool ExtrairPacote(string pacote, string destino, string setup, int tempo)
+        {
+            Core.Run(Path.Combine(Environment.SystemDirectory, "tar.exe"), "-xf \"" + pacote + "\" -C \"" + destino + "\"", tempo);
+            if (File.Exists(Path.Combine(destino, setup))) return true;
+            string z = null;
+            foreach (var v in new[] { Microsoft.Win32.RegistryView.Registry64, Microsoft.Win32.RegistryView.Registry32 })
+                try
+                {
+                    using (var b = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, v))
+                    using (var k = b.OpenSubKey(@"SOFTWARE\7-Zip"))
+                    { string p = k == null ? null : (k.GetValue("Path64") ?? k.GetValue("Path")) as string; if (p != null && File.Exists(Path.Combine(p, "7z.exe"))) { z = Path.Combine(p, "7z.exe"); break; } }
+                }
+                catch { }
+            if (z == null) foreach (var pf in new[] { Environment.GetEnvironmentVariable("ProgramW6432"), Environment.GetEnvironmentVariable("ProgramFiles") })
+                    if (!string.IsNullOrEmpty(pf) && File.Exists(Path.Combine(pf, @"7-Zip\7z.exe"))) { z = Path.Combine(pf, @"7-Zip\7z.exe"); break; }
+            if (z == null)
+            {
+                z = Path.Combine(Core.Bin, "7zr.exe");
+                if (!File.Exists(z))
+                    try
+                    {
+                        Core.Log("   o extrator do Windows não abre este pacote (Windows 10): baixando o 7zr.exe oficial do 7-Zip…");
+                        var js = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+                        var rel = js.Deserialize<Dictionary<string, object>>(Baixar("https://api.github.com/repos/ip7z/7zip/releases/latest"));
+                        string url = null, hash = null;
+                        foreach (IDictionary a in (ArrayList)rel["assets"])
+                            if (Convert.ToString(a["name"]) == "7zr.exe" && Convert.ToString(a["browser_download_url"]).StartsWith("https://github.com/ip7z/7zip/", StringComparison.OrdinalIgnoreCase))
+                            { url = Convert.ToString(a["browser_download_url"]); hash = a.Contains("digest") ? a["digest"] as string : null; break; }
+                        if (url == null || string.IsNullOrEmpty(hash)) throw new Exception("o GitHub do 7-Zip não publicou o 7zr.exe com hash");
+                        Directory.CreateDirectory(Core.Bin); string tmp = z + ".baixando";
+                        BaixarArquivo(url, tmp, "7zr.exe");
+                        string sha; using (var f = File.OpenRead(tmp)) using (var s = System.Security.Cryptography.SHA256.Create()) sha = BitConverter.ToString(s.ComputeHash(f)).Replace("-", "").ToLowerInvariant();
+                        if (!hash.Equals("sha256:" + sha, StringComparison.OrdinalIgnoreCase)) { try { File.Delete(tmp); } catch { } throw new Exception("o 7zr.exe baixado não bate com o hash publicado"); }
+                        File.Move(tmp, z);
+                    }
+                    catch (Exception e) { Core.Log("   aviso: " + e.Message); return false; }
+            }
+            Core.Log("   extraindo com o 7-Zip (" + Path.GetFileName(z) + ")…");
+            Core.Run(z, "x -y \"-o" + destino + "\" \"" + pacote + "\"", tempo);
+            return File.Exists(Path.Combine(destino, setup));
+        }
+
         // referer: a AMD só entrega o arquivo para quem vem do site dela (sem ele responde 302 para uma página de erro)
         internal static void BaixarArquivo(string url, string destino, string oque, string referer = null)
         {
@@ -146,9 +190,9 @@ namespace REIOtimizador
             try { if (Directory.Exists(ext)) Directory.Delete(ext, true); } catch { }
             Directory.CreateDirectory(ext);
             Core.Log("   extraindo o driver…");
-            Core.Run(Path.Combine(Environment.SystemDirectory, "tar.exe"), "-xf \"" + exe + "\" -C \"" + ext + "\"", 600000);
+            ExtrairPacote(exe, ext, "setup.exe", 600000);
             string setup = Path.Combine(ext, "setup.exe");
-            if (!File.Exists(setup)) throw new Exception("não deu para extrair o driver; nada foi instalado");
+            if (!File.Exists(setup)) throw new Exception("não deu para extrair o driver; nada foi instalado (no Windows 10, instalar o 7-Zip resolve)");
             if (!AssinadoPelaNvidia(setup)) throw new Exception("o instalador extraído não tem a assinatura da NVIDIA; nada foi instalado");
 
             // só driver, áudio HDMI e PhysX (sem NVIDIA App/telemetria); sem -clean para não apagar as configurações do painel

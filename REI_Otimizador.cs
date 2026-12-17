@@ -573,7 +573,8 @@ $o | ConvertTo-Json -Depth 4 -Compress
             else Core.Log("aviso: o PowerShell não respondeu à análise; usando a análise básica. " + Primeira(outp));
             if (d == null) d = new Dictionary<string, object>();
             AnaliseBasica(d);
-            if (Core.Simular && (PcTeste == "fraco" || PcTeste == "fracoigpu")) PerfilFraco(d);
+            if (Core.Simular && (PcTeste == "fraco" || PcTeste == "fracoigpu" || PcTeste == "fracowin10")) PerfilFraco(d);
+            if (Core.Simular && PcTeste == "fracowin10") d["windows"] = "Windows 10 Pro"; // e Catalogo.Build() responde 19045
             if (Core.Simular && PcTeste == "fracoigpu") { d["gpus"] = 2; d["igpu"] = "Intel(R) HD Graphics"; } // o mesmo PC com o vídeo do i5 ligado na BIOS
             Func<string, string> S = k => { object v; return d.TryGetValue(k, out v) && v != null ? v.ToString() : ""; };
             Func<string, bool> B = k => { object v; return d.TryGetValue(k, out v) && v is bool && (bool)v; };
