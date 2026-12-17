@@ -11,7 +11,8 @@ Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
 Máximo e Completa com teste (mede antes, aplica e mede depois).
 
 Novidades da 5.9:
-- "Jogos na placa de vídeo dedicada" agora pega os emuladores (RetroArch,
+- "Jogos na placa de vídeo dedicada" agora pega jogos de GOG, Ubisoft, EA,
+  Battle.net e Xbox, e os emuladores (RetroArch,
   PCSX2, RPCS3, Yuzu, Ryujinx, Cemu, PPSSPP, BlueStacks, LDPlayer, MuMu,
   GameLoop e outros), em PC de mesa e notebook com duas placas.
 - "Otimizar um jogo específico" também põe o .exe na placa dedicada.

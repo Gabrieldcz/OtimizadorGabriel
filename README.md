@@ -4,7 +4,7 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 
 ## Versão 5.9
 
-- **Jogos na placa de vídeo dedicada** agora pega também os emuladores (RetroArch, PCSX2, RPCS3, Dolphin, Ryujinx, Yuzu, Citra, Cemu, PPSSPP, DuckStation, BlueStacks, LDPlayer, MuMu, Nox, MEmu, GameLoop e outros), achados pela lista de programas instalados e pelos atalhos, mesmo os portáteis. Vale para PC de mesa e notebook com duas placas (vídeo do processador + placa de vídeo) e entra no Recomendado.
+- **Jogos na placa de vídeo dedicada** e **Jogos sem Power Throttling** agora pegam também os jogos de GOG, Ubisoft Connect, EA app, Battle.net e Xbox (Game Pass) e os emuladores (RetroArch, PCSX2, RPCS3, Dolphin, Ryujinx, Yuzu, Citra, Cemu, PPSSPP, DuckStation, BlueStacks, LDPlayer, MuMu, Nox, MEmu, GameLoop e outros), achados pela lista de programas instalados e pelos atalhos, mesmo os portáteis. Vale para PC de mesa e notebook com duas placas (vídeo do processador + placa de vídeo) e entra no Recomendado.
 - **Otimizar um jogo específico**: o .exe escolhido (jogo ou emulador) também vai para a placa dedicada quando o PC tem duas.
 - **Plano de energia**: o vídeo Intel fica em "Máximo desempenho" (vinha em Equilibrado; no notebook com placa dedicada fica como está), e no notebook AMD híbrido a opção "Switchable Dynamic Graphics" fica em "Maximizar desempenho". Só quando o driver tem a opção.
 - **Radeon: perfil de FPS** desliga o Enhanced Sync, que é um tipo de V-Sync (e confere de novo o V-Sync, que o driver religa quando ele sai), e fora de PC fraco liga o Radeon Anti-Lag (menos atraso entre o mouse e a tela, como a baixa latência da NVIDIA; em PC fraco ele tiraria FPS). Já usava esse cartão? Desligue e ligue de novo.

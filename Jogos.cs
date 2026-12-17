@@ -52,6 +52,62 @@ namespace REIOtimizador
             return r.Where(Directory.Exists).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         }
 
+        // jogos de GOG, Ubisoft Connect, EA app, Battle.net e Xbox (Game Pass): só para a placa dedicada e o Power Throttling
+        // (a compactação e as configs ficam só nas lojas de antes)
+        internal static List<string> PastasOutras()
+        {
+            var r = new List<string>();
+            Action<Microsoft.Win32.RegistryKey, string, string> sub = (raiz, ch, val) =>
+            {
+                try
+                {
+                    using (var k = raiz.OpenSubKey(ch))
+                        if (k != null)
+                            foreach (var s in k.GetSubKeyNames())
+                                try { using (var a = k.OpenSubKey(s)) { string v = a == null ? null : Convert.ToString(a.GetValue(val)); if (!string.IsNullOrEmpty(v)) r.Add(v.Trim().Trim('"').TrimEnd('\\', '/').Replace('/', '\\')); } }
+                                catch { }
+                }
+                catch { }
+            };
+            var lm = Microsoft.Win32.Registry.LocalMachine;
+            sub(lm, @"SOFTWARE\WOW6432Node\GOG.com\Games", "path");
+            sub(lm, @"SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs", "InstallDir");
+            // EA app e Battle.net: pela lista de programas instalados, pelo fabricante (sem os próprios launchers)
+            foreach (var ch in new[] { @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall" })
+                try
+                {
+                    using (var k = lm.OpenSubKey(ch))
+                        if (k != null)
+                            foreach (var s in k.GetSubKeyNames())
+                                try
+                                {
+                                    using (var a = k.OpenSubKey(s))
+                                    {
+                                        if (a == null) continue;
+                                        string pub = Convert.ToString(a.GetValue("Publisher")) ?? "", nome = Convert.ToString(a.GetValue("DisplayName")) ?? "", loc = Convert.ToString(a.GetValue("InstallLocation")) ?? "";
+                                        if (Regex.IsMatch(pub, @"(?i)^(Electronic Arts|Blizzard Entertainment)") && !Regex.IsMatch(nome, @"(?i)^EA app|Origin|Battle\.net|Launcher|Installer") && loc.Trim().Length > 3)
+                                            r.Add(loc.Trim().Trim('"').TrimEnd('\\'));
+                                    }
+                                }
+                                catch { }
+                }
+                catch { }
+            // Xbox: X:\XboxGames\<jogo>\Content em cada disco
+            try
+            {
+                foreach (var dr in DriveInfo.GetDrives().Where(x => x.DriveType == DriveType.Fixed && x.IsReady))
+                {
+                    string x = Path.Combine(dr.RootDirectory.FullName, "XboxGames");
+                    if (Directory.Exists(x)) foreach (var g in Directory.GetDirectories(x)) { string c = Path.Combine(g, "Content"); if (Directory.Exists(c)) r.Add(c); }
+                }
+            }
+            catch { }
+            var raizes = new HashSet<string>(new[] { Environment.GetEnvironmentVariable("ProgramW6432"), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), Environment.GetFolderPath(Environment.SpecialFolder.Windows) }
+                .Where(x => !string.IsNullOrEmpty(x)).Select(x => x.TrimEnd('\\')), StringComparer.OrdinalIgnoreCase);
+            return r.Where(p => { try { return Directory.Exists(p) && !raizes.Contains(p) && Path.GetPathRoot(p).TrimEnd('\\') != p.TrimEnd('\\'); } catch { return false; } })
+                .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
         public static List<string> PastasRiot()
         {
             var r = new List<string>();
@@ -205,7 +261,7 @@ namespace REIOtimizador
         public static List<string> Executaveis(Analise an)
         {
             var r = new List<string>();
-            foreach (var p in Pastas(an))
+            foreach (var p in Pastas(an).Concat(PastasOutras()).Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 try
                 {
