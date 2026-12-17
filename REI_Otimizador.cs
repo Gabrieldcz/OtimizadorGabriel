@@ -1850,7 +1850,28 @@ $r -join ','", 30000).Trim();
                     if (t != null && int.TryParse(m.Depois, out hz) && t.Atual < hz && hz <= t.Maximo && Tela.Mudar(m.Alvo, hz, out erro)) { fix++; Core.Log("guardião: " + t.Nome + " de volta a " + hz + " Hz"); }
                 }
                 catch { }
-            var drs = Core.Backup.Where(m => m.Tipo == "drs").Select(m => m.Nome + "=" + m.Depois).ToArray();
+            // G-SYNC: o limite segue a taxa ATUAL do monitor (trocou de monitor ou subiu os Hz: não fica preso no teto velho);
+            // sem G-SYNC/VRR ligado, V-Sync + limite no driver só atrapalham: volta o que era antes
+            var gs = Core.Backup.Where(m => m.Tipo == "drs" && m.Item == "gsync").ToList();
+            if (gs.Count > 0)
+                try
+                {
+                    var mons = Tela.Listar(); string prim = Screen.PrimaryScreen.DeviceName;
+                    var tela = mons.FirstOrDefault(x => x.Device == prim) ?? mons.FirstOrDefault();
+                    if (NvidiaExtra.VrrLigado() == false)
+                    {
+                        foreach (var m in gs) Desfazer(m);
+                        Core.Log("guardião: G-SYNC desligado no monitor: V-Sync e limite do driver voltaram ao que eram"); gs.Clear();
+                    }
+                    else if (tela != null && tela.Atual >= 60)
+                    {
+                        var cap = gs.FirstOrDefault(m => m.Nome.Equals("0x10835002", StringComparison.OrdinalIgnoreCase));
+                        string lim = (tela.Atual - Math.Max(3, tela.Atual / 40)).ToString();
+                        if (cap != null && cap.Depois != lim) { Core.Log("guardião: monitor a " + tela.Atual + " Hz: limite do G-SYNC de " + cap.Depois + " para " + lim + " FPS"); cap.Depois = lim; Core.SalvarBackup(); }
+                    }
+                }
+                catch (Exception e) { Core.Log("guardião: G-SYNC: " + e.Message); }
+            var drs = Core.Backup.Where(m => m.Tipo == "drs" && (m.Item != "gsync" || gs.Contains(m))).Select(m => m.Nome + "=" + m.Depois).ToArray();
             if (drs.Length > 0) { string o = Core.Run(Core.Tool("REI_NvDrs.exe"), "ensure " + string.Join(" ", drs), 20000); if (o.Contains("CORRIGIDO")) { fix++; Core.Log("guardião: NVIDIA " + o.Trim()); } }
             try { fix += Radeon.Vigiar(); } catch (Exception e) { Core.Log("guardião: Radeon: " + e.Message); }
             try { fix += OcSeguro.Vigiar(); } catch (Exception e) { Core.Log("guardião: overclock: " + e.Message); }
