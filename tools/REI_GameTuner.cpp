@@ -165,7 +165,7 @@ static void soltar_filhos() {
 }
 
 // ---------------- fila da placa de video: com o jogo usando a placa toda, quem esta na classe ociosa (0) so desenha no tempo que sobrar.
-// Medido com a placa fraca e um programa de fundo desenhando: Minecraft de 222 para 524 FPS; CS2 +4,5% de FPS e +20% no 1% low. A classe "abaixo do
+// Medido com a placa fraca e um programa de fundo desenhando: Minecraft de 226 para 524 FPS; CS2 +4,5% de FPS e +20% no 1% low. A classe "abaixo do
 // normal" e subir a do jogo nao mudaram nada. O Windows recusa quem ainda nao usa a placa, entao tenta de novo a cada 10 s. Os filhos nao herdam.
 typedef LONG (WINAPI* KmtPor)(HANDLE, int);
 typedef LONG (WINAPI* KmtLer)(HANDLE, int*);
@@ -189,12 +189,25 @@ static void fila_ceder(const std::multimap<std::wstring, DWORD>& procs) {
     }
     if (novos) logf("jogo na frente: %d processo(s) de fundo cedem a placa de video", novos);
 }
+// Com a placa cheia o tempo todo, quem esta ocioso pode ficar minutos sem vez: no teste, o Edge reiniciou o processo de video dele (2 de 2 vezes) e
+// depois de varias quedas ele desenharia sem a placa ate ser reaberto. Um respiro de 40 ms a cada 6 s evitou isso (3 de 3) sem mudar o FPS do jogo.
+static ULONGLONG g_respiro = 0;
+static void fila_respirar() {
+    ULONGLONG t = GetTickCount64(); if (g_fila.empty() || t < g_respiro) return;
+    if (!g_respiro) { g_respiro = t + 6000; return; }
+    g_respiro = t + 6000; std::vector<std::pair<HANDLE, int>> hs;
+    for (auto& x : g_fila) if (HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, x.first)) {
+        int c = -1; if (nascimento(h) == x.second.nasc && g_kler(h, &c) == 0 && c == 0 && g_kpor(h, x.second.antes) == 0) hs.push_back({ h, x.second.antes }); else CloseHandle(h);
+    }
+    Sleep(40);
+    for (auto& x : hs) { g_kpor(x.first, 0); CloseHandle(x.first); }
+}
 static void fila_soltar() {
     for (auto& x : g_fila) if (HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, x.first)) {
         int c = -1; if (nascimento(h) == x.second.nasc && g_kler(h, &c) == 0 && c == 0) g_kpor(h, x.second.antes); // so devolve se ninguem mexeu depois
         CloseHandle(h);
     }
-    g_fila.clear(); g_fila_prox = 0;
+    g_fila.clear(); g_fila_prox = g_respiro = 0;
 }
 
 static void frear(const std::multimap<std::wstring, DWORD>& procs, NtSIP set, NtQIP get) {
@@ -470,7 +483,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
         if (g_wifi) wifi(naFrente);
         if (g_medir) medir(naFrente, procs);
         if (g_freio.on) {
-            if (naFrente) { frear(procs, ntset, ntget); fila_ceder(procs); }
+            if (naFrente) { frear(procs, ntset, ntget); fila_ceder(procs); fila_respirar(); }
             else { if (!g_freados.empty()) soltar(ntset); if (!g_fila.empty()) fila_soltar(); }
         }
         std::set<DWORD> alive;
