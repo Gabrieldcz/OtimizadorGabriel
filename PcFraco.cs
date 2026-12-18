@@ -79,8 +79,10 @@ namespace REIOtimizador
             {
                 string marca = Core.Tool("gta_limite.txt"); if (Core.Simular || !System.IO.File.Exists(marca) || System.Diagnostics.Process.GetProcessesByName("REI_GtaAudio").Length > 0) return;
                 bool zero = System.IO.File.ReadAllText(marca).StartsWith("0", StringComparison.Ordinal);
-                if (Core.Run(Core.Tool("REI_NvDrs.exe"), "app GTA5.exe get 0x10835002", 20000).Contains("=0xA0 ")) Core.Run(Core.Tool("REI_NvDrs.exe"), "app GTA5.exe " + (zero ? "ensure 0x10835002=0x0" : "reset 0x10835002"), 20000);
-                System.IO.File.Delete(marca); Core.Log("   limite de 160 FPS do GTA V tirado do driver");
+                string agora = Core.Run(Core.Tool("REI_NvDrs.exe"), "app GTA5.exe get 0x10835002", 20000);
+                if (!agora.Contains("0x10835002=")) { Core.Log("   aviso: o driver da NVIDIA não respondeu; o limite do GTA V fica para conferir na próxima vez"); return; }
+                if (agora.Contains("=0xAA ")) Core.Run(Core.Tool("REI_NvDrs.exe"), "app GTA5.exe " + (zero ? "ensure 0x10835002=0x0" : "reset 0x10835002"), 20000);
+                System.IO.File.Delete(marca); Core.Log("   limite de 170 FPS do GTA V tirado do driver");
             }
             catch (Exception e) { Core.Log("   aviso: limite do GTA V: " + e.Message); }
         }
@@ -88,7 +90,7 @@ namespace REIOtimizador
         {
             Otim.Regra(id, "GTA5.exe;abrir=REI_GtaAudio.exe");
             Otim.Regra(id, "GTA5_BE.exe;abrir=REI_GtaAudio.exe"); // o iniciador do BattlEye: o limite do driver precisa estar lá antes de o jogo nascer
-            Core.Log("   no modo história (BattlEye desligado), a espera do som sai alguns segundos depois de o jogo abrir; com o BattlEye ligado o app não encosta no jogo e, em placa NVIDIA, segura o GTA em 160 FPS enquanto está aberto");
+            Core.Log("   no modo história (BattlEye desligado), a espera do som sai alguns segundos depois de o jogo abrir; com o BattlEye ligado o app não encosta no jogo e, em placa NVIDIA, segura o GTA em 170 FPS enquanto está aberto");
         }
 
         // O Roblox não tem opção de resolução. Com ele em tela cheia, o monitor desce para perto de 720p na mesma proporção e na maior taxa de Hz, e volta quando ele sai da frente.

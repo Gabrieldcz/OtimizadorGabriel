@@ -4,8 +4,8 @@
 // valor (som assincrono 1 -> 0 e espera 1000 -> 0 ms). Aqui e igual, na memoria, sem tocar em nenhum arquivo: fechou o jogo, acabou.
 // SO AGE SEM O BATTLEYE: confere o servico e o driver do anti-cheat no Windows; com qualquer um de pe (GTA Online) nao abre a memoria do jogo.
 // O -nobattleye do commandline.txt NAO prova nada: visto em 18/12/2026, com ele no arquivo o launcher abriu o jogo com o anti-cheat mesmo assim.
-// Com o BattlEye ligado a saida e outra, por fora do jogo: limite de 160 FPS do driver da NVIDIA, so no GTA5.exe e so enquanto ele esta aberto.
-//   Medido em 18/12/2026 (RTX 5070, benchmark do jogo): sem nada 155 FPS e telas paradas de 235 ms; com 160 de limite, 146 FPS e pior quadro de 21 ms.
+// Com o BattlEye ligado a saida e outra, por fora do jogo: limite de 170 FPS do driver da NVIDIA, so no GTA5.exe e so enquanto ele esta aberto.
+//   Medido em 18/12/2026 (RTX 5070, benchmark do jogo): sem nada 155 FPS e telas paradas de 235 ms; com 170 de limite, 150 FPS e pior quadro de 15 a 20 ms.
 //   Se a pessoa ja tem um limite (no GTA ou geral), fica o dela.
 // Se a Rockstar mudar o codigo, os padroes deixam de aparecer uma unica vez e nada e escrito.
 // Uso: REI_GtaAudio.exe [--ver] [--semlimite] [--desfaz] [--espera 180] [--json]
@@ -56,20 +56,25 @@ static std::wstring marca() { return pasta() + L"gta_limite.txt"; }
 static bool marcado() { return GetFileAttributesW(marca().c_str()) != INVALID_FILE_ATTRIBUTES; }
 static void limite_tira(const char* porque) { // so tira o que esta ferramenta pos, e devolve o que havia (nada, ou "sem limite" escrito)
     if (!marcado()) return; std::string a = nvidia(L"get 0x10835002"); FILE* f = _wfopen(marca().c_str(), L"r"); int c = f ? fgetc(f) : 0; if (f) fclose(f);
-    if (a.find("=0xA0 ") != std::string::npos) nvidia(c == '0' ? L"ensure 0x10835002=0x0" : L"reset 0x10835002"); DeleteFileW(marca().c_str()); diz("limite de 160 FPS fora (%s)", porque);
+    if (a.find("=0xAA ") != std::string::npos) nvidia(c == '0' ? L"ensure 0x10835002=0x0" : L"reset 0x10835002"); DeleteFileW(marca().c_str()); diz("limite de 170 FPS fora (%s)", porque);
 }
 // O driver le o perfil quando o jogo nasce: posto 4 s depois nao valeu (medido). Por isso o ajustador chama esta ferramenta ja no GTA5_BE.exe, o iniciador do BattlEye.
-static void limite_poe() {
+// devolve true quando o jogo que abriu e o modo historia (BattlEye desligado): ai quem chamou segue para o conserto do som
+static bool limite_poe() {
     DWORD ja = acha(L"GTA5.exe");
-    std::string a = nvidia(L"get 0x10835002"); bool meu = marcado() && a.find("=0xA0 ") != std::string::npos;
+    std::string a = nvidia(L"get 0x10835002"); bool meu = marcado() && a.find("=0xAA ") != std::string::npos;
     bool zero = a.find("=0x0 ") != std::string::npos;
-    if (!meu && !zero && a.find("PADRAO_DO_DRIVER") == std::string::npos) { diz(a.empty() || a.find("ERRO") != std::string::npos ? "sem driver da NVIDIA: nada a fazer com o BattlEye ligado" : "ja existe um limite de FPS para o GTA: fica o da pessoa"); return; }
-    if (!meu) { FILE* f = _wfopen(marca().c_str(), L"w"); if (!f) return; fputs(zero ? "0" : "padrao", f); fclose(f); nvidia(L"ensure 0x10835002=0xA0"); a = nvidia(L"get 0x10835002"); if (a.find("=0xA0 ") == std::string::npos) { diz("o driver nao aceitou o limite"); DeleteFileW(marca().c_str()); return; } }
-    diz("BattlEye ligado: limite de 160 FPS no driver enquanto o GTA V estiver aberto%s", ja && !meu ? " (o jogo ja estava aberto: pode so valer na proxima)" : "");
-    DWORD pid = 0; for (int i = 0; i < 300 && !(pid = acha(L"GTA5.exe")); i++) Sleep(1000);
-    HANDLE g = pid ? OpenProcess(SYNCHRONIZE, FALSE, pid) : nullptr; if (pid) diz("GTA5.exe apareceu"); // so para saber quando o jogo fecha
-    if (g) { WaitForSingleObject(g, INFINITE); CloseHandle(g); } else while (pid && acha(L"GTA5.exe")) Sleep(5000);
-    Sleep(2000); limite_tira("jogo fechado");
+    if (!meu && !zero && a.find("PADRAO_DO_DRIVER") == std::string::npos) { diz(a.empty() || a.find("ERRO") != std::string::npos ? "sem driver da NVIDIA: nada a fazer com o BattlEye ligado" : "ja existe um limite de FPS para o GTA: fica o da pessoa"); return false; }
+    if (!meu) { FILE* f = _wfopen(marca().c_str(), L"w"); if (!f) return false; fputs(zero ? "0" : "padrao", f); fclose(f); nvidia(L"ensure 0x10835002=0xAA"); a = nvidia(L"get 0x10835002"); if (a.find("=0xAA ") == std::string::npos) { diz("o driver nao aceitou o limite"); DeleteFileW(marca().c_str()); return false; } }
+    diz("BattlEye ligado: limite de 170 FPS no driver enquanto o GTA V estiver aberto%s", ja && !meu ? " (o jogo ja estava aberto: pode so valer na proxima)" : "");
+    for (bool abriu = false;;) { // fechou e abriu de novo em seguida: o limite continua la, sem correr contra o jogo novo
+        DWORD pid = 0; for (int sem = 0; sem < 15 && !(pid = acha(L"GTA5.exe")); Sleep(1000)) sem = acha(L"GTA5_BE.exe") ? 0 : sem + 1;
+        if (!pid) { limite_tira(abriu ? "jogo fechado" : "o jogo nao chegou a abrir"); return false; }
+        int livre = 0; while (livre < 3 && !anticheat()) { livre++; Sleep(1000); }
+        if (livre == 3 && acha(L"GTA5.exe")) { limite_tira("modo historia"); return true; }
+        HANDLE g = OpenProcess(SYNCHRONIZE, FALSE, pid); diz("GTA5.exe apareceu"); abriu = true; // so para saber quando o jogo fecha
+        if (g) { WaitForSingleObject(g, INFINITE); CloseHandle(g); } else while (acha(L"GTA5.exe") == pid) Sleep(5000);
+    }
 }
 // clientes de multijogador que rodam por cima do GTA5.exe e tem protecao propria: nem o limite nem a memoria
 static bool outro_cliente() { for (auto n : { L"ragemp_v.exe", L"ragemp_game_ui.exe", L"altv.exe", L"altv-client.exe", L"altv-launcher.exe" }) if (acha(n)) return true; return false; }
@@ -111,13 +116,14 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; i++) { if (!strcmp(argv[i], "--ver")) ver = true; else if (!strcmp(argv[i], "--semlimite")) semlim = true; else if (!strcmp(argv[i], "--desfaz")) desfaz = true; else if (!strcmp(argv[i], "--espera") && i + 1 < argc) espera = atoi(argv[++i]); }
     CreateDirectoryW(L"C:\\PC_Opt_Run", nullptr); CreateDirectoryW(L"C:\\PC_Opt_Run\\LOGS", nullptr); g_log = _wfopen(L"C:\\PC_Opt_Run\\LOGS\\REI_GtaAudio.log", L"a");
     HANDLE so = CreateMutexW(nullptr, TRUE, L"Local\\REI_GtaAudio"); if (!so || GetLastError() == ERROR_ALREADY_EXISTS) return 1;
+denovo:
     ULONGLONG fim = GetTickCount64() + (ULONGLONG)espera * 1000; DWORD pid = 0;
-    if (!ver && acha(L"GTA5_BE.exe")) { limite_poe(); return 0; }
+    if (!ver && acha(L"GTA5_BE.exe") && !limite_poe()) return 0;
     while (!(pid = acha(L"GTA5.exe"))) { if (GetTickCount64() > fim) { diz("GTA V Legacy nao esta aberto"); return 1; } Sleep(1000); }
     // o anti-cheat sobe antes do jogo; mesmo assim espera 15 s de jogo aberto e confere de novo antes de pedir acesso
     HANDLE q = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, pid); if (!q) { diz("sem acesso ao jogo (%lu)", GetLastError()); return 2; }
     FILETIME ni, x1, x2, x3, ag; for (;;) {
-        if (anticheat()) { CloseHandle(q); if (ver) { diz("BattlEye ligado: nao mexo no jogo"); return 1; } limite_poe(); return 0; }
+        if (anticheat()) { CloseHandle(q); if (ver) { diz("BattlEye ligado: nao mexo no jogo"); return 1; } if (limite_poe()) goto denovo; return 0; }
         if (outro_cliente()) { diz("RAGE MP ou alt:V aberto: nao mexo no jogo"); CloseHandle(q); return 1; }
         if (!ver) limite_tira("modo historia");
         GetSystemTimeAsFileTime(&ag); if (!GetProcessTimes(q, &ni, &x1, &x2, &x3)) return 2;
@@ -130,7 +136,7 @@ int main(int argc, char** argv) {
     if (!h) { diz("sem acesso ao jogo (%lu)", GetLastError()); return 2; }
     Alvo a; HMODULE mod = nullptr; DWORD ncb = 0; MODULEINFO mi{}; bool achei = false;
     for (;;) { // ate o jogo abrir o proprio codigo
-        if (anticheat()) { CloseHandle(h); diz("BattlEye ligou: parei"); if (!ver) limite_poe(); return 1; }
+        if (anticheat()) { CloseHandle(h); diz("BattlEye ligou: parei"); if (!ver && limite_poe()) goto denovo; return 1; }
         if (EnumProcessModules(h, &mod, sizeof mod, &ncb) && GetModuleInformation(h, mod, &mi, sizeof mi) && procura(h, (ULONG_PTR)mi.lpBaseOfDll, mi.SizeOfImage, a, GetTickCount64() > fim)) { achei = true; break; }
         if (GetTickCount64() > fim || WaitForSingleObject(h, 3000) == WAIT_OBJECT_0) break;
     }

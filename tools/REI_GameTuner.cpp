@@ -505,7 +505,7 @@ static void nvidia() {
     ULONGLONG m = banco_nvidia(); if (!m || m == visto) return;
     if (m != novo) { novo = m; desde = ag; return; }
     if (ag - desde < 10000) return;
-    if (!abrir_ferramenta(L"REI_NvDrs.exe", L" seapagou " + g_nvidia, 20000)) { prox = ag + 60000; return; } // driver ainda se instalando: tenta de novo em um minuto
+    if (!abrir_ferramenta(L"REI_NvDrs.exe", L" seapagou " + g_nvidia, 20000)) { static int falhas = 0; prox = ag + 60000; if (++falhas >= 10) { visto = m; falhas = 0; } return; } // driver ainda se instalando: tenta de novo em um minuto; dez vezes e desiste ate o banco mudar
     visto = banco_nvidia(); if (visto != m) logf("o perfil da NVIDIA tinha sido apagado: posto de volta");
 }
 // programas que atrapalham qualquer jogo: fecha quando o jogo vem para a frente, reabre quando o processo dele acaba
