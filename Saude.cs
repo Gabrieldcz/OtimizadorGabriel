@@ -115,12 +115,38 @@ namespace REIOtimizador
                 if (an.Notebook && System.Windows.Forms.SystemInformation.PowerStatus.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Offline)
                     r.Add("O notebook está na bateria. Fora da tomada o próprio notebook corta a energia da placa de vídeo e do processador, e o FPS cai muito. Para jogar ou medir, ligue o carregador original.");
             });
+            ver("versão do Windows", () =>
+            {
+                int ubr = 0; using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion")) if (k != null) int.TryParse(Convert.ToString(k.GetValue("UBR")), out ubr);
+                string d = DicaWindows8GB(an.RamGB, Catalogo.Build(), ubr); if (d != null) r.Add(d);
+            });
+            ver("memória presa", () =>
+            {
+                Func<string, double> mb = n => System.Diagnostics.Process.GetProcessesByName(n).Sum(p => { using (p) try { return p.WorkingSet64 / 1048576.0; } catch { return 0; } });
+                // o Roblox continua aberto, sem janela, depois que a pessoa fecha
+                bool janela = System.Diagnostics.Process.GetProcessesByName("RobloxPlayerBeta").Any(p => { using (p) try { return p.MainWindowHandle != IntPtr.Zero; } catch { return true; } });
+                r.AddRange(DicaPresa(an.RamGB, janela ? 0 : mb("RobloxPlayerBeta"), Math.Max(mb("vmmemWSL"), mb("vmmem"))));
+            });
             ver("cabo de rede", () => { string d = DicaCabo(an.Redes); if (d != null) r.Add(d); });
             ver("últimas partidas", () => r.AddRange(Partidas.Dicas(Partidas.Ler(), an, DateTime.Now)));
             ver("programas pesados", () =>
             {
                 string d = Pesados.Dica(Pesados.Medir(), an.Threads, an.RamGB, Jogos.Pastas(an).Where(p => p.IndexOf("wallpaper_engine", StringComparison.OrdinalIgnoreCase) < 0).Concat(Jogos.Avulsos().Select(Path.GetDirectoryName))); if (d != null) r.Add(d);
             });
+            return r;
+        }
+
+        // Microsoft, 03/11/2026: com 8 GB, a partir da 26300.9818 o Windows 11 26H2 segura até 2 GB a mais de dados em uso na memória. É atualização de graça.
+        internal static string DicaWindows8GB(int ram, int build, int ubr)
+        {
+            if (ram <= 0 || ram > 8 || build < 22000 || build > 26300 || (build == 26300 && ubr >= 9818)) return null;
+            return "Este PC tem " + ram + " GB de memória, e o Windows 11 26H2 (26300.9818 ou mais novo) aproveita melhor: a Microsoft diz que ele mantém até 2 GB a mais de programas na memória em PC de 8 GB. Passe no Windows Update; se a 26H2 aparecer, vale instalar.";
+        }
+        internal static List<string> DicaPresa(int ram, double roblox, double vm)
+        {
+            var r = new List<string>(); if (ram <= 0 || ram > 16) return r;
+            if (roblox >= 150) r.Add("O Roblox está aberto escondido, sem janela, ocupando " + roblox.ToString("0") + " MB. Antes de jogar outra coisa, feche pelo ícone dele perto do relógio ou pelo Gerenciador de Tarefas.");
+            if (vm / 1024 >= ram * 0.1) r.Add("O WSL ou o Docker está segurando " + (vm / 1024).ToString("0.0") + " GB de memória. Se não vai usar agora, feche o Docker e rode wsl --shutdown antes de jogar.");
             return r;
         }
 
