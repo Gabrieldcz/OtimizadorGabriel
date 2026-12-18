@@ -38,7 +38,7 @@ namespace REIOtimizador
         // Onde o fundo fica enquanto o jogo roda: o último núcleo (até 4 núcleos) ou os dois últimos. Em Intel híbrido são os econômicos;
         // em Ryzen X3D de dois blocos, o bloco sem o cache. Mais de 64 threads: só prioridade.
         // Medido em 16/12/2026 com 4 núcleos e fundo pesado: num jogo simulado, confinar no último núcleo deu +36% de FPS; no CS2 não mudou nada (-0,8% e +3,4%, ruído).
-        // Medido em 18/12/2026 com a placa em 600 MHz e um programa de fundo desenhando: Minecraft de 226 para 524 FPS (1% low de 82 para 151); CS2 de 0 a +4,5% de FPS e de +6% a +20% no 1% low.
+        // Medido em 18/12/2026 com a placa em 600 MHz e um programa de fundo desenhando: Minecraft de 226 para 524 FPS (1% low de 82 para cerca de 130); CS2 de 0 a +4,5% de FPS e de +6% a +20% no 1% low.
         public static long NucleosDoFundo(int threads, int nucleos)
         {
             if (threads < 2 || threads > 62 || nucleos < 1) return 0;

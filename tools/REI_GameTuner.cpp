@@ -193,11 +193,12 @@ static void fila_ceder(const std::multimap<std::wstring, DWORD>& procs) {
 }
 // Com a placa cheia o tempo todo, quem esta ocioso pode ficar minutos sem vez: no teste, o Edge reiniciou o processo de video dele (2 de 2 vezes) e
 // depois de varias quedas ele desenharia sem a placa ate ser reaberto. Com um respiro curto isso nao aconteceu mais (5 de 5, de 8 a 60 ms, a cada 4 a 8 s), sem mudar o FPS do jogo.
+// A cada volta (2 s) em vez de 6 s: mesmo FPS e mesmo 1% low no Minecraft, e um video aberto ao lado fica bem menos tempo seguido sem vez.
 static ULONGLONG g_respiro = 0;
 static void fila_respirar() {
     ULONGLONG t = GetTickCount64(); if (g_fila.empty() || t < g_respiro) return;
-    if (!g_respiro) { g_respiro = t + 6000; return; }
-    g_respiro = t + 6000; std::vector<std::pair<HANDLE, int>> hs;
+    if (!g_respiro) { g_respiro = t + 1500; return; }
+    g_respiro = t + 1500; std::vector<std::pair<HANDLE, int>> hs;
     for (auto& x : g_fila) if (HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, x.first)) {
         int c = -1; if (nascimento(h) == x.second.nasc && g_kler(h, &c) == 0 && c == 0 && fila_devolver(h, x.second.antes)) hs.push_back({ h, x.second.antes }); else CloseHandle(h);
     }
