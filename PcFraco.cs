@@ -28,10 +28,14 @@ namespace REIOtimizador
             "steamwebhelper.exe", "epicgameslauncher.exe", "epicwebhelper.exe", "eadesktop.exe", "eabackgroundservice.exe", "ubisoftconnect.exe", "upc.exe", "uplaywebcore.exe",
             "battle.net.exe", "galaxyclient.exe", "galaxyclient helper.exe", "whatsapp.exe", "whatsapp.root.exe", "telegram.exe", "ms-teams.exe", "slack.exe",
             "onedrive.exe", "dropbox.exe", "googledrivefs.exe", "creative cloud.exe", "adobeipcbroker.exe", "searchindexer.exe", "searchprotocolhost.exe", "compattelrunner.exe",
-            "qbittorrent.exe", "utorrent.exe", "phoneexperiencehost.exe", "widgets.exe", "widgetservice.exe" };
+            "qbittorrent.exe", "utorrent.exe", "phoneexperiencehost.exe", "widgets.exe", "widgetservice.exe",
+            "tiworker.exe", "trustedinstaller.exe", "mousocoreworker.exe", "searchfilterhost.exe", "mscorsvw.exe" }; // o Windows Update e a otimização do .NET, quando resolvem trabalhar no meio do jogo
+        // estes só desenham: cedem a placa de vídeo e mais nada
+        static readonly string[] SO_PLACA = { "wallpaper32.exe", "wallpaper64.exe", "lively.exe", "lively.player.cefsharp.exe", "lively.player.webview2.exe", "spotify.exe" };
         // Onde o fundo fica enquanto o jogo roda: o último núcleo (até 4 núcleos) ou os dois últimos. Em Intel híbrido são os econômicos;
         // em Ryzen X3D de dois blocos, o bloco sem o cache. Mais de 64 threads: só prioridade.
-        // Medido em 16/12/2026 com 4 núcleos e fundo pesado: num jogo simulado, confinar no último núcleo deu +36% de FPS; no CS2 não mudou nada (-0,8% e +3,4%, ruído). Por isso é opcional.
+        // Medido em 16/12/2026 com 4 núcleos e fundo pesado: num jogo simulado, confinar no último núcleo deu +36% de FPS; no CS2 não mudou nada (-0,8% e +3,4%, ruído).
+        // Medido em 18/12/2026 com a placa em 600 MHz e um programa de fundo desenhando: Minecraft de 222 para 524 FPS (1% low de 81 para 206); CS2 de 0 a +4,5% de FPS e de +6% a +20% no 1% low.
         public static long NucleosDoFundo(int threads, int nucleos)
         {
             if (threads < 2 || threads > 62 || nucleos < 1) return 0;
@@ -42,8 +46,8 @@ namespace REIOtimizador
         {
             string jogo = string.IsNullOrEmpty(Otim.Est.JogoExe) ? "" : ";jogos=" + System.IO.Path.GetFileName(Otim.Est.JogoExe).ToLowerInvariant();
             long nucleos = NucleosDoFundo(Otim.An.Threads, Otim.An.Nucleos);
-            Otim.Regra(id, "@fundo;freio=" + string.Join(",", FUNDO) + jogo + ";classe=belownormal;eco=1" + (nucleos != 0 ? string.Format(";nucleos=0x{0:X}", nucleos) : ""));
-            Core.Log("   com um jogo na frente, " + FUNDO.Length + " programas de fundo conhecidos cedem CPU, disco e memória; saiu do jogo, tudo volta");
+            Otim.Regra(id, "@fundo;freio=" + string.Join(",", FUNDO) + ";placa=" + string.Join(",", SO_PLACA) + jogo + ";classe=belownormal;eco=1" + (nucleos != 0 ? string.Format(";nucleos=0x{0:X}", nucleos) : ""));
+            Core.Log("   com um jogo na frente, " + FUNDO.Length + " programas de fundo conhecidos cedem o processador, a placa de vídeo, o disco e a memória; saiu do jogo, tudo volta");
         }
 
         // Conectado, o Windows e o driver procuram outras redes de tempos em tempos, e cada busca segura os pacotes do jogo (pico de ping).

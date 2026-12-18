@@ -213,7 +213,7 @@ namespace REIOtimizador
             }, null, PER);
             Add("autoplay", "Sem janela ao ligar pen drive", "Ligar pen drive, celular ou cartão não abre mais a janela de Reprodução Automática por cima do jogo (e um pen drive não roda nada sozinho).", "Claude", false, null,
                 id => Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\AutoplayHandlers", "DisableAutoplay", "DWord", "1", false), null, PER);
-            Add("freiofundo", "Jogo na frente, resto devagar", "Enquanto o jogo está na tela, navegador, launchers e programas de nuvem cedem a vez no processador, no disco e na memória. Saiu do jogo, tudo volta ao normal. Não fecha nada e não toca no jogo, no Discord nem no OBS. O ganho depende do jogo: no CS2 não mudou o FPS.", "Claude", false, null, PcFraco.FreioFundo, false, PER);
+            Add("freiofundo", "Jogo na frente, resto devagar", "Enquanto o jogo está na tela, navegador, launchers, nuvem e papel de parede animado cedem a vez na placa de vídeo, no processador, no disco e na memória. Fechou, tudo volta. Discord e OBS ficam de fora. No pior caso medido, com um programa desenhando atrás, o Minecraft foi de 222 para 524 FPS. Vídeo no segundo monitor pode travar durante o jogo.", "Claude", false, null, PcFraco.FreioFundo, an.Fraco, GPU);
             Add("horadojogo", "Atalho 'Hora do jogo'", "Um atalho na Área de Trabalho: clique antes de jogar e navegador, nuvem e torrent se fecham com educação; quando terminar, ele reabre tudo com as abas (janela anônima não volta e download no meio para). Num teste de CS2 com 4 núcleos, programas pesados abertos custaram 22% do FPS.", "Claude", false, null, PcFraco.HoraDoJogo, null, PER);
             var launchers = Inicializacao.Launchers();
             Add("semlaunchers", "Launchers só quando você abrir", "Steam, Epic, EA, Ubisoft, Battle.net, Riot, Spotify e Teams param de abrir junto com o Windows e abrem normal quando você clicar. Só a Steam parada ocupa quase 1 GB de RAM." + (launchers.Count > 0 ? " Neste PC: " + string.Join(", ", launchers.Select(a => a.Nome).Distinct()) + "." : ""), "Claude", false,
@@ -505,7 +505,7 @@ namespace REIOtimizador
         // Máximo e Só jogos: estes dependem do PC (disco, PC fraco) e só entram onde já vêm marcados
         static readonly HashSet<string> DEPENDE = new HashSet<string> { "fastboot", "hibernacao", "cs2leve", "unrealleve" };
         public static bool UmClique(Item i) { return !i.Acao && i.Id != "jogo" && !Arriscado(i.Id) && (i.Marcado != false || !DEPENDE.Contains(i.Id)); }
-        static readonly HashSet<string> ARRISCADOS = new HashSet<string> { "xbox", "timerestavel", "nvidiamax", "gsync", "nvidiadlss", "fullscreen", "memoria", "freiofundo", "cs2res", "cs2reflex", "fivemleve", "compactarjogos" };
+        static readonly HashSet<string> ARRISCADOS = new HashSet<string> { "xbox", "timerestavel", "nvidiamax", "gsync", "nvidiadlss", "fullscreen", "memoria", "cs2res", "cs2reflex", "fivemleve", "compactarjogos" };
         // valem para cada jogo instalado: aplicar de novo pega jogo instalado depois e jogo que o app passou a conhecer
         static readonly HashSet<string> POR_JOGO = new HashSet<string> { "configjogos", "fpslivre", "gtafivem", "unrealleve", "jogosconhecidos", "jogosgpu", "throttlingjogos" };
         public static bool PorJogo(string id) { return POR_JOGO.Contains(id); }

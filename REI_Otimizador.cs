@@ -876,19 +876,43 @@ $o | ConvertTo-Json -Depth 4 -Compress
         public static int TotalRegras { get { return Regras.Values.Sum(l => l.Count); } }
         public static void ZerarRegras() { regras = new Dictionary<string, List<string>>(); try { File.Delete(ArqRegras); } catch { } }
 
+        public static string TextoIni()
+        {
+            var todas = Regras.Values.SelectMany(x => x).Distinct().ToList();
+            var ini = new StringBuilder("# Gerado pelo Otimizador Gabriel. Formato: exe;priority=;affinity=;pause=;resume_task=\r\n");
+            foreach (var r in todas) ini.Append(r).Append("\r\n");
+            // jogo em janela e fora das pastas de loja (WoW, Genshin, emulador portátil) também conta como "jogo na frente"
+            if (todas.Any(r => r.StartsWith("@", StringComparison.Ordinal))) ini.Append("@jogos=" + string.Join(",", JOGOS.Concat(ExesFiveM()).Select(g => g[0].ToLowerInvariant()).Distinct()) + "\r\n");
+            return ini.ToString();
+        }
+
         // grava o .ini com todas as regras e reinicia o GameTuner; a tarefa de logon fica com quem tem regra
         public static void AtualizarTuner(string id)
         {
             try { File.WriteAllText(ArqRegras, Core.Json.Serialize(Regras), Encoding.UTF8); } catch { }
             if (Core.Simular) { Core.Log("   [simulação] GameTuner com " + TotalRegras + " regra(s)"); return; }
-            var ini = new StringBuilder("# Gerado pelo Otimizador Gabriel. Formato: exe;priority=;affinity=;pause=;resume_task=\r\n");
-            foreach (var r in Regras.Values.SelectMany(x => x).Distinct()) ini.Append(r).Append("\r\n");
-            try { File.WriteAllText(Core.Tool("REI_GameTuner.ini"), ini.ToString(), new UTF8Encoding(false)); } catch (Exception e) { Core.Log("   ERRO ao gravar regras do GameTuner: " + e.Message); }
+            try { File.WriteAllText(Core.Tool("REI_GameTuner.ini"), TextoIni(), new UTF8Encoding(false)); } catch (Exception e) { Core.Log("   ERRO ao gravar regras do GameTuner: " + e.Message); }
             Core.FecharResidente("REI_GameTuner");
             if (TotalRegras == 0) return;
             if (id != null) Core.Tarefa(id, "OtimizadorGabriel_GameTuner", Core.Tool("REI_GameTuner.exe"), "", 15, "Prioridade/afinidade do jogo e do Discord");
             Thread.Sleep(500);
             Core.RodarTarefa("OtimizadorGabriel_GameTuner");
+        }
+
+        // versão nova do app com lista de programas ou de jogos diferente: quem já tinha o item ligado recebe a regra nova sem precisar religar
+        public static void RenovarRegras()
+        {
+            if (Core.Simular) return;
+            try
+            {
+                string antes = Core.Json.Serialize(Regras), ini = Core.Tool("REI_GameTuner.ini");
+                foreach (var x in new[] { new KeyValuePair<string, Action<string>>("freiofundo", PcFraco.FreioFundo), new KeyValuePair<string, Action<string>>("wifijogo", PcFraco.WifiJogo) })
+                    if (Est.Ativos.Contains(x.Key) && Regras.ContainsKey(x.Key)) { Regras.Remove(x.Key); x.Value(x.Key); }
+                bool especial = Regras.Values.SelectMany(x => x).Any(r => r.StartsWith("@", StringComparison.Ordinal));
+                if (antes == Core.Json.Serialize(Regras) && (!especial || (File.Exists(ini) && File.ReadAllText(ini).Contains("@jogos=")))) return;
+                AtualizarTuner(null); Core.Log("ajustador atualizado com as listas desta versão");
+            }
+            catch (Exception e) { Core.Log("aviso: regras do ajustador: " + e.Message); }
         }
 
         // liga UMA otimização (usado pelos botões e pela otimização completa)
@@ -1313,7 +1337,7 @@ $r -join ','", 30000).Trim();
             // só nomes próprios: executável genérico (game.exe, client.exe) pegaria programa errado
             new[]{"ProjectZomboid64.exe","Project Zomboid"}, new[]{"acs.exe","Assetto Corsa"}, new[]{"AC2-Win64-Shipping.exe","Assetto Corsa Competizione"}, new[]{"SkyrimSE.exe","Skyrim"}, new[]{"Fallout4.exe","Fallout 4"}, new[]{"valheim.exe","Valheim"},
             new[]{"ArkAscended.exe","ARK Ascended"}, new[]{"ShooterGame.exe","ARK"}, new[]{"7DaysToDie.exe","7 Days to Die"}, new[]{"HogwartsLegacy.exe","Hogwarts Legacy"}, new[]{"GoW.exe","God of War"}, new[]{"nightreign.exe","Elden Ring Nightreign"}, new[]{"MonsterHunterWilds.exe","Monster Hunter Wilds"},
-            new[]{"PathOfExile.exe","Path of Exile"}, new[]{"PathOfExileSteam.exe","Path of Exile"}, new[]{"PathOfExile_x64.exe","Path of Exile"}, new[]{"PathOfExile_x64Steam.exe","Path of Exile"}, new[]{"Diablo IV.exe","Diablo IV"}, new[]{"Wow.exe","World of Warcraft"}, new[]{"SoTGame.exe","Sea of Thieves"},
+            new[]{"PathOfExile.exe","Path of Exile"}, new[]{"PathOfExileSteam.exe","Path of Exile"}, new[]{"PathOfExile_x64.exe","Path of Exile"}, new[]{"PathOfExile_x64Steam.exe","Path of Exile"}, new[]{"Diablo IV.exe","Diablo IV"}, new[]{"Wow.exe","World of Warcraft"}, new[]{"WowClassic.exe","World of Warcraft"}, new[]{"SoTGame.exe","Sea of Thieves"},
             new[]{"Phasmophobia.exe","Phasmophobia"}, new[]{"TS4_x64.exe","The Sims 4"}, new[]{"GTAIV.exe","GTA IV"}, new[]{"HLL-Win64-Shipping.exe","Hell Let Loose"}, new[]{"SquadGame.exe","Squad"}, new[]{"ArmaReforgerSteam.exe","Arma Reforger"}, new[]{"arma3_x64.exe","Arma 3"},
             new[]{"enlisted.exe","Enlisted"}, new[]{"WorldOfTanks.exe","World of Tanks"}, new[]{"Polaris-Win64-Shipping.exe","Tekken 8"}, new[]{"StreetFighter6.exe","Street Fighter 6"}, new[]{"Stalker2-Win64-Shipping.exe","Stalker 2"}, new[]{"b1-Win64-Shipping.exe","Black Myth: Wukong"},
             new[]{"bg3.exe","Baldur's Gate 3"}, new[]{"bg3_dx11.exe","Baldur's Gate 3"}, new[]{"tlou-i.exe","The Last of Us"}, new[]{"Spider-Man.exe","Spider-Man"}, new[]{"TheForest.exe","The Forest"}, new[]{"StarRail.exe","Honkai: Star Rail"}, new[]{"ZenlessZoneZero.exe","Zenless Zone Zero"},

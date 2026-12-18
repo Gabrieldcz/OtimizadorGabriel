@@ -1189,6 +1189,7 @@ namespace REIOtimizador
                 // 5.2: com menos de 16 GB, desligar o SysMain tirava junto a compressão de memória; quem já tinha desligado volta ao original
                 if (!Core.Simular && est.Ativos.Contains("sysmain") && PcFraco.PrecisaSysMain(an) && Reverter.Item("sysmain") == 0)
                 { est.Ativos.Remove("sysmain"); Core.SalvarEstado(est); Core.Log("SysMain voltou ao original: com " + an.RamGB + " GB de RAM ele é necessário para a compressão de memória."); }
+                Otim.RenovarRegras();
                 itens = Catalogo.Montar(an);
                 LerNovidades();
                 if (continuar) Core.Run("schtasks.exe", "/Delete /F /TN OtimizadorGabriel_Continuar", 10000); // some com a tarefa transitória
