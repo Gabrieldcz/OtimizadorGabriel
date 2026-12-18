@@ -15,7 +15,7 @@ namespace REIOtimizador
 {
     public partial class Janela : Form
     {
-        public const string Versao = "5.9.6";
+        public const string Versao = "5.9.7";
 
         Analise an; Estado est; List<Item> itens = new List<Item>();
         bool continuar, ocupado, pontoFeito;

@@ -2,10 +2,15 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
+## Versão 5.9.7
+
+- **Jogo na frente, resto devagar**: os programas de fundo ganham um instante na placa a cada 2 segundos (eram 6). O FPS do jogo ficou igual nos testes, e um vídeo aberto ao lado passa bem menos tempo parado. Num dos testes da 5.9.6, com a placa no limite, o vídeo do navegador não voltou sozinho depois do jogo; se acontecer, recarregue a página.
+- **Ganho medido no uso comum**: Minecraft com um vídeo 1080p no navegador ao lado e a placa no limite (RTX 5070 presa em 600 MHz), de 506 para 541 FPS (+7%) e 1% low de 273 para 330 (+21%). Com a placa folgada não muda.
+
 ## Versão 5.9.6
 
 A placa de vídeo fica para o jogo:
-- **Jogo na frente, resto devagar**: os programas de fundo agora cedem também a placa de vídeo, não só o processador. No pior caso medido (RTX 5070 presa em 600 MHz, um programa desenhando atrás), o Minecraft foi de 226 para 524 FPS e o 1% low de 82 para 151. Com a placa folgada, não houve diferença provada no CS2. Entra sozinho no Recomendado de PC fraco; nos outros, é só ligar. Discord, OBS e a sobreposição da Steam ficam de fora.
+- **Jogo na frente, resto devagar**: os programas de fundo agora cedem também a placa de vídeo, não só o processador. No pior caso medido (RTX 5070 presa em 600 MHz, um programa desenhando atrás), o Minecraft foi de 226 para 524 FPS e o 1% low de 82 para cerca de 130. Com a placa folgada, não houve diferença provada no CS2. Entra sozinho no Recomendado de PC fraco; nos outros, é só ligar. Discord, OBS e a sobreposição da Steam ficam de fora.
 - **Minecraft Java, WoW e jogos da Microsoft Store** passam a ser reconhecidos como jogo na tela, mesmo em janela.
 - **O que segura o seu FPS** (novo, opcional): mede enquanto você joga quanto da placa foi do jogo e quanto foi de cada programa aberto, e o Início diz o que limitou. Só lê, e nada sai do PC.
 - **Roblox em resolução menor** (novo, opcional): com o Roblox em tela cheia, o monitor desce para perto de 720p sem perder Hz e volta sozinho. Testado a troca da tela; o ganho dentro do Roblox ainda não foi medido.
