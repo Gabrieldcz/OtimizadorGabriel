@@ -2,6 +2,20 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
+## Versão 5.9.6
+
+A placa de vídeo fica para o jogo:
+- **Jogo na frente, resto devagar**: os programas de fundo agora cedem também a placa de vídeo, não só o processador. No pior caso medido (RTX 5070 presa em 600 MHz, um programa desenhando atrás), o Minecraft foi de 226 para 524 FPS e o 1% low de 82 para 151. Com a placa folgada, não houve diferença provada no CS2. Entra sozinho no Recomendado de PC fraco; nos outros, é só ligar. Discord, OBS e a sobreposição da Steam ficam de fora.
+- **Minecraft Java, WoW e jogos da Microsoft Store** passam a ser reconhecidos como jogo na tela, mesmo em janela.
+- **O que segura o seu FPS** (novo, opcional): mede enquanto você joga quanto da placa foi do jogo e quanto foi de cada programa aberto, e o Início diz o que limitou. Só lê, e nada sai do PC.
+- **Roblox em resolução menor** (novo, opcional): com o Roblox em tela cheia, o monitor desce para perto de 720p sem perder Hz e volta sozinho. Testado a troca da tela; o ganho dentro do Roblox ainda não foi medido.
+- **Path of Exile 1 e 2 e World of Warcraft** em "FPS destravado"; Path of Exile e Roblox (PC fraco) em "Configs leves". Ainda sem medição de FPS dentro deles.
+- **Minecraft com Java 25**: o perfil turbinado usa cabeçalhos compactos, com 18% menos memória em uso e o mesmo FPS. Ajuda quem tem 8 GB.
+- **Jogos na placa dedicada**: jogos da Microsoft Store entram pela identidade do pacote, que não muda quando o jogo atualiza.
+- **Sem VBS/HVCI**: com WSL2, Docker ou Hyper-V desliga só a Integridade de Memória e deixa o resto funcionando. Se já está tudo desligado, anota a sua escolha, sem reiniciar, para o Windows Update não ligar sozinho.
+- **Avisos novos**: Roblox ou WSL/Docker segurando memória escondidos, e atualização do Windows 11 para PC de 8 GB.
+- **Desfazer** algo que depende de reinício agora avisa que falta reiniciar. Se o ajustador for fechado à força no meio do jogo, os programas de fundo voltam ao normal na partida seguinte.
+
 ## Versão 5.9.5
 
 Funcionar igual no Windows 10 (21H2/22H2 e LTSC), não só no 11:
