@@ -847,6 +847,13 @@ namespace REIOtimizador
             return new Jogo { Nome = "World of Warcraft", Processos = new[] { "Wow", "WowClassic", "WowB", "WowT", "WowClassicB", "WowClassicT" }, Trocar = WowLivre,
                 Arquivos = () => PastasWow(Jogos.Pastas(an).Concat(Jogos.PastasOutras())).SelectMany(p => new[] { p }.Concat(Directory.Exists(p) ? Directory.GetDirectories(p, "_*_") : new string[0])).Select(p => Path.Combine(p, @"WTF\Config.wtf")) };
         }
+        // console do FiveM: linhas "seta "nome" "valor"" no fivem.cfg (Console.Variables.cpp do próprio FiveM). O que não está no arquivo vale o padrão dele
+        internal static string FivemVar(string s, string nome, string valor)
+        {
+            string linha = "seta \"" + nome + "\" \"" + valor + "\"", re = "(?mi)^[ \\t]*seta?[ \\t]+\"?" + Regex.Escape(nome) + "\"?[ \\t]+\"?[^\"\\r\\n]*\"?";
+            if (Regex.IsMatch(s, re)) return Regex.Replace(s, re, linha);
+            string nl = s.Contains("\r\n") ? "\r\n" : "\n"; return s + (s.Length > 0 && !s.EndsWith("\n") ? nl : "") + linha + nl;
+        }
         static List<Jogo> Destravar(Analise an)
         {
             var l = Unreal(SemTetoUnreal);
@@ -864,6 +871,9 @@ namespace REIOtimizador
             // emulador de Android (Free Fire): as mesmas opções de Configurações > Desempenho, em cada instância
             l.Add(new Jogo { Nome = "BlueStacks", Processos = new[] { "HD-Player", "HD-MultiInstanceManager" }, Arquivos = () => PastasBlueStacks().Select(p => Path.Combine(p, "bluestacks.conf")), Trocar = EmuladorLivre });
             l.AddRange(Gta(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = s => Xml(s, "VSync", "0") }));
+            // GameAudioState.cpp: o motor de som do GTA segura o jogo em 188 FPS e, sem o modo síncrono, trava a tela em FPS alto. Só muda em PC que chega lá
+            if (!an.Fraco) l.Add(new Jogo { Nome = "FiveM, teto de 188 FPS", Processos = Gta(an).Last().Processos, Arquivos = () => new[] { Path.Combine(Roaming, @"CitizenFX\fivem.cfg") },
+                Trocar = s => { s = FivemVar(s, "game_useAudioFrameLimiter", "false"); return Regex.IsMatch(s, "(?i)game_useSynchronousAudio") ? FivemVar(s, "game_useSynchronousAudio", "true") : s; } });
             l.Add(Cyberpunk(s => SimNaoCp(Regex.Replace(s, "(\"name\": \"VSync\",\\s*\"type\": \"string_list\",\\s*\"is_dynamic\": true,\\s*\"value\": )\"[^\"]*\"(,\\s*\"index\": )[1-9]\\d*", "${1}\"UI-Settings-Video-QualitySetting-Off\"${2}0"), "MaximumFPS_OnOff")));
             // Rust é Unity: o limite aceita > 0 ou -1 (= sem limite, documentação da Unity); 0 não é valor válido (a versão anterior gravava 0)
             l.Add(Rust(an, s => Regex.Replace(Regex.Replace(s, "(?m)^(graphics\\.vsync \")[1-9]\\d*(?=\")", "${1}0"), "(?m)^(fps\\.limit \")\\d+(?=\")", "${1}-1")));
