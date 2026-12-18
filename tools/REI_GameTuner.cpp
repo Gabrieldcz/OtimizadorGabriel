@@ -15,6 +15,8 @@
 // Linha especial "@pausa=HWiNFO64.exe;resume_task=TAREFA": fecha esses programas quando qualquer jogo fica na frente e reabre pela tarefa quando ele fecha
 //   (medido no CS2: HWiNFO fechado = 0,1% low +7%). Sair com Alt+Tab nao reabre; so o fim do jogo.
 // Na linha de um jogo, "abrir=ferramenta.exe" roda uma ferramenta desta mesma pasta, uma vez, quando ele abre (GTA V: REI_GtaAudio.exe).
+// Linha especial "@nvidia=ID=valor ID=valor": se o perfil da NVIDIA for apagado inteiro por outro programa (visto em 18/12/2026, com um jogo aberto), poe de volta.
+//   So olha a data do arquivo do driver; mudar uma opcao no painel da NVIDIA nao e desfeito.
 // Log: C:\PC_Opt_Run\LOGS\REI_GameTuner.log
 #include <windows.h>
 #include <tlhelp32.h>
@@ -47,7 +49,7 @@ static void logf(const char* fmt, ...) {
 struct Freio { std::set<std::wstring> placa; bool on = false; std::set<std::wstring> freio, jogos; };
 static Freio g_freio; static DWORD g_freio_classe = BELOW_NORMAL_PRIORITY_CLASS; static DWORD_PTR g_freio_nucleos = 0; static bool g_freio_eco = false;
 // quem ja esta na pausa geral nao e fechado nem reaberto uma segunda vez pela linha do jogo
-struct Pausa { std::set<std::wstring> quem; std::wstring tarefa, exe; DWORD pid = 0; }; static Pausa g_pausa;
+struct Pausa { std::set<std::wstring> quem; std::wstring tarefa, exe; DWORD pid = 0; }; static Pausa g_pausa; static std::wstring g_nvidia;
 struct Guardado { std::wstring exe; DWORD classe; ULONG mem; ULONG io; ULONGLONG nasc, quando, herda; DWORD_PTR aff; PROCESS_POWER_THROTTLING_STATE eco; };
 static std::map<DWORD, Guardado> g_freados;
 static std::map<DWORD, DWORD> g_pai; // processo -> quem o abriu (nesta volta)
@@ -450,6 +452,10 @@ static void load_config() {
             logf("pausa: %zu programa(s) em qualquer jogo", g_pausa.quem.size());
             continue;
         }
+        if (l.rfind(L"@nvidia=", 0) == 0) { // os valores viram linha de comando: so o formato esperado passa
+            g_nvidia = l.substr(8); for (wchar_t c : g_nvidia) if (!iswxdigit(c) && c != L'x' && c != L'=' && c != L' ') { g_nvidia.clear(); break; }
+            if (!g_nvidia.empty()) logf("perfil da NVIDIA: vigiado"); continue;
+        }
         if (l.rfind(L"@medir", 0) == 0) {
             g_medir = true; size_t a = l.find(L";jogos=");
             if (a != std::wstring::npos) { std::wstring x = lower(trim(l.substr(a + 7))); if (!x.empty()) g_freio.jogos.insert(x); }
@@ -480,12 +486,26 @@ static void run_task(const std::wstring& task) {
 }
 
 // abre uma ferramenta da propria pasta, sem janela e sem esperar
-static void abrir_ferramenta(const std::wstring& exe) {
-    std::wstring p = pasta_minha() + exe, cmd = L"\"" + p + L"\"";
+static void abrir_ferramenta(const std::wstring& exe, const std::wstring& args = L"", DWORD espera = 0) {
+    std::wstring p = pasta_minha() + exe, cmd = L"\"" + p + L"\"" + args;
     STARTUPINFOW si{}; si.cb = sizeof(si); si.dwFlags = STARTF_USESHOWWINDOW; si.wShowWindow = SW_HIDE; PROCESS_INFORMATION pi{};
     BOOL ok = CreateProcessW(p.c_str(), &cmd[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, pasta_minha().c_str(), &si, &pi);
-    if (ok) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
-    logf("  %s %s", narrow(exe).c_str(), ok ? "aberta" : "nao abriu");
+    DWORD cod = 0; if (ok) { if (espera) { WaitForSingleObject(pi.hProcess, espera); GetExitCodeProcess(pi.hProcess, &cod); } CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
+    if (!ok || !espera || cod) logf("  %s %s", narrow(exe).c_str(), !ok ? "nao abriu" : cod ? "devolveu erro" : "aberta");
+}
+// data do banco de perfis do driver: mudou e assentou por 10 s, confere se o nosso perfil sumiu
+static ULONGLONG banco_nvidia() {
+    ULONGLONG m = 0; wchar_t p[MAX_PATH]; ExpandEnvironmentStringsW(L"%ProgramData%\\NVIDIA Corporation\\Drs\\", p, MAX_PATH);
+    for (auto n : { L"nvdrsdb0.bin", L"nvdrsdb1.bin", L"nvdrssel.bin" }) { WIN32_FILE_ATTRIBUTE_DATA d; if (GetFileAttributesExW((std::wstring(p) + n).c_str(), GetFileExInfoStandard, &d)) { ULONGLONG t = ((ULONGLONG)d.ftLastWriteTime.dwHighDateTime << 32) | d.ftLastWriteTime.dwLowDateTime; if (t > m) m = t; } }
+    return m;
+}
+static void nvidia() {
+    static ULONGLONG visto = 0, novo = 0, prox = 0, desde = 0; ULONGLONG ag = GetTickCount64(); if (ag < prox) return; prox = ag + 5000;
+    ULONGLONG m = banco_nvidia(); if (!m || m == visto) return;
+    if (m != novo) { novo = m; desde = ag; return; }
+    if (ag - desde < 10000) return;
+    abrir_ferramenta(L"REI_NvDrs.exe", L" seapagou " + g_nvidia, 20000);
+    visto = banco_nvidia(); if (visto != m) logf("o perfil da NVIDIA tinha sido apagado: posto de volta");
 }
 // programas que atrapalham qualquer jogo: fecha quando o jogo vem para a frente, reabre quando o processo dele acaba
 static std::wstring marca_pausa() { return pasta_minha() + L"pausado_geral.txt"; }
@@ -519,7 +539,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS);
     HANDLE sair = CreateEventW(nullptr, TRUE, FALSE, L"Global\\REI_GameTuner_Sair");
     if (sair) ResetEvent(sair);
-    load_config(); if (g_rules.empty() && !g_freio.on && !g_wifi && !g_medir && !g_tela && g_pausa.quem.empty()) return 1;
+    load_config(); if (g_rules.empty() && !g_freio.on && !g_wifi && !g_medir && !g_tela && g_pausa.quem.empty() && g_nvidia.empty()) return 1;
     HMODULE nt = GetModuleHandleW(L"ntdll.dll");
     NtSIP ntset = (NtSIP)(void*)GetProcAddress(nt, "NtSetInformationProcess"); NtQIP ntget = (NtQIP)(void*)GetProcAddress(nt, "NtQueryInformationProcess");
     if (HMODULE g = LoadLibraryExW(L"gdi32.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) { g_kpor = (KmtPor)(void*)GetProcAddress(g, "D3DKMTSetProcessSchedulingPriorityClass"); g_kler = (KmtLer)(void*)GetProcAddress(g, "D3DKMTGetProcessSchedulingPriorityClass"); }
@@ -536,6 +556,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
         }
         bool naFrente = (g_freio.on || g_wifi || g_medir || g_tela || !g_pausa.quem.empty()) && jogo_na_frente();
         if (!g_pausa.quem.empty()) pausar(naFrente, procs);
+        if (!g_nvidia.empty()) nvidia();
         if (g_tela) tela(naFrente);
         if (g_wifi) wifi(naFrente);
         if (g_medir) medir(naFrente, procs);

@@ -882,7 +882,10 @@ $o | ConvertTo-Json -Depth 4 -Compress
         {
             var todas = Regras.Values.SelectMany(x => x).Distinct().ToList();
             var ini = new StringBuilder("# Gerado pelo Otimizador Gabriel. Formato: exe;priority=;affinity=;pause=;resume_task=\r\n");
-            foreach (var r in todas) ini.Append(r).Append("\r\n");
+            foreach (var r in todas.Where(x => x != "@nvidia")) ini.Append(r).Append("\r\n");
+            // marca dos itens da NVIDIA: aqui viram os valores que estão mesmo valendo, um de cada
+            var nv = todas.Contains("@nvidia") ? Core.Backup.Where(m => m.Tipo == "drs").GroupBy(m => m.Nome.ToLowerInvariant()).Select(g => g.Last().Nome + "=" + g.Last().Depois).ToList() : new List<string>();
+            if (nv.Count > 0) ini.Append("@nvidia=" + string.Join(" ", nv) + "\r\n");
             // jogo em janela e fora das pastas de loja (WoW, Genshin, emulador portátil) também conta como "jogo na frente"
             if (todas.Any(r => r.StartsWith("@", StringComparison.Ordinal))) ini.Append("@jogos=" + string.Join(",", JOGOS.Concat(ExesFiveM()).Select(g => g[0].ToLowerInvariant()).Distinct()) + "\r\n");
             return ini.ToString();
@@ -910,6 +913,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
                 string antes = Core.Json.Serialize(Regras), ini = Core.Tool("REI_GameTuner.ini");
                 foreach (var x in new[] { new KeyValuePair<string, Action<string>>("freiofundo", PcFraco.FreioFundo), new KeyValuePair<string, Action<string>>("wifijogo", PcFraco.WifiJogo) })
                     if (Est.Ativos.Contains(x.Key) && Regras.ContainsKey(x.Key)) { Regras.Remove(x.Key); x.Value(x.Key); }
+                foreach (var m in Core.Backup.Where(x => x.Tipo == "drs" && x.Item != null && Est.Ativos.Contains(x.Item))) Regra(m.Item, "@nvidia"); // quem vem de versão anterior
                 if (TotalRegras == 0 || (antes == Core.Json.Serialize(Regras) && File.Exists(ini) && File.ReadAllText(ini) == TextoIni())) return;
                 AtualizarTuner(null); Core.Log("ajustador atualizado com as listas desta versão");
             }

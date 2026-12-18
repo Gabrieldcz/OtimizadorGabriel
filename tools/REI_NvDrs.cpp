@@ -2,6 +2,7 @@
 // Uso: REI_NvDrs.exe get 0x007BA09E 0x00AC8497 ...
 //      REI_NvDrs.exe ensure 0x007BA09E=1 0x00AC8497=0xFFFFFFFF ...   (so grava o que estiver diferente)
 //      REI_NvDrs.exe app GTA5.exe get|ensure|reset ...               (no perfil que o driver tem para esse jogo, e nao no global)
+//      REI_NvDrs.exe seapagou ID=valor ...   (como o ensure, mas so se TODOS sumiram: perfil apagado por programa ou driver. Mudou um no painel, nao mexe)
 // Saida por linha: ID=valor_atual [OK|CORRIGIDO|PADRAO_DO_DRIVER|ERRO]. Exit 0 = tudo ok/corrigido.
 #include <windows.h>
 #include <cstdio>
@@ -66,7 +67,7 @@ int main(int argc, char** argv) {
     }
     std::string app; if (argc > 4 && !strcmp(argv[1], "app")) { app = argv[2]; argv += 2; argc -= 2; }
     if (argc < 3) { fprintf(stderr, "uso: REI_NvDrs.exe [app jogo.exe] get|ensure|reset ID[=valor] ... | vrr\n"); return 2; }
-    bool ensure = strcmp(argv[1], "ensure") == 0, reset = strcmp(argv[1], "reset") == 0;
+    bool ensure = strcmp(argv[1], "ensure") == 0, reset = strcmp(argv[1], "reset") == 0, apagou = strcmp(argv[1], "seapagou") == 0;
     HMODULE h = LoadLibraryW(L"nvapi64.dll");
     if (!h) { printf("ERRO nvapi64.dll ausente\n"); return 3; }
     auto qi = (QI_t)GetProcAddress(h, "nvapi_QueryInterface");
@@ -87,6 +88,14 @@ int main(int argc, char** argv) {
     }
     else if ((r = GetBase(s, &prof))) { printf("ERRO GetBaseProfile=%d\n", r); Destroy(s); return 4; }
     int bad = 0; bool changed = false;
+    if (apagou) {
+        for (int i = 2; i < argc; ++i) {
+            NvSetting st; memset(&st, 0, sizeof(st)); st.version = SETTING_VER;
+            r = Get(s, prof, (uint32_t)strtoul(argv[i], nullptr, 0), &st);
+            if (r != NVAPI_SETTING_NOT_FOUND && (r != 0 || !st.isCurrentPredefined)) { printf("perfil no lugar\n"); Destroy(s); return 0; }
+        }
+        ensure = true;
+    }
     for (int i = 2; i < argc; ++i) {
         std::string a = argv[i]; size_t eq = a.find('=');
         uint32_t id = (uint32_t)strtoul(a.substr(0, eq).c_str(), nullptr, 0);

@@ -291,6 +291,7 @@ namespace REIOtimizador
         // grava opções no perfil global do driver, guardando o valor de antes de cada uma (o Guardião reaplica no logon)
         public static void AplicarDrs(string id, List<string[]> itens)
         {
+            Otim.Regra(id, "@nvidia"); // o ajustador vigia: perfil apagado por outro programa volta sozinho
             if (!Core.TemTool("REI_NvDrs.exe")) throw new Exception("a ferramenta do driver NVIDIA não está disponível");
             string o = Core.Run(Core.Tool("REI_NvDrs.exe"), "get " + string.Join(" ", itens.Select(x => x[0])), 20000);
             // cada opção vale por si: driver antigo que não conhece uma delas não derruba as outras
