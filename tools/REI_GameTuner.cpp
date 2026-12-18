@@ -223,6 +223,10 @@ static void frear(const std::multimap<std::wstring, DWORD>& procs, NtSIP set, Nt
             const Guardado* pai = pai_freado(it->second, g.nasc); if (pai) g.quando = g.nasc; /* ja nasceu freado: os filhos dele tambem */ if (pai && g.classe == g_freio_classe) g.classe = pai->classe;
             MEMORY_PRIORITY_INFORMATION m{ MEMORY_PRIORITY_NORMAL }; GetProcessInformation(h, ProcessMemoryPriority, &m, sizeof(m)); g.mem = m.MemoryPriority; if (pai && g.mem == MEMORY_PRIORITY_LOW) g.mem = pai->mem;
             ULONG io = 2; if (get) get(h, PROC_IO_PRIORITY, &io, sizeof(io), nullptr); g.io = io;
+            // sobra de um ajustador morto no meio do jogo: ninguem mais deixa as quatro marcas juntas. O original dele se perdeu; vale o padrao do Windows
+            PROCESS_POWER_THROTTLING_STATE ec{ 1, 0, 0 }; GetProcessInformation(h, ProcessPowerThrottling, &ec, sizeof(ec));
+            bool sobra = !pai && g_freio_eco && (ec.StateMask & 1) && g.mem == MEMORY_PRIORITY_LOW && io == 1 && (g.classe == g_freio_classe || g.classe == IDLE_PRIORITY_CLASS);
+            if (sobra) { if (g.classe == g_freio_classe) g.classe = NORMAL_PRIORITY_CLASS; g.mem = MEMORY_PRIORITY_NORMAL; g.io = 2; }
             // quem ja esta em prioridade ociosa (aba escondida do navegador) continua assim
             if (g.classe && g.classe != IDLE_PRIORITY_CLASS) SetPriorityClass(h, g_freio_classe);
             mem_prio(h, MEMORY_PRIORITY_LOW);
@@ -230,11 +234,11 @@ static void frear(const std::multimap<std::wstring, DWORD>& procs, NtSIP set, Nt
             // so prioridade recupera pouco (o Windows poe a thread do jogo na fila de um nucleo ocupado); confinar em poucos nucleos resolve
             DWORD_PTR sm = 0; g.aff = 0;
             if (g_freio_nucleos && GetProcessAffinityMask(h, &g.aff, &sm) && (g.aff & g_freio_nucleos)) {
-                if (pai && pai->aff && g.aff == (pai->aff & g_freio_nucleos)) g.aff = pai->aff;
+                if (pai && pai->aff && g.aff == (pai->aff & g_freio_nucleos)) g.aff = pai->aff; else if (sobra && g.aff == (sm & g_freio_nucleos)) g.aff = sm;
                 SetProcessAffinityMask(h, g.aff & g_freio_nucleos);
             } else g.aff = 0;
             g.eco = PROCESS_POWER_THROTTLING_STATE{ 1, 0, 0 };
-            if (g_freio_eco) { GetProcessInformation(h, ProcessPowerThrottling, &g.eco, sizeof(g.eco)); g.eco.Version = 1; PROCESS_POWER_THROTTLING_STATE e = g.eco; e.ControlMask |= 1; e.StateMask |= 1; SetProcessInformation(h, ProcessPowerThrottling, &e, sizeof(e)); }
+            if (g_freio_eco) { if (!sobra) g.eco = ec; g.eco.Version = 1; PROCESS_POWER_THROTTLING_STATE e = g.eco; e.ControlMask |= 1; e.StateMask |= 1; SetProcessInformation(h, ProcessPowerThrottling, &e, sizeof(e)); }
             CloseHandle(h); g_freados[it->second] = g; novos++;
         }
     }
