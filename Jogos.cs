@@ -368,6 +368,9 @@ namespace REIOtimizador
                 }
             }
             GuardarVistas(id, lista.Select(x => x.Key));
+            if (id == "jogosgpu")
+                foreach (var e in IdentidadesStore().Where(e => !Core.Backup.Any(m => m.Tipo == "reg" && m.Alvo == K && string.Equals(m.Nome, e, StringComparison.OrdinalIgnoreCase) && (m.Item == id || (m.Tambem != null && m.Tambem.Contains(id))))))
+                { UmNaDedicada(id, e); n++; Core.Log("guardião: na placa dedicada: " + e); }
             return n;
         }
 
@@ -381,12 +384,37 @@ namespace REIOtimizador
             Core.SetReg(id, "HKCU", K, exe, "String", novo, false);
         }
 
+        // jogo da Microsoft Store/Xbox: as Configurações do Windows guardam a escolha pela identidade do pacote (família!aplicativo), que não muda a cada versão como a pasta
+        internal static List<string> IdentidadesStore()
+        {
+            var r = new List<string>();
+            try
+            {
+                using (var raiz = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\GamingServices\PackageRepository\Root"))
+                    if (raiz != null)
+                        foreach (var a in raiz.GetSubKeyNames()) try
+                        {
+                            using (var k = raiz.OpenSubKey(a)) foreach (var b in k.GetSubKeyNames()) using (var p = k.OpenSubKey(b))
+                            {
+                                string pasta = (Convert.ToString(p.GetValue("Root")) ?? "").Replace(@"\\?\", ""), pacote = Convert.ToString(p.GetValue("Package")) ?? "", man = Path.Combine(pasta, "AppxManifest.xml");
+                                var n = Regex.Match(pacote, @"^([\w.-]+?)_[\d.]+_[^_]*_[^_]*_(\w{13})$");
+                                if (pasta != "" && n.Success && File.Exists(man)) r.AddRange(DoManifesto(File.ReadAllText(man, Encoding.UTF8), n.Groups[1].Value + "_" + n.Groups[2].Value));
+                            }
+                        }
+                        catch { } // pacote pela metade ou sem permissão de leitura: os outros seguem
+            }
+            catch { }
+            return r.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+        internal static IEnumerable<string> DoManifesto(string xml, string familia)
+        { return Regex.Matches(xml, "<Application\\s[^>]*?\\bId=\"([\\w.]+)\"").Cast<Match>().Select(m => familia + "!" + m.Groups[1].Value); }
+
         // Configurações > Sistema > Tela > Gráficos: "Alto desempenho" (a placa dedicada) para cada jogo
         public static void PlacaDedicada(string id, Analise an)
         {
             var exes = Executaveis(an, id);
-            if (exes.Count == 0) { Core.Log("   nenhum jogo encontrado; instale os jogos e ative de novo"); return; }
-            foreach (var e in exes) UmNaDedicada(id, e);
+            if (exes.Count == 0 && IdentidadesStore().Count == 0) { Core.Log("   nenhum jogo encontrado; instale os jogos e ative de novo"); return; }
+            foreach (var e in exes.Concat(IdentidadesStore())) UmNaDedicada(id, e);
             Core.Log("   " + exes.Count + " executável(is) na placa dedicada (" + Pastas(an).Count + " jogo(s) de loja, mais avulsos e emuladores)");
         }
 
