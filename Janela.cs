@@ -477,7 +477,8 @@ namespace REIOtimizador
             Rodar((desfazer ? "Desfazendo: " : it.Acao ? "Limpando: " : "Aplicando: ") + it.Titulo, () =>
             {
                 Core.Log("> " + (desfazer ? "Desfazer: " : "") + it.Titulo);
-                if (desfazer) return Otim.Desativar(it) ? "Desfeito: " + it.Titulo + "." : "Parte de \"" + it.Titulo + "\" não voltou. O original continua guardado: veja em Backup e registro e tente de novo depois de reiniciar.";
+                if (desfazer && it.Reboot && !Core.Simular) MarcarReinicio();
+                if (desfazer) return Otim.Desativar(it) ? "Desfeito: " + it.Titulo + (it.Reboot ? ". Vale depois de reiniciar." : ".") : "Parte de \"" + it.Titulo + "\" não voltou. O original continua guardado: veja em Backup e registro e tente de novo depois de reiniciar.";
                 if (!Otim.Ativar(it)) return "Não deu para aplicar \"" + it.Titulo + "\". Veja o motivo em Backup e registro.";
                 if (it.Reboot && !Core.Simular) MarcarReinicio();
                 return (it.Acao ? "Feito: " : "Ativado: ") + it.Titulo + (it.Reboot ? ". Vale depois de reiniciar." : ".");
@@ -499,6 +500,7 @@ namespace REIOtimizador
             Rodar("Desfazendo " + ativos.Count + " otimização(ões)…", () =>
             {
                 int falhas = 0;
+                if (!Core.Simular && ativos.Any(x => x.Reboot)) MarcarReinicio();
                 for (int i = 0; i < ativos.Count; i++) { Status("Desfazendo (" + (i + 1) + "/" + ativos.Count + "): " + ativos[i].Titulo, 100 * i / ativos.Count); Core.Log("> Desfazer: " + ativos[i].Titulo); if (!Otim.Desativar(ativos[i])) falhas++; }
                 if (falhas > 0) return "Parte de " + falhas + " otimização(ões) de " + atual + " não voltou. O original continua guardado: veja em Backup e registro.";
                 return "Desfeito: " + ativos.Count + " otimização(ões) de " + atual + ".";
