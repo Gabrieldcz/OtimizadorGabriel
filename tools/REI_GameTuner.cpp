@@ -246,20 +246,25 @@ static void soltar(NtSIP set) {
 
 // ---------------- resolucao menor so durante o jogo
 static bool g_tela = false; static std::set<std::wstring> g_tela_jogos;
-struct Tela { std::wstring monitor; HWND jan = nullptr; DWORD pid = 0; ULONGLONG fora = 0, quando = 0; bool conferiu = false; };
+struct Tela { std::wstring monitor; HWND jan = nullptr; DWORD pid = 0; ULONGLONG fora = 0, quando = 0; bool conferiu = false, falhou = false; };
 static Tela g_t; static std::set<DWORD> g_tela_nao; // jogos que nao acompanharam a troca: nao tenta de novo
 static bool cobre(HWND w, const MONITORINFOEXW& m) {
     RECT r; return GetWindowRect(w, &r) && abs(r.left - m.rcMonitor.left) <= 2 && abs(r.top - m.rcMonitor.top) <= 2 && abs(r.right - m.rcMonitor.right) <= 2 && abs(r.bottom - m.rcMonitor.bottom) <= 2;
 }
 static void tela_volta(const char* por) {
     if (g_t.monitor.empty()) return;
-    LONG r = ChangeDisplaySettingsExW(g_t.monitor.c_str(), nullptr, nullptr, 0, nullptr); logf("tela: resolucao de volta (%s)%s", por, r == DISP_CHANGE_SUCCESSFUL ? "" : " ERRO"); g_t = Tela();
+    if (GetTickCount64() - g_t.quando < 10000) g_tela_nao.insert(g_t.pid); // voltou logo depois da troca: o jogo nao se deu bem com ela, e insistir faria a tela piscar
+    LONG r = ChangeDisplaySettingsExW(g_t.monitor.c_str(), nullptr, nullptr, 0, nullptr);
+    if (r == DISP_CHANGE_SUCCESSFUL) { logf("tela: resolucao de volta (%s)", por); g_t = Tela(); return; }
+    if (!g_t.falhou) logf("tela: nao deu para voltar agora (%ld); tento de novo a cada 2 s", r); // tela de bloqueio ou UAC aberto
+    g_t.falhou = true;
 }
 // 720 linhas, ou o mais perto disso com a mesma proporcao: entre 540 linhas e 70% da altura nativa, na maior taxa de Hz que o monitor da nesse tamanho
 static bool tela_modo(const wchar_t* mon, const DEVMODEW& agora, DEVMODEW& melhor) {
     bool tem = false; DEVMODEW m{}; m.dmSize = sizeof m; bool pe = agora.dmPelsHeight > agora.dmPelsWidth; DWORD la = pe ? agora.dmPelsHeight : agora.dmPelsWidth, aa = pe ? agora.dmPelsWidth : agora.dmPelsHeight;
     for (DWORD i = 0; EnumDisplaySettingsExW(mon, i, &m, 0); i++) {
         DWORD l = m.dmPelsWidth, a = m.dmPelsHeight; if (pe) { DWORD x = l; l = a; a = x; }
+        if (m.dmDisplayFrequency + 1 < agora.dmDisplayFrequency) continue; // monitor que so faz 720p a 60 Hz fica como esta: perder Hz piora o jogo
         if (m.dmBitsPerPel != agora.dmBitsPerPel || a < 540 || a * 10 > aa * 7 || labs((long)(l * aa) - (long)(a * la)) > (long)(aa * 12)) continue;
         long d = labs((long)a - 720), dm = 0; if (tem) dm = labs((long)(pe ? melhor.dmPelsWidth : melhor.dmPelsHeight) - 720);
         if (!tem || d < dm || (d == dm && m.dmDisplayFrequency > melhor.dmDisplayFrequency)) { melhor = m; tem = true; }
@@ -269,17 +274,20 @@ static bool tela_modo(const wchar_t* mon, const DEVMODEW& agora, DEVMODEW& melho
 static void tela(bool jogo) {
     HWND w = GetForegroundWindow(); MONITORINFOEXW m{}; m.cbSize = sizeof m;
     if (!g_t.monitor.empty()) {
+        if (g_t.falhou) { tela_volta("nova tentativa"); return; }
         if (!IsWindow(g_t.jan) || !IsWindowVisible(g_t.jan) || IsIconic(g_t.jan)) { tela_volta("o jogo fechou ou foi minimizado"); return; }
         if (!g_t.conferiu && GetTickCount64() - g_t.quando > 3500) {
             g_t.conferiu = true;
-            if (GetMonitorInfoW(MonitorFromWindow(g_t.jan, MONITOR_DEFAULTTONEAREST), &m) && !cobre(g_t.jan, m)) { g_tela_nao.insert(g_t.pid); tela_volta("o jogo nao acompanhou a troca"); return; }
+            if (GetMonitorInfoW(MonitorFromWindow(g_t.jan, MONITOR_DEFAULTTONEAREST), &m) && !cobre(g_t.jan, m)) { tela_volta("o jogo nao acompanhou a troca"); return; }
         }
         if (w == g_t.jan) g_t.fora = 0; else if (!g_t.fora) g_t.fora = GetTickCount64(); else if (GetTickCount64() - g_t.fora > 8000) tela_volta("a pessoa saiu do jogo");
         return;
     }
     if (!jogo || !w || !g_tela_jogos.count(g_frente_exe) || g_tela_nao.count(g_frente_pid)) return;
     if (!GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &m) || !cobre(w, m)) return; // so em tela cheia
-    DEVMODEW a{}, n{}; a.dmSize = n.dmSize = sizeof a; if (!EnumDisplaySettingsExW(m.szDevice, ENUM_CURRENT_SETTINGS, &a, 0) || !tela_modo(m.szDevice, a, n)) { g_tela_nao.insert(g_frente_pid); logf("tela: o monitor nao tem resolucao menor na mesma proporcao"); return; }
+    DEVMODEW a{}, n{}; a.dmSize = n.dmSize = sizeof a; if (!EnumDisplaySettingsExW(m.szDevice, ENUM_CURRENT_SETTINGS, &a, 0) || !tela_modo(m.szDevice, a, n)) { g_tela_nao.insert(g_frente_pid); logf("tela: o monitor nao tem resolucao menor na mesma proporcao e com os mesmos Hz"); return; }
+    DEVMODEW f{}; f.dmSize = sizeof f; // a volta usa o modo gravado no Windows: se outro programa ja deixou a tela num modo temporario, nao mexe
+    if (!EnumDisplaySettingsExW(m.szDevice, ENUM_REGISTRY_SETTINGS, &f, 0) || f.dmPelsWidth != a.dmPelsWidth || f.dmPelsHeight != a.dmPelsHeight || f.dmDisplayFrequency != a.dmDisplayFrequency) { g_tela_nao.insert(g_frente_pid); logf("tela: outro programa ja mudou a resolucao; nao mexo"); return; }
     n.dmDisplayOrientation = a.dmDisplayOrientation; n.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFREQUENCY | DM_DISPLAYORIENTATION;
     LONG r = ChangeDisplaySettingsExW(m.szDevice, &n, nullptr, CDS_FULLSCREEN, nullptr);
     logf("tela: %s em %lux%lu a %lu Hz -> %s", narrow(g_frente_exe).c_str(), n.dmPelsWidth, n.dmPelsHeight, n.dmDisplayFrequency, r == DISP_CHANGE_SUCCESSFUL ? "OK" : "ERRO");
