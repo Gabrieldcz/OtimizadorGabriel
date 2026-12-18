@@ -128,7 +128,7 @@ namespace REIOtimizador
                 r.AddRange(DicaPresa(an.RamGB, janela ? 0 : mb("RobloxPlayerBeta"), Math.Max(mb("vmmemWSL"), mb("vmmem"))));
             });
             ver("cabo de rede", () => { string d = DicaCabo(an.Redes); if (d != null) r.Add(d); });
-            ver("últimas partidas", () => r.AddRange(Partidas.Dicas(Partidas.Ler(), an, DateTime.Now)));
+            if (Otim.Est != null && Otim.Est.Ativos.Contains("medirjogo")) ver("últimas partidas", () => r.AddRange(Partidas.Dicas(Partidas.Ler(), an, DateTime.Now)));
             ver("programas pesados", () =>
             {
                 string d = Pesados.Dica(Pesados.Medir(), an.Threads, an.RamGB, Jogos.Pastas(an).Where(p => p.IndexOf("wallpaper_engine", StringComparison.OrdinalIgnoreCase) < 0).Concat(Jogos.Avulsos().Select(Path.GetDirectoryName))); if (d != null) r.Add(d);

@@ -910,8 +910,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
                 string antes = Core.Json.Serialize(Regras), ini = Core.Tool("REI_GameTuner.ini");
                 foreach (var x in new[] { new KeyValuePair<string, Action<string>>("freiofundo", PcFraco.FreioFundo), new KeyValuePair<string, Action<string>>("wifijogo", PcFraco.WifiJogo) })
                     if (Est.Ativos.Contains(x.Key) && Regras.ContainsKey(x.Key)) { Regras.Remove(x.Key); x.Value(x.Key); }
-                bool especial = Regras.Values.SelectMany(x => x).Any(r => r.StartsWith("@", StringComparison.Ordinal));
-                if (antes == Core.Json.Serialize(Regras) && (!especial || (File.Exists(ini) && File.ReadAllText(ini).Contains("@jogos=")))) return;
+                if (TotalRegras == 0 || (antes == Core.Json.Serialize(Regras) && File.Exists(ini) && File.ReadAllText(ini) == TextoIni())) return;
                 AtualizarTuner(null); Core.Log("ajustador atualizado com as listas desta versão");
             }
             catch (Exception e) { Core.Log("aviso: regras do ajustador: " + e.Message); }
@@ -1037,8 +1036,9 @@ $o | ConvertTo-Json -Depth 4 -Compress
         // com WSL2, Docker ou Hyper-V o hipervisor precisa ficar: sai só a conferência de cada driver, que é a parte que custa FPS
         public static void SoHvci(string id)
         {
-            Core.SetReg(id, "HKLM", HVCI, "Enabled", "DWord", "0", true);
-            Core.Log("   só a Integridade de Memória foi desligada; WSL2, Docker e Hyper-V continuam funcionando");
+            bool rodando = An != null && An.Hvci != 0;
+            Core.SetReg(id, "HKLM", HVCI, "Enabled", "DWord", "0", rodando);
+            Core.Log(rodando ? "   só a Integridade de Memória foi desligada; WSL2, Docker e Hyper-V continuam funcionando" : "   já estava desligada; a escolha ficou anotada, e o Windows Update não liga sozinho");
         }
 
         public static void Memoria(string id)

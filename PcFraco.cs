@@ -31,6 +31,9 @@ namespace REIOtimizador
             "qbittorrent.exe", "utorrent.exe", "phoneexperiencehost.exe", "widgets.exe", "widgetservice.exe",
             "tiworker.exe", "trustedinstaller.exe", "mousocoreworker.exe", "searchfilterhost.exe", "mscorsvw.exe" }; // o Windows Update e a otimização do .NET, quando resolvem trabalhar no meio do jogo
         // estes só desenham: cedem a placa de vídeo e mais nada
+        // os launchers com sobreposição dentro do jogo estão no FUNDO mas não cedem a placa (SOBREPOE, no REI_GameTuner.cpp)
+        static readonly string[] SOBREPOE = { "steamwebhelper.exe", "epicwebhelper.exe", "epicgameslauncher.exe", "eadesktop.exe", "eabackgroundservice.exe", "ubisoftconnect.exe", "upc.exe", "uplaywebcore.exe", "battle.net.exe", "galaxyclient.exe", "galaxyclient helper.exe" };
+        public static bool CedeAPlaca(string exe) { exe = (exe ?? "").ToLowerInvariant(); return SO_PLACA.Contains(exe) || (FUNDO.Contains(exe) && !SOBREPOE.Contains(exe)); }
         static readonly string[] SO_PLACA = { "wallpaper32.exe", "wallpaper64.exe", "lively.exe", "lively.player.cefsharp.exe", "lively.player.webview2.exe", "spotify.exe" };
         // Onde o fundo fica enquanto o jogo roda: o último núcleo (até 4 núcleos) ou os dois últimos. Em Intel híbrido são os econômicos;
         // em Ryzen X3D de dois blocos, o bloco sem o cache. Mais de 64 threads: só prioridade.

@@ -49,7 +49,7 @@ namespace REIOtimizador
                 else if (p.Cheia <= 10) t.Add("a placa de vídeo ficou com folga o tempo todo: quem segurou o FPS foi o processador ou algum limite de FPS (V-Sync, limite no jogo ou no painel da placa). Confira os limites, ligue 'FPS destravado nos jogos' e feche programas antes de jogar");
                 var quem = p.Quem.Where(x => x.Value >= 3).Take(3).ToList();
                 if (p.Outros >= 5 && quem.Count > 0)
-                    t.Add("outros programas usaram a placa de vídeo no meio do jogo: " + string.Join(", ", quem.Select(x => Nome(x.Key) + " (" + x.Value + "%)")) + ". " + (freio ? "Feche antes de jogar o que não for usar" : "Ligue 'Jogo na frente, resto devagar' ou feche antes de jogar"));
+                    t.Add("outros programas usaram a placa de vídeo no meio do jogo: " + string.Join(", ", quem.Select(x => Nome(x.Key) + " (" + x.Value + "%)")) + ". " + (freio || !quem.Any(x => PcFraco.CedeAPlaca(x.Key)) ? "Feche antes de jogar o que não for usar" : "Ligue 'Jogo na frente, resto devagar' ou feche antes de jogar"));
                 if (p.LivreMB >= 0 && p.LivreMB < 700 && an.RamGB > 0)
                     t.Add("a memória chegou a ter só " + p.LivreMB + " MB livres, e aí o PC usa o disco no lugar e o jogo trava: feche programas antes de jogar");
                 if (t.Count > 0) r.Add("Na última partida de " + jogo + " (" + p.Min + " min), " + string.Join(". Além disso, ", t) + ".");
