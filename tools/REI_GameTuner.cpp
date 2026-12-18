@@ -10,6 +10,8 @@
 //   baixa latencia do driver (API oficial wlanapi). Vale so enquanto este programa mantem a conexao aberta: fechou ou travou, o Windows volta sozinho.
 // Linha especial "@medir": com um jogo na frente, a cada 10 s le (so le) quanto da placa de video foi do jogo e de cada outro programa, o
 //   processador e a memoria livre. Quando o jogo fecha, guarda o resumo em sessoes.txt (mesma pasta), que o app usa para dizer o que segura o FPS.
+// Linha especial "@tela;jogos=a.exe": com um desses jogos em tela cheia na frente, o monitor baixa a resolucao (mesma proporcao, maior taxa de Hz)
+//   e volta quando ele sai da frente. A troca e temporaria: nada fica gravado, e se o ajustador parar o Windows desfaz sozinho.
 // Log: C:\PC_Opt_Run\LOGS\REI_GameTuner.log
 #include <windows.h>
 #include <tlhelp32.h>
@@ -242,6 +244,49 @@ static void soltar(NtSIP set) {
     g_freados.clear(); g_vistos.clear();
 }
 
+// ---------------- resolucao menor so durante o jogo
+static bool g_tela = false; static std::set<std::wstring> g_tela_jogos;
+struct Tela { std::wstring monitor; HWND jan = nullptr; DWORD pid = 0; ULONGLONG fora = 0, quando = 0; bool conferiu = false; };
+static Tela g_t; static std::set<DWORD> g_tela_nao; // jogos que nao acompanharam a troca: nao tenta de novo
+static bool cobre(HWND w, const MONITORINFOEXW& m) {
+    RECT r; return GetWindowRect(w, &r) && abs(r.left - m.rcMonitor.left) <= 2 && abs(r.top - m.rcMonitor.top) <= 2 && abs(r.right - m.rcMonitor.right) <= 2 && abs(r.bottom - m.rcMonitor.bottom) <= 2;
+}
+static void tela_volta(const char* por) {
+    if (g_t.monitor.empty()) return;
+    LONG r = ChangeDisplaySettingsExW(g_t.monitor.c_str(), nullptr, nullptr, 0, nullptr); logf("tela: resolucao de volta (%s)%s", por, r == DISP_CHANGE_SUCCESSFUL ? "" : " ERRO"); g_t = Tela();
+}
+// 720 linhas, ou o mais perto disso com a mesma proporcao: entre 540 linhas e 70% da altura nativa, na maior taxa de Hz que o monitor da nesse tamanho
+static bool tela_modo(const wchar_t* mon, const DEVMODEW& agora, DEVMODEW& melhor) {
+    bool tem = false; DEVMODEW m{}; m.dmSize = sizeof m; bool pe = agora.dmPelsHeight > agora.dmPelsWidth; DWORD la = pe ? agora.dmPelsHeight : agora.dmPelsWidth, aa = pe ? agora.dmPelsWidth : agora.dmPelsHeight;
+    for (DWORD i = 0; EnumDisplaySettingsExW(mon, i, &m, 0); i++) {
+        DWORD l = m.dmPelsWidth, a = m.dmPelsHeight; if (pe) { DWORD x = l; l = a; a = x; }
+        if (m.dmBitsPerPel != agora.dmBitsPerPel || a < 540 || a * 10 > aa * 7 || labs((long)(l * aa) - (long)(a * la)) > (long)(aa * 12)) continue;
+        long d = labs((long)a - 720), dm = 0; if (tem) dm = labs((long)(pe ? melhor.dmPelsWidth : melhor.dmPelsHeight) - 720);
+        if (!tem || d < dm || (d == dm && m.dmDisplayFrequency > melhor.dmDisplayFrequency)) { melhor = m; tem = true; }
+    }
+    return tem;
+}
+static void tela(bool jogo) {
+    HWND w = GetForegroundWindow(); MONITORINFOEXW m{}; m.cbSize = sizeof m;
+    if (!g_t.monitor.empty()) {
+        if (!IsWindow(g_t.jan) || !IsWindowVisible(g_t.jan) || IsIconic(g_t.jan)) { tela_volta("o jogo fechou ou foi minimizado"); return; }
+        if (!g_t.conferiu && GetTickCount64() - g_t.quando > 3500) {
+            g_t.conferiu = true;
+            if (GetMonitorInfoW(MonitorFromWindow(g_t.jan, MONITOR_DEFAULTTONEAREST), &m) && !cobre(g_t.jan, m)) { g_tela_nao.insert(g_t.pid); tela_volta("o jogo nao acompanhou a troca"); return; }
+        }
+        if (w == g_t.jan) g_t.fora = 0; else if (!g_t.fora) g_t.fora = GetTickCount64(); else if (GetTickCount64() - g_t.fora > 8000) tela_volta("a pessoa saiu do jogo");
+        return;
+    }
+    if (!jogo || !w || !g_tela_jogos.count(g_frente_exe) || g_tela_nao.count(g_frente_pid)) return;
+    if (!GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &m) || !cobre(w, m)) return; // so em tela cheia
+    DEVMODEW a{}, n{}; a.dmSize = n.dmSize = sizeof a; if (!EnumDisplaySettingsExW(m.szDevice, ENUM_CURRENT_SETTINGS, &a, 0) || !tela_modo(m.szDevice, a, n)) { g_tela_nao.insert(g_frente_pid); logf("tela: o monitor nao tem resolucao menor na mesma proporcao"); return; }
+    n.dmDisplayOrientation = a.dmDisplayOrientation; n.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFREQUENCY | DM_DISPLAYORIENTATION;
+    LONG r = ChangeDisplaySettingsExW(m.szDevice, &n, nullptr, CDS_FULLSCREEN, nullptr);
+    logf("tela: %s em %lux%lu a %lu Hz -> %s", narrow(g_frente_exe).c_str(), n.dmPelsWidth, n.dmPelsHeight, n.dmDisplayFrequency, r == DISP_CHANGE_SUCCESSFUL ? "OK" : "ERRO");
+    if (r != DISP_CHANGE_SUCCESSFUL) { g_tela_nao.insert(g_frente_pid); return; }
+    g_t.monitor = m.szDevice; g_t.jan = w; g_t.pid = g_frente_pid; g_t.quando = GetTickCount64();
+}
+
 // ---------------- medidor: o que segura o FPS, medido enquanto a pessoa joga
 static bool g_medir = false;
 struct Sessao { std::wstring exe; DWORD pid = 0; int n = 0, cheia = 0; double jogo = 0, outros = 0, cpu = 0; std::map<std::wstring, double> quem; DWORDLONG livre = ~0ull; ULONGLONG visto = 0; };
@@ -357,6 +402,12 @@ static void load_config() {
             logf("Wi-Fi: sem busca de redes durante o jogo");
             continue;
         }
+        if (l.rfind(L"@tela;jogos=", 0) == 0) {
+            g_tela = true; std::wstring v = l.substr(12); size_t c = 0;
+            while (c <= v.size()) { size_t d = v.find(L',', c); std::wstring x = lower(trim(v.substr(c, d == std::wstring::npos ? std::wstring::npos : d - c))); if (!x.empty()) { g_tela_jogos.insert(x); g_freio.jogos.insert(x); } if (d == std::wstring::npos) break; c = d + 1; }
+            logf("tela: resolucao menor em %zu jogo(s)", g_tela_jogos.size());
+            continue;
+        }
         if (l.rfind(L"@medir", 0) == 0) {
             g_medir = true; size_t a = l.find(L";jogos=");
             if (a != std::wstring::npos) { std::wstring x = lower(trim(l.substr(a + 7))); if (!x.empty()) g_freio.jogos.insert(x); }
@@ -391,7 +442,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS);
     HANDLE sair = CreateEventW(nullptr, TRUE, FALSE, L"Global\\REI_GameTuner_Sair");
     if (sair) ResetEvent(sair);
-    load_config(); if (g_rules.empty() && !g_freio.on && !g_wifi && !g_medir) return 1;
+    load_config(); if (g_rules.empty() && !g_freio.on && !g_wifi && !g_medir && !g_tela) return 1;
     HMODULE nt = GetModuleHandleW(L"ntdll.dll");
     NtSIP ntset = (NtSIP)(void*)GetProcAddress(nt, "NtSetInformationProcess"); NtQIP ntget = (NtQIP)(void*)GetProcAddress(nt, "NtQueryInformationProcess");
     if (HMODULE g = LoadLibraryExW(L"gdi32.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) { g_kpor = (KmtPor)(void*)GetProcAddress(g, "D3DKMTSetProcessSchedulingPriorityClass"); g_kler = (KmtLer)(void*)GetProcAddress(g, "D3DKMTGetProcessSchedulingPriorityClass"); }
@@ -406,7 +457,8 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
             if (Process32FirstW(snap, &pe)) do { std::wstring n = pe.szExeFile; for (auto& c : n) c = towlower(c); procs.insert({n, pe.th32ProcessID}); g_pai[pe.th32ProcessID] = pe.th32ParentProcessID; } while (Process32NextW(snap, &pe));
             CloseHandle(snap);
         }
-        bool naFrente = (g_freio.on || g_wifi || g_medir) && jogo_na_frente();
+        bool naFrente = (g_freio.on || g_wifi || g_medir || g_tela) && jogo_na_frente();
+        if (g_tela) tela(naFrente);
         if (g_wifi) wifi(naFrente);
         if (g_medir) medir(naFrente, procs);
         if (g_freio.on) {
@@ -453,6 +505,6 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
         primeira = false;
         // o app pede para sair por este evento: antes de fechar, devolve a prioridade de quem estava freado
         if (!sair) Sleep(2000);
-        else if (WaitForSingleObject(sair, 2000) == WAIT_OBJECT_0) { soltar(ntset); fila_soltar(); wifi_soltar(); ses_fechar(); logf("REI_GameTuner encerrado pelo app"); return 0; }
+        else if (WaitForSingleObject(sair, 2000) == WAIT_OBJECT_0) { soltar(ntset); fila_soltar(); wifi_soltar(); tela_volta("ajustador encerrado"); ses_fechar(); logf("REI_GameTuner encerrado pelo app"); return 0; }
     }
 }
