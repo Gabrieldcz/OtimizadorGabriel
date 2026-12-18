@@ -5,7 +5,7 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 ## Versão 5.9.7
 
 - **Jogo na frente, resto devagar**: os programas de fundo ganham um instante na placa a cada 2 segundos (eram 6). O FPS do jogo ficou igual nos testes, e um vídeo aberto ao lado passa bem menos tempo parado. Num dos testes da 5.9.6, com a placa no limite, o vídeo do navegador não voltou sozinho depois do jogo; se acontecer, recarregue a página.
-- **Ganho medido no uso comum**: Minecraft com um vídeo 1080p no navegador ao lado e a placa no limite (RTX 5070 presa em 600 MHz), de 506 para 541 FPS (+7%) e 1% low de 273 para 330 (+21%). Com a placa folgada não muda.
+- **Ganho medido no uso comum**: Minecraft com um vídeo 1080p no navegador ao lado e a placa no limite (RTX 5070 presa em 600 MHz), de 506 para 541 FPS (+7%) e 1% low de 273 para 330 (+21%). No CS2, com a placa no limite e um programa desenhando atrás: +3,7% de FPS e +12% no 1% low. Com a placa folgada não houve diferença provada.
 - **Correções**: "Sem VBS/HVCI" que só anotou a escolha continua sem pedir reinício depois de reabrir o app; o aviso de reinício pendente não some com um acerto do relógio; jogo aberto por um launcher que ficou freado é solto também.
 
 ## Versão 5.9.6
