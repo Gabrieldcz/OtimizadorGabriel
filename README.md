@@ -4,12 +4,12 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 
 ## Versão 5.9.8
 
-- **GTA V: sem a travada do som** (novo): no GTA V Legacy, acima de uns 150 FPS, o motor de som para a tela por instantes. Medido no benchmark do próprio jogo (RTX 5070, Ryzen 7 5700X, 1440p, perfil forte do app, duas rodadas de cada):
+- **GTA V: sem a travada do som** (novo): no GTA V Legacy, acima de uns 150 FPS, o motor de som para a tela por instantes. Medido no benchmark do próprio jogo (RTX 5070, Ryzen 7 5700X, 1440p, perfil forte do app; 6 rodadas com o conserto e 2 de cada um dos outros):
 
   | | FPS médio | 0,1% low | Pior quadro |
   |---|---|---|---|
   | Sem o conserto | 155 | 8 a 12 | 235 ms |
-  | Modo história, com o conserto | 167 | 77 a 83 | 14 a 18 ms |
+  | Modo história, com o conserto | 164 a 168 | 69 a 83 | 14 a 24 ms |
   | BattlEye ligado (GTA Online), placa NVIDIA | 150 | 71 a 76 | 15 a 20 ms |
 
   No modo história, sem o BattlEye, o app tira a espera do som com o jogo aberto, como o FiveM já faz de fábrica. Com o BattlEye ligado ele não encosta no jogo: o driver da NVIDIA segura só o GTA em 170 FPS enquanto ele está aberto. Os números do Online vêm do mesmo benchmark com esse limite; dentro de uma partida ainda não foi medido. Placa AMD com o BattlEye ligado fica de fora.

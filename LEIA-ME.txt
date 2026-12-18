@@ -12,8 +12,8 @@ Máximo e Completa com teste (mede antes, aplica e mede depois).
 
 Novidades da 5.9.8:
 - "GTA V: sem a travada do som": no GTA V Legacy em FPS alto, a tela parava
-  por instantes. No modo história, a pior travada caiu de 235 para 18 ms e o
-  FPS subiu de 155 para 167. No Online, em placa NVIDIA, o app segura só o GTA
+  por instantes. No modo história, a pior travada caiu de 235 para menos de
+  25 ms e o FPS subiu de 155 para perto de 167. No Online, em placa NVIDIA, o app segura só o GTA
   em 170 FPS, sem encostar no jogo.
 - Perfil da NVIDIA apagado por outro programa volta sozinho.
 - "HWiNFO fora do jogo": fecha durante o jogo e reabre depois.
