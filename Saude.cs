@@ -116,6 +116,7 @@ namespace REIOtimizador
                     r.Add("O notebook está na bateria. Fora da tomada o próprio notebook corta a energia da placa de vídeo e do processador, e o FPS cai muito. Para jogar ou medir, ligue o carregador original.");
             });
             ver("cabo de rede", () => { string d = DicaCabo(an.Redes); if (d != null) r.Add(d); });
+            ver("últimas partidas", () => r.AddRange(Partidas.Dicas(Partidas.Ler(), an, DateTime.Now)));
             ver("programas pesados", () =>
             {
                 string d = Pesados.Dica(Pesados.Medir(), an.Threads, an.RamGB, Jogos.Pastas(an).Where(p => p.IndexOf("wallpaper_engine", StringComparison.OrdinalIgnoreCase) < 0).Concat(Jogos.Avulsos().Select(Path.GetDirectoryName))); if (d != null) r.Add(d);

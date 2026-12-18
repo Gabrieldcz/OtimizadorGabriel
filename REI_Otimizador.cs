@@ -1353,6 +1353,7 @@ $r -join ','", 30000).Trim();
         };
         // emulador não tem anti-cheat: no "jogo específico" ele pode ter a regra completa do ajustador
         static readonly HashSet<string> EMULADORES = new HashSet<string> { "RetroArch", "PCSX2", "RPCS3", "Dolphin", "Ryujinx", "Yuzu", "Citra", "Cemu", "PPSSPP", "DuckStation", "xemu", "Xenia", "shadPS4", "Vita3K", "BlueStacks", "LDPlayer", "MuMu", "Nox", "MEmu" }; // o GameLoop roda PUBG Mobile e Free Fire com o anti-cheat da Tencent: fica como jogo
+        public static string NomeDoJogo(string exe) { var g = JOGOS.FirstOrDefault(x => x[0].Equals(exe, StringComparison.OrdinalIgnoreCase)); return g != null ? g[1] : exe.StartsWith("javaw", StringComparison.OrdinalIgnoreCase) ? "Minecraft" : exe.StartsWith("FiveM", StringComparison.OrdinalIgnoreCase) ? "FiveM" : null; }
         public static string NomesDosJogos { get { return string.Join(", ", JOGOS.Select(g => g[1]).Distinct()) + ", FiveM"; } }
         static readonly HashSet<string> SEM_ANTICHEAT_KERNEL = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "cs2.exe", "dota2.exe", "deadlock.exe", "Minecraft.Windows.exe" };
         static readonly HashSet<string> JOGOS_QOS = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {

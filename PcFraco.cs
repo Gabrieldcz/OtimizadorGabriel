@@ -59,6 +59,14 @@ namespace REIOtimizador
             Core.Log("   com um jogo na frente, o Wi-Fi para de procurar outras redes e usa o modo de baixa latência do driver; saiu do jogo, volta");
         }
 
+        // só lê: a cada 10 s de jogo, quanto da placa foi do jogo e de cada programa, o processador e a memória livre (0,3 ms por leitura)
+        public static void MedirJogo(string id)
+        {
+            string jogo = string.IsNullOrEmpty(Otim.Est.JogoExe) ? "" : ";jogos=" + System.IO.Path.GetFileName(Otim.Est.JogoExe).ToLowerInvariant();
+            Otim.Regra(id, "@medir" + jogo);
+            Core.Log("   jogue pelo menos 2 minutos e abra o app de novo: as dicas do Início dizem se foi a placa, o processador ou outro programa");
+        }
+
         // Medido no CS2 em 16/12/2026 com 4 núcleos: fundo pesado aberto custa 22% do FPS, e frear ou confinar o fundo não recupera isso; fechar recupera.
         public static void HoraDoJogo(string id)
         {
