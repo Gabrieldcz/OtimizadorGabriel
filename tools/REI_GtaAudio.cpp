@@ -115,7 +115,7 @@ int main(int argc, char** argv) {
     bool ver = false, semlim = false, desfaz = false; int espera = 180;
     for (int i = 1; i < argc; i++) { if (!strcmp(argv[i], "--ver")) ver = true; else if (!strcmp(argv[i], "--semlimite")) semlim = true; else if (!strcmp(argv[i], "--desfaz")) desfaz = true; else if (!strcmp(argv[i], "--espera") && i + 1 < argc) espera = atoi(argv[++i]); }
     CreateDirectoryW(L"C:\\PC_Opt_Run", nullptr); CreateDirectoryW(L"C:\\PC_Opt_Run\\LOGS", nullptr); g_log = _wfopen(L"C:\\PC_Opt_Run\\LOGS\\REI_GtaAudio.log", L"a");
-    HANDLE so = CreateMutexW(nullptr, TRUE, L"Local\\REI_GtaAudio"); if (!so || GetLastError() == ERROR_ALREADY_EXISTS) return 1;
+    HANDLE so = ver ? nullptr : CreateMutexW(nullptr, TRUE, L"Local\\REI_GtaAudio"); if (ver) {} else if (!so || GetLastError() == ERROR_ALREADY_EXISTS) return 1;
 denovo:
     ULONGLONG fim = GetTickCount64() + (ULONGLONG)espera * 1000; DWORD pid = 0;
     if (!ver && acha(L"GTA5_BE.exe") && !limite_poe()) return 0;
