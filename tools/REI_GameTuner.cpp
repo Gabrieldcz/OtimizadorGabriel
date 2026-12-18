@@ -3,7 +3,8 @@
 //   * fecha programas que comprovadamente pioram 1%/0,1% low (HWiNFO64) e os reabre quando o jogo fecha.
 // Config: REI_GameTuner.ini (mesma pasta). Linha: exe;priority=high;affinity=0xFFEF;pause=HWiNFO64.exe;resume_task=REI_HWiNFO64_Monitor
 // Linha especial "@fundo;freio=chrome.exe,steamwebhelper.exe;jogos=meujogo.exe": enquanto um JOGO esta na frente (pasta de jogo da
-//   Steam/Epic/Riot/Xbox/EA/Ubisoft ou exe da lista), os programas da lista ficam com prioridade baixa de CPU, disco e memoria.
+//   Steam/Epic/Riot/Xbox/EA/Ubisoft ou exe da lista), os programas da lista ficam com prioridade baixa de CPU, placa de video, disco e memoria.
+//   placa=x.exe: so a parte da placa de video. Linha "@jogos=a.exe,b.exe": executaveis que contam como jogo em qualquer pasta.
 //   Saiu do jogo (Alt+Tab ou fechou): cada um volta para a prioridade que tinha. O jogo em si nunca e tocado.
 // Linha especial "@wifi;jogos=meujogo.exe": enquanto um jogo esta na frente, o Wi-Fi para de procurar outras redes e entra no modo de
 //   baixa latencia do driver (API oficial wlanapi). Vale so enquanto este programa mantem a conexao aberta: fechou ou travou, o Windows volta sozinho.
@@ -34,7 +35,7 @@ static void logf(const char* fmt, ...) {
 }
 
 // ---------------- freio dos programas de fundo
-struct Freio { bool on = false; std::set<std::wstring> freio, jogos; };
+struct Freio { std::set<std::wstring> placa; bool on = false; std::set<std::wstring> freio, jogos; };
 static Freio g_freio; static DWORD g_freio_classe = BELOW_NORMAL_PRIORITY_CLASS; static DWORD_PTR g_freio_nucleos = 0; static bool g_freio_eco = false;
 struct Guardado { std::wstring exe; DWORD classe; ULONG mem; ULONG io; ULONGLONG nasc, quando; DWORD_PTR aff; PROCESS_POWER_THROTTLING_STATE eco; };
 static std::map<DWORD, Guardado> g_freados;
@@ -61,12 +62,16 @@ static bool jogo_na_frente() {
     wchar_t p[1024]; DWORD n = 1024; bool ok = QueryFullProcessImageNameW(h, 0, p, &n); CloseHandle(h); if (!ok) return false;
     std::wstring f = lower(p), exe = f.substr(f.find_last_of(L'\\') + 1);
     if (g_freio.jogos.count(exe)) return true;
+    // Minecraft Java em qualquer launcher (oficial, Modrinth, Prism, CurseForge): o processo e o Java, entao quem diz que e jogo e a janela (GLFW ou LWJGL)
+    if (exe == L"javaw.exe" || exe == L"java.exe") { wchar_t c[64] = L""; GetClassNameW(w, c, 64); return !wcsncmp(c, L"GLFW", 4) || !wcscmp(c, L"LWJGL"); }
     if (g_freio.freio.count(exe) || f.find(L"wallpaper_engine") != std::wstring::npos || f.find(L"\\launcher\\") != std::wstring::npos || f.find(L"\\riot client\\") != std::wstring::npos
         || f.find(L"\\social club\\") != std::wstring::npos || exe == L"robloxstudiobeta.exe") return false;
     for (const wchar_t* s : { L"\\steamapps\\common\\", L"\\epic games\\", L"\\riot games\\", L"\\xboxgames\\", L"\\ea games\\", L"\\ubisoft game launcher\\games\\", L"\\gog galaxy\\games\\",
         L"\\rockstar games\\", L"\\fivem.app\\", L"\\roblox\\versions\\", L"\\bluestacks_nxt\\" })
         if (f.find(s) != std::wstring::npos) return true;
-    return false;
+    // jogo da Microsoft Store instalado direto em WindowsApps: o pacote de jogo traz um MicrosoftGame.config na raiz
+    size_t a = f.find(L"\\windowsapps\\"), b = a == std::wstring::npos ? a : f.find(L'\\', a + 13);
+    return b != std::wstring::npos && GetFileAttributesW((f.substr(0, b) + L"\\microsoftgame.config").c_str()) != INVALID_FILE_ATTRIBUTES;
 }
 
 // ---------------- Wi-Fi sem busca de redes durante o jogo
@@ -148,6 +153,39 @@ static void soltar_filhos() {
     }
 }
 
+// ---------------- fila da placa de video: com o jogo usando a placa toda, quem esta na classe ociosa (0) so desenha no tempo que sobrar.
+// Medido com a placa fraca e um programa de fundo desenhando: Minecraft de 222 para 524 FPS; CS2 +4,5% de FPS e +20% no 1% low. A classe "abaixo do
+// normal" e subir a do jogo nao mudaram nada. O Windows recusa quem ainda nao usa a placa, entao tenta de novo a cada 10 s. Os filhos nao herdam.
+typedef LONG (WINAPI* KmtPor)(HANDLE, int);
+typedef LONG (WINAPI* KmtLer)(HANDLE, int*);
+static KmtPor g_kpor = nullptr; static KmtLer g_kler = nullptr;
+struct NaFila { ULONGLONG nasc; int antes; };
+static std::map<DWORD, NaFila> g_fila; static ULONGLONG g_fila_prox = 0;
+// estes desenham a sobreposicao por cima do jogo (Shift+Tab da Steam): ociosos, ela travaria justo quando a pessoa abre. Ficam so com o freio de CPU, disco e memoria
+static const std::set<std::wstring> SOBREPOE = { L"steamwebhelper.exe", L"epicwebhelper.exe", L"epicgameslauncher.exe", L"eadesktop.exe", L"eabackgroundservice.exe", L"ubisoftconnect.exe", L"upc.exe", L"uplaywebcore.exe", L"battle.net.exe", L"galaxyclient.exe", L"galaxyclient helper.exe" };
+static void fila_ceder(const std::multimap<std::wstring, DWORD>& procs) {
+    ULONGLONG t = GetTickCount64(); if (!g_kpor || !g_kler || t < g_fila_prox) return;
+    g_fila_prox = t + 10000; int novos = 0;
+    for (auto* lista : { &g_freio.freio, &g_freio.placa }) for (auto& nome : *lista) {
+        if (SOBREPOE.count(nome)) continue;
+        auto r = procs.equal_range(nome);
+        for (auto it = r.first; it != r.second; ++it) {
+            HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, it->second); if (!h) continue;
+            ULONGLONG n = nascimento(h); auto ja = g_fila.find(it->second); int c = -1;
+            if ((ja == g_fila.end() || ja->second.nasc != n) && g_kler(h, &c) == 0 && c > 0 && g_kpor(h, 0) == 0) { g_fila[it->second] = NaFila{ n, c }; novos++; }
+            CloseHandle(h);
+        }
+    }
+    if (novos) logf("jogo na frente: %d processo(s) de fundo cedem a placa de video", novos);
+}
+static void fila_soltar() {
+    for (auto& x : g_fila) if (HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, x.first)) {
+        int c = -1; if (nascimento(h) == x.second.nasc && g_kler(h, &c) == 0 && c == 0) g_kpor(h, x.second.antes); // so devolve se ninguem mexeu depois
+        CloseHandle(h);
+    }
+    g_fila.clear(); g_fila_prox = 0;
+}
+
 static void frear(const std::multimap<std::wstring, DWORD>& procs, NtSIP set, NtQIP get) {
     int novos = 0;
     for (auto& nome : g_freio.freio) {
@@ -209,8 +247,8 @@ static void load_config() {
     wchar_t path[MAX_PATH]; GetModuleFileNameW(nullptr, path, MAX_PATH);
     std::wstring ini = path; ini = ini.substr(0, ini.find_last_of(L'\\') + 1) + L"REI_GameTuner.ini";
     FILE* f = _wfopen(ini.c_str(), L"r, ccs=UTF-8"); if (!f) { logf("ERRO: nao achei REI_GameTuner.ini"); return; }
-    wchar_t line[4096];
-    while (fgetws(line, 4096, f)) {
+    static wchar_t line[16384];
+    while (fgetws(line, 16384, f)) {
         std::wstring l = trim(line); if (l.empty() || l[0] == L'#') continue;
         if (l.rfind(L"@fundo", 0) == 0) {
             g_freio.on = true; size_t a = 0;
@@ -219,11 +257,16 @@ static void load_config() {
                 if (tok == L"classe=idle") g_freio_classe = IDLE_PRIORITY_CLASS;
                 if (tok == L"eco=1") g_freio_eco = true;
                 if (tok.rfind(L"nucleos=", 0) == 0) g_freio_nucleos = (DWORD_PTR)wcstoull(tok.substr(8).c_str(), nullptr, 0);
-                std::set<std::wstring>* alvo = tok.rfind(L"freio=", 0) == 0 ? &g_freio.freio : tok.rfind(L"jogos=", 0) == 0 ? &g_freio.jogos : nullptr;
+                std::set<std::wstring>* alvo = tok.rfind(L"freio=", 0) == 0 ? &g_freio.freio : tok.rfind(L"jogos=", 0) == 0 ? &g_freio.jogos : tok.rfind(L"placa=", 0) == 0 ? &g_freio.placa : nullptr;
                 if (alvo) { std::wstring v = tok.substr(6); size_t c = 0; while (c <= v.size()) { size_t d = v.find(L',', c); std::wstring x = lower(trim(v.substr(c, d == std::wstring::npos ? std::wstring::npos : d - c))); if (!x.empty()) alvo->insert(x); if (d == std::wstring::npos) break; c = d + 1; } }
                 if (b == std::wstring::npos) break; a = b + 1;
             }
             logf("freio do fundo: %zu programa(s)", g_freio.freio.size());
+            continue;
+        }
+        if (l.rfind(L"@jogos=", 0) == 0) { // jogo fora das pastas de loja (WoW, Genshin, emulador portatil) tambem conta
+            std::wstring v = l.substr(7); size_t c = 0;
+            while (c <= v.size()) { size_t d = v.find(L',', c); std::wstring x = lower(trim(v.substr(c, d == std::wstring::npos ? std::wstring::npos : d - c))); if (!x.empty()) g_freio.jogos.insert(x); if (d == std::wstring::npos) break; c = d + 1; }
             continue;
         }
         if (l.rfind(L"@wifi", 0) == 0) {
@@ -263,6 +306,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     load_config(); if (g_rules.empty() && !g_freio.on && !g_wifi) return 1;
     HMODULE nt = GetModuleHandleW(L"ntdll.dll");
     NtSIP ntset = (NtSIP)(void*)GetProcAddress(nt, "NtSetInformationProcess"); NtQIP ntget = (NtQIP)(void*)GetProcAddress(nt, "NtQueryInformationProcess");
+    if (HMODULE g = LoadLibraryExW(L"gdi32.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) { g_kpor = (KmtPor)(void*)GetProcAddress(g, "D3DKMTSetProcessSchedulingPriorityClass"); g_kler = (KmtLer)(void*)GetProcAddress(g, "D3DKMTGetProcessSchedulingPriorityClass"); }
     logf("REI_GameTuner iniciado (%zu regra(s))", g_rules.size());
     std::set<DWORD> tuned;
     bool primeira = true;
@@ -277,8 +321,8 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
         bool naFrente = (g_freio.on || g_wifi) && jogo_na_frente();
         if (g_wifi) wifi(naFrente);
         if (g_freio.on) {
-            if (naFrente) frear(procs, ntset, ntget);
-            else if (!g_freados.empty()) soltar(ntset);
+            if (naFrente) { frear(procs, ntset, ntget); fila_ceder(procs); }
+            else { if (!g_freados.empty()) soltar(ntset); if (!g_fila.empty()) fila_soltar(); }
         }
         std::set<DWORD> alive;
         for (auto& r : g_rules) {
@@ -320,6 +364,6 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
         primeira = false;
         // o app pede para sair por este evento: antes de fechar, devolve a prioridade de quem estava freado
         if (!sair) Sleep(2000);
-        else if (WaitForSingleObject(sair, 2000) == WAIT_OBJECT_0) { soltar(ntset); wifi_soltar(); logf("REI_GameTuner encerrado pelo app"); return 0; }
+        else if (WaitForSingleObject(sair, 2000) == WAIT_OBJECT_0) { soltar(ntset); fila_soltar(); wifi_soltar(); logf("REI_GameTuner encerrado pelo app"); return 0; }
     }
 }
