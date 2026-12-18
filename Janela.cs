@@ -1176,7 +1176,7 @@ namespace REIOtimizador
                 if (!Core.Simular && !est.Ativos.Contains("nvidiamax"))
                     foreach (var m in Core.Backup.Where(x => x.Tipo == "drs" && x.Item == "nvidiaperfil" && x.Nome == "0x1057EB71").ToList())
                         if (Reverter.Desfazer(m)) { Core.Backup.Remove(m); Core.SalvarBackup(); Core.Log("Perfil NVIDIA: 'preferir desempenho máximo' voltou ao valor original (" + m.Antes + ")."); }
-                if (est.ReinicioPendente && est.BootRef != BootAtual()) { est.ReinicioPendente = false; Core.SalvarEstado(est); }
+                if (est.ReinicioPendente && !MesmoBoot(est.BootRef)) { est.ReinicioPendente = false; Core.SalvarEstado(est); }
                 // backup da versão 3 (sem a lista de ativas): o que tem valor guardado está ligado
                 if (est.Ativos.Count == 0 && Core.Backup.Count > 0)
                 {
@@ -1410,6 +1410,8 @@ namespace REIOtimizador
         }
 
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern ulong GetTickCount64();
+        // a hora do boot é calculada: um acerto do relógio pode mudar o minuto sem ter havido reinício
+        static bool MesmoBoot(string r) { DateTime a, b; return DateTime.TryParse(r, out a) && DateTime.TryParse(BootAtual(), out b) && Math.Abs((a - b).TotalMinutes) <= 1; }
         static string BootAtual() { return DateTime.Now.AddMilliseconds(-(double)GetTickCount64()).ToString("yyyy-MM-dd HH:mm"); }
 
         void MarcarReinicio()

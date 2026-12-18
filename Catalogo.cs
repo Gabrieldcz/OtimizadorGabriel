@@ -268,7 +268,7 @@ namespace REIOtimizador
             bool anticheatVbs = ServicoExiste("vgk") || ServicoExiste("FACEIT") || ServicoExiste("FACEITService");
             // na dúvida se a virtualização está em uso, ela fica. Com tudo já desligado só falta anotar a escolha: sem bcdedit e sem reiniciar
             // com o item já ativo, ou desfeito e ainda sem reiniciar, "desligado agora" não garante o próximo boot: aí vale o caminho completo
-            bool tudoFora = an.Vbs == 0 && !an.Hypervisor && !(Otim.Est != null && (Otim.Est.ReinicioPendente || Otim.Est.Ativos.Contains("vbs"))), soHvci = precisaHyper || an.Incerto.Contains("vmp") || tudoFora, recusada = Otim.HvciRecusada();
+            bool recusada = Otim.HvciRecusada(), tudoFora = an.Vbs == 0 && !an.Hypervisor && !(Otim.Est != null && ((Otim.Est.ReinicioPendente && !recusada) || (Otim.Est.Ativos.Contains("vbs") && Core.Backup.Any(m => m.Item == "vbs" && m.Reboot)))), soHvci = precisaHyper || an.Incerto.Contains("vmp") || tudoFora;
             Add("vbs", "Sem VBS/HVCI", tudoFora ? "Já está desligado neste PC. O Windows Update passou a ligar a Integridade de Memória sozinho em quem nunca escolheu, e ela custa FPS: aqui a sua escolha fica anotada."
                 : soHvci ? "Desliga só a Integridade de Memória, que confere cada driver e custa FPS. O resto da virtualização fica, porque WSL2, Docker ou Hyper-V podem precisar. O Windows Update passou a ligar isso sozinho em quem nunca escolheu: aqui a sua escolha fica anotada."
                 : "Desliga a virtualização de segurança e o hipervisor: maior ganho de CPU e RAM. O Windows Update passou a ligar isso sozinho em quem nunca escolheu: aqui a sua escolha fica anotada.", "Gemini", !tudoFora,
