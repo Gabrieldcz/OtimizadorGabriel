@@ -12,6 +12,9 @@
 //   processador e a memoria livre. Quando o jogo fecha, guarda o resumo em sessoes.txt (mesma pasta), que o app usa para dizer o que segura o FPS.
 // Linha especial "@tela;jogos=a.exe": com um desses jogos em tela cheia na frente, o monitor baixa a resolucao (mesma proporcao, maior taxa de Hz)
 //   e volta quando ele sai da frente. A troca e temporaria: nada fica gravado, e se o ajustador parar o Windows desfaz sozinho.
+// Linha especial "@pausa=HWiNFO64.exe;resume_task=TAREFA": fecha esses programas quando qualquer jogo fica na frente e reabre pela tarefa quando ele fecha
+//   (medido no CS2: HWiNFO fechado = 0,1% low +7%). Sair com Alt+Tab nao reabre; so o fim do jogo.
+// Na linha de um jogo, "abrir=ferramenta.exe" roda uma ferramenta desta mesma pasta, uma vez, quando ele abre (GTA V: REI_GtaAudio.exe).
 // Log: C:\PC_Opt_Run\LOGS\REI_GameTuner.log
 #include <windows.h>
 #include <tlhelp32.h>
@@ -27,7 +30,7 @@
 #include <set>
 #include <map>
 
-struct Rule { std::wstring exe; DWORD prio = 0; DWORD_PTR aff = 0; std::vector<std::wstring> pause; std::wstring resumeTask; bool active = false; bool paused = false; };
+struct Rule { std::wstring exe; DWORD prio = 0; DWORD_PTR aff = 0; std::vector<std::wstring> pause; std::wstring resumeTask, abrir; bool active = false; bool paused = false; };
 static std::vector<Rule> g_rules;
 static std::wstring g_log = L"C:\\PC_Opt_Run\\LOGS\\REI_GameTuner.log";
 
@@ -43,6 +46,8 @@ static void logf(const char* fmt, ...) {
 // ---------------- freio dos programas de fundo
 struct Freio { std::set<std::wstring> placa; bool on = false; std::set<std::wstring> freio, jogos; };
 static Freio g_freio; static DWORD g_freio_classe = BELOW_NORMAL_PRIORITY_CLASS; static DWORD_PTR g_freio_nucleos = 0; static bool g_freio_eco = false;
+// quem ja esta na pausa geral nao e fechado nem reaberto uma segunda vez pela linha do jogo
+struct Pausa { std::set<std::wstring> quem; std::wstring tarefa, exe; DWORD pid = 0; }; static Pausa g_pausa;
 struct Guardado { std::wstring exe; DWORD classe; ULONG mem; ULONG io; ULONGLONG nasc, quando, herda; DWORD_PTR aff; PROCESS_POWER_THROTTLING_STATE eco; };
 static std::map<DWORD, Guardado> g_freados;
 static std::map<DWORD, DWORD> g_pai; // processo -> quem o abriu (nesta volta)
@@ -439,6 +444,12 @@ static void load_config() {
             logf("tela: resolucao menor em %zu jogo(s)", g_tela_jogos.size());
             continue;
         }
+        if (l.rfind(L"@pausa=", 0) == 0) {
+            std::wstring v = l.substr(7); size_t a = v.find(L";resume_task="); if (a != std::wstring::npos) { g_pausa.tarefa = trim(v.substr(a + 13)); v = v.substr(0, a); }
+            size_t c = 0; while (c <= v.size()) { size_t d = v.find(L',', c); std::wstring x = lower(trim(v.substr(c, d == std::wstring::npos ? std::wstring::npos : d - c))); if (!x.empty()) g_pausa.quem.insert(x); if (d == std::wstring::npos) break; c = d + 1; }
+            logf("pausa: %zu programa(s) em qualquer jogo", g_pausa.quem.size());
+            continue;
+        }
         if (l.rfind(L"@medir", 0) == 0) {
             g_medir = true; size_t a = l.find(L";jogos=");
             if (a != std::wstring::npos) { std::wstring x = lower(trim(l.substr(a + 7))); if (!x.empty()) g_freio.jogos.insert(x); }
@@ -453,17 +464,52 @@ static void load_config() {
             else if (tok.rfind(L"affinity=", 0) == 0) r.aff = (DWORD_PTR)wcstoull(tok.substr(9).c_str(), nullptr, 0);
             else if (tok.rfind(L"pause=", 0) == 0) { std::wstring v = tok.substr(6); size_t a = 0; while (a <= v.size()) { size_t b = v.find(L',', a); std::wstring x = trim(v.substr(a, b == std::wstring::npos ? std::wstring::npos : b - a)); if (!x.empty()) r.pause.push_back(x); if (b == std::wstring::npos) break; a = b + 1; } }
             else if (tok.rfind(L"resume_task=", 0) == 0) r.resumeTask = tok.substr(12);
+            else if (tok.rfind(L"abrir=", 0) == 0 && tok.find_first_of(L"\\/:\"") == std::wstring::npos) r.abrir = tok.substr(6); // so nome, e so desta pasta
             if (q == std::wstring::npos) break; p = q + 1;
         }
         if (!r.exe.empty()) { g_rules.push_back(r); logf("regra: %s prio=%lu aff=0x%llX pause=%zu", narrow(r.exe).c_str(), r.prio, (unsigned long long)r.aff, r.pause.size()); }
     }
     fclose(f);
+    if (!g_pausa.quem.empty()) for (auto& r : g_rules) for (size_t i = r.pause.size(); i-- > 0;) if (g_pausa.quem.count(lower(r.pause[i]))) r.pause.erase(r.pause.begin() + i);
 }
 
 static void run_task(const std::wstring& task) {
     std::wstring cmd = L"schtasks.exe /Run /TN \"" + task + L"\"";
     STARTUPINFOW si{}; si.cb = sizeof(si); si.dwFlags = STARTF_USESHOWWINDOW; si.wShowWindow = SW_HIDE; PROCESS_INFORMATION pi{};
     if (CreateProcessW(nullptr, &cmd[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) { WaitForSingleObject(pi.hProcess, 10000); CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
+}
+
+// abre uma ferramenta da propria pasta, sem janela e sem esperar
+static void abrir_ferramenta(const std::wstring& exe) {
+    std::wstring p = pasta_minha() + exe, cmd = L"\"" + p + L"\"";
+    STARTUPINFOW si{}; si.cb = sizeof(si); si.dwFlags = STARTF_USESHOWWINDOW; si.wShowWindow = SW_HIDE; PROCESS_INFORMATION pi{};
+    BOOL ok = CreateProcessW(p.c_str(), &cmd[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, pasta_minha().c_str(), &si, &pi);
+    if (ok) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
+    logf("  %s %s", narrow(exe).c_str(), ok ? "aberta" : "nao abriu");
+}
+// programas que atrapalham qualquer jogo: fecha quando o jogo vem para a frente, reabre quando o processo dele acaba
+static std::wstring marca_pausa() { return pasta_minha() + L"pausado_geral.txt"; }
+static void pausar(bool jogo, const std::multimap<std::wstring, DWORD>& procs) {
+    if (jogo && g_frente_pid) {
+        if (g_pausa.pid != g_frente_pid) { g_pausa.pid = g_frente_pid; g_pausa.exe = g_frente_exe; }
+        for (auto& q : g_pausa.quem) { // a cada volta: aberto no meio do jogo pelo logon ou por outra tarefa tambem sai
+            if (q == g_frente_exe) continue;
+            auto r = procs.equal_range(q);
+            for (auto it = r.first; it != r.second; ++it) {
+                HANDLE h = OpenProcess(PROCESS_TERMINATE, FALSE, it->second); if (!h) continue;
+                if (TerminateProcess(h, 0)) { logf("%s na frente: fechado %s", narrow(g_frente_exe).c_str(), narrow(q).c_str()); HANDLE m = CreateFileW(marca_pausa().c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr); if (m != INVALID_HANDLE_VALUE) CloseHandle(m); }
+                CloseHandle(h);
+            }
+        }
+        return;
+    }
+    if (g_pausa.pid) { // o jogo ainda esta aberto (Alt+Tab)?
+        auto r = procs.equal_range(g_pausa.exe); for (auto it = r.first; it != r.second; ++it) if (it->second == g_pausa.pid) return;
+        g_pausa.pid = 0;
+    }
+    if (GetFileAttributesW(marca_pausa().c_str()) == INVALID_FILE_ATTRIBUTES) return;
+    DeleteFileW(marca_pausa().c_str()); bool falta = false; for (auto& q : g_pausa.quem) falta |= procs.find(q) == procs.end();
+    if (falta && !g_pausa.tarefa.empty()) { run_task(g_pausa.tarefa); logf("jogo fechado: reaberto via tarefa %s", narrow(g_pausa.tarefa).c_str()); }
 }
 
 int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
@@ -473,7 +519,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS);
     HANDLE sair = CreateEventW(nullptr, TRUE, FALSE, L"Global\\REI_GameTuner_Sair");
     if (sair) ResetEvent(sair);
-    load_config(); if (g_rules.empty() && !g_freio.on && !g_wifi && !g_medir && !g_tela) return 1;
+    load_config(); if (g_rules.empty() && !g_freio.on && !g_wifi && !g_medir && !g_tela && g_pausa.quem.empty()) return 1;
     HMODULE nt = GetModuleHandleW(L"ntdll.dll");
     NtSIP ntset = (NtSIP)(void*)GetProcAddress(nt, "NtSetInformationProcess"); NtQIP ntget = (NtQIP)(void*)GetProcAddress(nt, "NtQueryInformationProcess");
     if (HMODULE g = LoadLibraryExW(L"gdi32.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) { g_kpor = (KmtPor)(void*)GetProcAddress(g, "D3DKMTSetProcessSchedulingPriorityClass"); g_kler = (KmtLer)(void*)GetProcAddress(g, "D3DKMTGetProcessSchedulingPriorityClass"); }
@@ -488,7 +534,8 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
             if (Process32FirstW(snap, &pe)) do { std::wstring n = pe.szExeFile; for (auto& c : n) c = towlower(c); procs.insert({n, pe.th32ProcessID}); g_pai[pe.th32ProcessID] = pe.th32ParentProcessID; } while (Process32NextW(snap, &pe));
             CloseHandle(snap);
         }
-        bool naFrente = (g_freio.on || g_wifi || g_medir || g_tela) && jogo_na_frente();
+        bool naFrente = (g_freio.on || g_wifi || g_medir || g_tela || !g_pausa.quem.empty()) && jogo_na_frente();
+        if (!g_pausa.quem.empty()) pausar(naFrente, procs);
         if (g_tela) tela(naFrente);
         if (g_wifi) wifi(naFrente);
         if (g_medir) medir(naFrente, procs);
@@ -503,7 +550,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
             // marca que sobrou de um tuner que saiu no meio do jogo: com o jogo fechado agora, ela não vale mais
             if (primeira && !running) DeleteFileW(marca(r).c_str());
             for (auto it = range.first; it != range.second; ++it) {
-                DWORD pid = it->second; alive.insert(pid);
+                DWORD pid = it->second; alive.insert(pid); if (!r.prio && !r.aff) continue; // linha que so abre ferramenta ou pausa: nem pede acesso ao jogo
                 HANDLE hp = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
                 if (!hp) continue;
                 bool first = tuned.insert(pid).second;
@@ -512,7 +559,8 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
                 CloseHandle(hp);
             }
             if (running && !r.active) {
-                r.active = true; if (!r.pause.empty()) logf("%s aberto -> pausando %zu programa(s)", narrow(r.exe).c_str(), r.pause.size());
+                r.active = true; if (!r.abrir.empty()) { logf("%s aberto", narrow(r.exe).c_str()); abrir_ferramenta(r.abrir); }
+                if (!r.pause.empty()) logf("%s aberto -> pausando %zu programa(s)", narrow(r.exe).c_str(), r.pause.size());
                 for (auto& pn : r.pause) {
                     std::wstring k = pn; for (auto& c : k) c = towlower(c);
                     auto pr = procs.equal_range(k);

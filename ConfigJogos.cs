@@ -485,6 +485,7 @@ namespace REIOtimizador
         }
         static readonly string[] GTA_ARQ = { Path.Combine(Docs, @"Rockstar Games\GTA V\settings.xml"), Path.Combine(Docs, @"Rockstar Games\GTAV Enhanced\settings.xml") };
         static string FivemArq { get { return Path.Combine(Roaming, @"CitizenFX\gta5_settings.xml"); } }
+        public static bool TemGtaLegacy() { return File.Exists(GTA_ARQ[0]); }
         public static string SemGta() { return GTA_ARQ.Concat(new[] { FivemArq }).Any(File.Exists) ? null : "não achei a config do GTA V nem do FiveM neste PC; abra o jogo uma vez e volte aqui"; }
         // o que a 5.0 e a 5.1 faziam no GTA V dentro de "Configs leves": só serve para desfazer certo em quem vem delas
         static string GtaAntigo(string s)

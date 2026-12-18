@@ -1,6 +1,7 @@
 // REI_NvDrs — le/garante valores do perfil GLOBAL do driver NVIDIA (DRS) via nvapi64.dll (sem SDK).
 // Uso: REI_NvDrs.exe get 0x007BA09E 0x00AC8497 ...
 //      REI_NvDrs.exe ensure 0x007BA09E=1 0x00AC8497=0xFFFFFFFF ...   (so grava o que estiver diferente)
+//      REI_NvDrs.exe app GTA5.exe get|ensure|reset ...               (no perfil que o driver tem para esse jogo, e nao no global)
 // Saida por linha: ID=valor_atual [OK|CORRIGIDO|PADRAO_DO_DRIVER|ERRO]. Exit 0 = tudo ok/corrigido.
 #include <windows.h>
 #include <cstdio>
@@ -18,6 +19,9 @@ typedef int (__cdecl* Base_t)(void*, void**);
 typedef int (__cdecl* Get_t)(void*, void*, uint32_t, void*);
 typedef int (__cdecl* Set_t)(void*, void*, void*);
 typedef int (__cdecl* Del_t)(void*, void*, uint32_t);
+typedef int (__cdecl* App_t)(void*, const uint16_t*, void**, void*);
+// NVDRS_APPLICATION_V1 (nvapi.h)
+struct NvApp { uint32_t version, isPredefined; uint16_t appName[2048], userFriendlyName[2048], launcher[2048]; };
 
 #pragma pack(push, 8)
 struct NvSetting {
@@ -60,7 +64,8 @@ int main(int argc, char** argv) {
         if (!q) { printf("VRR ERRO nvapi64.dll\n"); return 3; }
         return Vrr(q);
     }
-    if (argc < 3) { fprintf(stderr, "uso: REI_NvDrs.exe get|ensure|reset ID[=valor] ... | vrr\n"); return 2; }
+    std::string app; if (argc > 4 && !strcmp(argv[1], "app")) { app = argv[2]; argv += 2; argc -= 2; }
+    if (argc < 3) { fprintf(stderr, "uso: REI_NvDrs.exe [app jogo.exe] get|ensure|reset ID[=valor] ... | vrr\n"); return 2; }
     bool ensure = strcmp(argv[1], "ensure") == 0, reset = strcmp(argv[1], "reset") == 0;
     HMODULE h = LoadLibraryW(L"nvapi64.dll");
     if (!h) { printf("ERRO nvapi64.dll ausente\n"); return 3; }
@@ -73,7 +78,14 @@ int main(int argc, char** argv) {
     int r = Init(); if (r) { printf("ERRO NvAPI_Initialize=%d\n", r); return 4; }
     void* s = nullptr; if ((r = Create(&s))) { printf("ERRO CreateSession=%d\n", r); return 4; }
     if ((r = Load(s))) { printf("ERRO LoadSettings=%d\n", r); Destroy(s); return 4; }
-    void* prof = nullptr; if ((r = GetBase(s, &prof))) { printf("ERRO GetBaseProfile=%d\n", r); Destroy(s); return 4; }
+    void* prof = nullptr;
+    if (!app.empty()) {
+        auto Acha = (App_t)qi(0xEEE566B2); if (!Acha) { printf("ERRO sem FindApplicationByName\n"); Destroy(s); return 3; }
+        uint16_t n[2048] = {0}; for (size_t i = 0; i < app.size() && i < 2047; i++) n[i] = (unsigned char)tolower(app[i]);
+        static NvApp a; a.version = (uint32_t)sizeof(NvApp) | (1u << 16);
+        if ((r = Acha(s, n, &prof, &a))) { printf("ERRO o driver nao tem perfil para %s (%d)\n", app.c_str(), r); Destroy(s); return 5; }
+    }
+    else if ((r = GetBase(s, &prof))) { printf("ERRO GetBaseProfile=%d\n", r); Destroy(s); return 4; }
     int bad = 0; bool changed = false;
     for (int i = 2; i < argc; ++i) {
         std::string a = argv[i]; size_t eq = a.find('=');

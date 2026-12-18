@@ -62,6 +62,22 @@ namespace REIOtimizador
             Core.Log("   com um jogo na frente, o Wi-Fi para de procurar outras redes e usa o modo de baixa latência do driver; saiu do jogo, volta");
         }
 
+        // Medido no CS2 em 11/12/2026: com o HWiNFO lendo sensores por trás, o 0,1% low cai cerca de 7%. Só o programa de monitoramento é fechado; o jogo não é tocado.
+        public static void MonitorJogo(string id)
+        {
+            Core.Tarefa(id, "OtimizadorGabriel_HWiNFO", @"C:\Windows\System32\cmd.exe", "/c start \"\" \"" + Otim.An.HwinfoExe + "\"", 10, "Reabre o HWiNFO depois do jogo", true, false);
+            Otim.Regra(id, "@pausa=" + System.IO.Path.GetFileName(Otim.An.HwinfoExe).ToLowerInvariant() + ";resume_task=OtimizadorGabriel_HWiNFO");
+            Core.Log("   com um jogo na frente, o HWiNFO fecha; quando o jogo fecha, ele abre de novo");
+        }
+
+        // GTA V Legacy acima de uns 140 FPS: o motor de som faz o jogo esperar por ele e a tela trava por um instante. A correção é a mesma que o FiveM traz ligada.
+        public static string SemGtaSom() { return ConfigJogos.TemGtaLegacy() ? null : "não achei o GTA V Legacy neste PC; abra o jogo uma vez e volte aqui"; }
+        public static void GtaSom(string id)
+        {
+            Otim.Regra(id, "GTA5.exe;abrir=REI_GtaAudio.exe");
+            Core.Log("   no modo história (BattlEye desligado), a espera do som sai alguns segundos depois de o jogo abrir; com o BattlEye ligado o app não encosta no jogo");
+        }
+
         // O Roblox não tem opção de resolução. Com ele em tela cheia, o monitor desce para perto de 720p na mesma proporção e na maior taxa de Hz, e volta quando ele sai da frente.
         // A troca é temporária: nada fica gravado, e se o ajustador parar o Windows desfaz sozinho.
         public static void TelaRoblox(string id)

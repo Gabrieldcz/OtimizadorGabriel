@@ -367,12 +367,12 @@ namespace REIOtimizador
         }
 
         // ---------------- tarefas agendadas (XML 1.2, logon, privilégio máximo)
-        public static void Tarefa(string item, string nome, string cmd, string args, int delaySec, string descricao, bool persistente = true)
+        public static void Tarefa(string item, string nome, string cmd, string args, int delaySec, string descricao, bool persistente = true, bool noLogon = true)
         {
             string sid = WindowsIdentity.GetCurrent().User.Value;
             string xml = "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\n<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">" +
                 "<RegistrationInfo><URI>\\" + nome + "</URI><Description>" + System.Security.SecurityElement.Escape(descricao) + "</Description></RegistrationInfo>" +
-                "<Triggers><LogonTrigger><Enabled>true</Enabled><Delay>PT" + delaySec + "S</Delay><UserId>" + sid + "</UserId></LogonTrigger></Triggers>" +
+                (noLogon ? "<Triggers><LogonTrigger><Enabled>true</Enabled><Delay>PT" + delaySec + "S</Delay><UserId>" + sid + "</UserId></LogonTrigger></Triggers>" : "<Triggers />") +
                 "<Principals><Principal id=\"Author\"><UserId>" + sid + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>" +
                 "<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>" +
                 "<AllowHardTerminate>true</AllowHardTerminate><StartWhenAvailable>true</StartWhenAvailable><RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>" +
@@ -1204,7 +1204,7 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
             if (UsaAfinidade()) regra += string.Format(";affinity=0x{0:X}", MascaraTotal() & ~(1L << Est.GpuIrqCpu));
             if (!longe && !string.IsNullOrEmpty(An.HwinfoExe))
             {
-                Core.Tarefa(id, "OtimizadorGabriel_HWiNFO", @"C:\Windows\System32\cmd.exe", "/c start \"\" \"" + An.HwinfoExe + "\"", 10, "Reabre o HWiNFO depois do jogo");
+                Core.Tarefa(id, "OtimizadorGabriel_HWiNFO", @"C:\Windows\System32\cmd.exe", "/c start \"\" \"" + An.HwinfoExe + "\"", 10, "Reabre o HWiNFO depois do jogo", true, false); // só quando o ajustador pede: sem isso quem nem usava o HWiNFO passava a ver ele abrir com o Windows
                 regra += ";pause=HWiNFO64.exe;resume_task=OtimizadorGabriel_HWiNFO";
             }
             if (longe) Core.Log("   " + exe + " pode ter anti-cheat: só a prioridade do Windows e a rede, sem mexer no processo");
