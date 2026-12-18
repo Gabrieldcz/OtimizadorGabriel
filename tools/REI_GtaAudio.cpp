@@ -4,6 +4,9 @@
 // valor (som assincrono 1 -> 0 e espera 1000 -> 0 ms). Aqui e igual, na memoria, sem tocar em nenhum arquivo: fechou o jogo, acabou.
 // SO AGE SEM O BATTLEYE: confere o servico e o driver do anti-cheat no Windows; com qualquer um de pe (GTA Online) nao abre a memoria do jogo.
 // O -nobattleye do commandline.txt NAO prova nada: visto em 18/12/2026, com ele no arquivo o launcher abriu o jogo com o anti-cheat mesmo assim.
+// Com o BattlEye ligado a saida e outra, por fora do jogo: limite de 160 FPS do driver da NVIDIA, so no GTA5.exe e so enquanto ele esta aberto.
+//   Medido em 18/12/2026 (RTX 5070, benchmark do jogo): sem nada 155 FPS e telas paradas de 235 ms; com 160 de limite, 146 FPS e pior quadro de 21 ms.
+//   Se a pessoa ja tem um limite (no GTA ou geral), fica o dela.
 // Se a Rockstar mudar o codigo, os padroes deixam de aparecer uma unica vez e nada e escrito.
 // Uso: REI_GtaAudio.exe [--ver] [--semlimite] [--desfaz] [--espera 180] [--json]
 //   --semlimite tira tambem o teto de 188 FPS do motor de som.   Saida: 0 feito, 1 nada a fazer ou recusado, 2 erro.
@@ -37,6 +40,39 @@ static bool anticheat() {
     SC_HANDLE m = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT); if (!m) return true;
     bool r = de_pe(m, L"BEService") || de_pe(m, L"BEDaisy"); CloseServiceHandle(m); return r;
 }
+// roda o REI_NvDrs.exe desta mesma pasta e devolve o que ele escreveu
+static std::wstring pasta() { wchar_t p[MAX_PATH]; GetModuleFileNameW(nullptr, p, MAX_PATH); std::wstring s = p; return s.substr(0, s.find_last_of(L'\\') + 1); }
+static std::string nvidia(const wchar_t* args) {
+    std::wstring exe = pasta() + L"REI_NvDrs.exe", cmd = L"\"" + exe + L"\" app GTA5.exe " + args; if (GetFileAttributesW(exe.c_str()) == INVALID_FILE_ATTRIBUTES) return "";
+    SECURITY_ATTRIBUTES sa{ sizeof sa, nullptr, TRUE }; HANDLE r, w; if (!CreatePipe(&r, &w, &sa, 0)) return ""; SetHandleInformation(r, HANDLE_FLAG_INHERIT, 0);
+    STARTUPINFOW si{}; si.cb = sizeof si; si.dwFlags = STARTF_USESTDHANDLES; si.hStdOutput = si.hStdError = w; PROCESS_INFORMATION pi{}; std::string s;
+    if (CreateProcessW(exe.c_str(), &cmd[0], nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
+        CloseHandle(w); w = nullptr; char b[512]; DWORD n; while (ReadFile(r, b, sizeof b, &n, nullptr) && n) s.append(b, n);
+        WaitForSingleObject(pi.hProcess, 10000); CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+    }
+    if (w) CloseHandle(w); CloseHandle(r); return s;
+}
+static std::wstring marca() { return pasta() + L"gta_limite.txt"; }
+static bool marcado() { return GetFileAttributesW(marca().c_str()) != INVALID_FILE_ATTRIBUTES; }
+static void limite_tira(const char* porque) { // so tira o que esta ferramenta pos, e devolve o que havia (nada, ou "sem limite" escrito)
+    if (!marcado()) return; std::string a = nvidia(L"get 0x10835002"); FILE* f = _wfopen(marca().c_str(), L"r"); int c = f ? fgetc(f) : 0; if (f) fclose(f);
+    if (a.find("=0xA0 ") != std::string::npos) nvidia(c == '0' ? L"ensure 0x10835002=0x0" : L"reset 0x10835002"); DeleteFileW(marca().c_str()); diz("limite de 160 FPS fora (%s)", porque);
+}
+// O driver le o perfil quando o jogo nasce: posto 4 s depois nao valeu (medido). Por isso o ajustador chama esta ferramenta ja no GTA5_BE.exe, o iniciador do BattlEye.
+static void limite_poe() {
+    DWORD ja = acha(L"GTA5.exe");
+    std::string a = nvidia(L"get 0x10835002"); bool meu = marcado() && a.find("=0xA0 ") != std::string::npos;
+    bool zero = a.find("=0x0 ") != std::string::npos;
+    if (!meu && !zero && a.find("PADRAO_DO_DRIVER") == std::string::npos) { diz(a.empty() || a.find("ERRO") != std::string::npos ? "sem driver da NVIDIA: nada a fazer com o BattlEye ligado" : "ja existe um limite de FPS para o GTA: fica o da pessoa"); return; }
+    if (!meu) { FILE* f = _wfopen(marca().c_str(), L"w"); if (!f) return; fputs(zero ? "0" : "padrao", f); fclose(f); nvidia(L"ensure 0x10835002=0xA0"); a = nvidia(L"get 0x10835002"); if (a.find("=0xA0 ") == std::string::npos) { diz("o driver nao aceitou o limite"); DeleteFileW(marca().c_str()); return; } }
+    diz("BattlEye ligado: limite de 160 FPS no driver enquanto o GTA V estiver aberto%s", ja && !meu ? " (o jogo ja estava aberto: pode so valer na proxima)" : "");
+    DWORD pid = 0; for (int i = 0; i < 300 && !(pid = acha(L"GTA5.exe")); i++) Sleep(1000);
+    HANDLE g = pid ? OpenProcess(SYNCHRONIZE, FALSE, pid) : nullptr; if (pid) diz("GTA5.exe apareceu"); // so para saber quando o jogo fecha
+    if (g) { WaitForSingleObject(g, INFINITE); CloseHandle(g); } else while (pid && acha(L"GTA5.exe")) Sleep(5000);
+    Sleep(2000); limite_tira("jogo fechado");
+}
+// clientes de multijogador que rodam por cima do GTA5.exe e tem protecao propria: nem o limite nem a memoria
+static bool outro_cliente() { for (auto n : { L"ragemp_v.exe", L"ragemp_game_ui.exe", L"altv.exe", L"altv-client.exe", L"altv-launcher.exe" }) if (acha(n)) return true; return false; }
 struct Pad { std::vector<int> b; };
 static Pad pad(const char* s) { Pad p; while (*s) { while (*s == ' ') s++; if (!*s) break; if (*s == '?') { p.b.push_back(-1); s++; } else { p.b.push_back((int)strtol(s, (char**)&s, 16)); } } return p; }
 static int conta(const std::vector<BYTE>& m, const Pad& p, size_t& onde) {
@@ -76,20 +112,25 @@ int main(int argc, char** argv) {
     CreateDirectoryW(L"C:\\PC_Opt_Run", nullptr); CreateDirectoryW(L"C:\\PC_Opt_Run\\LOGS", nullptr); g_log = _wfopen(L"C:\\PC_Opt_Run\\LOGS\\REI_GtaAudio.log", L"a");
     HANDLE so = CreateMutexW(nullptr, TRUE, L"Local\\REI_GtaAudio"); if (!so || GetLastError() == ERROR_ALREADY_EXISTS) return 1;
     ULONGLONG fim = GetTickCount64() + (ULONGLONG)espera * 1000; DWORD pid = 0;
+    if (!ver && acha(L"GTA5_BE.exe")) { limite_poe(); return 0; }
     while (!(pid = acha(L"GTA5.exe"))) { if (GetTickCount64() > fim) { diz("GTA V Legacy nao esta aberto"); return 1; } Sleep(1000); }
     // o anti-cheat sobe antes do jogo; mesmo assim espera 15 s de jogo aberto e confere de novo antes de pedir acesso
     HANDLE q = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, pid); if (!q) { diz("sem acesso ao jogo (%lu)", GetLastError()); return 2; }
     FILETIME ni, x1, x2, x3, ag; for (;;) {
-        if (anticheat()) { diz("BattlEye ligado: nao mexo no jogo"); return 1; }
+        if (anticheat()) { CloseHandle(q); if (ver) { diz("BattlEye ligado: nao mexo no jogo"); return 1; } limite_poe(); return 0; }
+        if (outro_cliente()) { diz("RAGE MP ou alt:V aberto: nao mexo no jogo"); CloseHandle(q); return 1; }
+        if (!ver) limite_tira("modo historia");
         GetSystemTimeAsFileTime(&ag); if (!GetProcessTimes(q, &ni, &x1, &x2, &x3)) return 2;
         ULONGLONG vida = (((ULONGLONG)ag.dwHighDateTime << 32) | ag.dwLowDateTime) - (((ULONGLONG)ni.dwHighDateTime << 32) | ni.dwLowDateTime);
         if (vida >= 150000000ULL) break; if (WaitForSingleObject(q, 1000) == WAIT_OBJECT_0) return 1;
     }
     CloseHandle(q);
+    if (anticheat() || outro_cliente()) { diz("anti-cheat ligado: nao mexo no jogo"); return 1; } // a ultima conferencia e colada no pedido de acesso
     HANDLE h = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ | (ver ? 0 : PROCESS_VM_WRITE | PROCESS_VM_OPERATION) | SYNCHRONIZE, FALSE, pid);
     if (!h) { diz("sem acesso ao jogo (%lu)", GetLastError()); return 2; }
     Alvo a; HMODULE mod = nullptr; DWORD ncb = 0; MODULEINFO mi{}; bool achei = false;
     for (;;) { // ate o jogo abrir o proprio codigo
+        if (anticheat()) { CloseHandle(h); diz("BattlEye ligou: parei"); if (!ver) limite_poe(); return 1; }
         if (EnumProcessModules(h, &mod, sizeof mod, &ncb) && GetModuleInformation(h, mod, &mi, sizeof mi) && procura(h, (ULONG_PTR)mi.lpBaseOfDll, mi.SizeOfImage, a, GetTickCount64() > fim)) { achei = true; break; }
         if (GetTickCount64() > fim || WaitForSingleObject(h, 3000) == WAIT_OBJECT_0) break;
     }
@@ -99,7 +140,7 @@ int main(int argc, char** argv) {
         if (!le(h, a.assinc, as) || !le(h, a.espera, es)) { diz("o jogo fechou"); return mudou ? 0 : 1; }
         bool l = le(h, a.limite, lim);
         if (ver) { diz("som assincrono=%d espera=%d ms teto do som=%d", as, es, l ? lim : -1); return 0; }
-        if (anticheat()) { diz("BattlEye ligou: parei"); return 1; }
+        if (anticheat()) { CloseHandle(h); diz("BattlEye ligou: parei"); return 1; }
         // valores que ja vi no jogo (1/1000) ou que eu mesmo ponho (0/0); qualquer outra coisa quer dizer variavel errada
         if (as > 1 || (es != 0 && es != 1000) || (l && lim > 1)) { diz("valores inesperados (%d, %d, %d): nao mexo", as, es, l ? lim : -1); return 2; }
         BYTE qa = desfaz ? 1 : 0; int qe = desfaz ? 1000 : 0; BYTE ql = (semlim && !desfaz) ? 0 : 1;

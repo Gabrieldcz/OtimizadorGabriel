@@ -514,6 +514,7 @@ namespace REIOtimizador
             if (!Core.Simular) { Directory.CreateDirectory(Path.GetDirectoryName(NivelArq)); File.WriteAllText(NivelArq, nivel + " " + vram + " 2"); }
             Core.Log("   perfil " + new[] { "mínimo", "equilibrado", "forte" }[nivel] + (vram > 0 ? " (placa com " + vram + " GB)" : ""));
             Aplicar(id, an, Gta(an));
+            if (nivel > 0 && TemGtaLegacy() && !Otim.Est.Ativos.Contains("gtasom")) Core.Log("   com mais FPS o GTA V Legacy pode travar por causa do som: ligue também \"GTA V: sem a travada do som\"");
         }
         public static void Cs2Leve(string id, Analise an) { Aplicar(id, an, Cs2(an)); }
 
@@ -703,6 +704,12 @@ namespace REIOtimizador
                 var p = x.Split('|');
                 if (jogo == null && m.Alvo.IndexOf(p[0], StringComparison.OrdinalIgnoreCase) >= 0 && Process.GetProcessesByName(p[1]).Length > 0) { Core.Log("   " + p[2] + " está aberto: feche e tente de novo"); return false; }
             }
+            if (string.Equals(Path.GetFileName(m.Alvo), "fivem.cfg", StringComparison.OrdinalIgnoreCase)) // só as duas opções do app voltam; o resto do console é da pessoa
+            {
+                Encoding ef, eo; string hoje = Ler(m.Alvo, out ef); File.WriteAllText(m.Alvo, FivemVolta(hoje, Ler(m.Antes, out eo)), ef);
+                foreach (var f in new[] { m.Antes, m.Antes + ".app" }) try { File.Delete(f); } catch { }
+                return true;
+            }
             Encoding enc; string para = Ler(m.Antes, out enc), marca = m.Antes + ".app", s = null;
             foreach (var id in donas) { var j = DoArquivo(id, m.Alvo); if (j != null) para = j.Trocar(para); }
             string de = null; Encoding e2;
@@ -853,6 +860,15 @@ namespace REIOtimizador
             string linha = "seta \"" + nome + "\" \"" + valor + "\"", re = "(?mi)^[ \\t]*seta?[ \\t]+\"?" + Regex.Escape(nome) + "\"?[ \\t]+\"?[^\"\\r\\n]*\"?";
             if (Regex.IsMatch(s, re)) return Regex.Replace(s, re, linha);
             string nl = s.Contains("\r\n") ? "\r\n" : "\n"; return s + (s.Length > 0 && !s.EndsWith("\n") ? nl : "") + linha + nl;
+        }
+        internal static string FivemVolta(string hoje, string original)
+        {
+            foreach (var n in new[] { "game_useAudioFrameLimiter", "game_useSynchronousAudio" })
+            {
+                string re = "(?mi)^[ \\t]*seta?[ \\t]+\"?" + n + "\"?[ \\t]+[^\\r\\n]*(\\r?\\n)?"; var o = Regex.Match(original, re); var m = Regex.Match(hoje, re);
+                if (m.Success) hoje = hoje.Substring(0, m.Index) + (o.Success ? o.Value.TrimEnd() + m.Groups[1].Value : "") + hoje.Substring(m.Index + m.Length);
+            }
+            return hoje;
         }
         static List<Jogo> Destravar(Analise an)
         {

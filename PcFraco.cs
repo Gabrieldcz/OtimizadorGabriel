@@ -72,10 +72,23 @@ namespace REIOtimizador
 
         // GTA V Legacy acima de uns 140 FPS: o motor de som faz o jogo esperar por ele e a tela trava por um instante. A correção é a mesma que o FiveM traz ligada.
         public static string SemGtaSom() { return ConfigJogos.TemGtaLegacy() ? null : "não achei o GTA V Legacy neste PC; abra o jogo uma vez e volte aqui"; }
+        // sobra de luz que caiu com o GTA aberto: o limite só sai se ainda for o que a ferramenta pôs
+        public static void GtaLimiteFora()
+        {
+            try
+            {
+                string marca = Core.Tool("gta_limite.txt"); if (Core.Simular || !System.IO.File.Exists(marca) || System.Diagnostics.Process.GetProcessesByName("REI_GtaAudio").Length > 0) return;
+                bool zero = System.IO.File.ReadAllText(marca).StartsWith("0", StringComparison.Ordinal);
+                if (Core.Run(Core.Tool("REI_NvDrs.exe"), "app GTA5.exe get 0x10835002", 20000).Contains("=0xA0 ")) Core.Run(Core.Tool("REI_NvDrs.exe"), "app GTA5.exe " + (zero ? "ensure 0x10835002=0x0" : "reset 0x10835002"), 20000);
+                System.IO.File.Delete(marca); Core.Log("   limite de 160 FPS do GTA V tirado do driver");
+            }
+            catch (Exception e) { Core.Log("   aviso: limite do GTA V: " + e.Message); }
+        }
         public static void GtaSom(string id)
         {
             Otim.Regra(id, "GTA5.exe;abrir=REI_GtaAudio.exe");
-            Core.Log("   no modo história (BattlEye desligado), a espera do som sai alguns segundos depois de o jogo abrir; com o BattlEye ligado o app não encosta no jogo");
+            Otim.Regra(id, "GTA5_BE.exe;abrir=REI_GtaAudio.exe"); // o iniciador do BattlEye: o limite do driver precisa estar lá antes de o jogo nascer
+            Core.Log("   no modo história (BattlEye desligado), a espera do som sai alguns segundos depois de o jogo abrir; com o BattlEye ligado o app não encosta no jogo e, em placa NVIDIA, segura o GTA em 160 FPS enquanto está aberto");
         }
 
         // O Roblox não tem opção de resolução. Com ele em tela cheia, o monitor desce para perto de 720p na mesma proporção e na maior taxa de Hz, e volta quando ele sai da frente.

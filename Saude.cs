@@ -110,6 +110,11 @@ namespace REIOtimizador
                 string d = DicaNvidia(aberta, aberta ? LerOuVazio(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"NVIDIA Corporation\NVIDIA Overlay\ShareSettings.json")) : "");
                 if (d != null) r.Add(d);
             });
+            ver("GTA V", () =>
+            {
+                if (!an.Fraco && ConfigJogos.TemGtaLegacy() && Otim.Est != null && !Otim.Est.Ativos.Contains("gtasom"))
+                    r.Add("Você tem o GTA V Legacy. Neste PC ele pode passar de uns 150 FPS, e aí o motor de som do jogo trava a tela por instantes. Ligue \"GTA V: sem a travada do som\" em GPU & Jogos.");
+            });
             ver("tomada", () =>
             {
                 if (an.Notebook && System.Windows.Forms.SystemInformation.PowerStatus.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Offline)

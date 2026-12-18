@@ -501,6 +501,13 @@ namespace REIOtimizador
             d["redes"] = new object[] { "Ethernet - Realtek PCIe GbE Family Controller (100 Mbps)" }; d["ethernet"] = true; d["wifi"] = true; d["erroDispositivos"] = new object[0];
         }
 
+        // quem reabre o HWiNFO é uma tarefa de administrador: só de uma pasta onde programa comum não consegue trocar o arquivo
+        static string HwSeguro(string exe)
+        {
+            string pf = Environment.GetEnvironmentVariable("ProgramW6432") ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), x86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+            foreach (var p in new[] { pf, x86 }) if (!string.IsNullOrEmpty(p) && (exe ?? "").StartsWith(p + "\\", StringComparison.OrdinalIgnoreCase) && exe.IndexOf("..", StringComparison.Ordinal) < 0) return exe;
+            string inst = Path.Combine(pf, @"HWiNFO64\HWiNFO64.exe"); return File.Exists(inst) ? inst : "";
+        }
         public static Analise Rodar()
         {
             var a = new Analise(); var relogio = Stopwatch.StartNew();
@@ -605,7 +612,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
             }
             if (a.Incerto.Contains("discoSsd")) a.DiscoSsd = true; // para o perfil "fraco"; o SysMain fica indisponível
             if (a.Incerto.Count > 0) Core.Log("aviso: a análise não confirmou: " + string.Join(", ", a.Incerto) + ". As otimizações que dependem disso ficam desligadas.");
-            a.Redes = L("redes"); a.EthernetAtiva = B("ethernet"); a.WifiTem = B("wifi"); a.Discord = B("discord"); a.HwinfoExe = S("hwinfo"); a.SteamPath = S("steam");
+            a.Redes = L("redes"); a.EthernetAtiva = B("ethernet"); a.WifiTem = B("wifi"); a.Discord = B("discord"); a.HwinfoExe = HwSeguro(S("hwinfo")); a.SteamPath = S("steam");
             // recomendações que só a BIOS resolve (o app não mexe em BIOS)
             if (!a.Notebook && ((tipo == "DDR4" && a.RamMHz > 0 && a.RamMHz <= 2666) || (tipo == "DDR5" && a.RamMHz > 0 && a.RamMHz <= 4800))) // notebook não tem XMP: é a velocidade do pente
                 a.Recomendacoes.Add(string.Format("RAM a {0} MT/s: provavelmente o XMP/EXPO está DESLIGADO na BIOS. Ligar costuma dar o maior ganho de FPS mínimo que existe.", a.RamMHz));
@@ -884,8 +891,8 @@ $o | ConvertTo-Json -Depth 4 -Compress
             var ini = new StringBuilder("# Gerado pelo Otimizador Gabriel. Formato: exe;priority=;affinity=;pause=;resume_task=\r\n");
             foreach (var r in todas.Where(x => x != "@nvidia")) ini.Append(r).Append("\r\n");
             // marca dos itens da NVIDIA: aqui viram os valores que estão mesmo valendo, um de cada
-            var nv = todas.Contains("@nvidia") ? Core.Backup.Where(m => m.Tipo == "drs").GroupBy(m => m.Nome.ToLowerInvariant()).Select(g => g.Last().Nome + "=" + g.Last().Depois).ToList() : new List<string>();
-            if (nv.Count > 0) ini.Append("@nvidia=" + string.Join(" ", nv) + "\r\n");
+            var nv = todas.Contains("@nvidia") ? Core.Backup.Where(m => m.Tipo == "drs" && (m.Item != "gsync" || NvidiaExtra.VrrLigado() != false)).GroupBy(m => m.Nome.ToLowerInvariant()).Select(g => g.Last().Nome + "=" + g.Last().Depois).ToList() : new List<string>();
+            if (nv.Count > 1) ini.Append("@nvidia=" + string.Join(" ", nv) + "\r\n");
             // jogo em janela e fora das pastas de loja (WoW, Genshin, emulador portátil) também conta como "jogo na frente"
             if (todas.Any(r => r.StartsWith("@", StringComparison.Ordinal))) ini.Append("@jogos=" + string.Join(",", JOGOS.Concat(ExesFiveM()).Select(g => g[0].ToLowerInvariant()).Distinct()) + "\r\n");
             return ini.ToString();
@@ -899,10 +906,14 @@ $o | ConvertTo-Json -Depth 4 -Compress
             try { File.WriteAllText(Core.Tool("REI_GameTuner.ini"), TextoIni(), new UTF8Encoding(false)); } catch (Exception e) { Core.Log("   ERRO ao gravar regras do GameTuner: " + e.Message); }
             Core.FecharResidente("REI_GameTuner");
             if (TotalRegras == 0) return;
-            if (id != null) Core.Tarefa(id, "OtimizadorGabriel_GameTuner", Core.Tool("REI_GameTuner.exe"), "", 15, "Prioridade/afinidade do jogo e do Discord");
+            if (id != null) TarefaTuner(id);
             Thread.Sleep(500);
             Core.RodarTarefa("OtimizadorGabriel_GameTuner");
         }
+
+        // só a linha da NVIDIA conta: o resto é assunto da janela do app
+        public static bool IniVelho() { string ini = Core.Tool("REI_GameTuner.ini"); if (TotalRegras == 0 || !File.Exists(ini)) return false; Func<string, string> nv = s => Regex.Match(s, "(?m)^@nvidia=.*$").Value.Trim(); string a = File.ReadAllText(ini); return a.Contains("@nvidia=") && nv(a) != nv(TextoIni()); }
+        static void TarefaTuner(string id) { Core.Tarefa(id, "OtimizadorGabriel_GameTuner", Core.Tool("REI_GameTuner.exe"), "", 15, "Prioridade/afinidade do jogo e do Discord"); }
 
         // versão nova do app com lista de programas ou de jogos diferente: quem já tinha o item ligado recebe a regra nova sem precisar religar
         public static void RenovarRegras()
@@ -910,11 +921,19 @@ $o | ConvertTo-Json -Depth 4 -Compress
             if (Core.Simular) return;
             try
             {
+                var tinham = new HashSet<string>(Regras.Keys);
                 string antes = Core.Json.Serialize(Regras), ini = Core.Tool("REI_GameTuner.ini");
                 foreach (var x in new[] { new KeyValuePair<string, Action<string>>("freiofundo", PcFraco.FreioFundo), new KeyValuePair<string, Action<string>>("wifijogo", PcFraco.WifiJogo) })
                     if (Est.Ativos.Contains(x.Key) && Regras.ContainsKey(x.Key)) { Regras.Remove(x.Key); x.Value(x.Key); }
                 foreach (var m in Core.Backup.Where(x => x.Tipo == "drs" && x.Item != null && Est.Ativos.Contains(x.Item))) Regra(m.Item, "@nvidia"); // quem vem de versão anterior
+                // até a 5.9.7 a tarefa que reabre o HWiNFO também disparava no logon
+                foreach (var m in Core.Backup.Where(x => x.Tipo == "tarefa" && x.Alvo == "OtimizadorGabriel_HWiNFO" && File.Exists(x.Depois)))
+                {
+                    string xml = File.ReadAllText(m.Depois), novo = Regex.Replace(xml, "(?s)<Triggers>.*?</Triggers>", "<Triggers />");
+                    if (novo != xml) { File.WriteAllText(m.Depois, novo, Encoding.Unicode); Core.Run("schtasks.exe", "/Create /F /TN \"" + m.Alvo + "\" /XML \"" + m.Depois + "\"", 20000); }
+                }
                 if (TotalRegras == 0 || (antes == Core.Json.Serialize(Regras) && File.Exists(ini) && File.ReadAllText(ini) == TextoIni())) return;
+                foreach (var id in Regras.Keys.Where(k => !tinham.Contains(k)).ToList()) TarefaTuner(id); // item que não usava o ajustador passa a usar: a tarefa de logon fica no nome dele também
                 AtualizarTuner(null); Core.Log("ajustador atualizado com as listas desta versão");
             }
             catch (Exception e) { Core.Log("aviso: regras do ajustador: " + e.Message); }
@@ -951,6 +970,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
         {
             int falhas = Reverter.Item(it.Id);
             if (Regras.Remove(it.Id)) AtualizarTuner(null);
+            if (it.Id == "gtasom" && !Core.Simular) PcFraco.GtaLimiteFora();
             if (falhas > 0) { Core.SalvarEstado(Est); return false; }
             Est.Ativos.Remove(it.Id);
             Core.SalvarEstado(Est);
@@ -1762,6 +1782,8 @@ $r -join ','", 30000).Trim();
         {
             Core.CarregarBackup();
             Core.Log("=== DESFAZENDO " + Core.Backup.Count + " mudança(s) ===");
+            Core.FecharResidente("REI_GameTuner"); // antes de tudo: com ele vivo, o perfil da NVIDIA desfeito pareceria apagado e voltaria
+            PcFraco.GtaLimiteFora();
             var falhas = new List<Mudanca>();
             for (int i = Core.Backup.Count - 1; i >= 0; i--)
             {
@@ -1919,6 +1941,7 @@ $r -join ','", 30000).Trim();
                     }
                 }
                 catch (Exception e) { Core.Log("guardião: G-SYNC: " + e.Message); }
+            try { if (Otim.IniVelho()) Otim.AtualizarTuner(null); } catch (Exception e) { Core.Log("guardião: ajustador: " + e.Message); } // o limite do G-SYNC mudou: o ajustador vigia o valor novo
             var drs = Core.Backup.Where(m => m.Tipo == "drs" && (m.Item != "gsync" || gs.Contains(m))).Select(m => m.Nome + "=" + m.Depois).ToArray();
             if (drs.Length > 0) { string o = Core.Run(Core.Tool("REI_NvDrs.exe"), "ensure " + string.Join(" ", drs), 20000); if (o.Contains("CORRIGIDO")) { fix++; Core.Log("guardião: NVIDIA " + o.Trim()); } }
             try { fix += Radeon.Vigiar(); } catch (Exception e) { Core.Log("guardião: Radeon: " + e.Message); }

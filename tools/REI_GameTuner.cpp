@@ -486,12 +486,13 @@ static void run_task(const std::wstring& task) {
 }
 
 // abre uma ferramenta da propria pasta, sem janela e sem esperar
-static void abrir_ferramenta(const std::wstring& exe, const std::wstring& args = L"", DWORD espera = 0) {
+static bool abrir_ferramenta(const std::wstring& exe, const std::wstring& args = L"", DWORD espera = 0) {
     std::wstring p = pasta_minha() + exe, cmd = L"\"" + p + L"\"" + args;
     STARTUPINFOW si{}; si.cb = sizeof(si); si.dwFlags = STARTF_USESHOWWINDOW; si.wShowWindow = SW_HIDE; PROCESS_INFORMATION pi{};
     BOOL ok = CreateProcessW(p.c_str(), &cmd[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, pasta_minha().c_str(), &si, &pi);
     DWORD cod = 0; if (ok) { if (espera) { WaitForSingleObject(pi.hProcess, espera); GetExitCodeProcess(pi.hProcess, &cod); } CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
     if (!ok || !espera || cod) logf("  %s %s", narrow(exe).c_str(), !ok ? "nao abriu" : cod ? "devolveu erro" : "aberta");
+    return ok && !cod;
 }
 // data do banco de perfis do driver: mudou e assentou por 10 s, confere se o nosso perfil sumiu
 static ULONGLONG banco_nvidia() {
@@ -504,7 +505,7 @@ static void nvidia() {
     ULONGLONG m = banco_nvidia(); if (!m || m == visto) return;
     if (m != novo) { novo = m; desde = ag; return; }
     if (ag - desde < 10000) return;
-    abrir_ferramenta(L"REI_NvDrs.exe", L" seapagou " + g_nvidia, 20000);
+    if (!abrir_ferramenta(L"REI_NvDrs.exe", L" seapagou " + g_nvidia, 20000)) { prox = ag + 60000; return; } // driver ainda se instalando: tenta de novo em um minuto
     visto = banco_nvidia(); if (visto != m) logf("o perfil da NVIDIA tinha sido apagado: posto de volta");
 }
 // programas que atrapalham qualquer jogo: fecha quando o jogo vem para a frente, reabre quando o processo dele acaba
@@ -517,12 +518,14 @@ static void pausar(bool jogo, const std::multimap<std::wstring, DWORD>& procs) {
             auto r = procs.equal_range(q);
             for (auto it = r.first; it != r.second; ++it) {
                 HANDLE h = OpenProcess(PROCESS_TERMINATE, FALSE, it->second); if (!h) continue;
-                if (TerminateProcess(h, 0)) { logf("%s na frente: fechado %s", narrow(g_frente_exe).c_str(), narrow(q).c_str()); HANDLE m = CreateFileW(marca_pausa().c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr); if (m != INVALID_HANDLE_VALUE) CloseHandle(m); }
+                if (TerminateProcess(h, 0)) { logf("%s na frente: fechado %s", narrow(g_frente_exe).c_str(), narrow(q).c_str()); if (FILE* m = _wfopen(marca_pausa().c_str(), L"w")) { fwprintf(m, L"%lu %ls", g_pausa.pid, g_pausa.exe.c_str()); fclose(m); } }
                 CloseHandle(h);
             }
         }
         return;
     }
+    static bool lida = false; // ajustador que reiniciou no meio do jogo: a marca diz qual jogo era
+    if (!lida) { lida = true; if (!g_pausa.pid) if (FILE* m = _wfopen(marca_pausa().c_str(), L"r")) { wchar_t l[300] = L""; if (fgetws(l, 300, m)) { wchar_t* f = nullptr; DWORD p = wcstoul(l, &f, 10); if (p && f && *f == L' ') { g_pausa.pid = p; g_pausa.exe = lower(trim(f + 1)); } } fclose(m); } }
     if (g_pausa.pid) { // o jogo ainda esta aberto (Alt+Tab)?
         auto r = procs.equal_range(g_pausa.exe); for (auto it = r.first; it != r.second; ++it) if (it->second == g_pausa.pid) return;
         g_pausa.pid = 0;

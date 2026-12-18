@@ -95,12 +95,14 @@ namespace REIOtimizador
             if (antes.Count == 0) return antes;
             Core.Log("teste do CS2: tirando por enquanto o limite de FPS/V-Sync do driver NVIDIA (" + string.Join(", ", antes.Select(x => x.Key + "=" + x.Value)) + ")");
             Core.Run(Core.Tool("REI_NvDrs.exe"), "reset " + string.Join(" ", antes.Keys), 20000);
+            Core.Run(Core.Tool("REI_NvDrs.exe"), "ensure 0x10835002=0x0", 20000); // sem limite, mas escrito: com as duas opções sumidas o ajustador acharia que o perfil foi apagado e poria o limite de volta no meio do teste
             return antes;
         }
         static void VoltarLimitesNvidia(Dictionary<string, string> antes)
         {
             if (antes == null || antes.Count == 0) return;
             string r = Core.Run(Core.Tool("REI_NvDrs.exe"), "ensure " + string.Join(" ", antes.Select(x => x.Key + "=" + x.Value)), 20000);
+            if (!antes.ContainsKey("0x10835002")) Core.Run(Core.Tool("REI_NvDrs.exe"), "reset 0x10835002", 20000);
             Core.Log("teste do CS2: limite do driver NVIDIA de volta (" + r.Trim().Replace("\r\n", " ") + ")");
         }
 
