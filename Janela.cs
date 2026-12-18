@@ -1256,7 +1256,7 @@ namespace REIOtimizador
                 new[] { "Windows", v(an.Windows) },
                 new[] { "Energia", v(an.Plano) + (an.Notebook ? "  (notebook)" : "") },
             };
-            if (an.Vbs == 2) l.Add(new[] { "VBS", "LIGADO — custa desempenho" + (an.Hypervisor ? " (hipervisor ativo)" : ""), "!" });
+            if (an.Vbs == 2) l.Add(new[] { "VBS", an.Hvci == 0 ? "ligado, sem a Integridade de Memória (a parte que pesa)" : "LIGADO — custa desempenho" + (an.Hypervisor ? " (hipervisor ativo)" : ""), an.Hvci == 0 ? "" : "!" });
             else if (an.Vbs == 0) l.Add(new[] { "VBS", "desligado" });
             if (an.Fraco) l.Add(new[] { "Perfil", "PC mais fraco: as otimizações mais leves de interface já vêm no Recomendado", "!" });
             linhasPc = l.ToArray();
@@ -1302,7 +1302,7 @@ namespace REIOtimizador
             var mb = Regex.Match(win, @"\s*\((build [^)]+)\)"); if (mb.Success) { winDet = mb.Groups[1].Value; win = win.Remove(mb.Index, mb.Length); }
             add("\uE770", "Sistema", win, winDet, null);
             add("\uE945", "Plano de energia", v(an.Plano), an.Notebook ? "notebook" : null, null);
-            if (an.Vbs == 2) add("\uEA18", "Segurança (VBS)", "Ligada", "custa desempenho" + (an.Hypervisor ? " · hipervisor ativo" : ""), Tema.Destaque);
+            if (an.Vbs == 2) add("\uEA18", "Segurança (VBS)", "Ligada", an.Hvci == 0 ? "sem a Integridade de Memória, que é o que pesa" : "custa desempenho" + (an.Hypervisor ? " · hipervisor ativo" : ""), an.Hvci == 0 ? Tema.Verde : Tema.Destaque);
             else if (an.Vbs == 0) add("\uEA18", "Segurança (VBS)", "Desligada", "sem custo de desempenho", Tema.Verde);
             if (an.Fraco) add("\uE9D9", "Perfil", "PC mais fraco", "o Recomendado já inclui as otimizações leves", Tema.Destaque);
             fichaPc.Pecas = ps; fichaPc.Invalidate();

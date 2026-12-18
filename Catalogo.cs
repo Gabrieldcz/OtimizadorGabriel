@@ -265,8 +265,10 @@ namespace REIOtimizador
 
             // ---- Sistema ----
             bool anticheatVbs = ServicoExiste("vgk") || ServicoExiste("FACEIT") || ServicoExiste("FACEITService");
-            Add("vbs", "Sem VBS/HVCI", "Desliga a virtualização de segurança e o hipervisor: maior ganho de CPU e RAM.", "Gemini", true,
-                precisaHyper ? "WSL2, Docker ou Hyper-V precisam dele" : anticheatVbs ? "Valorant/LoL (Vanguard) e FACEIT podem recusar abrir com a Integridade de Memória desligada" : an.Incerto.Contains("vmp") ? "não deu para confirmar se WSL2, Docker ou Hyper-V estão em uso" : (an.Vbs == 0 && !an.Hypervisor ? "já está desligado" : null), Otim.Vbs, null, SIS);
+            bool soHvci = precisaHyper || an.Incerto.Contains("vmp"), recusada = Otim.HvciRecusada(); // na dúvida se a virtualização está em uso, ela fica
+            Add("vbs", "Sem VBS/HVCI", soHvci ? "Desliga só a Integridade de Memória, que confere cada driver e custa FPS. O resto da virtualização fica, porque WSL2, Docker ou Hyper-V podem precisar. O Windows Update passou a ligar isso sozinho em quem nunca escolheu: aqui a sua escolha fica anotada."
+                : "Desliga a virtualização de segurança e o hipervisor: maior ganho de CPU e RAM. O Windows Update passou a ligar isso sozinho em quem nunca escolheu: aqui a sua escolha fica anotada.", "Gemini", true,
+                anticheatVbs ? "Valorant/LoL (Vanguard) e FACEIT podem recusar abrir com a Integridade de Memória desligada" : recusada && (soHvci ? an.Hvci == 0 : an.Vbs == 0 && !an.Hypervisor) ? "já está desligado" : null, soHvci ? (Action<string>)Otim.SoHvci : Otim.Vbs, null, SIS);
             Add("fastboot", "Sem Inicialização Rápida", "Cada boot começa limpo, sem reaproveitar o estado de drivers do desligamento.", "Gemini", false, null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled", "DWord", "0", false), an.DiscoSsd, SIS); // em HD ligar do zero demora bem mais
             Add("servicos", "Serviços inúteis desligados", "Telemetria, mapas, relatório de erros, registro remoto e (sem impressora) o Spooler.", "Gemini+Claude", true, null, Otim.Servicos, null, SIS);

@@ -53,7 +53,7 @@ namespace REIOtimizador
     public class Analise
     {
         public string Cpu = "?", Placa = "?", Bios = "?", Windows = "?", RamTexto = "?", Plano = "?";
-        public int Nucleos, Threads, RamGB, RamMHz, RamTipo, Impressoras, Vbs = -1;
+        public int Nucleos, Threads, RamGB, RamMHz, RamTipo, Impressoras, Vbs = -1, Hvci = -1; // Hvci = Integridade de Memória rodando: 1 sim, 0 não, -1 não deu para ler
         public bool Notebook, Hypervisor, Wsl, Docker, HyperV, Vmp, Sandbox, Discord, Nvidia, Amd, EthernetAtiva, WifiTem, DiscoSsd;
         // dados que a análise não conseguiu ler: "não sei" nunca vira "não tem" (as otimizações que dependem deles ficam indisponíveis)
         public HashSet<string> Incerto = new HashSet<string>();
@@ -480,6 +480,7 @@ namespace REIOtimizador
             {
                 if (falta("cpu")) using (var k = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0")) if (k != null) d["cpu"] = (k.GetValue("ProcessorNameString") ?? "?").ToString().Trim();
                 if (!d.ContainsKey("vbs")) d["vbs"] = -1;
+                if (!d.ContainsKey("hvci")) d["hvci"] = -1;
                 if (falta("threads")) d["threads"] = Environment.ProcessorCount;
                 if (falta("nucleos")) d["nucleos"] = Math.Max(1, Environment.ProcessorCount / 2);
                 if (falta("ramGB")) { var m = new MEMSTATUS(); if (GlobalMemoryStatusEx(m)) d["ramGB"] = (int)Math.Round(m.ullTotalPhys / 1073741824.0); }
@@ -496,7 +497,7 @@ namespace REIOtimizador
             d["gpus"] = 1; d["gpu"] = "Radeon RX 580 Series"; d["gpuPnp"] = @"PCI\VEN_1002&DEV_67DF&SUBSYS_E3871DA2&REV_E7\4&2283F625&0&0008"; d["gpuDriver"] = "30.0.15021.11005"; d["gpuPdo"] = ""; d["pistas"] = "16/16"; d["telaEm"] = ""; d["rebar"] = "";
             d["vtx"] = true; d["ramGB"] = 8; d["ramMHz"] = 1333; d["ramVel"] = 1600; d["ramTipo"] = 24; d["ramPentes"] = 2; d["ramCanais"] = 1;
             d["discoSsd"] = false; d["discos"] = new object[] { "ST1000DM010 (HDD, 932 GB)" }; d["notebook"] = false; d["chassis"] = "3";
-            d["vbs"] = 0; d["hypervisor"] = false; d["wsl"] = false; d["docker"] = false; d["hyperv"] = false; d["vmp"] = false; d["sandbox"] = false;
+            d["vbs"] = 0; d["hvci"] = 0; d["hypervisor"] = false; d["wsl"] = false; d["docker"] = false; d["hyperv"] = false; d["vmp"] = false; d["sandbox"] = false;
             d["redes"] = new object[] { "Ethernet - Realtek PCIe GbE Family Controller (100 Mbps)" }; d["ethernet"] = true; d["wifi"] = true; d["erroDispositivos"] = new object[0];
         }
 
@@ -537,6 +538,7 @@ $os = T { Get-CimInstance Win32_OperatingSystem -ErrorAction Stop } $null
 if ($os) { $o.windows = [string]$os.Caption + ' (build ' + [string]$os.BuildNumber + ')' }
 $o.notebook = T { [bool](Get-CimInstance Win32_Battery -ErrorAction Stop) } $null
 $o.vbs = T { [int](Get-CimInstance -Namespace root\Microsoft\Windows\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction Stop).VirtualizationBasedSecurityStatus } -1
+$o.hvci = T { [int](@((Get-CimInstance -Namespace root\Microsoft\Windows\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction Stop).SecurityServicesRunning) -contains 2) } -1
 $o.hypervisor = T { [bool](Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).HypervisorPresent } $false
 $o.discoSsd = T { $pd = Get-Partition -DriveLetter C -ErrorAction Stop | Get-Disk -ErrorAction Stop | Get-PhysicalDisk -ErrorAction Stop; $md = [string]$pd.MediaType; if ($md -eq 'SSD') { $true } elseif ($md -eq 'HDD') { $false } elseif ([string]$pd.BusType -eq 'NVMe') { $true } else { $null } } $null
 $o.chassis = T { (@((Get-CimInstance Win32_SystemEnclosure -ErrorAction Stop).ChassisTypes) | ForEach-Object { [string]$_ }) -join ',' } ''
@@ -588,7 +590,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
             a.RamTexto = string.Format("{0} GB {1} a {2} MT/s ({3} pente(s))", a.RamGB, tipo, a.RamMHz, I("ramPentes"));
             string gab = "," + S("chassis") + ",";
             bool gabineteDesktop = Regex.IsMatch(gab, ",(3|4|5|6|7|13|15|16|17|23|24|35|36),") && !Regex.IsMatch(gab, ",(8|9|10|11|12|14|18|21|30|31|32),");
-            a.Windows = S("windows"); a.Notebook = B("notebook") && !gabineteDesktop; a.Vbs = I("vbs"); a.Hypervisor = B("hypervisor");
+            a.Windows = S("windows"); a.Notebook = B("notebook") && !gabineteDesktop; a.Vbs = I("vbs"); a.Hvci = I("hvci"); a.Hypervisor = B("hypervisor");
             a.DiscoSsd = B("discoSsd"); a.Discos = L("discos"); a.Wsl = B("wsl"); a.Docker = B("docker"); a.HyperV = B("hyperv");
             a.Vmp = B("vmp"); a.Sandbox = B("sandbox"); a.Impressoras = I("impressoras"); a.Plano = S("plano");
             foreach (var k in new[] { "notebook", "discoSsd", "vmp", "impressoras", "wifi" }) { object v; if (!d.TryGetValue(k, out v) || v == null) a.Incerto.Add(k); }
@@ -1027,6 +1029,16 @@ $o | ConvertTo-Json -Depth 4 -Compress
             Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\DeviceGuard", "RequirePlatformSecurityFeatures", "DWord", "0", true);
             Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity", "Enabled", "DWord", "0", true);
             Core.SetBcd(id, "hypervisorlaunchtype", "off");
+        }
+
+        const string HVCI = @"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity";
+        // desde outubro de 2026 o Windows Update liga a Integridade de Memória em quem nunca escolheu; a escolha anotada é respeitada
+        public static bool HvciRecusada() { string t, v; return Core.RegGet("HKLM", HVCI, "Enabled", out t, out v) && v == "0"; }
+        // com WSL2, Docker ou Hyper-V o hipervisor precisa ficar: sai só a conferência de cada driver, que é a parte que custa FPS
+        public static void SoHvci(string id)
+        {
+            Core.SetReg(id, "HKLM", HVCI, "Enabled", "DWord", "0", true);
+            Core.Log("   só a Integridade de Memória foi desligada; WSL2, Docker e Hyper-V continuam funcionando");
         }
 
         public static void Memoria(string id)
