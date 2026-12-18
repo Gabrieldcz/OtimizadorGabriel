@@ -706,7 +706,8 @@ namespace REIOtimizador
             }
             if (string.Equals(Path.GetFileName(m.Alvo), "fivem.cfg", StringComparison.OrdinalIgnoreCase)) // só as duas opções do app voltam; o resto do console é da pessoa
             {
-                Encoding ef, eo; string hoje = Ler(m.Alvo, out ef); File.WriteAllText(m.Alvo, FivemVolta(hoje, Ler(m.Antes, out eo)), ef);
+                Encoding ef, eo; string hoje = Ler(m.Alvo, out ef); var at = File.GetAttributes(m.Alvo); if ((at & FileAttributes.ReadOnly) != 0) File.SetAttributes(m.Alvo, at & ~FileAttributes.ReadOnly);
+                File.WriteAllText(m.Alvo, FivemVolta(hoje, Ler(m.Antes, out eo)), ef); if ((at & FileAttributes.ReadOnly) != 0) File.SetAttributes(m.Alvo, at);
                 foreach (var f in new[] { m.Antes, m.Antes + ".app" }) try { File.Delete(f); } catch { }
                 return true;
             }
@@ -866,7 +867,7 @@ namespace REIOtimizador
             foreach (var n in new[] { "game_useAudioFrameLimiter", "game_useSynchronousAudio" })
             {
                 string re = "(?mi)^[ \\t]*seta?[ \\t]+\"?" + n + "\"?[ \\t]+[^\\r\\n]*(\\r?\\n)?"; var o = Regex.Match(original, re); var m = Regex.Match(hoje, re);
-                if (m.Success) hoje = hoje.Substring(0, m.Index) + (o.Success ? o.Value.TrimEnd() + m.Groups[1].Value : "") + hoje.Substring(m.Index + m.Length);
+                if (m.Success && (o.Success || n == "game_useAudioFrameLimiter")) hoje = hoje.Substring(0, m.Index) + (o.Success ? o.Value.TrimEnd() + m.Groups[1].Value : "") + hoje.Substring(m.Index + m.Length);
             }
             return hoje;
         }

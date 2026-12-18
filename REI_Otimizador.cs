@@ -21,8 +21,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyDescription("Analisa, mede, otimiza e mede de novo o PC para jogos. Com backup e desfazer.")]
 [assembly: System.Reflection.AssemblyCompany("Gabriel")]
 [assembly: System.Reflection.AssemblyCopyright("Gabriel 2026")]
-[assembly: System.Reflection.AssemblyVersion("5.9.7.0")]
-[assembly: System.Reflection.AssemblyFileVersion("5.9.7.0")]
+[assembly: System.Reflection.AssemblyVersion("5.9.8.0")]
+[assembly: System.Reflection.AssemblyFileVersion("5.9.8.0")]
 
 namespace REIOtimizador
 {
@@ -502,7 +502,7 @@ namespace REIOtimizador
         }
 
         // quem reabre o HWiNFO é uma tarefa de administrador: só de uma pasta onde programa comum não consegue trocar o arquivo
-        static string HwSeguro(string exe)
+        internal static string HwSeguro(string exe)
         {
             string pf = Environment.GetEnvironmentVariable("ProgramW6432") ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), x86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
             foreach (var p in new[] { pf, x86 }) if (!string.IsNullOrEmpty(p) && (exe ?? "").StartsWith(p + "\\", StringComparison.OrdinalIgnoreCase) && exe.IndexOf("..", StringComparison.Ordinal) < 0) return exe;
@@ -915,6 +915,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
         public static bool IniVelho() { string ini = Core.Tool("REI_GameTuner.ini"); if (TotalRegras == 0 || !File.Exists(ini)) return false; Func<string, string> nv = s => Regex.Match(s, "(?m)^@nvidia=.*$").Value.Trim(); string a = File.ReadAllText(ini); return a.Contains("@nvidia=") && nv(a) != nv(TextoIni()); }
         static void TarefaTuner(string id) { Core.Tarefa(id, "OtimizadorGabriel_GameTuner", Core.Tool("REI_GameTuner.exe"), "", 15, "Prioridade/afinidade do jogo e do Discord"); }
 
+        internal static string HwDaTarefa(string xml) { return Regex.Match(xml, @"[A-Za-z]:\\[^""&<]*HWiNFO64\.exe", RegexOptions.IgnoreCase).Value; }
         // versão nova do app com lista de programas ou de jogos diferente: quem já tinha o item ligado recebe a regra nova sem precisar religar
         public static void RenovarRegras()
         {
@@ -926,10 +927,17 @@ $o | ConvertTo-Json -Depth 4 -Compress
                 foreach (var x in new[] { new KeyValuePair<string, Action<string>>("freiofundo", PcFraco.FreioFundo), new KeyValuePair<string, Action<string>>("wifijogo", PcFraco.WifiJogo) })
                     if (Est.Ativos.Contains(x.Key) && Regras.ContainsKey(x.Key)) { Regras.Remove(x.Key); x.Value(x.Key); }
                 foreach (var m in Core.Backup.Where(x => x.Tipo == "drs" && x.Item != null && Est.Ativos.Contains(x.Item))) Regra(m.Item, "@nvidia"); // quem vem de versão anterior
-                // até a 5.9.7 a tarefa que reabre o HWiNFO também disparava no logon
-                foreach (var m in Core.Backup.Where(x => x.Tipo == "tarefa" && x.Alvo == "OtimizadorGabriel_HWiNFO" && File.Exists(x.Depois)))
+                // até a 5.9.7 a tarefa que reabre o HWiNFO também disparava no logon, e aceitava o programa em qualquer pasta
+                foreach (var m in Core.Backup.Where(x => x.Tipo == "tarefa" && x.Alvo == "OtimizadorGabriel_HWiNFO" && File.Exists(x.Depois)).ToList())
                 {
-                    string xml = File.ReadAllText(m.Depois), novo = Regex.Replace(xml, "(?s)<Triggers>.*?</Triggers>", "<Triggers />");
+                    string xml = File.ReadAllText(m.Depois), novo = Regex.Replace(xml, "(?s)<Triggers>.*?</Triggers>", "<Triggers />"), hw = HwDaTarefa(xml), bom = hw == "" ? "" : Analisador.HwSeguro(hw);
+                    if (hw != "" && bom == "") // portátil, fora de Arquivos de Programas: a tarefa sai e o HWiNFO deixa de ser fechado
+                    {
+                        Core.Run("schtasks.exe", "/Delete /F /TN \"" + m.Alvo + "\"", 20000); Core.Backup.Remove(m); Core.SalvarBackup();
+                        foreach (var k in Regras.Keys.ToList()) Regras[k] = Regras[k].Select(r => r.Replace(";pause=HWiNFO64.exe;resume_task=OtimizadorGabriel_HWiNFO", "")).Where(r => r != "@pausa=hwinfo64.exe;resume_task=OtimizadorGabriel_HWiNFO").ToList();
+                        Core.Log("   o HWiNFO está numa pasta comum: por segurança, o app não fecha nem reabre mais ele durante o jogo"); continue;
+                    }
+                    if (hw != bom) novo = novo.Replace(hw, bom);
                     if (novo != xml) { File.WriteAllText(m.Depois, novo, Encoding.Unicode); Core.Run("schtasks.exe", "/Create /F /TN \"" + m.Alvo + "\" /XML \"" + m.Depois + "\"", 20000); }
                 }
                 if (TotalRegras == 0 || (antes == Core.Json.Serialize(Regras) && File.Exists(ini) && File.ReadAllText(ini) == TextoIni())) return;
