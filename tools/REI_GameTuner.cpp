@@ -8,15 +8,19 @@
 //   Saiu do jogo (Alt+Tab ou fechou): cada um volta para a prioridade que tinha. O jogo em si nunca e tocado.
 // Linha especial "@wifi;jogos=meujogo.exe": enquanto um jogo esta na frente, o Wi-Fi para de procurar outras redes e entra no modo de
 //   baixa latencia do driver (API oficial wlanapi). Vale so enquanto este programa mantem a conexao aberta: fechou ou travou, o Windows volta sozinho.
+// Linha especial "@medir": com um jogo na frente, a cada 10 s le (so le) quanto da placa de video foi do jogo e de cada outro programa, o
+//   processador e a memoria livre. Quando o jogo fecha, guarda o resumo em sessoes.txt (mesma pasta), que o app usa para dizer o que segura o FPS.
 // Log: C:\PC_Opt_Run\LOGS\REI_GameTuner.log
 #include <windows.h>
 #include <tlhelp32.h>
 #include <shellapi.h>
 #include <wlanapi.h>
+#include <pdh.h>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <algorithm>
 #include <vector>
 #include <set>
 #include <map>
@@ -46,21 +50,26 @@ typedef LONG (NTAPI* NtQIP)(HANDLE, ULONG, PVOID, ULONG, PULONG);
 static const ULONG PROC_IO_PRIORITY = 33;
 
 static std::wstring lower(std::wstring s) { for (auto& c : s) c = towlower(c); return s; }
+static std::string narrow(const std::wstring& w) { std::string s; for (wchar_t c : w) s += (c < 128 ? (char)c : '?'); return s; }
 
 static ULONGLONG nascimento(HANDLE h) { FILETIME a, b, c, d; if (!GetProcessTimes(h, &a, &b, &c, &d)) return 0; return ((ULONGLONG)a.dwHighDateTime << 32) | a.dwLowDateTime; }
 
 // a janela da frente e de um jogo?
+static DWORD g_frente_pid = 0; static std::wstring g_frente_exe; // quem esta na frente
 static bool jogo_na_frente() {
+    g_frente_pid = 0; g_frente_exe.clear();
 #ifdef REI_TESTE_WLAN
     return GetFileAttributesW(L"jogo") != INVALID_FILE_ATTRIBUTES; // so no teste
 #endif
     QUERY_USER_NOTIFICATION_STATE q; // tela cheia exclusiva: e jogo, esteja instalado onde estiver
-    if (SUCCEEDED(SHQueryUserNotificationState(&q)) && q == QUNS_RUNNING_D3D_FULL_SCREEN) return true;
-    HWND w = GetForegroundWindow(); DWORD pid = 0; if (!w) return false;
-    GetWindowThreadProcessId(w, &pid); if (!pid) return false;
-    HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid); if (!h) return false;
-    wchar_t p[1024]; DWORD n = 1024; bool ok = QueryFullProcessImageNameW(h, 0, p, &n); CloseHandle(h); if (!ok) return false;
+    bool cheia = SUCCEEDED(SHQueryUserNotificationState(&q)) && q == QUNS_RUNNING_D3D_FULL_SCREEN;
+    HWND w = GetForegroundWindow(); DWORD pid = 0; if (!w) return cheia;
+    GetWindowThreadProcessId(w, &pid); if (!pid) return cheia;
+    HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid); if (!h) return cheia;
+    wchar_t p[1024]; DWORD n = 1024; bool ok = QueryFullProcessImageNameW(h, 0, p, &n); CloseHandle(h); if (!ok) return cheia;
     std::wstring f = lower(p), exe = f.substr(f.find_last_of(L'\\') + 1);
+    g_frente_pid = pid; g_frente_exe = exe;
+    if (cheia) return true;
     if (g_freio.jogos.count(exe)) return true;
     // Minecraft Java em qualquer launcher (oficial, Modrinth, Prism, CurseForge): o processo e o Java, entao quem diz que e jogo e a janela (GLFW ou LWJGL)
     if (exe == L"javaw.exe" || exe == L"java.exe") { wchar_t c[64] = L""; GetClassNameW(w, c, 64); return !wcsncmp(c, L"GLFW", 4) || !wcscmp(c, L"LWJGL"); }
@@ -233,8 +242,81 @@ static void soltar(NtSIP set) {
     g_freados.clear(); g_vistos.clear();
 }
 
+// ---------------- medidor: o que segura o FPS, medido enquanto a pessoa joga
+static bool g_medir = false;
+struct Sessao { std::wstring exe; DWORD pid = 0; int n = 0, cheia = 0; double jogo = 0, outros = 0, cpu = 0; std::map<std::wstring, double> quem; DWORDLONG livre = ~0ull; ULONGLONG visto = 0; };
+static Sessao g_ses; static bool g_med_seguido = false; static ULONGLONG g_med_prox = 0; static ULONGLONG g_cpu0[2];
+struct PdhApi {
+    decltype(&PdhOpenQueryW) abrir = nullptr; decltype(&PdhAddEnglishCounterW) somar = nullptr; decltype(&PdhCollectQueryData) colher = nullptr;
+    decltype(&PdhGetFormattedCounterArrayW) ler = nullptr; bool tentou = false, ok = false; PDH_HQUERY q = nullptr; PDH_HCOUNTER c = nullptr;
+};
+static PdhApi g_pdh;
+static bool pdh_api() { // so carrega quando o primeiro jogo aparece (leva uns 350 ms, uma vez)
+    if (g_pdh.tentou) return g_pdh.ok;
+    g_pdh.tentou = true;
+    HMODULE m = LoadLibraryExW(L"pdh.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32); if (!m) return false;
+    g_pdh.abrir = (decltype(g_pdh.abrir))(void*)GetProcAddress(m, "PdhOpenQueryW"); g_pdh.somar = (decltype(g_pdh.somar))(void*)GetProcAddress(m, "PdhAddEnglishCounterW");
+    g_pdh.colher = (decltype(g_pdh.colher))(void*)GetProcAddress(m, "PdhCollectQueryData"); g_pdh.ler = (decltype(g_pdh.ler))(void*)GetProcAddress(m, "PdhGetFormattedCounterArrayW");
+    if (!g_pdh.abrir || !g_pdh.somar || !g_pdh.colher || !g_pdh.ler) return false;
+    if (g_pdh.abrir(nullptr, 0, &g_pdh.q) != 0) return false;
+    g_pdh.ok = g_pdh.somar(g_pdh.q, L"\\GPU Engine(*engtype_3D)\\Utilization Percentage", 0, &g_pdh.c) == 0;
+    if (!g_pdh.ok) logf("medidor: este Windows nao conta o uso da placa de video");
+    return g_pdh.ok;
+}
+static ULONGLONG u64(const FILETIME& f) { return ((ULONGLONG)f.dwHighDateTime << 32) | f.dwLowDateTime; }
+static std::wstring pasta_minha() { wchar_t p[MAX_PATH]; GetModuleFileNameW(nullptr, p, MAX_PATH); std::wstring d = p; return d.substr(0, d.find_last_of(L'\\') + 1); }
+// uma linha por jogo, a mais nova em cima, ate 8 jogos. Sessao com menos de 2 min na frente nao diz nada
+static void ses_fechar() {
+    Sessao s = g_ses; g_ses = Sessao(); g_med_seguido = false;
+    if (s.n < 12 || s.exe.empty()) return;
+    auto txt = [](const std::wstring& w) { std::string r; int k = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, nullptr, 0, nullptr, nullptr); if (k > 1) { r.resize(k - 1); WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, &r[0], k, nullptr, nullptr); } return r; };
+    std::string quem; std::vector<std::pair<double, std::wstring>> o; for (auto& x : s.quem) if (x.second / s.n >= 1) o.push_back({ x.second / s.n, x.first });
+    std::sort(o.rbegin(), o.rend()); char b[400];
+    for (size_t i = 0; i < o.size() && i < 4; i++) { snprintf(b, sizeof b, "%s%s:%.0f", i ? "," : "", txt(o[i].second).c_str(), o[i].first); quem += b; }
+    SYSTEMTIME t; GetLocalTime(&t); std::string exe = txt(s.exe);
+    snprintf(b, sizeof b, ";min=%d;cheia=%.0f;placa=%.0f;outros=%.0f;cpu=%.0f;livreMB=%llu;quando=%04d-%02d-%02d;quem=", s.n / 6, 100.0 * s.cheia / s.n, s.jogo / s.n, s.outros / s.n, s.cpu / s.n, s.livre / 1048576, t.wYear, t.wMonth, t.wDay);
+    std::vector<std::string> l{ "exe=" + exe + b + quem }; std::wstring arq = pasta_minha() + L"sessoes.txt", novo = arq + L".tmp";
+    if (FILE* f = _wfopen(arq.c_str(), L"rb")) { char x[2048]; while (l.size() < 8 && fgets(x, sizeof x, f)) { std::string y = x; while (!y.empty() && (y.back() == '\n' || y.back() == '\r')) y.pop_back(); if (!y.empty() && y.rfind("exe=" + exe + ";", 0) != 0) l.push_back(y); } fclose(f); }
+    if (FILE* f = _wfopen(novo.c_str(), L"wb")) { for (auto& y : l) fprintf(f, "%s\r\n", y.c_str()); fclose(f); MoveFileExW(novo.c_str(), arq.c_str(), MOVEFILE_REPLACE_EXISTING); }
+    logf("medidor: %s, %d min: placa %.0f%% do jogo e %.0f%% de outros, processador %.0f%%", narrow(s.exe).c_str(), s.n / 6, s.jogo / s.n, s.outros / s.n, s.cpu / s.n);
+}
+static void medir(bool jogo, const std::multimap<std::wstring, DWORD>& procs) {
+    ULONGLONG t = GetTickCount64();
+    if (g_ses.pid) { // o jogo fechou, ou a pessoa saiu dele ha mais de 10 min
+        bool vivo = false; auto r = procs.equal_range(g_ses.exe); for (auto it = r.first; it != r.second; ++it) vivo |= it->second == g_ses.pid;
+        if (!vivo || t - g_ses.visto > 600000) ses_fechar();
+    }
+    if (!jogo || !g_frente_pid) { g_med_seguido = false; return; } // a media so junta intervalos inteiros com o jogo na frente
+    if (g_ses.pid && g_ses.pid != g_frente_pid) ses_fechar(); // passou para outro jogo
+    g_ses.visto = t; g_ses.pid = g_frente_pid; g_ses.exe = g_frente_exe;
+    if ((g_med_seguido && t < g_med_prox) || !pdh_api()) return;
+    g_med_prox = t + 10000;
+    FILETIME i, k, u; GetSystemTimes(&i, &k, &u); ULONGLONG tot = u64(k) + u64(u), oc = u64(i), dt = tot - g_cpu0[0], doc = oc - g_cpu0[1]; g_cpu0[0] = tot; g_cpu0[1] = oc;
+    bool conta = g_med_seguido; g_med_seguido = g_pdh.colher(g_pdh.q) == 0;
+    if (!conta || !g_med_seguido) return; // a primeira coleta so marca o comeco
+    DWORD tam = 0, n = 0; g_pdh.ler(g_pdh.c, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, &tam, &n, nullptr); if (!tam) return;
+    std::vector<char> b(tam); auto v = (PDH_FMT_COUNTERVALUE_ITEM_W*)b.data(); if (g_pdh.ler(g_pdh.c, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, &tam, &n, v) != 0) return;
+    // por placa: com integrada e dedicada juntas, o que roda na outra placa nao atrapalha o jogo
+    std::map<std::wstring, std::map<DWORD, double>> placas;
+    for (DWORD j = 0; j < n; j++) {
+        DWORD p = 0; std::wstring i = v[j].szName; size_t l1 = i.find(L"_luid_"), l2 = i.find(L"_phys_");
+        if (swscanf(i.c_str(), L"pid_%lu_", &p) == 1 && l1 != std::wstring::npos && l2 != std::wstring::npos && l2 > l1 && v[j].FmtValue.CStatus <= 1) placas[i.substr(l1, l2 - l1)][p] += v[j].FmtValue.doubleValue;
+    }
+    std::map<DWORD, double> uso; double maior = -1; for (auto& x : placas) { auto y = x.second.find(g_ses.pid); double u = y == x.second.end() ? 0 : y->second; if (u > maior) { maior = u; uso = x.second; } }
+    std::map<DWORD, std::wstring> nome; for (auto& x : procs) nome[x.second] = x.first;
+    g_ses.n++; double total = 0;
+    for (auto& x : uso) {
+        std::wstring e = nome.count(x.first) ? nome[x.first] : L"";
+        total += x.second; if (x.first == g_ses.pid || e == g_ses.exe) { g_ses.jogo += x.second; continue; }
+        if (e.empty() || x.second < 0.05) continue;
+        g_ses.outros += x.second; if (e != L"dwm.exe" && e != L"system" && e != L"csrss.exe") g_ses.quem[e] += x.second; // o dwm e quem junta as janelas na tela: conta, mas nao e programa de ninguem
+    }
+    if (total >= 78) g_ses.cheia++; // medido no CS2: com a placa segurando o FPS o contador marca 79 a 86%; com folga, 35 a 64%
+    if (dt) g_ses.cpu += 100.0 * (dt - doc) / dt;
+    MEMORYSTATUSEX m{}; m.dwLength = sizeof m; if (GlobalMemoryStatusEx(&m) && m.ullAvailPhys < g_ses.livre) g_ses.livre = m.ullAvailPhys;
+}
+
 static std::wstring trim(const std::wstring& s) { size_t a = s.find_first_not_of(L" \t\r\n"), b = s.find_last_not_of(L" \t\r\n"); return a == std::wstring::npos ? L"" : s.substr(a, b - a + 1); }
-static std::string narrow(const std::wstring& w) { std::string s; for (wchar_t c : w) s += (c < 128 ? (char)c : '?'); return s; }
 
 // marca em disco de "fui eu que fechei": sobrevive ao tuner reiniciado no meio do jogo e evita abrir o HWiNFO de quem nunca usou
 static std::wstring marca(const Rule& r) {
@@ -275,6 +357,12 @@ static void load_config() {
             logf("Wi-Fi: sem busca de redes durante o jogo");
             continue;
         }
+        if (l.rfind(L"@medir", 0) == 0) {
+            g_medir = true; size_t a = l.find(L";jogos=");
+            if (a != std::wstring::npos) { std::wstring x = lower(trim(l.substr(a + 7))); if (!x.empty()) g_freio.jogos.insert(x); }
+            logf("medidor: ligado");
+            continue;
+        }
         Rule r; size_t p = 0; bool first = true;
         while (p <= l.size()) {
             size_t q = l.find(L';', p); std::wstring tok = trim(l.substr(p, q == std::wstring::npos ? std::wstring::npos : q - p));
@@ -303,7 +391,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS);
     HANDLE sair = CreateEventW(nullptr, TRUE, FALSE, L"Global\\REI_GameTuner_Sair");
     if (sair) ResetEvent(sair);
-    load_config(); if (g_rules.empty() && !g_freio.on && !g_wifi) return 1;
+    load_config(); if (g_rules.empty() && !g_freio.on && !g_wifi && !g_medir) return 1;
     HMODULE nt = GetModuleHandleW(L"ntdll.dll");
     NtSIP ntset = (NtSIP)(void*)GetProcAddress(nt, "NtSetInformationProcess"); NtQIP ntget = (NtQIP)(void*)GetProcAddress(nt, "NtQueryInformationProcess");
     if (HMODULE g = LoadLibraryExW(L"gdi32.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) { g_kpor = (KmtPor)(void*)GetProcAddress(g, "D3DKMTSetProcessSchedulingPriorityClass"); g_kler = (KmtLer)(void*)GetProcAddress(g, "D3DKMTGetProcessSchedulingPriorityClass"); }
@@ -318,8 +406,9 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
             if (Process32FirstW(snap, &pe)) do { std::wstring n = pe.szExeFile; for (auto& c : n) c = towlower(c); procs.insert({n, pe.th32ProcessID}); g_pai[pe.th32ProcessID] = pe.th32ParentProcessID; } while (Process32NextW(snap, &pe));
             CloseHandle(snap);
         }
-        bool naFrente = (g_freio.on || g_wifi) && jogo_na_frente();
+        bool naFrente = (g_freio.on || g_wifi || g_medir) && jogo_na_frente();
         if (g_wifi) wifi(naFrente);
+        if (g_medir) medir(naFrente, procs);
         if (g_freio.on) {
             if (naFrente) { frear(procs, ntset, ntget); fila_ceder(procs); }
             else { if (!g_freados.empty()) soltar(ntset); if (!g_fila.empty()) fila_soltar(); }
@@ -364,6 +453,6 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
         primeira = false;
         // o app pede para sair por este evento: antes de fechar, devolve a prioridade de quem estava freado
         if (!sair) Sleep(2000);
-        else if (WaitForSingleObject(sair, 2000) == WAIT_OBJECT_0) { soltar(ntset); fila_soltar(); wifi_soltar(); logf("REI_GameTuner encerrado pelo app"); return 0; }
+        else if (WaitForSingleObject(sair, 2000) == WAIT_OBJECT_0) { soltar(ntset); fila_soltar(); wifi_soltar(); ses_fechar(); logf("REI_GameTuner encerrado pelo app"); return 0; }
     }
 }
