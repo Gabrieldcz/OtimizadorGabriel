@@ -2,13 +2,22 @@
 Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
 Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
-Versão 5.9.7: cada otimização tem um interruptor (igual ao do Windows 11):
-ligou, aplica na hora; desligou, volta só aquela. 119 otimizações e
+Versão 5.9.8: cada otimização tem um interruptor (igual ao do Windows 11):
+ligou, aplica na hora; desligou, volta só aquela. 121 otimizações e
 12 limpezas em 8 categorias no menu da esquerda: Energia & CPU,
 GPU & Jogos, Rede, Periféricos (mouse, teclado, áudio, USB), Interface, Sistema,
 Privacidade e Limpeza.
 Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
 Máximo e Completa com teste (mede antes, aplica e mede depois).
+
+Novidades da 5.9.8:
+- "GTA V: sem a travada do som": no GTA V Legacy em FPS alto, a tela parava
+  por instantes. No modo história, a pior travada caiu de 235 para 18 ms e o
+  FPS subiu de 155 para 167. No Online, em placa NVIDIA, o app segura só o GTA
+  em 170 FPS, sem encostar no jogo.
+- Perfil da NVIDIA apagado por outro programa volta sozinho.
+- "HWiNFO fora do jogo": fecha durante o jogo e reabre depois.
+- FiveM: "FPS destravado" tira também o teto de 188 FPS.
 
 Novidades da 5.9.7:
 - "Jogo na frente, resto devagar": vídeo aberto ao lado do jogo passa menos

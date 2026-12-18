@@ -2,6 +2,22 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
+## Versão 5.9.8
+
+- **GTA V: sem a travada do som** (novo): no GTA V Legacy, acima de uns 150 FPS, o motor de som para a tela por instantes. Medido no benchmark do próprio jogo (RTX 5070, Ryzen 7 5700X, 1440p, perfil forte do app, duas rodadas de cada):
+
+  | | FPS médio | 0,1% low | Pior quadro |
+  |---|---|---|---|
+  | Sem o conserto | 155 | 8 a 12 | 235 ms |
+  | Modo história, com o conserto | 167 | 77 a 83 | 14 a 18 ms |
+  | BattlEye ligado (GTA Online), placa NVIDIA | 150 | 71 a 76 | 15 a 20 ms |
+
+  No modo história, sem o BattlEye, o app tira a espera do som com o jogo aberto, como o FiveM já faz de fábrica. Com o BattlEye ligado ele não encosta no jogo: o driver da NVIDIA segura só o GTA em 170 FPS enquanto ele está aberto. Os números do Online vêm do mesmo benchmark com esse limite; dentro de uma partida ainda não foi medido. Placa AMD com o BattlEye ligado fica de fora.
+- **Perfil da NVIDIA vigiado**: se outro programa apagar o perfil do driver, ele volta em segundos. Mudar uma opção no painel da NVIDIA não é desfeito durante o uso; quando o Windows liga, o guardião confere tudo de novo, como sempre.
+- **HWiNFO fora do jogo** (novo): com o HWiNFO instalado, ele fecha quando qualquer jogo está na frente e reabre depois. Com ele aberto, o CS2 perdeu cerca de 7% no 0,1% low; no GTA V não fez diferença.
+- **FiveM**: "FPS destravado" tira também o teto de 188 FPS do motor de som, pela opção do próprio FiveM. Ainda sem medição dentro dele.
+- **Correções**: o HWiNFO não abre mais junto com o Windows para quem usava a otimização do jogo; "Desfazer tudo" fecha o ajustador antes de mexer no driver.
+
 ## Versão 5.9.7
 
 - **Jogo na frente, resto devagar**: os programas de fundo ganham um instante na placa a cada 2 segundos (eram 6). O FPS do jogo ficou igual nos testes, e um vídeo aberto ao lado passa bem menos tempo parado. Num dos testes da 5.9.6, com a placa no limite, o vídeo do navegador não voltou sozinho depois do jogo; se acontecer, recarregue a página.
