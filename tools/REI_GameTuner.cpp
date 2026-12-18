@@ -43,7 +43,7 @@ static void logf(const char* fmt, ...) {
 // ---------------- freio dos programas de fundo
 struct Freio { std::set<std::wstring> placa; bool on = false; std::set<std::wstring> freio, jogos; };
 static Freio g_freio; static DWORD g_freio_classe = BELOW_NORMAL_PRIORITY_CLASS; static DWORD_PTR g_freio_nucleos = 0; static bool g_freio_eco = false;
-struct Guardado { std::wstring exe; DWORD classe; ULONG mem; ULONG io; ULONGLONG nasc, quando; DWORD_PTR aff; PROCESS_POWER_THROTTLING_STATE eco; };
+struct Guardado { std::wstring exe; DWORD classe; ULONG mem; ULONG io; ULONGLONG nasc, quando, herda; DWORD_PTR aff; PROCESS_POWER_THROTTLING_STATE eco; };
 static std::map<DWORD, Guardado> g_freados;
 static std::map<DWORD, DWORD> g_pai; // processo -> quem o abriu (nesta volta)
 static std::map<DWORD, ULONGLONG> g_vistos; // filhos de fora da lista que ja foram conferidos
@@ -142,9 +142,9 @@ static void mem_prio(HANDLE h, ULONG v) { MEMORY_PRIORITY_INFORMATION m{ v }; Se
 static ULONGLONG agora() { FILETIME f; GetSystemTimeAsFileTime(&f); return ((ULONGLONG)f.dwHighDateTime << 32) | f.dwLowDateTime; }
 
 // quem nasce de um processo freado herda os nucleos e a prioridade baixa dele: acha o valor de antes do freio no pai
-static const Guardado* pai_freado(DWORD pid, ULONGLONG nasc) {
+static const Guardado* pai_freado(DWORD pid, ULONGLONG nasc, bool solta = false) {
     auto p = g_pai.find(pid); if (p == g_pai.end()) return nullptr;
-    auto f = g_freados.find(p->second); return f != g_freados.end() && nasc > f->second.quando ? &f->second : nullptr;
+    auto f = g_freados.find(p->second); return f != g_freados.end() && nasc > (solta ? f->second.herda : f->second.quando) ? &f->second : nullptr;
 }
 
 // programa fora da lista (um jogo aberto pelo launcher, por exemplo) que herdou o freio do pai: solta na hora
@@ -153,7 +153,7 @@ static void soltar_filhos() {
         if (g_freados.count(kv.first) || !g_freados.count(kv.second)) continue;
         HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, kv.first); if (!h) continue;
         ULONGLONG nasc = nascimento(h); auto v = g_vistos.find(kv.first);
-        const Guardado* p = v != g_vistos.end() && v->second == nasc ? nullptr : pai_freado(kv.first, nasc);
+        const Guardado* p = v != g_vistos.end() && v->second == nasc ? nullptr : pai_freado(kv.first, nasc, true);
         if (p) {
             DWORD_PTR pm = 0, sm = 0;
             if (p->aff && GetProcessAffinityMask(h, &pm, &sm) && pm == (p->aff & g_freio_nucleos)) SetProcessAffinityMask(h, p->aff);
@@ -198,12 +198,12 @@ static ULONGLONG g_respiro = 0;
 static void fila_respirar() {
     ULONGLONG t = GetTickCount64(); if (g_fila.empty() || t < g_respiro) return;
     if (!g_respiro) { g_respiro = t + 1500; return; }
-    g_respiro = t + 1500; std::vector<std::pair<HANDLE, int>> hs;
+    g_respiro = t + 1500; std::vector<std::pair<HANDLE, DWORD>> hs;
     for (auto& x : g_fila) if (HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, x.first)) {
-        int c = -1; if (nascimento(h) == x.second.nasc && g_kler(h, &c) == 0 && c == 0 && fila_devolver(h, x.second.antes)) hs.push_back({ h, x.second.antes }); else CloseHandle(h);
+        int c = -1; if (nascimento(h) == x.second.nasc && g_kler(h, &c) == 0 && c == 0 && fila_devolver(h, x.second.antes)) hs.push_back({ h, x.first }); else CloseHandle(h);
     }
     Sleep(15);
-    for (auto& x : hs) { g_kpor(x.first, 0); CloseHandle(x.first); }
+    for (auto& x : hs) { if (g_kpor(x.first, 0) != 0) g_fila.erase(x.second); CloseHandle(x.first); } // recusou: fila_ceder tenta de novo
 }
 static void fila_soltar() {
     for (auto& x : g_fila) if (HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, x.first)) {
@@ -240,7 +240,7 @@ static void frear(const std::multimap<std::wstring, DWORD>& procs, NtSIP set, Nt
             } else g.aff = 0;
             g.eco = PROCESS_POWER_THROTTLING_STATE{ 1, 0, 0 };
             if (g_freio_eco) { if (!sobra) g.eco = ec; g.eco.Version = 1; PROCESS_POWER_THROTTLING_STATE e = g.eco; e.ControlMask |= 1; e.StateMask |= 1; SetProcessInformation(h, ProcessPowerThrottling, &e, sizeof(e)); }
-            CloseHandle(h); g_freados[it->second] = g; novos++;
+            CloseHandle(h); g.herda = sobra ? g.nasc : g.quando; /* sobra: o jogo que ela abriu antes desta volta tambem herdou o freio */ g_freados[it->second] = g; novos++;
         }
     }
     soltar_filhos();
@@ -266,7 +266,7 @@ static void soltar(NtSIP set) {
 
 // ---------------- resolucao menor so durante o jogo
 static bool g_tela = false; static std::set<std::wstring> g_tela_jogos;
-struct Tela { std::wstring monitor; HWND jan = nullptr; DWORD pid = 0; ULONGLONG fora = 0, quando = 0; bool conferiu = false, falhou = false; };
+struct Tela { std::wstring monitor; HWND jan = nullptr; DWORD pid = 0; ULONGLONG fora = 0, quando = 0; bool conferiu = false, falhou = false; int sumiu = 0; };
 static Tela g_t; static std::set<DWORD> g_tela_nao; // jogos que nao acompanharam a troca: nao tenta de novo
 static bool cobre(HWND w, const MONITORINFOEXW& m) {
     RECT r; return GetWindowRect(w, &r) && abs(r.left - m.rcMonitor.left) <= 2 && abs(r.top - m.rcMonitor.top) <= 2 && abs(r.right - m.rcMonitor.right) <= 2 && abs(r.bottom - m.rcMonitor.bottom) <= 2;
@@ -277,7 +277,8 @@ static void tela_volta(const char* por) {
     LONG r = ChangeDisplaySettingsExW(g_t.monitor.c_str(), nullptr, nullptr, 0, nullptr);
     if (r == DISP_CHANGE_SUCCESSFUL) { logf("tela: resolucao de volta (%s)", por); g_t = Tela(); return; }
     DEVMODEW a{}, f{}; a.dmSize = f.dmSize = sizeof a; // monitor tirado do cabo, ou ja no modo gravado: nao ha o que devolver
-    if (!EnumDisplaySettingsExW(g_t.monitor.c_str(), ENUM_CURRENT_SETTINGS, &a, 0) || (EnumDisplaySettingsExW(g_t.monitor.c_str(), ENUM_REGISTRY_SETTINGS, &f, 0) && f.dmPelsWidth == a.dmPelsWidth && f.dmPelsHeight == a.dmPelsHeight)) { logf("tela: nada a devolver neste monitor"); g_t = Tela(); return; }
+    bool leu = EnumDisplaySettingsExW(g_t.monitor.c_str(), ENUM_CURRENT_SETTINGS, &a, 0); if (leu) g_t.sumiu = 0; else g_t.sumiu++; // uma falha so pode ser o driver reiniciando
+    if (g_t.sumiu >= 5 || (leu && EnumDisplaySettingsExW(g_t.monitor.c_str(), ENUM_REGISTRY_SETTINGS, &f, 0) && f.dmPelsWidth == a.dmPelsWidth && f.dmPelsHeight == a.dmPelsHeight)) { logf("tela: nada a devolver neste monitor"); g_t = Tela(); return; }
     if (!g_t.falhou) logf("tela: nao deu para voltar agora (%ld); tento de novo a cada 2 s", r); // tela de bloqueio ou UAC aberto
     g_t.falhou = true;
 }
