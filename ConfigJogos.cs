@@ -100,6 +100,12 @@ namespace REIOtimizador
             l.Add(Forza(s => ForzaPerfil(s, fraco)));
             l.Add(WarThunder(an, s => Regex.Replace(Regex.Replace(s, @"(?m)^(\s*motionBlur:b=)yes", "${1}no"), @"(?m)^(\s*ssaa:r=)(?:[2-9]|1\.\d*[1-9])\S*", "${1}1"))); // ssaa acima de 1 desenha o jogo maior que a tela
             l.AddRange(Source1(an, s => Source1Leve(s, fraco)));
+            if (fraco)
+            {
+                l.AddRange(Poe(PoeLeve));
+                // Roblox: modo "Desempenho" (0) no lugar de Equilibrado (1) ou Qualidade (2); qualidade manual acima de 3 desce para 3. Automática (0) fica
+                l.Add(new Jogo { Nome = "Roblox", Processos = new[] { "RobloxPlayerBeta" }, Arquivos = ArquivosRoblox, Trocar = RobloxLeve });
+            }
             return l;
         }
 
@@ -807,11 +813,44 @@ namespace REIOtimizador
             }
             return r.Distinct(StringComparer.OrdinalIgnoreCase);
         }
+        // o Roblox do site e o da Microsoft Store guardam a config em pastas diferentes
+        static IEnumerable<string> ArquivosRoblox() { return new[] { "Roblox", "RobloxPCGDK" }.Select(p => Path.Combine(Local, p, "GlobalBasicSettings_13.xml")); }
+        // Path of Exile 1 (vsync=true/false) e 2 (vsync=Off/Adaptive/Locked...): a resolução dinâmica e a qualidade ficam como a pessoa deixou
+        internal static string PoeLivre(string s)
+        {
+            s = Regex.Replace(s, @"(?m)^(vsync=)([A-Za-z]+)(?=\r?$)", m => { string v = m.Groups[2].Value.ToLowerInvariant(); return v == "off" || v == "false" ? m.Value : m.Groups[1].Value + (v == "true" ? "false" : "Off"); });
+            return Regex.Replace(s, @"(?m)^(framerate_limit_enabled=)true(?=\r?$)", "${1}false");
+        }
+        internal static string PoeLeve(string s)
+        {
+            s = Regex.Replace(s, @"(?m)^(shadow_type=)hardware_(?:3|7)_samples(?=\r?$)", "${1}hardware_2_samples");
+            s = Regex.Replace(s, @"(?m)^(shadow_type=)(?:High|Medium)(?=\r?$)", "${1}Low");
+            return Regex.Replace(Regex.Replace(s, @"(?m)^((?:water_detail|global_illumination_detail)=)[1-9]\d*(?=\r?$)", "${1}0"), @"(?m)^(use_dynamic_particle_culling2?=)false(?=\r?$)", "${1}true");
+        }
+        static IEnumerable<Jogo> Poe(Func<string, string> trocar)
+        {
+            yield return new Jogo { Nome = "Path of Exile", Processos = PROC_POE, Trocar = trocar, Arquivos = () => new[] { Path.Combine(Docs, @"My Games\Path of Exile\production_Config.ini") } };
+            yield return new Jogo { Nome = "Path of Exile 2", Processos = PROC_POE, Trocar = trocar, Arquivos = () => new[] { Path.Combine(Docs, @"My Games\Path of Exile 2\poe2_production_Config.ini") } };
+        }
+        static readonly string[] PROC_POE = { "PathOfExile", "PathOfExileSteam", "PathOfExileEGS", "PathOfExile_x64", "PathOfExile_x64Steam", "PathOfExile_x64EGS", "PathOfExile_KG", "PathOfExile_x64_KG" };
+        // World of Warcraft: cada edição (atual, Classic, Era) tem o seu WTF\Config.wtf dentro da pasta do jogo
+        internal static string WowLivre(string s) { return Regex.Replace(s, "(?im)^(SET (?:vsync|useMaxFPS) )\"[1-9]\\d*\"", "$1\"0\""); }
+        // o Battle.net pode anotar a pasta do jogo ou a da edição (World of Warcraft\_retail_)
+        internal static IEnumerable<string> PastasWow(IEnumerable<string> pastas)
+        {
+            return pastas.Select(p => p.TrimEnd('\\', '/')).Select(p => Regex.IsMatch(Path.GetFileName(p), "^_.+_$") ? Path.GetDirectoryName(p) ?? p : p)
+                .Where(p => Path.GetFileName(p).Equals("World of Warcraft", StringComparison.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase);
+        }
+        static Jogo Wow(Analise an)
+        {
+            return new Jogo { Nome = "World of Warcraft", Processos = new[] { "Wow", "WowClassic", "WowB", "WowT", "WowClassicB", "WowClassicT" }, Trocar = WowLivre,
+                Arquivos = () => PastasWow(Jogos.Pastas(an).Concat(Jogos.PastasOutras())).SelectMany(p => new[] { p }.Concat(Directory.Exists(p) ? Directory.GetDirectories(p, "_*_") : new string[0])).Select(p => Path.Combine(p, @"WTF\Config.wtf")) };
+        }
         static List<Jogo> Destravar(Analise an)
         {
             var l = Unreal(SemTetoUnreal);
             // Roblox: sai de fábrica em 60 (-1); 240 é o máximo que ele aceita
-            l.Add(new Jogo { Nome = "Roblox", Processos = new[] { "RobloxPlayerBeta" }, Arquivos = () => new[] { Path.Combine(Local, @"Roblox\GlobalBasicSettings_13.xml") },
+            l.Add(new Jogo { Nome = "Roblox", Processos = new[] { "RobloxPlayerBeta" }, Arquivos = ArquivosRoblox,
                 Trocar = s => Regex.Replace(s, "(<int name=\"FramerateCap\">)(-?\\d+)(</int>)", m => int.Parse(m.Groups[2].Value) < 240 ? m.Groups[1].Value + "240" + m.Groups[3].Value : m.Value) });
             l.Add(new Jogo { Nome = "Minecraft Java", Processos = new[] { "javaw" }, Arquivos = () => new[] { Path.Combine(Roaming, @".minecraft\options.txt") },
                 Trocar = s => Dois(Dois(s, "enableVsync", "false"), "maxFps", "260") }); // 260 = ilimitado no menu do jogo
@@ -857,6 +896,7 @@ namespace REIOtimizador
                 Trocar = s => Regex.Replace(s, "(?m)^((?:MaxFPS|Vsync|SmoothFramerate)\\s*=\\s*\")[^\"]*\"", "${1}0\"") });
             l.AddRange(Cs2(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = s => Kv(s, "setting.mat_vsync", "0") }));
             l.AddRange(Source1(an, s => Kv(s, "setting.mat_vsync", "0")));
+            l.AddRange(Poe(PoeLivre)); l.Add(Wow(an));
             foreach (var j in Lista(an))
             {
                 if (j.Nome == "Apex Legends") j.Trocar = s => Kv(s, "setting.mat_vsync_mode", "0");
@@ -914,6 +954,21 @@ namespace REIOtimizador
             Aplicar(id, an, UnrealLeve(nivel));
         }
 
+        internal static string RobloxLeve(string s)
+        {
+            s = Regex.Replace(s, "(<token name=\"GraphicsOptimizationMode\">)[12](</token>)", "${1}0$2");
+            return Regex.Replace(s, "(<token name=\"SavedQualityLevel\">)(\\d+)(</token>)", m => int.Parse(m.Groups[2].Value) > 3 ? m.Groups[1].Value + "3" + m.Groups[3].Value : m.Value);
+        }
+
+        // Diablo IV: o contrato da Blizzard proíbe programa que muda o jogo, e aqui não deu para testar com a conta de ninguém: só dica
+        internal static string DicaDiablo(string s)
+        {
+            if (s == null) return null;
+            var l = new List<string>(); var t = Regex.Match(s, "(?m)^MaxForegroundFPS \"(\\d+)\""); int q;
+            if (Regex.IsMatch(s, "(?m)^Vsync \"1\"")) l.Add("desligue o V-Sync");
+            if (Regex.IsMatch(s, "(?m)^LimitForegroundFPS \"1\"") && t.Success && int.TryParse(t.Groups[1].Value, out q) && q < 240) l.Add("tire o limite de " + q + " FPS em primeiro plano");
+            return l.Count == 0 ? null : "Diablo IV: para FPS máximo, nos gráficos do jogo, " + string.Join(" e ", l) + ". O app não muda esse arquivo.";
+        }
         // Valorant e Overwatch: config ligada à conta e anti-cheat. O app só lê e diz o que mudar no menu do próprio jogo.
         static string Solto(string s, string chave) { var m = Regex.Match(s, @"(?m)^[ \t]*" + Regex.Escape(chave) + "[ \\t]*=[ \\t]*\"?([^\"\\r\\n]*)"); return m.Success ? m.Groups[1].Value.Trim() : ""; }
         internal static List<string> Dicas(string valorant, string overwatch, bool fraco)
@@ -1023,7 +1078,7 @@ namespace REIOtimizador
             var pastas = new[] { Path.Combine(Local, @"Activision\Call of Duty\players"), Path.Combine(Docs, @"Call of Duty\players") }.Where(Directory.Exists);
             string cod = MaisNovo(pastas.SelectMany(p => Directory.GetFiles(p, "s.1.0.cod*.txt*"))), pub = MaisNovo(ArquivosUnreal(Path.Combine(Local, "TslGame"))), riv = MaisNovo(ArquivosUnreal(Path.Combine(Local, "Marvel")));
             string preso = null; try { preso = DicaPresos(Presos(an), Core.Backup.Any(m => m.Item == "fpslivre" || (m.Tambem != null && m.Tambem.Contains("fpslivre")))); } catch { }
-            return (preso == null ? new string[0] : new[] { preso }).Concat(Dicas(v, o, an.Fraco)).Concat(DicasRegra(cod, MaisNovo(new[] { Path.Combine(Roaming, @"Battlestate Games\Escape from Tarkov\Settings\Graphics.ini") }), pub, riv, an.Fraco)).ToList();
+            return (preso == null ? new string[0] : new[] { preso }).Concat(Dicas(v, o, an.Fraco)).Concat(DicasRegra(cod, MaisNovo(new[] { Path.Combine(Roaming, @"Battlestate Games\Escape from Tarkov\Settings\Graphics.ini") }), pub, riv, an.Fraco)).Concat(new[] { DicaDiablo(MaisNovo(new[] { Path.Combine(Docs, @"Diablo IV\LocalPrefs.txt") })) }.Where(x => x != null)).ToList();
         }
 
         public static void FpsLivre(string id, Analise an) { Aplicar(id, an, Destravar(an)); }
