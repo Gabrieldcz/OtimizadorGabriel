@@ -59,6 +59,14 @@ namespace REIOtimizador
             Core.Log("   com um jogo na frente, o Wi-Fi para de procurar outras redes e usa o modo de baixa latência do driver; saiu do jogo, volta");
         }
 
+        // O Roblox não tem opção de resolução. Com ele em tela cheia, o monitor desce para perto de 720p na mesma proporção e na maior taxa de Hz, e volta quando ele sai da frente.
+        // A troca é temporária: nada fica gravado, e se o ajustador parar o Windows desfaz sozinho.
+        public static void TelaRoblox(string id)
+        {
+            Otim.Regra(id, "@tela;jogos=robloxplayerbeta.exe");
+            Core.Log("   vale com o Roblox em tela cheia (F11 ou Alt+Enter no jogo); em janela não muda nada");
+        }
+
         // só lê: a cada 10 s de jogo, quanto da placa foi do jogo e de cada programa, o processador e a memória livre (0,3 ms por leitura)
         public static void MedirJogo(string id)
         {
