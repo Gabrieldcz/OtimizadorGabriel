@@ -174,6 +174,8 @@ struct NaFila { ULONGLONG nasc; int antes; };
 static std::map<DWORD, NaFila> g_fila; static ULONGLONG g_fila_prox = 0;
 // estes desenham a sobreposicao por cima do jogo (Shift+Tab da Steam): ociosos, ela travaria justo quando a pessoa abre. Ficam so com o freio de CPU, disco e memoria
 static const std::set<std::wstring> SOBREPOE = { L"steamwebhelper.exe", L"epicwebhelper.exe", L"epicgameslauncher.exe", L"eadesktop.exe", L"eabackgroundservice.exe", L"ubisoftconnect.exe", L"upc.exe", L"uplaywebcore.exe", L"battle.net.exe", L"galaxyclient.exe", L"galaxyclient helper.exe" };
+// devolve a classe de antes; se o Windows recusar a alta, fica pelo menos na normal
+static bool fila_devolver(HANDLE h, int antes) { return g_kpor(h, antes) == 0 || (antes > 3 && g_kpor(h, 3) == 0) || g_kpor(h, 2) == 0; }
 static void fila_ceder(const std::multimap<std::wstring, DWORD>& procs) {
     ULONGLONG t = GetTickCount64(); if (!g_kpor || !g_kler || t < g_fila_prox) return;
     g_fila_prox = t + 10000; int novos = 0;
@@ -183,28 +185,28 @@ static void fila_ceder(const std::multimap<std::wstring, DWORD>& procs) {
         for (auto it = r.first; it != r.second; ++it) {
             HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, it->second); if (!h) continue;
             ULONGLONG n = nascimento(h); auto ja = g_fila.find(it->second); int c = -1;
-            if ((ja == g_fila.end() || ja->second.nasc != n) && g_kler(h, &c) == 0 && c > 0 && g_kpor(h, 0) == 0) { g_fila[it->second] = NaFila{ n, c }; novos++; }
+            if ((ja == g_fila.end() || ja->second.nasc != n) && g_kler(h, &c) == 0 && c >= 0 && g_kpor(h, 0) == 0) { g_fila[it->second] = NaFila{ n, c ? c : 2 }; novos++; } // ja ocioso: sobra de um ajustador morto no meio do jogo
             CloseHandle(h);
         }
     }
     if (novos) logf("jogo na frente: %d processo(s) de fundo cedem a placa de video", novos);
 }
 // Com a placa cheia o tempo todo, quem esta ocioso pode ficar minutos sem vez: no teste, o Edge reiniciou o processo de video dele (2 de 2 vezes) e
-// depois de varias quedas ele desenharia sem a placa ate ser reaberto. Um respiro de 40 ms a cada 6 s evitou isso (3 de 3) sem mudar o FPS do jogo.
+// depois de varias quedas ele desenharia sem a placa ate ser reaberto. Com um respiro curto isso nao aconteceu mais (5 de 5, de 8 a 60 ms, a cada 4 a 8 s), sem mudar o FPS do jogo.
 static ULONGLONG g_respiro = 0;
 static void fila_respirar() {
     ULONGLONG t = GetTickCount64(); if (g_fila.empty() || t < g_respiro) return;
     if (!g_respiro) { g_respiro = t + 6000; return; }
     g_respiro = t + 6000; std::vector<std::pair<HANDLE, int>> hs;
     for (auto& x : g_fila) if (HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, x.first)) {
-        int c = -1; if (nascimento(h) == x.second.nasc && g_kler(h, &c) == 0 && c == 0 && g_kpor(h, x.second.antes) == 0) hs.push_back({ h, x.second.antes }); else CloseHandle(h);
+        int c = -1; if (nascimento(h) == x.second.nasc && g_kler(h, &c) == 0 && c == 0 && fila_devolver(h, x.second.antes)) hs.push_back({ h, x.second.antes }); else CloseHandle(h);
     }
-    Sleep(40);
+    Sleep(15);
     for (auto& x : hs) { g_kpor(x.first, 0); CloseHandle(x.first); }
 }
 static void fila_soltar() {
     for (auto& x : g_fila) if (HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, x.first)) {
-        int c = -1; if (nascimento(h) == x.second.nasc && g_kler(h, &c) == 0 && c == 0) g_kpor(h, x.second.antes); // so devolve se ninguem mexeu depois
+        int c = -1; if (nascimento(h) == x.second.nasc && g_kler(h, &c) == 0 && c == 0) fila_devolver(h, x.second.antes); // so devolve se ninguem mexeu depois
         CloseHandle(h);
     }
     g_fila.clear(); g_fila_prox = g_respiro = 0;
@@ -269,6 +271,8 @@ static void tela_volta(const char* por) {
     if (GetTickCount64() - g_t.quando < 10000) g_tela_nao.insert(g_t.pid); // voltou logo depois da troca: o jogo nao se deu bem com ela, e insistir faria a tela piscar
     LONG r = ChangeDisplaySettingsExW(g_t.monitor.c_str(), nullptr, nullptr, 0, nullptr);
     if (r == DISP_CHANGE_SUCCESSFUL) { logf("tela: resolucao de volta (%s)", por); g_t = Tela(); return; }
+    DEVMODEW a{}, f{}; a.dmSize = f.dmSize = sizeof a; // monitor tirado do cabo, ou ja no modo gravado: nao ha o que devolver
+    if (!EnumDisplaySettingsExW(g_t.monitor.c_str(), ENUM_CURRENT_SETTINGS, &a, 0) || (EnumDisplaySettingsExW(g_t.monitor.c_str(), ENUM_REGISTRY_SETTINGS, &f, 0) && f.dmPelsWidth == a.dmPelsWidth && f.dmPelsHeight == a.dmPelsHeight)) { logf("tela: nada a devolver neste monitor"); g_t = Tela(); return; }
     if (!g_t.falhou) logf("tela: nao deu para voltar agora (%ld); tento de novo a cada 2 s", r); // tela de bloqueio ou UAC aberto
     g_t.falhou = true;
 }
@@ -291,7 +295,7 @@ static void tela(bool jogo) {
         if (!IsWindow(g_t.jan) || !IsWindowVisible(g_t.jan) || IsIconic(g_t.jan)) { tela_volta("o jogo fechou ou foi minimizado"); return; }
         if (!g_t.conferiu && GetTickCount64() - g_t.quando > 3500) {
             g_t.conferiu = true;
-            if (GetMonitorInfoW(MonitorFromWindow(g_t.jan, MONITOR_DEFAULTTONEAREST), &m) && !cobre(g_t.jan, m)) { tela_volta("o jogo nao acompanhou a troca"); return; }
+            if (GetMonitorInfoW(MonitorFromWindow(g_t.jan, MONITOR_DEFAULTTONEAREST), &m) && !cobre(g_t.jan, m)) { g_tela_nao.insert(g_t.pid); tela_volta("o jogo nao acompanhou a troca"); return; }
         }
         if (w == g_t.jan) g_t.fora = 0; else if (!g_t.fora) g_t.fora = GetTickCount64(); else if (GetTickCount64() - g_t.fora > 8000) tela_volta("a pessoa saiu do jogo");
         return;
@@ -300,7 +304,7 @@ static void tela(bool jogo) {
     if (!GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &m) || !cobre(w, m)) return; // so em tela cheia
     DEVMODEW a{}, n{}; a.dmSize = n.dmSize = sizeof a; if (!EnumDisplaySettingsExW(m.szDevice, ENUM_CURRENT_SETTINGS, &a, 0) || !tela_modo(m.szDevice, a, n)) { g_tela_nao.insert(g_frente_pid); logf("tela: o monitor nao tem resolucao menor na mesma proporcao e com os mesmos Hz"); return; }
     DEVMODEW f{}; f.dmSize = sizeof f; // a volta usa o modo gravado no Windows: se outro programa ja deixou a tela num modo temporario, nao mexe
-    if (!EnumDisplaySettingsExW(m.szDevice, ENUM_REGISTRY_SETTINGS, &f, 0) || f.dmPelsWidth != a.dmPelsWidth || f.dmPelsHeight != a.dmPelsHeight || f.dmDisplayFrequency != a.dmDisplayFrequency) { g_tela_nao.insert(g_frente_pid); logf("tela: outro programa ja mudou a resolucao; nao mexo"); return; }
+    if (!EnumDisplaySettingsExW(m.szDevice, ENUM_REGISTRY_SETTINGS, &f, 0) || f.dmPelsWidth != a.dmPelsWidth || f.dmPelsHeight != a.dmPelsHeight || labs((long)f.dmDisplayFrequency - (long)a.dmDisplayFrequency) > 1) { g_tela_nao.insert(g_frente_pid); logf("tela: outro programa ja mudou a resolucao; nao mexo"); return; }
     n.dmDisplayOrientation = a.dmDisplayOrientation; n.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT | DM_DISPLAYFREQUENCY | DM_DISPLAYORIENTATION;
     LONG r = ChangeDisplaySettingsExW(m.szDevice, &n, nullptr, CDS_FULLSCREEN, nullptr);
     logf("tela: %s em %lux%lu a %lu Hz -> %s", narrow(g_frente_exe).c_str(), n.dmPelsWidth, n.dmPelsHeight, n.dmDisplayFrequency, r == DISP_CHANGE_SUCCESSFUL ? "OK" : "ERRO");
