@@ -65,11 +65,13 @@ namespace REIOtimizador
                 "postfx_intensity_bloom", "lens_artefacts_intensity", "postfx_vignetting_intensity", "hh_minIntensity", "hh_maxIntensity", // brilho estourado, borda escura e ar tremendo de calor
                 "water_reflection", "water_foam_intensity_mult", "cloud_shadow_density" }) m(t, v => 0);
             foreach (var t in new[] { "no_rain", "no_gpu_fx" }) m(t, v => 1); // chuva e neve caindo: o clima muda, as gotas não são desenhadas
-            m("dir_shadow_num_cascades", v => Math.Min(v, 2)); m("dir_shadow_distance_multiplier", v => Math.Min(v, 0.4));
-            foreach (var t in new[] { "lod_mult_hd", "lod_mult_orphanhd" }) m(t, v => v * 0.6); // o objeto detalhado dá lugar ao simples mais perto
-            m("lod_mult_lod", v => v * 0.8); m("far_clip", v => Math.Min(v, 5000)); m("lodlight_range_mult", v => v * 0.4);
+            m("dir_shadow_num_cascades", v => Math.Min(v, 2)); foreach (var t in new[] { "dir_shadow_distance_multiplier", "shadow_distance_mult" }) m(t, v => Math.Min(v, 0.1));
+            // lod_mult fica como é: ele daria mais FPS, mas o jogo só desenha gente até 300 m x lod_mult, e em 0.3 o jogador some a 90 m.
+            // Os lod_mult_hd, orphanhd, lod e slod não mudam nada na tela nem no FPS (medido no FiveM, build 3258).
+            m("far_clip", v => Math.Min(v, 1500)); m("lodlight_range_mult", v => v * 0.4);
             m("water_reflection_far_clip", v => Math.Min(v, 250)); m("water_specular_intensity", v => Math.Min(v, 3));
-            m("reflection_slod_range_end", v => Math.Min(v, 300)); m("reflection_lod_range_end", v => Math.Min(v, 25)); m("reflection_hdr_mult", v => Math.Min(v, 0.4));
+            foreach (var t in new[] { "reflection_lod_range_end", "reflection_slod_range_start", "reflection_slod_range_end", "reflection_interior_range" }) m(t, v => Math.Min(v, 0)); // o mapa não é desenhado de novo só para o reflexo
+            m("reflection_hdr_mult", v => Math.Min(v, 0.4));
             // o visual de massinha: menos sol direto e mais luz por igual, então nada fica preto na sombra nem estourado na claridade. A lua fica como é
             m("light_dir_mult", v => v > 1 ? Math.Max(1, v * 0.7) : v); foreach (var t in new[] { "light_natural_amb_down_intensity", "light_natural_amb_up_intensity" }) m(t, v => v < 0.1 ? v * 3 : Math.Max(v, Math.Min(v * 1.25, 8.5))); // à noite a sombra clareia mais
             m("light_ped_rim_mult", v => Math.Min(v, 0.3)); m("postfx_desaturation", v => v < 0.9 ? v : Math.Max(v, 1.08)); // 1 = cor normal
@@ -88,8 +90,10 @@ namespace REIOtimizador
         }
 
         static readonly string[][] LUZES = {
-            // carro e pessoa detalhados só de perto
+            // carro e pessoa detalhados só de perto. Menos que isto rende ~1% e arrisca roupa e carro de servidor sem modelo simples
             new[] { "car.lod.distance.high", "15" }, new[] { "car.lod.distance.low", "80" }, new[] { "ped.lod.distance.high", "10" }, new[] { "ped.lod.distance.medium", "20" }, new[] { "ped.lod.distance.low", "50" },
+            // a luz continua chegando longe (dá para ver gente à noite); só a sombra, o brilho e o volume dela saem
+            new[] { "lights.cutoff.shadow.distance", "1" }, new[] { "lights.cutoff.specular.distance", "1" }, new[] { "lights.cutoff.volumetric.distance", "1" },
             // sombra e brilho das sirenes, lanternas e holofotes: o que derruba o FPS em perseguição com muita polícia
             new[] { "car.sirens.ShadowFade", "1" }, new[] { "car.sirens.SpecularFade", "1" }, new[] { "pedlight.shadowFade", "1" }, new[] { "pedFpslight.shadowFade", "1" }, new[] { "pedlight.specularFade", "1" }, new[] { "pedFpslight.specularFade", "1" },
             new[] { "defaultsearchlight.mainLightInfo.shadow", "0" }, new[] { "helisearchlight.mainLightInfo.shadow", "0" }, new[] { "boatsearchlight.mainLightInfo.shadow", "0" },

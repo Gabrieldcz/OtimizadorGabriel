@@ -2,6 +2,17 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
+## Próxima versão (ainda sem release)
+
+- **FiveM: citizen massinha** mais leve, sem mexer na distância em que jogadores e carros aparecem (conferido de dia e de noite, até 250 m): o mapa não é mais desenhado de novo para o reflexo, a sombra fica só de perto e o mapa vai até 1,5 km. Medido dentro do FiveM em PC fraco simulado (4 núcleos a 1,7 GHz), contra a 5.9.8:
+
+  | | 5.9.8 | Agora |
+  |---|---|---|
+  | Dirigindo na cidade | 73,5 FPS | 76,7 FPS (+4%) |
+  | Rua com 110 pessoas e 110 carros | 67,7 FPS | 69,8 FPS (+3%) |
+
+  Já usava? Desligue e ligue de novo o cartão. Servidor com modo puro ignora a citizen.
+
 ## Versão 5.9.8
 
 - **GTA V: sem a travada do som** (novo): no GTA V Legacy, acima de uns 150 FPS, o motor de som para a tela por instantes. Medido no benchmark do próprio jogo (RTX 5070, Ryzen 7 5700X, 1440p, perfil forte do app; 6 rodadas com o conserto e 2 de cada um dos outros):
