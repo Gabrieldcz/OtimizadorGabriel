@@ -66,7 +66,7 @@ namespace REIOtimizador
                 "water_reflection", "water_foam_intensity_mult", "cloud_shadow_density" }) m(t, v => 0);
             foreach (var t in new[] { "no_rain", "no_gpu_fx" }) m(t, v => 1); // chuva e neve caindo: o clima muda, as gotas não são desenhadas
             m("dir_shadow_num_cascades", v => Math.Min(v, 2)); foreach (var t in new[] { "dir_shadow_distance_multiplier", "shadow_distance_mult" }) m(t, v => Math.Min(v, 0.1));
-            // lod_mult fica como é: ele daria mais FPS, mas o jogo só desenha gente até 300 m x lod_mult, e em 0.3 o jogador some a 90 m.
+            // lod_mult fica como é: ele dá mais FPS, mas encurta até onde se vê jogador. Só muda pelos cartões de visão (Visao, abaixo), que a pessoa escolhe.
             // Os lod_mult_hd, orphanhd, lod e slod não mudam nada na tela nem no FPS (medido no FiveM, build 3258).
             m("far_clip", v => Math.Min(v, 1500)); m("lodlight_range_mult", v => v * 0.4);
             m("water_reflection_far_clip", v => Math.Min(v, 250)); m("water_specular_intensity", v => Math.Min(v, 3));
@@ -107,6 +107,62 @@ namespace REIOtimizador
             return s;
         }
 
+        // até onde se vê jogador: o jogo desenha gente até 300 m x lod_mult e carro até 500 m x lod_mult. O original é 1.0 em todo clima, então voltar é pôr 1.0 de novo
+        internal static string ComVisao(string s, double v)
+        {
+            return Regex.Replace(s, "(<lod_mult>)([^<]*)(</lod_mult>)", x => x.Groups[1].Value + Regex.Replace(x.Groups[2].Value, @"[\d.]+", F(v)) + x.Groups[3].Value);
+        }
+        static Mudanca Ligada(string tipo, string app) { return Core.Backup.FirstOrDefault(x => x.Tipo == tipo && string.Equals(x.Alvo, app, StringComparison.OrdinalIgnoreCase)); }
+        static double VisaoLigada(string app) { var m = Ligada("fivemvisao", app); return m == null ? 1 : N(m.Depois) / 300; }
+
+        public static void Visao(string id, int metros)
+        {
+            string app = App(); if (app == null) throw new Exception("o FiveM não está neste PC");
+            if (!Core.Simular)
+            {
+                if (Aberto()) throw new Exception("feche o FiveM e ligue de novo");
+                var c = Ligada("citizen", app); if (c == null && Core.Backup.Any(x => x.Tipo == "citizen")) throw new Exception("o FiveM mudou de pasta; desligue e ligue de novo \"FiveM: citizen massinha\" e depois este cartão");
+                if (c == null || string.IsNullOrEmpty(c.Antes)) throw new Exception("ligue antes \"FiveM: citizen massinha\": a distância vai nos arquivos dela");
+                int meus = PorVisao(c, 1, true), total = ORIGINAIS.Count(o => o[0].StartsWith("timecycle")); if (meus == 0) throw new Exception("os arquivos da citizen massinha foram trocados; desligue e ligue ela de novo antes");
+                SemVisao(id); Core.Registrar(new Mudanca { Item = id, Tipo = "fivemvisao", Alvo = c.Alvo, Nome = "visão de " + metros + " m", Depois = metros.ToString(), Existia = true });
+                if (Otim.Est != null) { if (!Otim.Est.Ativos.Contains(id)) Otim.Est.Ativos.Add(id); Core.SalvarEstado(Otim.Est); } // antes dos arquivos: fechando o app no meio, o cartão certo continua ligado
+                PorVisao(c, metros / 300.0, false); Core.Log("   jogadores aparecem até " + metros + " m: " + meus + " de " + total + " climas" + (meus < total ? "; os outros foram trocados por outra citizen e ficaram como estão" : ""));
+                return;
+            }
+            SemVisao(id); Core.Registrar(new Mudanca { Item = id, Tipo = "fivemvisao", Alvo = app, Nome = "visão de " + metros + " m", Depois = metros.ToString(), Existia = true });
+            Core.Log("   [simulação] jogadores apareceriam até " + metros + " m");
+        }
+        // uma distância por vez: ligar uma tira a outra, e sem a citizen não fica nenhuma
+        public static void SemVisao(string menos)
+        {
+            foreach (var m in Core.Backup.Where(x => x.Tipo == "fivemvisao" && x.Item != menos).ToList()) { Core.Log("   saiu: " + m.Nome); Core.Backup.Remove(m); if (Otim.Est != null) Otim.Est.Ativos.Remove(m.Item); }
+            Core.SalvarBackup();
+        }
+        // só mexe no que ainda é do app. Devolve quantos arquivos de clima são dele
+        static int PorVisao(Mudanca c, double v, bool soConta)
+        {
+            string dados = Path.Combine(c.Alvo, @"citizen\common\data"); var ind = LerIndice(c.Antes); var novos = new Dictionary<string, byte[]>(); var latin = Encoding.GetEncoding(28591); int meus = 0;
+            foreach (var p in ind.Where(x => x.Key.StartsWith("timecycle", StringComparison.OrdinalIgnoreCase)))
+            {
+                string f = Path.Combine(dados, p.Key); if (!File.Exists(f)) continue;
+                var b = File.ReadAllBytes(f); if (!p.Value.Shas.Contains(Sha(b))) continue;
+                meus++; if (soConta) continue;
+                var n = latin.GetBytes(ComVisao(latin.GetString(b), v)); string sha = Sha(n);
+                if (!p.Value.Shas.Contains(sha)) p.Value.Shas.Add(sha);
+                novos[f] = n;
+            }
+            if (novos.Count == 0) return meus;
+            GravarIndice(c.Antes, ind); foreach (var n in novos) Por(n.Key, n.Value); // o índice primeiro: parando no meio, o app ainda sabe o que é dele
+            return meus;
+        }
+        public static bool DesfazerVisao(Mudanca m)
+        {
+            if (Core.DiscoAusente(m.Alvo)) { Core.Log("   o disco do FiveM não está ligado: conecte e tente de novo"); return false; }
+            if (Aberto()) { Core.Log("   o FiveM está aberto: feche e tente de novo"); return false; }
+            var c = Ligada("citizen", m.Alvo); if (c != null && !string.IsNullOrEmpty(c.Antes)) PorVisao(c, 1, false);
+            return true;
+        }
+
         static string Sha(byte[] b) { using (var h = System.Security.Cryptography.SHA256.Create()) return BitConverter.ToString(h.ComputeHash(b)).Replace("-", "").ToLowerInvariant(); }
 
         public static void CitizenLeve(string id)
@@ -123,7 +179,7 @@ namespace REIOtimizador
                 NvidiaExtra.BaixarArquivo(FONTE + o[0], tmp, o[0]);
                 var b = File.ReadAllBytes(tmp); File.Delete(tmp);
                 if (Sha(b) != o[1]) throw new Exception("o arquivo " + o[0] + " baixado não é o original (SHA-256 diferente); nada foi mudado");
-                string s = latin.GetString(b), n = o[0].StartsWith("timecycle") ? Clima(s) : o[0].StartsWith("materials") ? Vegetacao(s) : Luzes(s);
+                string s = latin.GetString(b), n = o[0].StartsWith("timecycle") ? ComVisao(Clima(s), VisaoLigada(app)) : o[0].StartsWith("materials") ? Vegetacao(s) : Luzes(s);
                 novos[o[0].Replace('/', '\\')] = latin.GetBytes(n);
             }
             // cada vez que liga tem a própria pasta de guarda; ligar de novo com ela já ligada usa a mesma
@@ -141,7 +197,7 @@ namespace REIOtimizador
                 string sha = Sha(n.Value); if (!p.Shas.Contains(sha)) p.Shas.Add(sha);
             }
             Directory.CreateDirectory(guarda);
-            File.WriteAllLines(Path.Combine(guarda, INDICE), ind.Select(x => x.Key + "|" + (x.Value.Travado ? "1" : "0") + "|" + string.Join(",", x.Value.Shas)));
+            GravarIndice(guarda, ind);
             Core.Registrar(new Mudanca { Item = id, Tipo = "citizen", Alvo = ja != null ? ja.Alvo : app, Nome = "citizen", Antes = guarda, Existia = tinha > 0 });
             foreach (var n in novos) Por(Path.Combine(dados, n.Key), n.Value);
             Core.Log("   citizen massinha pronta: " + novos.Count + " arquivos" + (tinha > 0 ? " (" + tinha + " da sua citizen anterior ficaram guardados)" : ""));
@@ -156,6 +212,7 @@ namespace REIOtimizador
             if (File.Exists(f)) foreach (var l in File.ReadAllLines(f).Select(x => x.Split('|')).Where(x => x.Length == 3)) r[l[0]] = new Posto { Travado = l[1] == "1", Shas = l[2].Split(',').ToList() };
             return r;
         }
+        static void GravarIndice(string guarda, Dictionary<string, Posto> ind) { Por(Path.Combine(guarda, INDICE), Encoding.UTF8.GetBytes(string.Join("\r\n", ind.Select(x => x.Key + "|" + (x.Value.Travado ? "1" : "0") + "|" + string.Join(",", x.Value.Shas))) + "\r\n")); }
         static bool Destravar(string f)
         {
             if (!File.Exists(f)) return false; var a = File.GetAttributes(f); if ((a & FileAttributes.ReadOnly) == 0) return false;
@@ -183,10 +240,14 @@ namespace REIOtimizador
         public static bool Desfazer(Mudanca m)
         {
             if (Aberto()) { Core.Log("   o FiveM está aberto: feche e tente de novo"); return false; }
+            if (Core.DiscoAusente(m.Alvo)) { Core.Log("   o disco do FiveM não está ligado: conecte e tente de novo"); return false; }
             string dados = Path.Combine(m.Alvo, @"citizen\common\data");
             if (!Directory.Exists(dados)) { Core.Log("   o FiveM não está mais em " + m.Alvo + "; nada para voltar"); return true; }
-            bool sobrou = false;
-            foreach (var p in m.Antes == null ? new Dictionary<string, Posto>() : LerIndice(m.Antes))
+            bool sobrou = false; var ind = m.Antes == null ? new Dictionary<string, Posto>() : LerIndice(m.Antes);
+            if (ind.Count == 0 && m.Antes != null && Directory.Exists(m.Antes)) // índice perdido: devolve o que foi guardado e não apaga a guarda
+                foreach (var bk in Directory.GetFiles(m.Antes, "*", SearchOption.AllDirectories).Where(x => !Path.GetFileName(x).StartsWith(INDICE, StringComparison.OrdinalIgnoreCase)))
+                { Por(Path.Combine(dados, bk.Substring(m.Antes.Length).TrimStart('\\')), File.ReadAllBytes(bk)); sobrou = true; }
+            foreach (var p in ind)
             {
                 string alvo = Path.Combine(dados, p.Key), bk = Path.Combine(m.Antes, p.Key); bool tem = File.Exists(bk);
                 if (File.Exists(alvo))

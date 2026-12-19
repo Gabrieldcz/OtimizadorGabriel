@@ -21,8 +21,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyDescription("Analisa, mede, otimiza e mede de novo o PC para jogos. Com backup e desfazer.")]
 [assembly: System.Reflection.AssemblyCompany("Gabriel")]
 [assembly: System.Reflection.AssemblyCopyright("Gabriel 2026")]
-[assembly: System.Reflection.AssemblyVersion("5.9.8.0")]
-[assembly: System.Reflection.AssemblyFileVersion("5.9.8.0")]
+[assembly: System.Reflection.AssemblyVersion("5.9.9.0")]
+[assembly: System.Reflection.AssemblyFileVersion("5.9.9.0")]
 
 namespace REIOtimizador
 {
@@ -980,6 +980,7 @@ $o | ConvertTo-Json -Depth 4 -Compress
             if (Regras.Remove(it.Id)) AtualizarTuner(null);
             if (it.Id == "gtasom" && !Core.Simular) PcFraco.GtaLimiteFora();
             if (falhas > 0) { Core.SalvarEstado(Est); return false; }
+            if (it.Id == "fivemleve") FiveM.SemVisao(null); // a distância de visão mora nos arquivos da citizen: sai junto com ela
             Est.Ativos.Remove(it.Id);
             Core.SalvarEstado(Est);
             return true;
@@ -1735,6 +1736,8 @@ $r -join ','", 30000).Trim();
                     return Radeon.Desfazer(m);
                 case "citizen":
                     return FiveM.Desfazer(m);
+                case "fivemvisao":
+                    return FiveM.DesfazerVisao(m);
                 case "mcperfil":
                     return Minecraft.Desfazer(m);
                 case "tela":

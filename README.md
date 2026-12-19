@@ -2,7 +2,7 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
-## Próxima versão (ainda sem release)
+## Versão 5.9.9
 
 - **FiveM: citizen massinha** mais leve, sem mexer na distância em que jogadores e carros aparecem (conferido de dia e de noite, até 250 m): o mapa não é mais desenhado de novo para o reflexo, a sombra fica só de perto e o mapa vai até 1,5 km. Medido dentro do FiveM em PC fraco simulado (4 núcleos a 1,7 GHz), contra a 5.9.8:
 
@@ -12,6 +12,15 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
   | Rua com 110 pessoas e 110 carros | 67,7 FPS | 69,8 FPS (+3%) |
 
   Já usava? Desligue e ligue de novo o cartão. Servidor com modo puro ignora a citizen.
+- **FiveM: ver jogadores até 240 m** e **até 180 m** (novos, opcionais, só em PC fraco, desligados de fábrica e fora dos botões de 1 clique): o normal do jogo é desenhar gente até 300 m. Encurtar isso alivia o processador, mas quem está mais longe não aparece, então não servem para sniper nem tiro de longe. Vão por cima da citizen massinha, uma distância por vez, e desligar volta aos 300 m. Medido no mesmo PC fraco simulado:
+
+  | | Citizen massinha | Até 240 m | Até 180 m |
+  |---|---|---|---|
+  | Dirigindo na cidade | 76,7 FPS | 79,9 FPS (+4%) | 83,3 FPS (+9%) |
+  | Rua com 110 pessoas e 110 carros | 69,0 FPS | 73,3 FPS (+6%) | 75,4 FPS (+9%) |
+
+  Conferido na tela: com 240 m a pessoa aparece a 200 m e não aparece a 250 m; com 180 m, aparece a 175 m e não aparece a 200 m. Carro aparece a 250 m nos três casos; com 180 m, não aparece mais a 300 m. Prédios e objetos ao longe também ficam mais simples. Não medido numa RX 580 nem dentro de servidor.
+- **Correção**: a lista do que o app pôs na citizen agora é gravada de uma vez só. Se o PC cair no meio, a citizen que a pessoa tinha continua guardada.
 
 ## Versão 5.9.8
 
