@@ -238,9 +238,8 @@ namespace REIOtimizador
         // troca o arquivo de uma vez: faltando disco ou luz no meio, fica o de antes inteiro
         static void Por(string alvo, byte[] b)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(alvo)); string tmp = alvo + ".otimizador";
-            try { File.WriteAllBytes(tmp, b); Destravar(alvo); if (File.Exists(alvo)) File.Replace(tmp, alvo, null); else File.Move(tmp, alvo); }
-            finally { if (File.Exists(tmp)) File.Delete(tmp); }
+            Directory.CreateDirectory(Path.GetDirectoryName(alvo));
+            Destravar(alvo); Core.Trocar(alvo, b);
         }
 
         // cópia dos mapas, carros e roupas de cada servidor visitado; o FiveM baixa de novo ao entrar. game-storage (o jogo) e nui-storage (logins) ficam.

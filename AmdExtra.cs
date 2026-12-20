@@ -175,7 +175,6 @@ namespace REIOtimizador
                 Core.Log("   = o driver já é o mais novo"); Otim.SemMudanca = true; MarcarFeito(id, "driver AMD em dia (" + atual + ")"); DizerPainel(id, novo.Versao); return;
             }
             if (emDia) Core.Log("   o driver já é o mais novo, mas falta o painel da AMD (Adrenalin): rodando o instalador completo outra vez…");
-            if (emDia && !Core.Simular) Tentou(novo.Versao); // conta antes de baixar: se falhar no caminho, não baixa tudo de novo a cada clique
             if (Core.Simular) { Core.Log("   [simulação] baixaria " + novo.Url + " (" + (polaris ? "uns 650 MB" : "uns 1,8 GB") + ") e instalaria em modo silencioso, sem reiniciar sozinho"); MarcarFeito(id, "driver AMD " + novo.Versao); return; }
 
             string pasta = Path.Combine(Core.Base, "driver-amd");
@@ -191,6 +190,7 @@ namespace REIOtimizador
             NvidiaExtra.BaixarArquivo(novo.Url, exe, "driver AMD " + novo.Versao, SITE);
             if (!AssinadoPelaAmd(exe)) { try { File.Delete(exe); } catch { } throw new Exception("o arquivo baixado não tem a assinatura da AMD; nada foi instalado"); }
 
+            if (emDia) Tentou(novo.Versao); // daqui para a frente conta: disco cheio, queda da internet e download cancelado não gastam tentativa
             Directory.CreateDirectory(ext);
             Core.Log("   extraindo o driver…");
             bool extraiu = NvidiaExtra.ExtrairPacote(exe, ext, "Setup.exe", 900000);
@@ -271,6 +271,8 @@ namespace REIOtimizador
                 string erro;
                 if (a != null && a.Atual > t.Atual && Tela.Mudar(t.Device, a.Atual, out erro)) Core.Log("   " + t.Nome + ": taxa devolvida para " + a.Atual + " Hz");
             }
+            // reinstalar a mesma versão também pode zerar o perfil: sem isto o guardião acharia que foi a pessoa que mudou no painel
+            var rad = Core.Backup.Where(m => m.Tipo == "radeon" && !m.DaPessoa).ToList(); foreach (var m in rad) m.Refazer = true; if (rad.Count > 0) Core.SalvarBackup();
             MarcarFeito(id, "driver AMD " + novo.Versao);
             if (!emDia && !TemPainel()) Tentou(novo.Versao);
             DizerPainel(id, novo.Versao);

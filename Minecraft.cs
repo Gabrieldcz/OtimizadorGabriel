@@ -27,10 +27,21 @@ namespace REIOtimizador
         internal static string NaoServe(List<string[]> usados)
         {
             var abertos = usados.Where(x => string.CompareOrdinal(x[0], "1971") > 0).Select(x => x[1]).ToList();
-            if (abertos.Count == 0 || abertos.Any(Serve)) return null;
+            if (usados.Count == 0 || (abertos.Count == 0 && usados.Any(x => Serve(x[1]))) || Escolher(usados) != null) return null;
             return abertos.Any(ComMods) ? "aqui se joga com mods próprios (Forge, Fabric...): no perfil novo eles não estariam, e o mundo perderia os blocos deles"
                 : abertos.All(x => { var v = VersaoDoPerfil(x); return v != null && Antiga(v); }) ? "estes mods são da 1.16 em diante, e aqui só se joga em versão mais antiga: um mundo antigo aberto na versão nova não volta"
                 : "não deu para saber a versão do Minecraft que se joga aqui";
+        }
+        // O mais recente que serve, desde que ninguém com mods ou em versão antiga tenha jogado DEPOIS na mesma pasta: ali os mundos já são do outro perfil
+        static string[] Escolher(List<string[]> usados)
+        {
+            var dosOutros = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var u in usados.OrderByDescending(x => x[0], StringComparer.Ordinal))
+            {
+                string p = u[2].Replace('/', '\\').TrimEnd('\\'); if (string.Equals(p, Raiz.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) p = "";
+                if (!Serve(u[1])) dosOutros.Add(p); else if (!dosOutros.Contains(p)) return u;
+            }
+            return null;
         }
         internal static bool ComMods(string perfil) { return Regex.IsMatch(perfil ?? "", @"(?i)(fabric|quilt)-loader|forge|liteloader|-(fabric|quilt)"); }
         static bool Serve(string perfil) { string v = VersaoDoPerfil(perfil); return v != null && !Antiga(v) && !ComMods(perfil); }
@@ -43,10 +54,7 @@ namespace REIOtimizador
 
         static void Gravar(string f, Dictionary<string, object> d)
         {
-            string tmp = f + ".otimizador"; // nunca deixa o arquivo do launcher pela metade
-            File.WriteAllText(tmp, Core.Json.Serialize(d), new UTF8Encoding(false));
-            try { File.Replace(tmp, f, null); } // troca de uma vez: faltando luz no meio, fica o de antes inteiro
-            finally { if (File.Exists(tmp)) File.Delete(tmp); }
+            Core.Trocar(f, new UTF8Encoding(false).GetBytes(Core.Json.Serialize(d))); // nunca deixa o arquivo do launcher pela metade
         }
 
         static bool LauncherAberto()
@@ -91,12 +99,10 @@ namespace REIOtimizador
         {
             pasta = "";
             var usados = Usados(ultima); string nao = NaoServe(usados); if (nao != null) throw new Exception(nao + " (nada foi mudado)");
-            foreach (var u in usados.OrderByDescending(x => x[0], StringComparer.Ordinal))
-            {
-                if (Serve(u[1])) { pasta = u[2]; return VersaoDoPerfil(u[1]); }
-                Core.Log("   o perfil \"" + u[1] + "\" ficou de fora (" + (ComMods(u[1]) ? "tem mods próprios" : "versão antiga ou desconhecida") + "); não abra os mundos dele no turbinado");
-            }
-            return ultima;
+            var u = Escolher(usados);
+            foreach (var x in usados.Where(x => !Serve(x[1]))) Core.Log("   o perfil \"" + x[1] + "\" ficou de fora (" + (ComMods(x[1]) ? "tem mods próprios" : "versão antiga ou desconhecida") + "); não abra os mundos dele no turbinado");
+            if (u == null) return ultima;
+            pasta = u[2]; return VersaoDoPerfil(u[1]);
         }
 
         // a versão do Java que a Mojang manda para esta versão do jogo. Com o Java 25, os objetos ocupam 18% menos memória com o mesmo FPS (medido em 18/12/2026);

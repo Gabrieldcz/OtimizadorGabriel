@@ -570,10 +570,7 @@ namespace REIOtimizador
         // faltando luz no meio da gravação, o jogo fica com o arquivo de antes inteiro, e não com metade do novo
         internal static void Gravar(string f, string texto, Encoding enc)
         {
-            string tmp = f + ".otimizador"; File.WriteAllText(tmp, texto, enc);
-            try { File.Replace(tmp, f, null, true); }
-            catch (Exception e) { if (e is FileNotFoundException && !File.Exists(tmp)) throw; File.WriteAllText(f, texto, enc); } // FAT/exFAT e pasta na nuvem não trocam: grava direto
-            finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } }
+            Core.Trocar(f, Core.Bytes(texto, enc));
         }
         internal static string Ler(string f, out Encoding enc)
         {

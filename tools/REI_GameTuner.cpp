@@ -81,6 +81,10 @@ static bool cobre(HWND w, const MONITORINFOEXW& m);
 static DWORD g_frente_pid = 0; static std::wstring g_frente_exe; // quem esta na frente
 static bool jogo_na_frente() {
     g_frente_pid = 0; g_frente_exe.clear();
+#ifdef REI_TESTE_FRENTE // so no teste: o numero do processo que faz o papel do jogo vem de um arquivo
+    if (FILE* t = fopen("frente.txt", "r")) { unsigned long p = 0; if (fscanf(t, "%lu", &p) == 1) g_frente_pid = p; fclose(t); g_frente_exe = L"rei_jogo.exe"; return g_frente_pid != 0; }
+    return false;
+#endif
 #ifdef REI_TESTE_WLAN
     return GetFileAttributesW(L"jogo") != INVALID_FILE_ATTRIBUTES; // so no teste
 #endif
@@ -208,7 +212,7 @@ static KmtPor g_kpor = nullptr; static KmtLer g_kler = nullptr;
 struct NaFila { ULONGLONG nasc; int antes; };
 static std::map<DWORD, NaFila> g_fila; static ULONGLONG g_fila_prox = 0;
 // navegador embutido que o proprio jogo abriu (loja, passe, mapa dentro do jogo): e parte dele, nao e fundo
-static bool do_jogo(DWORD pid) { for (int k = 0; k < 5 && pid && g_frente_pid; k++) { auto a = g_pai.find(pid); if (a == g_pai.end()) return false; pid = a->second; if (pid == g_frente_pid) return true; } return false; }
+static bool do_jogo(const std::wstring& nome, DWORD pid) { if (nome != L"msedgewebview2.exe") return false; /* o navegador comum que o jogo abriu num link e fundo */ for (int k = 0; k < 5 && pid && g_frente_pid; k++) { auto a = g_pai.find(pid); if (a == g_pai.end()) return false; pid = a->second; if (pid == g_frente_pid) return true; } return false; }
 // estes desenham a sobreposicao por cima do jogo (Shift+Tab da Steam): ociosos, ela travaria justo quando a pessoa abre. Ficam so com o freio de CPU, disco e memoria
 static const std::set<std::wstring> SOBREPOE = { L"steamwebhelper.exe", L"epicwebhelper.exe", L"epicgameslauncher.exe", L"eadesktop.exe", L"eabackgroundservice.exe", L"ubisoftconnect.exe", L"upc.exe", L"uplaywebcore.exe", L"battle.net.exe", L"galaxyclient.exe", L"galaxyclient helper.exe" };
 // devolve a classe de antes; se o Windows recusar a alta, fica pelo menos na normal
@@ -220,7 +224,7 @@ static void fila_ceder(const std::multimap<std::wstring, DWORD>& procs) {
         if (SOBREPOE.count(nome)) continue;
         auto r = procs.equal_range(nome);
         for (auto it = r.first; it != r.second; ++it) {
-            if (do_jogo(it->second)) continue;
+            if (do_jogo(nome, it->second)) continue;
             HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, it->second); if (!h) continue;
             ULONGLONG n = nascimento(h); auto ja = g_fila.find(it->second); int c = -1;
             if ((ja == g_fila.end() || ja->second.nasc != n) && g_kler(h, &c) == 0 && c >= 0 && g_kpor(h, 0) == 0) { g_fila[it->second] = NaFila{ n, c ? c : 2 }; novos++; } // ja ocioso: sobra de um ajustador morto no meio do jogo
@@ -253,7 +257,7 @@ static void fila_soltar() {
 
 // ---------------- chamada de voz: quem esta com o microfone aberto nao pode ficar no ultimo nucleo com prioridade baixa, a voz picota.
 // So pergunta ao Windows quem tem sessao de gravacao ativa; nao abre o microfone. Em thread propria: o servico de audio pode demorar, e o freio nao espera
-static CRITICAL_SECTION g_mic_cs; static std::map<std::wstring, ULONGLONG> g_mic; static volatile LONG g_mic_jogo = 0; static HANDLE g_mic_acorda = nullptr, g_mic_pronto = nullptr;
+static CRITICAL_SECTION g_mic_cs; static std::map<std::wstring, ULONGLONG> g_mic; static volatile LONG g_mic_jogo = 0; /* processo do jogo na frente; 1 = jogo sem processo conhecido */ static HANDLE g_mic_acorda = nullptr, g_mic_pronto = nullptr;
 static std::wstring exe_do(DWORD pid) {
     std::wstring r; HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid); if (!h) return r;
     wchar_t p[MAX_PATH * 2]; DWORD n = MAX_PATH * 2; if (QueryFullProcessImageNameW(h, 0, p, &n)) { r = p; r = r.substr(r.find_last_of(L'\\') + 1); for (auto& c : r) c = minuscula(c); }
@@ -278,7 +282,12 @@ static void ver_mic() {
     if (!pids.empty()) { // o navegador grava por um processo filho dele mesmo; o WhatsApp e o Teams, pelo WebView; a Steam, por ela ou pela janela dela
         std::map<DWORD, DWORD> pai; HANDLE f = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0); PROCESSENTRY32W pe{}; pe.dwSize = sizeof pe;
         if (f != INVALID_HANDLE_VALUE) { if (Process32FirstW(f, &pe)) do pai[pe.th32ProcessID] = pe.th32ParentProcessID; while (Process32NextW(f, &pe)); CloseHandle(f); }
-        for (DWORD p : pids) for (int k = 0; k < 4 && p; k++) { std::wstring x = exe_do(p); if (!x.empty()) nomes.insert(x); auto a = pai.find(p); p = a == pai.end() ? 0 : a->second; }
+        auto sobe = [&](DWORD p) -> DWORD { auto a = pai.find(p); return a == pai.end() ? 0 : a->second; };
+        for (DWORD p : pids) {
+            bool jogo = false; DWORD a = p; for (int k = 0; k < 5 && a && !jogo; k++, a = sobe(a)) jogo = a == (DWORD)g_mic_jogo;
+            if (jogo) continue; // voz do proprio jogo: quem o abriu (Steam, Epic, navegador do Roblox) continua freado
+            for (int k = 0; k < 4 && p; k++, p = sobe(p)) { std::wstring x = exe_do(p); if (x.empty() || (k && !g_freio.freio.count(x))) break; nomes.insert(x); }
+        }
         if (nomes.count(L"steam.exe")) nomes.insert(L"steamwebhelper.exe");
         if (nomes.count(L"whatsapp.exe") || nomes.count(L"whatsapp.root.exe") || nomes.count(L"ms-teams.exe")) nomes.insert(L"msedgewebview2.exe");
     }
@@ -295,8 +304,8 @@ static void mic(bool jogo) {
         InitializeCriticalSection(&g_mic_cs); g_mic_acorda = CreateEventW(nullptr, FALSE, FALSE, nullptr); g_mic_pronto = CreateEventW(nullptr, FALSE, FALSE, nullptr);
         if (HANDLE t = CreateThread(nullptr, 0, vigia_mic, nullptr, 0, nullptr)) CloseHandle(t);
     }
-    if (jogo == (g_mic_jogo != 0)) return;
-    InterlockedExchange(&g_mic_jogo, jogo); if (!jogo) return;
+    LONG novo = !jogo ? 0 : g_frente_pid ? (LONG)g_frente_pid : g_mic_jogo ? g_mic_jogo : 1, velho = InterlockedExchange(&g_mic_jogo, novo);
+    if (!jogo || velho) return;
     ResetEvent(g_mic_pronto); SetEvent(g_mic_acorda); WaitForSingleObject(g_mic_pronto, 1000); // a conversa que ja estava aberta nao engasga nem no comeco
 }
 
@@ -317,15 +326,16 @@ static void soltar_chamada(const std::wstring& nome, NtSIP set) {
     if (n) logf("jogo na frente: %s esta com o microfone aberto, %d processo(s) sem freio", narrow(nome).c_str(), n);
 }
 
+static void recuperar(const std::multimap<std::wstring, DWORD>& procs, const std::wstring* so = nullptr);
 static void frear(const std::multimap<std::wstring, DWORD>& procs, NtSIP set, NtQIP get) {
     int novos = 0;
     bool chamada = false; for (auto& kv : g_freados) if (em_chamada(kv.second.exe)) { chamada = true; break; }
     if (chamada) { soltar_filhos(); for (auto& nome : g_freio.freio) if (em_chamada(nome)) soltar_chamada(nome, set); }
     for (auto& nome : g_freio.freio) {
-        if (em_chamada(nome)) continue;
+        if (em_chamada(nome)) { recuperar(procs, &nome); continue; } // o filho que nasceu freado no instante em que o pai foi solto
         auto r = procs.equal_range(nome);
         for (auto it = r.first; it != r.second; ++it) {
-            if (g_freados.count(it->second) || do_jogo(it->second)) continue;
+            if (g_freados.count(it->second) || do_jogo(nome, it->second)) continue;
             HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, it->second); if (!h) continue;
             Guardado g; g.exe = nome; g.classe = GetPriorityClass(h); g.nasc = nascimento(h); g.quando = agora();
             const Guardado* pai = pai_freado(it->second, g.nasc); if (pai) g.quando = g.nasc; /* ja nasceu freado: os filhos dele tambem */ if (pai && g.classe == g_freio_classe) g.classe = pai->classe;
@@ -356,9 +366,10 @@ static void frear(const std::multimap<std::wstring, DWORD>& procs, NtSIP set, Nt
 
 // ajustador morto no meio do jogo (Gerenciador de Tarefas, antivirus): os programas ficavam freados ate o proximo jogo. Ao abrir, devolve ao padrao do Windows
 // quem tem as quatro marcas juntas, que so o freio deixa
-static void recuperar(const std::multimap<std::wstring, DWORD>& procs) {
+static void recuperar(const std::multimap<std::wstring, DWORD>& procs, const std::wstring* so) {
     int n = 0;
     if (g_freio_eco) for (auto& nome : g_freio.freio) {
+        if (so && nome != *so) continue;
         auto r = procs.equal_range(nome);
         for (auto it = r.first; it != r.second; ++it) {
             HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, it->second); if (!h) continue;
@@ -374,6 +385,7 @@ static void recuperar(const std::multimap<std::wstring, DWORD>& procs) {
             CloseHandle(h);
         }
     }
+    if (so) return;
     int v = 0;
     if (g_kpor && g_kler) for (auto* lista : { &g_freio.freio, &g_freio.placa }) for (auto& nome : *lista) {
         auto r = procs.equal_range(nome);

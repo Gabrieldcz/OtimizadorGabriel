@@ -600,13 +600,14 @@ namespace REIOtimizador
             var lista = ids.Select(x => itens.FirstOrDefault(i => i.Id == x)).Where(i => i != null && i.Motivo == null && (!est.Ativos.Contains(i.Id) || Incompleta(i.Id) || i.Id == "amddriver")).ToList(); var ruins = new List<string>();
             // o instalador da AMD vem sozinho: ele mexe no perfil da Radeon e no overclock, que ficam para o reinício seguinte
             var amd = lista.FirstOrDefault(i => i.Id == "amddriver");
-            trocouDriver = false;
+            trocouDriver = false; bool semSite = false;
             if (amd != null)
             {
                 Status("Terminando o que faltava: " + amd.Titulo, -1); Core.Log("> " + amd.Titulo + " (faltava o painel)");
                 bool foi = Otim.Ativar(amd);
-                for (int t = 0; t < 3 && Otim.FaltouSite && !fechando; t++) { Thread.Sleep(20000); foi = Otim.Ativar(amd); } // acabou de ligar: a internet pode demorar um pouco
+                for (int t = 0; t < 3 && continuar && Otim.FaltouSite && !fechando; t++) { Thread.Sleep(20000); foi = Otim.Ativar(amd); } // acabou de ligar: a internet pode demorar um pouco
                 lista.Remove(amd); UI(AtualizarTela);
+                semSite = Otim.FaltouSite;
                 if (Otim.FaltouSite) { if (!est.Pendentes.Contains(amd.Id)) est.Pendentes.Add(amd.Id); Core.SalvarEstado(est); } // sem internet: fica para a próxima vez que abrir o app
                 else if (foi && !Otim.SemMudanca)
                 {
@@ -623,6 +624,7 @@ namespace REIOtimizador
                 if (!Otim.Ativar(it)) ruins.Add(it.Titulo);
                 UI(AtualizarTela);
             }
+            if (semSite && lista.Count == 0) return "O site da AMD não respondeu: o painel fica para a próxima vez que você abrir o app. Os jogos não precisam dele.";
             return lista.Count == 0 && ruins.Count == 0 ? "Pronto." : ruins.Count > 0 ? "Não deu para terminar: " + string.Join(", ", ruins) + ". O motivo está no cartão." : "Tudo terminado: " + string.Join(" e ", lista.Select(i => i.Titulo)) + ".";
         }
 

@@ -303,6 +303,24 @@ namespace REIOtimizador
         // grava em .tmp e troca de uma vez, guardando a versão anterior em .bak:
         // se o PC desligar no meio, o arquivo bom continua lá
         static readonly object lkArq = new object();
+        // Troca o arquivo inteiro de uma vez. O Flush(true) obriga o texto novo a chegar no disco antes da troca: sem ele, faltando luz, o arquivo podia ficar zerado.
+        public static void Trocar(string arquivo, byte[] dados)
+        {
+            string tmp = arquivo + ".otimizador";
+            try
+            {
+                using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write)) { fs.Write(dados, 0, dados.Length); fs.Flush(true); }
+                if (!File.Exists(arquivo)) { File.Move(tmp, arquivo); return; }
+                try { File.Replace(tmp, arquivo, null, true); }
+                catch
+                {
+                    // antivírus segurando o arquivo: o Windows pode ter tirado o antigo do lugar sem pôr o novo. FAT e pasta na nuvem não trocam: grava por cima
+                    if (File.Exists(arquivo)) File.WriteAllBytes(arquivo, dados); else if (File.Exists(tmp)) File.Move(tmp, arquivo); else File.WriteAllBytes(arquivo, dados);
+                }
+            }
+            finally { try { if (File.Exists(arquivo) && File.Exists(tmp)) File.Delete(tmp); } catch { } } // o novo só sai se houver um no lugar
+        }
+        public static byte[] Bytes(string texto, Encoding enc) { return enc.GetPreamble().Concat(enc.GetBytes(texto)).ToArray(); }
         public static void GravarSeguro(string arquivo, string conteudo)
         {
             lock (lkArq)
@@ -310,7 +328,7 @@ namespace REIOtimizador
                 try
                 {
                     string tmp = arquivo + ".tmp";
-                    File.WriteAllText(tmp, conteudo, Encoding.UTF8);
+                    using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write)) { var b = Bytes(conteudo, Encoding.UTF8); fs.Write(b, 0, b.Length); fs.Flush(true); }
                     if (File.Exists(arquivo)) File.Replace(tmp, arquivo, arquivo + ".bak", true);
                     else File.Move(tmp, arquivo);
                 }
@@ -1042,7 +1060,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
         public static bool TunerVivo() { var l = Process.GetProcessesByName("REI_GameTuner"); foreach (var p in l) p.Dispose(); return l.Length > 0; }
 
         // só a linha da NVIDIA conta: o resto é assunto da janela do app
-        public static bool IniVelho() { string ini = Core.Tool("REI_GameTuner.ini"); if (TotalRegras == 0 || !File.Exists(ini)) return false; Func<string, string> nv = s => Regex.Match(s, "(?m)^@nvidia=.*$").Value.Trim(); string a = File.ReadAllText(ini); return a.Contains("@nvidia=") && nv(a) != nv(TextoIni()); }
+        public static bool IniVelho() { string ini = Core.Tool("REI_GameTuner.ini"); if (TotalRegras == 0 || !File.Exists(ini)) return false; Func<string, string> nv = s => Regex.Match(s, "(?m)^@nvidia=.*$").Value.Trim(); string a = File.ReadAllText(ini); return nv(a) != nv(TextoIni()); }
         static void TarefaTuner(string id) { Core.Tarefa(id, "OtimizadorGabriel_GameTuner", Core.Tool("REI_GameTuner.exe"), "", 15, "Prioridade/afinidade do jogo e do Discord"); }
 
         internal static string HwDaTarefa(string xml) { return Regex.Match(xml, @"[A-Za-z]:\\[^""&<]*HWiNFO64\.exe", RegexOptions.IgnoreCase).Value; }
@@ -1130,7 +1148,8 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             if (it.Id == "gtasom" && !Core.Simular) PcFraco.GtaLimiteFora();
             Vivo.Empurrar(it.Id);
             if (falhas > 0) return Falhou(it, falhas + " ajuste(s) não voltaram ao original; tente de novo depois de reiniciar");
-            Est.Falhas.Remove(it.Id); Est.Pendentes.Remove(it.Id); if (it.Id == "amddriver") Est.Resumo.Remove(it.Id);
+            Est.Falhas.Remove(it.Id); if (Est.Pendentes.Remove(it.Id) && Est.Pendentes.Count == 0 && Est.Fase != "aguardando_reboot" && !Core.Simular) Core.Run("schtasks.exe", "/Delete /F /TN OtimizadorGabriel_Continuar", 10000); // não há mais o que terminar: o app não precisa abrir sozinho
+            if (it.Id == "amddriver") Est.Resumo.Remove(it.Id);
             if (it.Id == "fivemleve") FiveM.SemVisao(null); // a distância de visão mora nos arquivos da citizen: sai junto com ela
             Est.Ativos.Remove(it.Id);
             Core.SalvarEstado(Est);
