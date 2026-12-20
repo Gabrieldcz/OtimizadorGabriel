@@ -235,7 +235,7 @@ namespace REIOtimizador
         // Dota 2: "setting.nome" "valor". Só baixa; resolução, escala, textura e suavização ficam. Com useadvanced 0 o jogo escolhe tudo sozinho e ignora o resto, então não mexe.
         internal static string DotaPerfil(string s, bool fraco)
         {
-            if (Regex.IsMatch(s, "\"setting\\.useadvanced\"\\s+\"0\"")) return s; // trocar para o modo avançado poderia subir a imagem de quem usa o controle simples no mínimo
+            if (Regex.IsMatch(s, "\"setting\\.useadvanced\"\\s+\"(?:0|false)\"")) return s; // trocar para o modo avançado poderia subir a imagem de quem usa o controle simples no mínimo
             //                        opção, fraco, outros
             foreach (var t in new[] { "r_ssao 0 0", "r_deferred_height_fog 0 0", "r_deferred_additive_pass 0 0", "r_deferred_specular_bloom 0 0", "dota_ambient_creatures 0 0", "dota_ambient_cloth 0 0", "dota_portrait_animate 0 0",
                 "r_dota_allow_wind_on_trees 0 0", "cl_globallight_shadow_mode 0 1", "r_grass_quality 0 1", "r_deferred_specular 0 9", "r_dota_normal_maps 0 9", "r_dota_allow_parallax_mapping 0 9", "shaderquality 0 9" })
@@ -250,8 +250,8 @@ namespace REIOtimizador
         // Rainbow Six: os números só valem com o preset em Custom. Textura e LOD ficam, e a sombra não sai: no baixo o jogo deixa de desenhar a dos inimigos.
         internal static string SiegePerfil(string s, bool fraco)
         {
-            if (Regex.IsMatch(s, @"(?m)^QualityPresetName=Custom\s*$"))
-                foreach (var t in new[] { "AO 0 0", "LensEffects 0 0", "DepthOfField 0 0", "MotionBlur 0 0", "Reflection 0 1", "Shadow 1 2", "Shading 1 9" })
+            if (Regex.IsMatch(s, @"(?m)^(?:QualityPresetName|OverallQualityLevelName)=Custom\s*$"))
+                foreach (var t in new[] { "AO 0 0", "LensEffects 0 0", "DepthOfField 0 0", "DOF 0 0", "MotionBlur 0 0", "Reflection 0 1", "Shadow 1 2", "Shading 1 9", "Lighting 1 9" }) // de 2025 em diante o jogo mudou os nomes; os antigos ficam
                 { var p = t.Split(' '); s = Regex.Replace(s, @"(?m)^(" + p[0] + @"=)(\d{1,2})(?=\s*$)", m => m.Groups[1].Value + Math.Min(int.Parse(m.Groups[2].Value), int.Parse(p[fraco ? 1 : 2]))); }
             else if (fraco) s = Regex.Replace(s, @"(?m)^(QualityPresetName=)(?:Very ?)?(?:High|Ultra)\+?(?=\s*$)", "${1}Medium");
             return s;
@@ -820,6 +820,18 @@ namespace REIOtimizador
             File.WriteAllText(bk + ".tmp", FecharLinha(string.Join("\n", bl)), eb); File.WriteAllText(marca + ".tmp", FecharLinha(string.Join("\n", ml)), em);
             File.Replace(bk + ".tmp", bk, null); File.Replace(marca + ".tmp", marca, null);
         }
+        // a 6.0 zerava a escala do GTA V Enhanced de quem usava acima de 1x, e lá o zero é metade da resolução: refaz a partir do original
+        public static void ConsertarEnhanced()
+        {
+            if (Core.Simular) return;
+            foreach (var m in Core.Backup.Where(x => x.Tipo == "arquivo" && string.Equals(x.Alvo, GTA_ARQ[1], StringComparison.OrdinalIgnoreCase)).ToList()) try
+            {
+                if (!File.Exists(m.Alvo) || !File.Exists(m.Antes ?? "")) continue;
+                string hoje = File.ReadAllText(m.Alvo), era = File.ReadAllText(m.Antes); const string LIGADA = "<ResScalingType value=\"1\"";
+                if (hoje.Contains(LIGADA) && hoje.Contains("<SamplingMode value=\"0\"") && era.Contains(LIGADA) && Regex.IsMatch(era, "<SamplingMode value=\"[6-8]\"") && Refazer(m)) Core.Log("GTA V Enhanced: a resolução voltou ao normal (a 6.0 deixava pela metade em quem usava escala acima de 1x)");
+            }
+            catch (Exception e) { Core.Log("GTA V Enhanced: " + e.Message); }
+        }
         public static bool Refazer(Mudanca m)
         {
             var donas = new List<string> { m.Item }; if (m.Tambem != null) donas.AddRange(m.Tambem);
@@ -926,7 +938,7 @@ namespace REIOtimizador
                     string u = Path.Combine(Roaming, @"Minecraft Bedrock\Users");
                     if (Directory.Exists(u)) r.AddRange(Directory.GetDirectories(u).Select(x => Path.Combine(x, @"games\com.mojang\minecraftpe\options.txt")));
                     return r; },
-                Trocar = s => Regex.Replace(Dois(s, "gfx_vsync", "0"), @"(?m)^(gfx_max_framerate):([1-9]\d*)", m => m.Groups[1].Value + ":0") }); // 0 = ilimitado (faixa 0-250, Minecraft Wiki)
+                Trocar = s => Regex.Replace(Dois(s, "gfx_vsync", "0"), @"(?m)^(gfx_max_framerate(?:_advanced)?):([1-9]\d*)", m => m.Groups[1].Value + ":0") }); // 0 = ilimitado (faixa 0-250, Minecraft Wiki)
             // emulador de Android (Free Fire): as mesmas opções de Configurações > Desempenho, em cada instância
             l.Add(new Jogo { Nome = "BlueStacks", Processos = new[] { "HD-Player", "HD-MultiInstanceManager" }, Arquivos = () => PastasBlueStacks().Select(p => Path.Combine(p, "bluestacks.conf")), Trocar = EmuladorLivre });
             l.AddRange(Gta(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = s => { s = Xml(s, "VSync", "0"); return j.Nome == "GTA V Enhanced" ? Xml(s, "FrameLimit", "0") : s; } })); // o Enhanced tem limite próprio: 0 = desligado
@@ -973,7 +985,11 @@ namespace REIOtimizador
                 if (j.Nome == "Apex Legends") j.Trocar = s => Kv(s, "setting.mat_vsync_mode", "0");
                 else if (j.Nome == "League of Legends") j.Trocar = s => Lol(Lol(s, "WaitForVerticalSync", v => 0), "FrameCapType", v => v >= 3 && v <= 9 ? 10 : v); // 3 a 9 = 25 a 200 FPS, 2 = 240, 10 = sem limite
                 else if (j.Nome == "Rocket League") j.Trocar = s => Ini(s, "UseVsync", "False");
-                else if (j.Nome == "Deadlock") j.Trocar = s => Kv(Kv(s, "setting.mat_vsync", "0"), "setting.fps_max", "0");
+                else if (j.Nome == "Deadlock") {
+                    // o limite do jogo fica na lista de opções do motor (vem em 400); video.txt só em instalações antigas
+                    var video = j.Arquivos; j.Arquivos = () => video().Concat(NaContaSteam(an, @"1422450\local\cfg\machine_convars.vcfg"));
+                    j.Trocar = s => Kv(Kv(Kv(s, "setting.mat_vsync", "0"), "setting.fps_max", "0"), "fps_max", "0");
+                }
                 else continue;
                 l.Add(j);
             }
@@ -1030,6 +1046,8 @@ namespace REIOtimizador
         internal static string RobloxLeve(string s)
         {
             s = Regex.Replace(s, "(<token name=\"GraphicsOptimizationMode\">)[12](</token>)", "${1}0$2");
+            // a qualidade manual fica em dois campos (1 a 10 e 1 a 21), e o segundo é o que vale com ela ligada: os dois descem juntos
+            if (Regex.IsMatch(s, "<token name=\"SavedQualityLevel\">[1-9]")) s = Regex.Replace(s, "(<int name=\"GraphicsQualityLevel\">)(\\d+)(</int>)", m => int.Parse(m.Groups[2].Value) > 5 ? m.Groups[1].Value + "5" + m.Groups[3].Value : m.Value);
             return Regex.Replace(s, "(<token name=\"SavedQualityLevel\">)(\\d+)(</token>)", m => int.Parse(m.Groups[2].Value) > 3 ? m.Groups[1].Value + "3" + m.Groups[3].Value : m.Value);
         }
 

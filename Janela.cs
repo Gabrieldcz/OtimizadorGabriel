@@ -1342,7 +1342,7 @@ namespace REIOtimizador
                 if (!Core.Simular && est.Ativos.Contains("memoria") && PcFraco.PrecisaSysMain(an) && Reverter.Item("memoria") == 0) { est.Ativos.Remove("memoria"); Core.SalvarEstado(est); Core.Log("Kernel fixo na RAM voltou ao original: com " + an.RamGB + " GB de RAM a compressão de memória ajuda mais."); }
                 Reverter.AposentarPeloPc(an); if (Reverter.Devolvidos > 0 && est.Pendentes.Count == 0 && est.Fase != "aguardando_reboot") MarcarReinicio();
                 Cs2Bench.DevolverPendente(); Otim.RenovarCs2();
-                Otim.RenovarRegras();
+                Otim.RenovarRegras(); ConfigJogos.ConsertarEnhanced();
                 try { Afterburner.AtrasarAbertura(); } catch (Exception e) { Core.Log("aviso: tarefa do Afterburner: " + e.Message); }
                 itens = Catalogo.Montar(an);
                 // app fechado no meio de uma otimização: o original está no backup, mas ela não chegou a ser marcada como ligada (e ninguém conseguiria desligar só ela)

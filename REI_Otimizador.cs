@@ -2325,13 +2325,14 @@ $r -join ','", 70000).Trim();
             // depois da primeira vez, só o que não voltou tenta de novo: quem religar uma dessas opções fica com ela ligada
             string feito = Path.Combine(Core.Base, "aposentados_61.txt"); if (Core.Simular) return;
             HashSet<string> faltam = null; var ruins = new List<string>();
-            try { if (File.Exists(feito)) faltam = new HashSet<string>(File.ReadAllLines(feito).Where(l => l.StartsWith("F|"))); } catch { return; }
-            if (faltam != null && faltam.Count == 0) return;
+            string da6 = Path.Combine(Core.Base, "aposentados_6.txt"); bool soNovos = false; // quem já abriu a 6.0 pode ter religado algum: só o que entrou depois dela
+            try { if (!File.Exists(feito) && File.Exists(da6)) soNovos = true; if (soNovos || File.Exists(feito)) faltam = new HashSet<string>(File.ReadAllLines(soNovos ? da6 : feito).Where(l => l.StartsWith("F|"))); } catch { return; }
+            if (faltam != null && faltam.Count == 0 && !soNovos) return;
             Func<Mudanca, string> chave = m => "F|" + m.Tipo + "|" + m.Alvo + "|" + m.Nome;
-            Func<Mudanca, bool> vale = m => faltam == null || faltam.Contains(chave(m));
+            Func<Mudanca, bool> vale = m => faltam == null || faltam.Contains(chave(m)) || (soNovos && m.Item == "ndu");
             try
             {
-                int n = 0; bool mudou = false;
+                int n = 0, voltou = 0; bool mudou = false;
                 foreach (var m in Core.Backup.Where(Aposentado).Where(vale).ToList())
                 {
                     // outra opção que continua no app também usa este valor: passa a ser só dela
@@ -2342,7 +2343,7 @@ $r -join ','", 70000).Trim();
                         string k, v; bool ex = Core.RegGet(m.Alvo.Substring(0, 4), m.Alvo.Substring(5), m.Nome, out k, out v);
                         if (ex && MesmoValor(k, v, m.Depois)) // mudado depois pela pessoa: fica como ela deixou
                         {
-                            if (!Desfazer(m)) { ruins.Add(chave(m)); continue; }
+                            if (!Desfazer(m)) { ruins.Add(chave(m)); continue; } voltou++;
                             // o Windows só relê o tipo de início ao ligar: assim a busca volta já
                             if (m.Item == "indexacao" && m.Nome == "Start" && (m.Antes == "2" || m.Antes == "3")) { Core.Run("sc.exe", "config WSearch start= " + (m.Antes == "2" ? "delayed-auto" : "demand"), 15000); Core.Run("sc.exe", "start WSearch", 15000); }
                         }
@@ -2352,9 +2353,9 @@ $r -join ','", 70000).Trim();
                     catch (Exception e) { ruins.Add(chave(m)); Core.Log("ajustes antigos: " + m.Nome + ": " + e.Message); }
                 }
                 foreach (var m in Core.Backup.Where(x => (x.Tipo == "comando" && x.Item == "throttlingjogos" && Papel.IsMatch(x.Depois ?? "")) || BufferRebaixado(x) || (x.Tipo == "nic" && (x.Nome ?? "").StartsWith("*LsoV2") && x.Depois == "0") /* a Microsoft manda deixar ligado */ || TarefaDevolvida(x)).Where(vale).ToList())
-                    try { if (Desfazer(m)) { Core.Backup.Remove(m); n++; } else ruins.Add(chave(m)); } catch (Exception e) { ruins.Add(chave(m)); Core.Log("ajustes antigos: " + m.Nome + ": " + e.Message); }
+                    try { if (Desfazer(m)) { Core.Backup.Remove(m); n++; voltou++; } else ruins.Add(chave(m)); } catch (Exception e) { ruins.Add(chave(m)); Core.Log("ajustes antigos: " + m.Nome + ": " + e.Message); }
                 nicsReiniciar.Clear(); // a placa de rede relê no próximo início do PC: não derruba a internet agora
-                if (n > 0 || mudou) Core.SalvarBackup(); Devolvidos += n;
+                if (n > 0 || mudou) Core.SalvarBackup(); Devolvidos += voltou;
                 var est = Otim.Est ?? Core.CarregarEstado(); int antes = est.Ativos.Count;
                 est.Ativos.RemoveAll(a => APOSENTADOS.Contains(a) && !Core.Backup.Any(m => m.Item == a)); if (!Core.Backup.Any(m => m.Item == "semlaunchers")) est.Ativos.Remove("semlaunchers");
                 if (est.Ativos.Count != antes) Core.SalvarEstado(est);
@@ -2368,19 +2369,23 @@ $r -join ','", 70000).Trim();
         // Uma vez só, depois da análise: quem ligar de novo à mão fica com eles.
         public static void AposentarPeloPc(Analise an)
         {
-            string feito = Path.Combine(Core.Base, "aposentados_pc_61.txt"); if (Core.Simular || an == null || an.Threads <= 0 || File.Exists(feito)) return;
+            string feito = Path.Combine(Core.Base, "aposentados_pc_61.txt"); if (Core.Simular || an == null || an.Threads <= 0) return;
             try
             {
-                bool cpu = Otim.CpuPequena(an); var est = Otim.Est ?? Core.CarregarEstado(); int n = 0; bool falhou = false;
+                // o que já voltou não é mexido de novo: a pessoa pode ter religado. Quem já abriu a 6.0 só passa pelo Discord
+                var faltam = !File.Exists(feito) ? (File.Exists(Path.Combine(Core.Base, "aposentados_pc_6.txt")) ? new HashSet<string> { "F|discord" } : null) : new HashSet<string>(File.ReadAllLines(feito).Where(l => l.StartsWith("F|")));
+                if (faltam != null && faltam.Count == 0) return;
+                var ruins = new List<string>(); Func<string, bool> vale = x => faltam == null || faltam.Contains("F|" + x); Func<Mudanca, string> chave = m => m.Tipo + "|" + m.Alvo + "|" + m.Nome;
+                bool cpu = Otim.CpuPequena(an); var est = Otim.Est ?? Core.CarregarEstado(); int n = 0, voltou = 0;
                 // Discord sem a placa de vídeo: com até 4 threads o vídeo e a tela compartilhada caíam no processador que o jogo precisa
-                if (cpu && est.Ativos.Contains("discord")) { if (Otim.DiscordEmChamada()) falhou = true; else if (Item("discord") == 0) { est.Ativos.Remove("discord"); n++; } else falhou = true; }
+                if (cpu && vale("discord") && est.Ativos.Contains("discord")) { if (!Otim.DiscordEmChamada() && Item("discord") == 0) { est.Ativos.Remove("discord"); n++; } else ruins.Add("F|discord"); } // vale na hora: não pede reinício
                 foreach (var id in new[] { "timer", "nagle" })
-                    if (est.Ativos.Contains(id) && (cpu || (id == "timer" && an.Notebook))) { if (Item(id) == 0) { est.Ativos.Remove(id); n++; } else falhou = true; }
-                foreach (var m in Core.Backup.Where(x => (x.Tipo == "tarefa" && x.Alvo == "OtimizadorGabriel_Timer" && (cpu || an.Notebook)) || (x.Tipo == "tcp" && x.Nome == "rsc" && cpu && x.Antes != x.Depois) || (x.Tipo == "nic" && x.Nome == "*InterruptModeration" && cpu && x.Depois == "0" && x.Antes != "0") || (x.Tipo == "reg" && x.Nome == "StartupDelayInMSec" && an.Fraco)).ToList())
-                    try { if (Desfazer(m)) { Core.Backup.Remove(m); n++; } else falhou = true; } catch (Exception e) { falhou = true; Core.Log("ajustes antigos: " + m.Nome + ": " + e.Message); }
+                    if (vale(id) && est.Ativos.Contains(id) && (cpu || (id == "timer" && an.Notebook))) { if (Item(id) == 0) { est.Ativos.Remove(id); n++; voltou++; } else ruins.Add("F|" + id); }
+                foreach (var m in Core.Backup.Where(x => (x.Tipo == "tarefa" && x.Alvo == "OtimizadorGabriel_Timer" && (cpu || an.Notebook)) || (x.Tipo == "tcp" && x.Nome == "rsc" && cpu && x.Antes != x.Depois) || (x.Tipo == "nic" && x.Nome == "*InterruptModeration" && cpu && x.Depois == "0" && x.Antes != "0") || (x.Tipo == "reg" && x.Nome == "StartupDelayInMSec" && an.Fraco)).Where(x => vale(chave(x))).ToList())
+                    try { if (Desfazer(m)) { Core.Backup.Remove(m); n++; voltou++; } else ruins.Add("F|" + chave(m)); } catch (Exception e) { ruins.Add("F|" + chave(m)); Core.Log("ajustes antigos: " + m.Nome + ": " + e.Message); }
                 nicsReiniciar.Clear(); // não derruba a internet agora
-                if (n > 0) { Core.SalvarBackup(); Core.SalvarEstado(est); Core.Log("ajustes antigos que pesavam neste processador (timer de 0,5 ms, Nagle, pacotes um a um, programas todos juntos ao ligar, Discord sem a placa de vídeo): " + n + " voltaram ao original"); Devolvidos += n; }
-                if (!falhou) File.WriteAllText(feito, DateTime.Now.ToString("s") + " " + n);
+                if (n > 0) { Core.SalvarBackup(); Core.SalvarEstado(est); Core.Log("ajustes antigos que pesavam neste processador (timer de 0,5 ms, Nagle, pacotes um a um, programas todos juntos ao ligar, Discord sem a placa de vídeo): " + n + " voltaram ao original"); Devolvidos += voltou; }
+                File.WriteAllLines(feito, new[] { DateTime.Now.ToString("s") + " " + n }.Concat(ruins));
             }
             catch (Exception e) { Core.Log("ajustes antigos: " + e.Message); }
         }
