@@ -383,7 +383,8 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Personalization\Settings", "AcceptedPrivacyPolicy", "DWord", "0", false);
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Input\TIPC", "Enabled", "DWord", "0", false);
             }, null, PRIV);
-            Add("widgets", "Sem Widgets e Notícias", "Tira os Widgets (Win 11) e Notícias e Interesses (Win 10), que rodam o tempo todo e gastam RAM.", "Claude", false, null, id =>
+            Add("widgets", "Sem Widgets e Notícias", "Tira os Widgets (Win 11) e Notícias e Interesses (Win 10), que rodam o tempo todo e gastam RAM.", "Claude", false,
+                build >= 22000 && PcFraco.Dw(@"SYSTEM\CurrentControlSet\Services\UCPD", "Start", 4) <= 1 ? "este Windows não deixa programa nenhum mudar isto. Tire em Configurações > Personalização > Barra de tarefas, ou remova 'Widgets' em Remover bloatware" : null, id =>
             {
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", "DWord", "0", false);
                 Core.SetReg(id, "HKLM", POL + @"\Windows Feeds", "EnableFeeds", "DWord", "0", false);
