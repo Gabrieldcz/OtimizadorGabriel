@@ -484,13 +484,19 @@ namespace REIOtimizador
             catch { }
             return false;
         }
+        // a data da pasta não muda quando mexem num arquivo lá dentro: olha os arquivos também
+        static bool Recente(DirectoryInfo d, DateTime limite)
+        {
+            try { return d.LastWriteTime > limite || d.CreationTime > limite || d.EnumerateFiles("*", SearchOption.AllDirectories).Take(5000).Any(f => f.LastWriteTime > limite || f.CreationTime > limite); }
+            catch { return true; } // não deu para olhar tudo: fica
+        }
         // pasta temporária: só o que está parado há um dia, e nunca a de um programa aberto
         public static long LimparTemporarios(string dir)
         {
             long freed = 0; var limite = DateTime.Now.AddDays(-1); if (!Directory.Exists(dir)) return 0;
             var di = new DirectoryInfo(dir);
             foreach (var f in di.GetFiles()) try { if (f.LastWriteTime > limite || f.CreationTime > limite) continue; long s = f.Length; f.Delete(); freed += s; } catch { }
-            foreach (var d in di.GetDirectories()) try { if (d.LastWriteTime > limite || d.CreationTime > limite || EmUso(d)) continue; long s = TamanhoDir(d); d.Delete(true); freed += s; } catch { }
+            foreach (var d in di.GetDirectories()) try { if (Recente(d, limite) || EmUso(d)) continue; long s = TamanhoDir(d); d.Delete(true); freed += s; } catch { }
             return freed;
         }
         public static long LimparConteudo(string dir)
