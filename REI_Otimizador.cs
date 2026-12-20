@@ -1869,7 +1869,7 @@ $r -join ','", 70000).Trim();
                     Encoding enc; string s = ConfigJogos.Ler(par.Key, out enc), o = s;
                     foreach (var v in par.Value)
                     {
-                        string a; if (v.Key == "fps_max" && Est != null && Est.Ativos.Contains("fpslivre")) continue; if (dela.ContainsKey(v.Key) || !app.TryGetValue(v.Key, out a) || MesmoCvar(a, v.Value)) continue; string volta = v.Value;
+                        string a; if (dela.ContainsKey(v.Key) || !app.TryGetValue(v.Key, out a) || MesmoCvar(a, v.Value)) continue; string volta = v.Value;
                         s = LinhaCs2(v.Key).Replace(s, m => { if (!MesmoCvar(m.Groups[2].Value, a)) return m.Value; n++; return m.Groups[1].Value + volta + m.Groups[3].Value; });
                     }
                     if (s != o) ConfigJogos.Gravar(par.Key, s, enc);
@@ -1887,10 +1887,11 @@ $r -join ','", 70000).Trim();
                 {
                     if (!File.Exists(m.Alvo)) continue;
                     Encoding enc; string s = ConfigJogos.Ler(m.Alvo, out enc); int i = s.IndexOf(CS2_INI, StringComparison.Ordinal); if (i < 0) continue;
-                    string bloco = s.Substring(i).Replace("cl_predict_kill_ragdolls 0", "cl_predict_kill_ragdolls 1"); // com 0 o corpo só caía depois da resposta do servidor
+                    int fim = s.IndexOf(CS2_FIM, i, StringComparison.Ordinal); if (fim < 0) fim = s.Length; // depois da marca do fim é da pessoa
+                    string bloco = s.Substring(i, fim - i).Replace("cl_predict_kill_ragdolls 0", "cl_predict_kill_ragdolls 1"); // com 0 o corpo só caía depois da resposta do servidor
                     bloco = Regex.Replace(bloco, @"(?m)^(cl_net_buffer_ticks 0|cl_predict_body_shot_fx 0|cl_predict_head_shot_fx 0|snd_spatialize_lerp 0\.0|r_drawtracers_firstperson 1)[ \t]*\r?\n", ""); // são o padrão do jogo: aqui só desfaziam, a cada abertura, o que a pessoa escolheu no menu
                     if (CpuPequena(An)) bloco = bloco.Replace("snd_mixahead 0.001", "snd_mixahead 0.02").Replace("snd_autodetect_latency true", "snd_autodetect_latency false");
-                    string novo = s.Substring(0, i) + bloco;
+                    string novo = s.Substring(0, i) + bloco + s.Substring(fim);
                     if (novo != s) { File.WriteAllText(m.Alvo, novo, enc); Core.Log("CS2: a parte do app no autoexec foi atualizada"); }
                 }
                 catch (Exception e) { Core.Log("aviso: CS2: " + e.Message); }
@@ -2358,8 +2359,9 @@ $r -join ','", 70000).Trim();
                 bool cpu = Otim.CpuPequena(an); var est = Otim.Est ?? Core.CarregarEstado(); int n = 0; bool falhou = false;
                 foreach (var id in new[] { "timer", "nagle" })
                     if (est.Ativos.Contains(id) && (cpu || (id == "timer" && an.Notebook))) { if (Item(id) == 0) { est.Ativos.Remove(id); n++; } else falhou = true; }
-                foreach (var m in Core.Backup.Where(x => (x.Tipo == "tarefa" && x.Alvo == "OtimizadorGabriel_Timer" && (cpu || an.Notebook)) || (x.Tipo == "tcp" && x.Nome == "rsc" && cpu && x.Antes != x.Depois) || (x.Tipo == "reg" && x.Nome == "StartupDelayInMSec" && an.Fraco)).ToList())
+                foreach (var m in Core.Backup.Where(x => (x.Tipo == "tarefa" && x.Alvo == "OtimizadorGabriel_Timer" && (cpu || an.Notebook)) || (x.Tipo == "tcp" && x.Nome == "rsc" && cpu && x.Antes != x.Depois) || (x.Tipo == "nic" && x.Nome == "*InterruptModeration" && cpu && x.Depois == "0" && x.Antes != "0") || (x.Tipo == "reg" && x.Nome == "StartupDelayInMSec" && an.Fraco)).ToList())
                     try { if (Desfazer(m)) { Core.Backup.Remove(m); n++; } else falhou = true; } catch (Exception e) { falhou = true; Core.Log("ajustes antigos: " + m.Nome + ": " + e.Message); }
+                nicsReiniciar.Clear(); // não derruba a internet agora
                 if (n > 0) { Core.SalvarBackup(); Core.SalvarEstado(est); Core.Log("ajustes antigos que pesavam neste processador (timer de 0,5 ms, Nagle, pacotes um a um, programas todos juntos ao ligar): " + n + " voltaram ao original"); }
                 if (!falhou) File.WriteAllText(feito, DateTime.Now.ToString("s") + " " + n);
             }

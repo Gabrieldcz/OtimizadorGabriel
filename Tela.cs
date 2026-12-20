@@ -66,13 +66,16 @@ namespace REIOtimizador
                             && (m.dmDisplayFlags & 2) == 0 /* entrelaçado: 1080i, pior que 60 Hz */ && m.dmDisplayFrequency > max && m.dmDisplayFrequency <= 1000) max = m.dmDisplayFrequency;
                         m = Novo();
                     }
-                    var mo = new DISPLAY_DEVICE(); mo.cb = Marshal.SizeOf(mo); string id = EnumDisplayDevices(dd.DeviceName, 0, ref mo, 1) ? mo.DeviceID : null; // qual monitor está nessa saída
+                    var mo = new DISPLAY_DEVICE(); mo.cb = Marshal.SizeOf(mo); string id = EnumDisplayDevices(dd.DeviceName, 0, ref mo, 1) ? Modelo(mo.DeviceID) : null; // qual monitor está nessa saída
                     r.Add(new Monitor { Id = id, Device = dd.DeviceName, Nome = dd.DeviceString, Atual = cur.dmDisplayFrequency, Maximo = max, Largura = cur.dmPelsWidth, Altura = cur.dmPelsHeight });
                 }
             }
             catch (Exception e) { Core.Log("   aviso: não leu os monitores (" + e.Message + ")"); }
             return r;
         }
+
+        // \\?\DISPLAY#AOC2402#5&1a2b&0&UID4352#{...}: só o modelo; o resto muda quando o mesmo monitor troca de porta
+        internal static string Modelo(string id) { var m = System.Text.RegularExpressions.Regex.Match(id ?? "", @"DISPLAY#([^#]+)#"); return m.Success ? m.Groups[1].Value : id; }
 
         // 1 = 60 Hz "padrão do hardware"; frequências de 0/1 não são reais
         public static bool TemGanho() { return Listar().Exists(m => m.Atual > 1 && m.Maximo > m.Atual); }
@@ -112,6 +115,7 @@ namespace REIOtimizador
                         Core.Log("   " + m.Nome + ": " + ficou); continue;
                     }
                 }
+                var velha = Core.Find("tela", m.Device, m.Nome); if (velha != null && !string.IsNullOrEmpty(velha.Kind) && !string.IsNullOrEmpty(m.Id) && velha.Kind != m.Id) { Core.Backup.Remove(velha); primeira = true; } // outro monitor nesta saída: a taxa original é a dele
                 Core.Registrar(new Mudanca { Item = id, Tipo = "tela", Alvo = m.Device, Nome = m.Nome, Kind = m.Id, Antes = m.Atual.ToString(), Depois = m.Maximo.ToString() });
                 if (Core.Simular) { Core.Log("   [simulação] " + m.Nome + " (" + m.Largura + "x" + m.Altura + "): " + m.Atual + " Hz -> " + m.Maximo + " Hz"); continue; }
                 if (Mudar(m.Device, m.Maximo, out erro)) Core.Log("   " + m.Nome + ": " + m.Atual + " Hz -> " + m.Maximo + " Hz");

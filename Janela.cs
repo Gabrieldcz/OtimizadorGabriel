@@ -536,6 +536,7 @@ namespace REIOtimizador
 
         // ficou pela metade, ou alguém mudou parte dela fora do app: pedir o 1 clique põe tudo de volta
         bool Incompleta(string id) { return est.Falhas.ContainsKey(id) || Core.Backup.ToList().Any(m => m.DaPessoa && m.Item == id); }
+        bool PrecisaRefazer(string id) { return est.Ativos.Contains(id) && Core.Backup.ToList().Any(m => m.Refazer && !m.DaPessoa && (m.Item == id || (m.Tambem != null && m.Tambem.Contains(id)))); }
         bool DriverSemReiniciar() { return est.DriverBoot != null && MesmoBoot(est.DriverBoot); }
 
         void AtivarVarios(List<Item> lista, string nome)
@@ -579,6 +580,7 @@ namespace REIOtimizador
         {
             if (Core.Simular) return null;
             if (radeon && !l.Contains("radeonperfil") && an.Amd && !an.Notebook) l.Add("radeonperfil");
+            if (PrecisaRefazer("radeonperfil") && !l.Contains("radeonperfil")) l.Add("radeonperfil"); // o instalador do driver pode ter zerado o perfil
             l = l.Union(est.Pendentes).ToList();
             if (l.Count == 0) return null;
             est.Pendentes = l; Core.SalvarEstado(est);
@@ -597,7 +599,7 @@ namespace REIOtimizador
         string Terminar()
         {
             var ids = est.Pendentes.ToList(); est.Pendentes.Clear(); Core.SalvarEstado(est);
-            var lista = ids.Select(x => itens.FirstOrDefault(i => i.Id == x)).Where(i => i != null && i.Motivo == null && (!est.Ativos.Contains(i.Id) || Incompleta(i.Id) || i.Id == "amddriver")).ToList(); var ruins = new List<string>();
+            var lista = ids.Select(x => itens.FirstOrDefault(i => i.Id == x)).Where(i => i != null && i.Motivo == null && (!est.Ativos.Contains(i.Id) || Incompleta(i.Id) || i.Id == "amddriver" || PrecisaRefazer(i.Id))).ToList(); var ruins = new List<string>();
             // o driver já está valendo: overclock e perfil da Radeon entram agora. O painel, que baixa centenas de MB e pede outro reinício, vem por último
             var amd = lista.FirstOrDefault(i => i.Id == "amddriver"); if (amd != null) lista.Remove(amd);
             trocouDriver = false; bool semSite = false;
@@ -617,7 +619,12 @@ namespace REIOtimizador
                 for (int t = 0; t < 3 && continuar && Otim.FaltouSite && !fechando; t++) { Thread.Sleep(20000); foi = Otim.Ativar(amd); } // acabou de ligar: a internet pode demorar um pouco
                 UI(AtualizarTela);
                 semSite = Otim.FaltouSite;
-                if (Otim.FaltouSite || (!foi && (fechando || Core.PararDownload))) // sem internet, ou a pessoa parou o download: fica para a próxima vez que abrir o app
+                if (!foi && !fechando && !Otim.FaltouSite && Core.PararDownload) // a pessoa cancelou: não baixa centenas de MB de novo a cada abertura
+                {
+                    est.Falhas.Remove(amd.Id); est.Resumo[amd.Id] = "Driver instalado, sem o painel da AMD. Para tentar o painel, desligue e ligue este cartão"; Core.SalvarEstado(est);
+                    return feitos + "Download cancelado. O driver está instalado e os jogos não precisam do painel da AMD.";
+                }
+                if (Otim.FaltouSite || (!foi && fechando)) // sem internet, ou o app fechando: fica para a próxima vez que abrir
                 {
                     if (!est.Pendentes.Contains(amd.Id)) est.Pendentes.Add(amd.Id); est.Resumo[amd.Id] = "Driver instalado. Falta o painel da AMD: o app tenta de novo quando você abrir"; Core.SalvarEstado(est);
                     if (!Otim.FaltouSite) return feitos + "O painel da AMD fica para a próxima vez que você abrir o app. Os jogos não precisam dele.";
@@ -1343,7 +1350,7 @@ namespace REIOtimizador
                 }
                 LerNovidades();
                 bool faltaTerminar = !Core.Simular && captura == null && est.Pendentes.Count > 0;
-                if (!Core.Simular && !(faltaTerminar && est.ReinicioPendente) && (continuar || Reverter.TarefaExiste("OtimizadorGabriel_Continuar"))) Core.Run("schtasks.exe", "/Delete /F /TN OtimizadorGabriel_Continuar", 10000); // some com a tarefa transitória
+                if (!Core.Simular && !(est.ReinicioPendente && (faltaTerminar || est.Fase == "aguardando_reboot")) && (continuar || Reverter.TarefaExiste("OtimizadorGabriel_Continuar"))) Core.Run("schtasks.exe", "/Delete /F /TN OtimizadorGabriel_Continuar", 10000); // some com a tarefa transitória
                 UI(() =>
                 {
                     MostrarPc(); MontarCartoes(); MostrarResultados(); AtualizarTela(); CarregarApps(); CarregarDebloat();
