@@ -641,7 +641,8 @@ namespace REIOtimizador
         public static bool ValoresGravados(out int nucleo, out int memoria)
         {
             nucleo = memoria = 0;
-            var m = Core.Backup.FirstOrDefault(x => x.Tipo == "ini" && x.Item == "afterburneroc" && x.Nome == "Startup|CoreClkBoost");
+            var ms = Core.Backup.Where(x => x.Tipo == "ini" && x.Item == "afterburneroc" && x.Nome == "Startup|CoreClkBoost").ToList(); string placa = OcSeguro.Placa ?? OcSeguro.PlacaDaNota();
+            var m = ms.LastOrDefault(x => placa != null && Path.GetFileName(x.Alvo).StartsWith(placa, StringComparison.OrdinalIgnoreCase)) ?? ms.LastOrDefault(); // placa trocada: o arquivo da antiga continua no backup
             int n, v;
             if (m == null || !int.TryParse(LerIni(m.Alvo, "Startup", "CoreClkBoost"), out n) || !int.TryParse(LerIni(m.Alvo, "Startup", "MemClkBoost"), out v)) return false;
             nucleo = n / 1000; memoria = v / 1000; return true;
@@ -685,9 +686,10 @@ namespace REIOtimizador
                         ok == false ? "   ATENÇÃO: a placa não aceitou os valores agora; ficou gravado e o Guardião tenta de novo quando o Windows iniciar" :
                         "   esta placa não deixa ler o overclock; seguindo para o teste");
                 }
-                if (recusou || !Core.TemTool("REI_OcTeste.exe")) { OcSeguro.Anotar(degrau); return; } // sem o valor na placa, o teste só aprovaria a placa de fábrica
+                if (recusou || !Core.TemTool("REI_OcTeste.exe")) { OcSeguro.AnotarSemTeste(degrau); Core.Log("   falta o teste de estabilidade: o Guardião faz quando o Windows iniciar e o valor estiver na placa"); return; } // sem o valor na placa, o teste só aprovaria a placa de fábrica
                 Core.Log("   testando a estabilidade da placa (30 s; a tela pode dar umas engasgadas)…");
                 DateTime inicio = DateTime.Now; var t = OcSeguro.Testar(30);
+                if (Testes.Cancelado && t.Codigo != 0 && t.Codigo != 1 && t.Codigo != 2) { OcSeguro.AnotarSemTeste(degrau); Core.Log("   teste interrompido: o Guardião termina quando o Windows iniciar"); return; } // o app foi fechado: não é queda da placa
                 // o teste morreu sem responder: se ele funciona nesta placa de fábrica, ou se o driver caiu, quem derrubou foi o overclock
                 if (t.Codigo != 0 && t.Codigo != 1 && t.Codigo != 2 && (fabrica != null || OcSeguro.Quedas(inicio) > 0)) t.Codigo = 2;
                 // GDDR6X e GDDR7 corrigem erro sozinhas: passou do ponto, não aparece erro, só fica mais lenta que de fábrica

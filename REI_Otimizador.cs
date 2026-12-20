@@ -21,8 +21,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyDescription("Analisa, mede, otimiza e mede de novo o PC para jogos. Com backup e desfazer.")]
 [assembly: System.Reflection.AssemblyCompany("Gabriel")]
 [assembly: System.Reflection.AssemblyCopyright("Gabriel 2026")]
-[assembly: System.Reflection.AssemblyVersion("6.0.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("6.0.1.0")]
+[assembly: System.Reflection.AssemblyVersion("6.1.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("6.1.0.0")]
 
 namespace REIOtimizador
 {
@@ -31,6 +31,7 @@ namespace REIOtimizador
     {
         public string Item, Tipo, Alvo, Nome, Kind, Antes, Depois;
         public bool Existia, Reboot;
+        public string Conta;  // SID de quem ligou, nos ajustes que são da conta (HKCU): noutra conta do mesmo PC o registro é outro
         public bool DaPessoa; // a pessoa mudou depois, fora do app: o guardião não mexe mais
         public bool Refazer;  // a atualização desfez e o guardião não conseguiu pôr de volta: tenta de novo no próximo logon
         public List<string> Tambem; // outros itens que mexem no mesmo valor (só volta ao original quando nenhum deles está ativo)
@@ -44,14 +45,13 @@ namespace REIOtimizador
         public Dictionary<string, double> SistemaDepois = new Dictionary<string, double>();
         public Dictionary<string, double> JogoAntes = new Dictionary<string, double>();
         public Dictionary<string, double> JogoDepois = new Dictionary<string, double>();
-        public List<string> Aplicados = new List<string>();
-        public List<string> Pulados = new List<string>();
         public List<string> Ativos = new List<string>();                              // ids das otimizações ligadas
         public Dictionary<string, string> Falhas = new Dictionary<string, string>();  // por que a última tentativa não deu certo (some quando dá)
         public Dictionary<string, string> Resumo = new Dictionary<string, string>();  // última info por item (ex.: MB liberados)
         public List<string> Pendentes = new List<string>();                           // o que só dá para ligar depois de reiniciar com o driver de vídeo novo (overclock, perfil da Radeon)
         public string DriverBoot;                                                      // boot em que o driver de vídeo foi trocado: até reiniciar, nada de testar overclock
         public bool ReinicioPendente; public string BootRef;                           // mudança que só vale após reiniciar (e em qual boot foi feita)
+        public string TesteBoot; public int TestesTentados, SemReinicio; public bool TesteRemovido;                             // boot em que as mudanças do teste foram feitas (o DEPOIS só vale em outro) e quantas vezes o DEPOIS já começou
         public int GpuIrqCpu = -1;
     }
 
@@ -215,7 +215,27 @@ namespace REIOtimizador
         {
             try { string r = Path.GetPathRoot(caminho); return !string.IsNullOrEmpty(r) && !Directory.Exists(r); } catch { return false; }
         }
-        public static RegistryKey Root(string h) { return h == "HKLM" ? Registry.LocalMachine : Registry.CurrentUser; }
+        [ThreadStatic] static string contaAlvo; // desfazendo um ajuste de outra conta que também está aberta neste PC
+        public static RegistryKey Root(string h) { return h == "HKLM" ? Registry.LocalMachine : contaAlvo != null ? Registry.Users.OpenSubKey(contaAlvo, true) : Registry.CurrentUser; }
+        internal static string Eu = System.Security.Principal.WindowsIdentity.GetCurrent().User.Value;
+        internal static bool DeOutra(Mudanca m) { return m.Conta != null && m.Conta != Eu; }
+        internal static bool SoDeOutraConta(string item)
+        {
+            try { var l = Backup.ToList(); return l.Any(m => DeOutra(m) && m.Item == item) && !l.Any(x => !DeOutra(x) && x.Tipo == "reg" && (x.Alvo ?? "").StartsWith("HKCU") && (x.Item == item || (x.Tambem != null && x.Tambem.Contains(item)))); }
+            catch { return false; }
+        }
+        // faz f no registro da conta dona do ajuste. null = a conta não está aberta agora
+        internal static bool? NaConta(Mudanca m, Func<bool> f)
+        {
+            using (var k = Registry.Users.OpenSubKey(m.Conta)) if (k == null) return null;
+            contaAlvo = m.Conta; try { return f(); } finally { contaAlvo = null; }
+        }
+        internal static string NomeDaConta(string sid)
+        {
+            try { return new System.Security.Principal.SecurityIdentifier(sid).Translate(typeof(System.Security.Principal.NTAccount)).Value; } catch { }
+            // conta de empresa sem rede não responde o nome, mas a pasta dela continua registrada
+            try { using (var k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\" + sid)) return k == null ? null : Path.GetFileName(k.GetValue("ProfileImagePath") as string ?? sid); } catch { return sid; }
+        }
 
         public static bool RegGet(string h, string path, string name, out string kind, out string val)
         {
@@ -258,11 +278,12 @@ namespace REIOtimizador
         public static Mudanca Find(string tipo, string alvo, string nome)
         {
             // o registro e os arquivos não diferenciam maiúsculas: "gta5.exe" e "GTA5.exe" são a mesma chave, e duas entradas guardariam o valor do app como original
-            return Backup.FirstOrDefault(m => m.Tipo == tipo && string.Equals(m.Alvo, alvo, StringComparison.OrdinalIgnoreCase) && string.Equals(m.Nome, nome, StringComparison.OrdinalIgnoreCase));
+            return Backup.FirstOrDefault(m => m.Tipo == tipo && !DeOutra(m) && string.Equals(m.Alvo, alvo, StringComparison.OrdinalIgnoreCase) && string.Equals(m.Nome, nome, StringComparison.OrdinalIgnoreCase));
         }
 
         public static void Registrar(Mudanca m)
         {
+            if (m.Tipo == "reg" && (m.Alvo ?? "").StartsWith("HKCU")) m.Conta = Eu;
             var ja = Find(m.Tipo, m.Alvo, m.Nome);
             if (ja != null) ja.DaPessoa = ja.Refazer = false; // a pessoa mandou ligar de novo: volta a valer o ajuste do app
             if (ja == null) Backup.Add(m); // guarda só o valor ORIGINAL
@@ -406,6 +427,7 @@ namespace REIOtimizador
             using (var k = Registry.LocalMachine.OpenSubKey(path)) if (k == null) { Log("   (serviço " + svc + " não existe neste PC)"); return; }
             SetReg(item, "HKLM", path, "Start", "DWord", start.ToString(), true);
             if (start == 4 && !Simular) Run("sc.exe", "stop " + svc, 15000);
+            else if (!Simular) Run("sc.exe", "config " + svc + " start= " + (start == 2 ? "auto" : "demand"), 15000); // o Windows só relê o registro ao ligar: sem isto, abrir o serviço agora falha
         }
 
         // ---------------- tarefas agendadas (XML 1.2, logon, privilégio máximo)
@@ -753,7 +775,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             if (tipo == "DDR3" && a.RamMHz > 0 && I("ramVel") > a.RamMHz)
                 a.Recomendacoes.Add("Sua RAM é de " + I("ramVel") + " MT/s e está rodando a " + a.RamMHz + ". Na BIOS, deixe a memória no automático ou no perfil XMP para usar a velocidade que ela já tem (algumas placas-mãe e processadores antigos não passam disso).");
             if (Regex.IsMatch(a.Cpu ?? "", @"(?i)Ryzen") && !a.Notebook)
-                a.Recomendacoes.Add("Ryzen: na BIOS, ligar o PBO (Precision Boost Overdrive) dá alguns % de desempenho a mais com segurança; o app não mexe na BIOS.");
+                a.Recomendacoes.Add("Ryzen: se a sua BIOS tiver o PBO (Precision Boost Overdrive), ligar dá alguns % de desempenho a mais. Placa-mãe com chipset A e os modelos X3D da série 5000 não têm. O app não mexe na BIOS.");
             if (a.Notebook)
             {
                 a.Recomendacoes.Add("Notebook: jogue na tomada. As otimizações de energia valem para quando está carregando.");
@@ -862,7 +884,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
         {
             Cancelado = true;
             var mortos = new HashSet<string>();
-            foreach (var n in new[] { "REI_FrameCap", "REI_Bench", "REI_DpcIsr" }) foreach (var p in Process.GetProcessesByName(n)) try { p.Kill(); p.WaitForExit(3000); mortos.Add(n); } catch { }
+            foreach (var n in new[] { "REI_FrameCap", "REI_Bench", "REI_DpcIsr", "REI_OcTeste" }) foreach (var p in Process.GetProcessesByName(n)) try { p.Kill(); p.WaitForExit(3000); mortos.Add(n); } catch { }
             // a gravação de eventos do Windows não para sozinha quando o processo morre: ficaria ligada (pesando em cada quadro ou interrupção) até reiniciar
             try
             {
@@ -956,7 +978,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             return r;
         }
 
-        public static Dictionary<string, double> Jogo(string exePath, string fase, Action<string> etapa, Action<string> aviso)
+        public static Dictionary<string, double> Jogo(string exePath, string fase, Action<string> etapa, Action<string> aviso, bool f10 = true)
         {
             var acc = new Dictionary<string, List<double>>();
             string exe = Path.GetFileName(exePath);
@@ -965,7 +987,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             if (Cs2Bench.EhCs2(exePath))
             {
                 var auto = Cs2Bench.Medir(fase, etapa, aviso);
-                if (auto != null || Cancelado) return auto ?? new Dictionary<string, double>();
+                if (auto != null || Cancelado || !f10) return auto ?? new Dictionary<string, double>(); // sem F10 no teste obrigatório: ele não pode ficar parado esperando a pessoa
                 aviso("O teste automático do CS2 não deu certo (o motivo está no registro). Segue no modo F10: atenção, ANTES e DEPOIS só se comparam se os dois forem do mesmo jeito.");
                 Thread.Sleep(8000);
             }
@@ -1114,12 +1136,17 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
         public static string UltimoMotivo = ""; // por que o último Ativar falhou, para a tela
         public static bool SemMudanca;          // o item conferiu e não precisou mudar nada (driver já é o mais novo): não pede reinício
         public static bool FaltouSite;          // não deu para falar com o site do fabricante
+        internal const string PARCIAL = "entrou em parte: ", RECUSOU = "o Windows não deixou mudar ";
+        internal static string Parcial; // o item mudou alguma coisa, mas não tudo: o motivo fica no cartão
+        // o driver novo vai mesmo ser baixado: hora de medir o PC de antes (null fora da janela)
+        internal static Func<bool> VaiMudar;
+        internal static void AntesDeInstalar() { var f = VaiMudar; if (f != null && !f()) throw new SemSite("o teste ANTES foi cancelado: nada foi instalado."); }
         public class SemSite : Exception { public SemSite(string m) : base(m) { } } // não deu para perguntar a versão nova: não é defeito do que já está ligado
         static bool Falhou(Item it, string motivo) { UltimoMotivo = motivo; Est.Falhas[it.Id] = motivo; Core.SalvarEstado(Est); return false; }
         public static bool Ativar(Item it)
         {
             bool tinhaRegra = Regras.Remove(it.Id); string semTuner = null;
-            Core.Negados = 0; UltimoMotivo = ""; SemMudanca = FaltouSite = false;
+            Core.Negados = 0; UltimoMotivo = ""; Parcial = null; SemMudanca = FaltouSite = false;
             try { it.Aplicar(); }
             catch (Exception e)
             {
@@ -1143,7 +1170,9 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
                 Est.Ativos.Remove(it.Id); return Falhou(it, "o Windows protege essa configuração e não deixou mudar");
             }
             if (!it.Acao && Core.Negados > 0) Core.Log("   aviso: entrou em parte; " + Core.Negados + " ajuste(s) o Windows não deixou mudar");
-            Est.Falhas.Remove(it.Id); Vivo.Empurrar(it.Id);
+            if (!it.Acao && Core.Negados > 0 && Parcial == null) Parcial = PARCIAL + RECUSOU + Core.Negados + " ajuste(s); o resto está valendo";
+            if (!it.Acao && Parcial != null) Est.Falhas[it.Id] = Parcial; else Est.Falhas.Remove(it.Id);
+            Vivo.Empurrar(it.Id);
             if (!it.Acao && !Est.Ativos.Contains(it.Id)) Est.Ativos.Add(it.Id);
             Core.SalvarEstado(Est);
             return true;
@@ -1153,10 +1182,11 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
         // false = alguma parte não voltou: a otimização continua marcada como ativa para tentar de novo
         public static bool Desativar(Item it)
         {
-            int falhas = Reverter.Item(it.Id);
+            Reverter.OutraConta = null; int falhas = Reverter.Item(it.Id);
             if (Regras.Remove(it.Id)) try { AtualizarTuner(null); } catch (Exception e) { Core.Log("   aviso: " + e.Message); } // o que o item mudou já voltou: falta da ferramenta não é motivo para ele continuar ligado
             if (it.Id == "gtasom" && !Core.Simular) PcFraco.GtaLimiteFora();
             Vivo.Empurrar(it.Id);
+            if (falhas > 0 && Reverter.OutraConta != null) return Falhou(it, falhas + " ajuste(s) são da conta " + Reverter.OutraConta + " deste PC: entre nela, abra o app e desligue por lá");
             if (falhas > 0) return Falhou(it, falhas + " ajuste(s) não voltaram ao original; tente de novo depois de reiniciar");
             Est.Falhas.Remove(it.Id); if (Est.Pendentes.Remove(it.Id) && Est.Pendentes.Count == 0 && Est.Fase != "aguardando_reboot" && !Core.Simular) Core.Run("schtasks.exe", "/Delete /F /TN OtimizadorGabriel_Continuar", 10000); // não há mais o que terminar: o app não precisa abrir sozinho
             if (it.Id == "amddriver") Est.Resumo.Remove(it.Id);
@@ -1386,7 +1416,7 @@ foreach ($a in Get-NetAdapter -Physical | Where-Object { $_.Status -eq 'Up' -and
     if ($kw -like '*Buffers') { $vv = @($p.ValidRegistryValues); $max = 0; if ($p.NumericParameterMaxValue) { $max = [int]$p.NumericParameterMaxValue }; $quer = [int]$alvo[$kw]; if ($max -gt 0 -and $quer -gt $max) { $quer = $max }; $tinha = 0; if ([int]::TryParse($old, [ref]$tinha) -and $tinha -ge $quer) { $quer = $tinha }; $novo = [string]$quer } else { $novo = $alvo[$kw] } # buffer so aumenta
     if ($old -eq $novo) { 'IGUAL|' + $a.Name + '|' + $kw + '|' + $old; continue }
     if (-not $sim) { try { $p | Set-NetAdapterAdvancedProperty -RegistryValue $novo -NoRestart -ErrorAction Stop; $mudou = $true } catch { 'RECUSOU|' + $a.Name + '|' + $kw; continue } }
-    'MUDA|' + $a.Name + '|' + $kw + '|' + $old + '|' + $novo
+    'MUDA|' + $a.Name + '|' + $kw + '|' + $old + '|' + $novo + '|' + $a.InterfaceGuid
   }
   if ($mudou) { Restart-NetAdapter -Name $a.Name -Confirm:$false }
 }
@@ -1396,9 +1426,11 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
             foreach (var line in Core.PS(ps, 120000).Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0))
             {
                 var p = line.Split('|');
-                if (p[0] == "MUDA" && p.Length == 5)
+                if (p[0] == "MUDA" && p.Length >= 5)
                 {
-                    Core.Registrar(new Mudanca { Item = id, Tipo = "nic", Alvo = p[1], Nome = p[2], Antes = p[3], Depois = p[4] });
+                    string guid = p.Length > 5 && p[5].StartsWith("{") ? p[5] : null;
+                    if (guid != null) foreach (var x in Core.Backup.Where(x => x.Tipo == "nic" && x.Kind == guid)) x.Alvo = p[1]; // a conexão foi renomeada: continua sendo a mesma placa
+                    Core.Registrar(new Mudanca { Item = id, Tipo = "nic", Alvo = p[1], Nome = p[2], Kind = guid, Antes = p[3], Depois = p[4] });
                     Core.Log(string.Format("   {0}rede {1} {2}: {3} -> {4}", Core.Simular ? "[simulação] " : "", p[1], p[2], p[3], p[4]));
                 }
                 else if (p[0] == "RECUSOU" && p.Length == 3) Core.Log("   rede " + p[1] + ": o driver não aceitou mudar " + p[2]);
@@ -1487,7 +1519,7 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
         internal static void DiscordDesfazer(Mudanca m)
         {
             bool semCopia = !File.Exists(m.Antes ?? ""); if (semCopia && !File.Exists(m.Alvo)) return; // sem a cópia, a opção volta ao padrão do Discord (ligada)
-            bool rodando = Process.GetProcessesByName("Discord").Length > 0; if (rodando) FecharDiscord();
+            bool rodando = Process.GetProcessesByName("Discord").Length > 0; if (rodando && DiscordEmChamada()) throw new Exception("você está em chamada no Discord; saia dela e desligue de novo"); if (rodando) FecharDiscord();
             try
             {
                 string o = semCopia ? "{}" : File.ReadAllText(m.Antes), s; try { s = DiscordVolta(File.ReadAllText(m.Alvo), o); } catch { if (semCopia) return; s = o; } // arquivo de agora sumiu ou está quebrado
@@ -1506,6 +1538,7 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
             else
             {
                 bool rodando = Process.GetProcessesByName("Discord").Length > 0;
+                if (rodando && DiscordEmChamada()) throw new Exception("você está em chamada no Discord, e ele precisa fechar e abrir. Saia da chamada e ligue de novo");
                 FecharDiscord();
                 string bk = Path.Combine(Core.Base, "discord_settings_original.json");
                 // cópia nova sempre que ainda não há desfazer pendente (uma cópia velha apagaria as mudanças feitas depois)
@@ -1596,9 +1629,9 @@ $r -join ','", 70000).Trim();
         // ===== GPU =====
         public static void NvidiaMax(string id)
         {
-            if (!Core.TemTool("REI_NvDrs.exe")) return;
+            if (!Core.TemTool("REI_NvDrs.exe")) throw new Exception("a ferramenta do driver NVIDIA não está disponível (o antivírus pode ter apagado)");
             string antes = Regex.Match(Core.Run(Core.Tool("REI_NvDrs.exe"), "get 0x1057EB71", 20000), @"0x1057EB71=(\S+)").Groups[1].Value;
-            if (!antes.StartsWith("0x") && antes != "PADRAO_DO_DRIVER") { Core.Log("   NVIDIA: não deu para ler o valor atual; nada foi alterado."); return; }
+            if (!antes.StartsWith("0x") && antes != "PADRAO_DO_DRIVER") throw new Exception("o driver NVIDIA não respondeu; nada foi mudado");
             if (Core.Simular) { Core.Registrar(new Mudanca { Item = id, Tipo = "drs", Alvo = "global", Nome = "0x1057EB71", Antes = antes, Depois = "0x1" }); Core.Log("   [simulação] NVIDIA energia -> Preferir Desempenho Máximo"); return; }
             string r = Core.Run(Core.Tool("REI_NvDrs.exe"), "ensure 0x1057EB71=0x1", 20000);
             if (Core.Codigo != 0) throw new Exception("o driver NVIDIA não aceitou a mudança (" + r.Trim() + ")");
@@ -1779,7 +1812,7 @@ $r -join ','", 70000).Trim();
                 @"\Microsoft\Windows\Customer Experience Improvement Program\Consolidator",
                 @"\Microsoft\Windows\Customer Experience Improvement Program\UsbCeip",
                 Win10 ? null : @"\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser",
-                @"\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser Exp", // o nome novo, nos Windows 11 recentes
+                Win10 ? null : @"\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser Exp", // o nome novo, nos Windows 11 recentes
                 @"\Microsoft\Windows\Application Experience\MareBackup",
                 @"\Microsoft\Windows\Application Experience\ProgramDataUpdater",
                 @"\Microsoft\Windows\Autochk\Proxy",
@@ -1929,7 +1962,8 @@ $r -join ','", 70000).Trim();
         {
             string conteudo = "";
             try { conteudo = ConteudoCs2(); }
-            catch (Exception e) { Core.Log("   ERRO ao ler autoexec embutido: " + e.Message); return; }
+            catch (Exception e) { throw new Exception("não deu para ler a config do CS2 que vem no app: " + e.Message); }
+            int certos = 0, errados = 0; string motivo = "";
             // primeira vez: guarda o que cada conta tinha. Quem já usava o cartão tem os valores do app lá, e eles não são o original
             if (!Core.Simular && !Core.Backup.Any(m => m.Tipo == "arquivo" && m.Nome == "cs2cfg") && !File.Exists(ArqValoresCs2)) GuardarValoresCs2(ConfigsCs2(), CvarsCs2(conteudo));
             foreach (var cfg in CS2CfgDirs())
@@ -1943,8 +1977,9 @@ $r -join ','", 70000).Trim();
                     bk = Path.Combine(Core.Base, "cs2_autoexec_orig_" + Math.Abs(cfg.ToLowerInvariant().GetHashCode()) + ".cfg");
                     if (!Core.Simular && (!pendente || !File.Exists(bk)))
                         try { File.Copy(ae, bk, true); }
-                        catch (Exception e) { Core.Log("   CS2: não deu para guardar o autoexec original (" + e.Message + "); essa pasta foi pulada."); continue; }
+                        catch (Exception e) { Core.Log("   CS2: não deu para guardar o autoexec original (" + e.Message + "); essa pasta foi pulada."); errados++; motivo = e.Message; continue; }
                 }
+                bool primeira = Core.Find("arquivo", ae, "cs2cfg") == null;
                 Core.Registrar(new Mudanca { Item = id, Tipo = "arquivo", Alvo = ae, Nome = "cs2cfg", Antes = bk, Existia = existia });
                 if (Core.Simular) { Core.Log("   [simulação] escreveria autoexec.cfg em " + cfg); continue; }
                 try
@@ -1954,10 +1989,12 @@ $r -join ','", 70000).Trim();
                     // o que a pessoa já decidiu no autoexec dela vale: a parte do app vem depois e passaria por cima
                     var meus = CvarsCs2(dela); string bloco = string.Join("\n", conteudo.Trim().Split('\n').Where(l => { var c = CvarsCs2(l); return c.Count == 0 || !meus.ContainsKey(c.Keys.First()); }));
                     if (meus.Count > 0 && bloco.Length != conteudo.Trim().Length) Core.Log("   CS2: o que você já tinha definido no seu autoexec ficou como estava");
-                    File.WriteAllText(ae, dela + "\r\n" + CS2_INI + "\r\n" + bloco.Trim() + "\r\n" + CS2_FIM + "\r\n", enc); Core.Log("   CS2 autoexec aplicado: " + ae + (existia ? " (o seu continua no arquivo)" : ""));
+                    File.WriteAllText(ae, dela + "\r\n" + CS2_INI + "\r\n" + bloco.Trim() + "\r\n" + CS2_FIM + "\r\n", enc); Core.Log("   CS2 autoexec aplicado: " + ae + (existia ? " (o seu continua no arquivo)" : "")); certos++;
                 }
-                catch (Exception e) { Core.Log("   ERRO ao escrever autoexec: " + e.Message); }
+                catch (Exception e) { Core.Log("   ERRO ao escrever autoexec: " + e.Message); errados++; motivo = e.Message; if (primeira && File.Exists(ae) == existia) { Core.Backup.Remove(Core.Find("arquivo", ae, "cs2cfg")); Core.SalvarBackup(); } }
             }
+            if (errados > 0 && certos == 0) throw new Exception("não deu para gravar a config do CS2: " + motivo);
+            if (errados > 0) Parcial = PARCIAL + "uma das pastas do CS2 não deixou gravar (" + motivo + ")";
             Core.Log("   dica: se não carregar sozinho, adicione  +exec autoexec  nas opções de inicialização do CS2 na Steam.");
         }
     }
@@ -2009,6 +2046,18 @@ $r -join ','", 70000).Trim();
         public static bool TarefaExiste(string nome) { Core.Run("schtasks.exe", "/Query /TN \"" + nome + "\"", 10000); return Core.Codigo == 0; }
 
         // prioridade por jogo: cada executável ganha uma chave própria; ao desfazer, ela sai se não sobrou nada dentro
+        // texto de opções do DirectX sem o que o app pôs: cada opção que ainda está como o app deixou volta ao valor original (ou sai)
+        internal static string OpcoesDx(string hoje, string doApp, string original)
+        {
+            string r = hoje ?? "";
+            foreach (string c in new[] { "SwapEffectUpgradeEnable", "VRROptimizeEnable", "GpuPreference" })
+            {
+                Func<string, string> valor = s => { var x = Regex.Match(s ?? "", "(?:^|;)" + c + "=(\\d+)"); return x.Success ? x.Groups[1].Value : null; };
+                string app = valor(doApp), era = valor(original); if (app == null || app == era || valor(r) != app) continue;
+                r = era != null ? Regex.Replace(r, "(^|;)" + c + "=\\d+", "${1}" + c + "=" + era) : Regex.Replace(r, "(^|;)" + c + "=\\d+;?", "$1");
+            }
+            return r;
+        }
         static void SemChaveVazia(string h, string p)
         {
             const string RAIZ = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\";
@@ -2033,6 +2082,15 @@ $r -join ','", 70000).Trim();
         }
         public static bool Desfazer(Mudanca m)
         {
+            if (!Core.DeOutra(m)) return DesfazerAqui(m);
+            bool? r = Core.NaConta(m, () => DesfazerAqui(m)); if (r != null) return r.Value;
+            string nome = Core.NomeDaConta(m.Conta);
+            if (nome == null) { Core.Log("   " + m.Nome + " era de uma conta que não existe mais neste PC"); return true; }
+            Core.Log("   " + m.Nome + " é da conta " + nome + ": entre nela, abra o app e desligue por lá"); OutraConta = nome; return false;
+        }
+        internal static string OutraConta; // conta em que falta desfazer alguma coisa
+        static bool DesfazerAqui(Mudanca m)
+        {
             switch (m.Tipo)
             {
                 case "reg":
@@ -2040,6 +2098,14 @@ $r -join ','", 70000).Trim();
                     bool exA = Core.RegGet(h, p, m.Nome, out ka, out va);
                     if (exA == m.Existia && (!exA || (ka == m.Kind && va == m.Antes))) { if (!exA) SemChaveVazia(h, p); return true; } // já está como era antes (ex.: o Windows nem deixou mudar)
                     if (m.DaPessoa && exA && !MesmoValor(ka, va, m.Depois)) { Core.Log("   " + m.Nome + " foi mudado fora do app: fica como está"); return true; }
+                    if (exA && p.EndsWith("UserGpuPreferences", StringComparison.OrdinalIgnoreCase))
+                    {
+                        // "k=v;k=v;": volta só o que o app pôs; HDR Automático e o resto que a pessoa ligou depois ficam
+                        string volta = OpcoesDx(va, m.Depois, m.Antes);
+                        if (volta == va) { Core.Log("   " + m.Nome + " foi mudado fora do app: fica como está"); return true; }
+                        if (volta.Trim(';', ' ') == "" && !m.Existia) Core.RegDelete(h, p, m.Nome); else Core.RegSetRaw(h, p, m.Nome, ka, volta);
+                        return true;
+                    }
                     if (p == ConfigJogos.VALHEIM)
                     {
                         if (!exA || !MesmoValor(ka, va, m.Depois)) return true; // mudado depois no menu do jogo: fica como a pessoa deixou
@@ -2065,6 +2131,7 @@ $r -join ','", 70000).Trim();
                     Core.Run("bcdedit.exe", m.Existia ? "/set {current} " + m.Nome + " " + m.Antes : "/deletevalue {current} " + m.Nome, 15000);
                     return Core.Codigo == 0 || !m.Existia; // apagar um valor que já não existe também é "voltou"
                 case "nic":
+                    m.Alvo = NomeDaRede(m);
                     string nn = m.Alvo.Replace("'", "''");
                     string rn = Core.PS("if (-not (Get-NetAdapter -Name '" + nn + "' -ErrorAction SilentlyContinue)) { 'SEMPLACA'; exit }; Get-NetAdapterAdvancedProperty -Name '" + nn + "' -AllProperties -ErrorAction Stop | Where-Object { $_.RegistryKeyword -eq '" + m.Nome + "' } | " + (string.IsNullOrEmpty(m.Antes) ? "ForEach-Object { Reset-NetAdapterAdvancedProperty -Name '" + nn + "' -DisplayName $_.DisplayName -NoRestart -ErrorAction Stop }" : "Set-NetAdapterAdvancedProperty -RegistryValue '" + m.Antes + "' -NoRestart -ErrorAction Stop") + "; '" + OK + "'", 60000);
                     if (rn.Contains("SEMPLACA") && PlacaDesligada(m)) { Core.Log("   a placa de rede " + m.Alvo + " está desconectada: o original voltou direto no registro dela"); return true; }
@@ -2200,7 +2267,7 @@ $r -join ','", 70000).Trim();
             // o que não voltou fica no backup, ligado ao item, para tentar de novo
             Core.Backup = falhas;
             if (falhas.Count > 0) Core.SalvarBackup();
-            var est = Core.CarregarEstado(); est.Fase = "inicio"; est.Falhas.Clear();
+            var est = Core.CarregarEstado(); est.Fase = "inicio"; est.TesteBoot = null; est.TesteRemovido = false; est.Data = null; est.Falhas.Clear(); // o ANTES guardado era do PC otimizado: a próxima otimização mede de novo
             est.Ativos = falhas.Select(m => m.Item).Where(x => !string.IsNullOrEmpty(x)).Distinct().ToList();
             Core.SalvarEstado(est);
             if (Otim.Est != null) Otim.Est.Ativos = est.Ativos;
@@ -2209,6 +2276,12 @@ $r -join ','", 70000).Trim();
         }
 
         // adaptador USB ou de dock fora do PC: o Windows guarda o nome e os ajustes dele no registro, e é de lá que ele lê quando volta
+        // a conexão pode ter sido renomeada depois: o código da placa não muda
+        static string NomeDaRede(Mudanca m)
+        {
+            if (string.IsNullOrEmpty(m.Kind) || !m.Kind.StartsWith("{")) return m.Alvo;
+            try { using (var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Network\{4D36E972-E325-11CE-BFC1-08002BE10318}\" + m.Kind + @"\Connection")) return (k == null ? null : k.GetValue("Name") as string) ?? m.Alvo; } catch { return m.Alvo; }
+        }
         static bool PlacaDesligada(Mudanca m)
         {
             const string CLASSE = "{4D36E972-E325-11CE-BFC1-08002BE10318}";
@@ -2338,6 +2411,7 @@ $r -join ','", 70000).Trim();
                     // outra opção que continua no app também usa este valor: passa a ser só dela
                     while (Aposentado(m) && m.Tambem != null && m.Tambem.Count > 0) { m.Item = m.Tambem[0]; m.Tambem.RemoveAt(0); mudou = true; }
                     if (!Aposentado(m)) continue;
+                    if (Core.DeOutra(m)) { ruins.Add(chave(m)); continue; } // volta quando o app for aberto na conta dela
                     try
                     {
                         string k, v; bool ex = Core.RegGet(m.Alvo.Substring(0, 4), m.Alvo.Substring(5), m.Nome, out k, out v);
@@ -2432,7 +2506,7 @@ $r -join ','", 70000).Trim();
 
         internal const string GSYNC_FORA = "gsync-desligado"; // o app já devolveu este valor porque o monitor está sem G-SYNC
         internal static bool SistemaMudou = true; // Windows ou driver de vídeo atualizado desde o último logon conferido
-        static int Reaplicar()
+        internal static int Reaplicar()
         {
             Core.CarregarBackup(); int fix = 0; bool largou = false;
             try { fix += OcSeguro.BaixarSeCaiu(); } catch (Exception e) { Core.Log("guardião: overclock: " + e.Message); }
@@ -2448,7 +2522,7 @@ $r -join ','", 70000).Trim();
                 bool atualizou = sistema || m.Refazer;
                 try
                 {
-                    if (m.DaPessoa) continue;
+                    if (m.DaPessoa || Core.DeOutra(m)) continue;
                     if (m.Tipo == "radeon" || m.Tipo == "drs") continue; // têm conferência própria, com o driver respondendo
                     if (m.Refazer) { m.Refazer = false; largou = true; }
                     // VBS/Integridade de Memória e o hipervisor: religar foi decisão da pessoa (Valorant/FACEIT exigem, WSL2 e Docker precisam)
@@ -2466,6 +2540,15 @@ $r -join ','", 70000).Trim();
                         }
                         if (novo != atual && v0 != null && !atualizou) { m.DaPessoa = largou = true; Core.Log("guardião: " + m.Nome + " foi mudado fora do app; ficou como está"); continue; }
                         if (novo != atual) { Core.RegSetRaw(h0, p0, m.Nome, "String", novo); fix++; Core.Log("guardião: corrigido " + m.Alvo + "\\" + m.Nome); }
+                        continue;
+                    }
+                    if (m.Tipo == "reg" && m.Alvo.EndsWith("\\UserGpuPreferences", StringComparison.OrdinalIgnoreCase))
+                    {
+                        // jogo na placa dedicada: confere só a placa; as outras opções do jogo (HDR, janela) são da pessoa
+                        string p1 = m.Alvo.Substring(5), k1, v1; bool ex1 = Core.RegGet("HKCU", p1, m.Nome, out k1, out v1);
+                        string quer = Regex.Match(m.Depois ?? "", @"GpuPreference=\d+").Value; if (quer == "" || (ex1 && Regex.IsMatch(v1 ?? "", "(^|;)" + quer + "(;|$)"))) continue;
+                        if (!atualizou) { m.DaPessoa = largou = true; Core.Log("guardião: " + m.Nome + (ex1 ? " foi mudado" : " foi apagado") + " fora do app; ficou como está"); continue; }
+                        Core.RegSetRaw("HKCU", p1, m.Nome, "String", quer + ";" + Regex.Replace(v1 ?? "", @"GpuPreference=\d+;?", "")); fix++; Core.Log("guardião: corrigido " + m.Nome);
                         continue;
                     }
                     if (m.Tipo == "reg")
@@ -2516,10 +2599,10 @@ $r -join ','", 70000).Trim();
             foreach (var m in Core.Backup.Where(x => x.Tipo == "tela"))
                 try
                 {
-                    int hz; var t = Tela.Listar().FirstOrDefault(x => x.Device == m.Alvo); string erro;
-                    if (m.DaPessoa || t == null || (!string.IsNullOrEmpty(m.Kind) && t.Id != m.Kind)) continue; // outro monitor no lugar: a taxa dele não foi confirmada por ninguém
+                    int hz; var t = Tela.DaMudanca(Tela.Listar(), m); string erro;
+                    if (m.DaPessoa || t == null) continue; // outro monitor no lugar: a taxa dele não foi confirmada por ninguém
                     if (!sistema && int.TryParse(m.Depois, out hz) && t.Atual < hz && hz <= t.Maximo) { m.DaPessoa = true; Core.SalvarBackup(); Core.Log("guardião: " + t.Nome + " foi mudado para " + t.Atual + " Hz fora do app; ficou como está"); continue; }
-                    if (int.TryParse(m.Depois, out hz) && t.Atual < hz && hz <= t.Maximo && Tela.Mudar(m.Alvo, hz, out erro)) { fix++; Core.Log("guardião: " + t.Nome + " de volta a " + hz + " Hz"); }
+                    if (int.TryParse(m.Depois, out hz) && t.Atual < hz && hz <= t.Maximo && Tela.Mudar(t.Device, hz, out erro)) { fix++; Core.Log("guardião: " + t.Nome + " de volta a " + hz + " Hz"); }
                 }
                 catch { }
             // G-SYNC: o limite segue a taxa ATUAL do monitor (trocou de monitor ou subiu os Hz: não fica preso no teto velho);

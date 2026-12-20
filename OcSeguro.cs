@@ -107,7 +107,7 @@ namespace REIOtimizador
         static string Arq { get { return Path.Combine(Core.Base, "overclock.txt"); } } // "degrau|data": 100, 75, 50, 25 ou 0 (% do valor do modelo)
         // a nota leva o código da placa: trocou de placa, o degrau da antiga não vale para a nova
         public static string Placa;
-        static string PlacaDaNota() { try { var p = File.ReadAllText(Arq).Trim().Split('|'); return p.Length > 2 && p[2].StartsWith("VEN_") ? p[2] : null; } catch { return null; } }
+        internal static string PlacaDaNota() { try { var p = File.ReadAllText(Arq).Trim().Split('|'); return p.Length > 2 && p[2].StartsWith("VEN_") ? p[2] : null; } catch { return null; } }
         static string Nota(int degrau) { string p = Placa ?? PlacaDaNota(); return degrau + "|" + DateTime.Now.ToString("o") + (p == null ? "" : "|" + p); }
         public static string CodigoDaPlaca(string pnp) { var m = Regex.Match(pnp ?? "", @"(?i)VEN_[0-9A-F]{4}&DEV_[0-9A-F]{4}(&SUBSYS_[0-9A-F]{8})?"); return m.Success ? m.Value.ToUpperInvariant() : null; }
         // desligar e ligar o overclock não apaga o que já se aprendeu: recomeça do degrau em que esta placa ficou firme (a nota vale 30 dias)
@@ -119,6 +119,29 @@ namespace REIOtimizador
         public static void Anotar(int degrau) { try { if (!Core.Simular) File.WriteAllText(Arq, Nota(degrau), Encoding.UTF8); } catch { } }
         // gravado antes de testar: se o PC travar ou apagar no meio do teste, o próximo logon fica sabendo e baixa o degrau
         public static void AnotarTeste(int degrau) { try { if (!Core.Simular) File.WriteAllText(Arq, Nota(degrau) + "|testando", Encoding.UTF8); } catch { } }
+        // gravado no Afterburner sem ter passado pelo teste (a placa não aceitou na hora, ou a ferramenta faltou): o guardião testa quando o valor entrar
+        public static void AnotarSemTeste(int degrau) { try { if (!Core.Simular) File.WriteAllText(Arq, Nota(degrau) + "|semteste", Encoding.UTF8); } catch { } }
+        internal static bool SemTeste() { try { return File.Exists(Arq) && File.ReadAllText(Arq).Trim().EndsWith("|semteste", StringComparison.Ordinal); } catch { return false; } }
+        // a placa de vídeo deste PC ainda é a da nota? Sem resposta do Windows, vale que sim
+        internal static bool MesmaPlaca(string daNota, IEnumerable<string> noPc)
+        {
+            var l = noPc.Select(CodigoDaPlaca).Where(x => x != null).ToList();
+            return daNota == null || l.Count == 0 || l.Any(x => x.StartsWith(daNota) || daNota.StartsWith(x));
+        }
+        static List<string> PlacasDoPc()
+        {
+            var r = new List<string>();
+            try { using (var s = new System.Management.ManagementObjectSearcher("SELECT PNPDeviceID FROM Win32_VideoController")) foreach (System.Management.ManagementObject o in s.Get()) using (o) r.Add(Convert.ToString(o["PNPDeviceID"])); } catch { }
+            return r;
+        }
+        static bool Trocada()
+        {
+            if (MesmaPlaca(PlacaDaNota(), PlacasDoPc())) return false;
+            Core.Log("overclock: a placa de vídeo foi trocada; o overclock era da antiga e não vale para esta");
+            var est = Otim.Est ?? Core.CarregarEstado(); const string M = "a placa de vídeo foi trocada: use o 1 clique, ou desligue e ligue aqui, para calcular o overclock desta"; string v;
+            if (est.Ativos.Contains("afterburneroc") && !(est.Falhas.TryGetValue("afterburneroc", out v) && v == M)) { est.Falhas["afterburneroc"] = M; Core.SalvarEstado(est); }
+            return true;
+        }
         static bool ParouNoTeste() { try { return File.Exists(Arq) && File.ReadAllText(Arq).Trim().EndsWith("|testando", StringComparison.Ordinal); } catch { return false; } }
         public static bool LerNota(out int degrau, out DateTime desde)
         {
@@ -179,6 +202,7 @@ namespace REIOtimizador
         {
             int degrau; DateTime desde;
             if (!LerNota(out degrau, out desde) || !Core.Backup.Any(m => m.Tipo == "ini" && m.Item == "afterburneroc")) return 0;
+            if (Trocada()) return 0;
             int quedas = Quedas(desde), fez = 0, total, video, segurados; Desligou(desde, out total, out video, out segurados);
             string porque = "o driver de vídeo caiu " + Math.Max(quedas, video) + " vez(es)";
             if (quedas == 0 && video == 0 && total > 0 && ParouNoTeste()) { quedas = 1; porque = "o PC desligou no meio do teste"; }
@@ -190,9 +214,9 @@ namespace REIOtimizador
                 Core.Log("overclock: " + porque + " desde " + desde.ToString("dd/MM HH:mm") + "; baixando de " + degrau + "% para " + novo + "%");
                 Afterburner.Fechar();
                 Afterburner.MudarDegrau(degrau, novo);
-                Anotar(novo); Afterburner.Abrir(); fez++;
+                if (SemTeste() && novo > 0) AnotarSemTeste(novo); else Anotar(novo); Afterburner.Abrir(); fez++;
             }
-            else if (ParouNoTeste()) Anotar(degrau); // o app foi fechado no meio do teste, sem queda nenhuma
+            else if (ParouNoTeste()) AnotarSemTeste(degrau); // o app foi fechado no meio do teste, sem queda nenhuma: falta testar
             return fez;
         }
 
@@ -201,10 +225,10 @@ namespace REIOtimizador
         {
             int degrau, fez = 0; DateTime desde;
             if (!LerNota(out degrau, out desde) || !Core.Backup.Any(m => m.Tipo == "ini" && m.Item == "afterburneroc")) return 0;
-            if (degrau > 0)
+            if (degrau > 0 && MesmaPlaca(PlacaDaNota(), PlacasDoPc()))
             {
                 // a tarefa dele espera 90 s depois do logon e o Guardião chega antes: só é defeito se ele não abrir nem depois disso
-                for (int t = 0; t < 75 && !Afterburner.Rodando && Reverter.TarefaExiste("MSIAfterburner"); t += 5) Thread.Sleep(5000);
+                for (int t = 0; t < 75 && !Testes.Cancelado && !Afterburner.Rodando && Reverter.TarefaExiste("MSIAfterburner"); t += 5) Thread.Sleep(5000);
                 // o Afterburner pode ter sido fechado antes de aplicar: abre de novo
                 int n, m, qn, qm;
                 if (Afterburner.ValoresGravados(out qn, out qm) && Ler(out n, out m) && (qn != 0 || qm != 0) && !(Bate(n, qn, 45) && Bate(m, qm, 60)) && Entrou(qn, qm, 20) == false)
@@ -213,8 +237,25 @@ namespace REIOtimizador
                     Core.Log("overclock: não estava valendo na placa; Afterburner reaberto" + (Entrou(qn, qm, 25) == true ? " e agora está" : ", mas ainda não entrou"));
                 }
                 else if (!Afterburner.Rodando && Afterburner.Instalado) { Afterburner.Abrir(); fez++; Core.Log("overclock: o Afterburner não estava aberto; aberto de novo"); } // Radeon: não há leitura do valor na placa
+                fez += Provar(degrau);
             }
             return fez;
+        }
+
+        // overclock gravado sem teste: agora que está valendo na placa, testa; se errar, desce e testa de novo no próximo logon
+        static int Provar(int degrau)
+        {
+            if (!SemTeste() || Testes.Cancelado || !Afterburner.Rodando || Calma.TelaCheia() || !Core.TemTool("REI_OcTeste.exe")) return 0;
+            int qn, qm; if (Afterburner.ValoresGravados(out qn, out qm) && Entrou(qn, qm, 5) == false) return 0; // ainda não entrou: testaria a placa de fábrica
+            if (qn == 0 && qm == 0) Thread.Sleep(9000); // Radeon: não há leitura; dá tempo de o Afterburner aplicar
+            Core.Log("overclock: ficou sem teste da última vez; testando agora (30 s)");
+            AnotarTeste(degrau); DateTime inicio = DateTime.Now; var t = Testar(30);
+            if (Testes.Cancelado) { AnotarSemTeste(degrau); return 0; } // a pessoa parou: fica para o próximo logon
+            if (t.Codigo != 1 && t.Codigo != 2 && Quedas(inicio) == 0) { Anotar(degrau); Core.Log(t.Codigo == 0 ? "overclock: placa firme" : "overclock: não deu para testar nesta placa; o Guardião vigia as quedas do driver"); return 0; }
+            int novo = Abaixo(degrau); Core.Log("overclock: a placa não ficou firme em " + degrau + "%; baixando para " + novo + "%");
+            Thread.Sleep(5000); Afterburner.Fechar(); Afterburner.MudarDegrau(degrau, novo);
+            if (novo > 0) AnotarSemTeste(novo); else Anotar(0);
+            Afterburner.Abrir(); return 1;
         }
     }
 }

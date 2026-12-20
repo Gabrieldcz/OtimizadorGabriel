@@ -2,6 +2,31 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
+## Versão 6.1
+
+**Teste antes e depois, agora obrigatório**
+- Clicou em qualquer opção de otimizar (1 clique, "Ativar todas", um interruptor, jogos novos ou remover bloatware), o app faz o **teste ANTES** primeiro. Cancelou o teste, nada é aplicado. Com um ANTES já feito para aquelas mudanças, as próximas entram na hora.
+- Depois que o PC reinicia, o app **abre sozinho** e faz o **teste DEPOIS**. Ele espera o Windows terminar de carregar (no mínimo 2 minutos desde a entrada, com processador e disco quietos) para o resultado ser justo, e espera também se houver jogo em tela cheia.
+- O teste mede 3 vezes a latência do processador e da memória, o timer do Windows, a placa de vídeo e as interrupções dos drivers. **FPS de jogo** só entra quando há jogo escolhido: o CS2 mede sozinho, e nos outros use "Completa com FPS" (pede F10 dentro do jogo).
+- O que tira a força da comparação aparece junto do resultado: PC ocupado, um teste na bateria e outro na tomada, ANTES feito com reinício pendente.
+- Limpezas, desfazer, desinstalar programas e a página Inicialização não fazem teste.
+- "Desligar" com a Inicialização rápida do Windows não reinicia de verdade. O app percebe e pede para usar Reiniciar.
+
+**Bugs corrigidos**
+- O gráfico da placa de vídeo ao vivo dizia sempre "o Windows não informa este dado" (desde a 6.0).
+- O app decidia se o PC tinha reiniciado pelo relógio. Em placa-mãe com a bateria gasta ele errava.
+- Overclock que a placa recusou na hora ficava gravado **sem nunca passar pelo teste de estabilidade**. Agora o guardião testa quando o valor entra, e desce se a placa errar.
+- Trocar uma NVIDIA por outra deixava o overclock "ligado" sem valer, reabrindo o Afterburner a cada vez que o PC ligava. Agora o cartão avisa e recalcula.
+- Instalação do driver NVIDIA que falhava deixava o Afterburner fechado e, às vezes, o monitor em 60 Hz.
+- "Soltar o freio do PC" não religava a compressão de memória quando o SysMain estava desligado.
+- Desligar "HAGS e Modo de Jogo" ou "Jogos na placa dedicada" apagava o HDR Automático que você ligou depois. Desligar o perfil da Radeon passava por cima do que você mudou no Radeon Software.
+- PC com **duas contas**: desfazer na conta errada perdia o valor original. Agora cada ajuste sabe de quem é.
+- "Discord leve" derrubava a chamada em que você estava. Agora pede para sair dela antes.
+- Otimização que entra só em parte mostra o motivo no cartão. Antes ia só para o registro. Config de jogo e do CS2 que não gravou não aparece mais como ligada.
+- Dois monitores: se o Windows trocar a numeração das saídas, o app acha o monitor certo pelo modelo. Placa de rede renomeada também volta ao original.
+- Clicar no Recomendado de novo, com tudo já ligado, não pede mais reinício à toa.
+- Windows 10: mais uma tarefa e uma política que as atualizações estendidas (ESU) podem usar ficam de fora.
+
 ## Versão 6.0.1
 
 Correções em cima da 6.0, com o que mudou nos jogos em 2026 conferido arquivo por arquivo.

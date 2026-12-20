@@ -187,6 +187,7 @@ namespace REIOtimizador
             double precisa = polaris ? 6 : 12;
             if (livre >= 0 && livre < precisa) throw new Exception("falta espaço no disco: o driver precisa de uns " + precisa + " GB livres para baixar, abrir e instalar, e só há " + livre.ToString("0.0") + " GB (nada foi baixado)");
             string exe = Path.Combine(pasta, novo.Versao + ".exe");
+            Otim.AntesDeInstalar();
             NvidiaExtra.BaixarArquivo(novo.Url, exe, "driver AMD " + novo.Versao, SITE);
             if (!AssinadoPelaAmd(exe)) { try { File.Delete(exe); } catch { } throw new Exception("o arquivo baixado não tem a assinatura da AMD; nada foi instalado"); }
 

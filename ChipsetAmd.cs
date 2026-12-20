@@ -36,6 +36,7 @@ namespace REIOtimizador
             if (Core.Simular) { Core.Log("   [simulação] baixaria " + url + " e instalaria em modo silencioso"); Marcar(id, "chipset AMD " + novo); return; }
             string pasta = Path.Combine(Core.Base, "chipset-amd"); Directory.CreateDirectory(pasta);
             string exe = Path.Combine(pasta, "amd_chipset_software_" + novo + ".exe");
+            Otim.AntesDeInstalar();
             NvidiaExtra.BaixarArquivo(url, exe, "chipset AMD " + novo, "https://www.amd.com/");
             string o = Core.PS("$s = Get-AuthenticodeSignature -LiteralPath '" + exe.Replace("'", "''") + "'; $s.Status.ToString() + '|' + $s.SignerCertificate.Subject", 120000).Trim();
             if (!(o.StartsWith("Valid|") && o.Contains("Advanced Micro Devices"))) { try { File.Delete(exe); } catch { } throw new Exception("o arquivo baixado não tem a assinatura da AMD; nada foi instalado"); }

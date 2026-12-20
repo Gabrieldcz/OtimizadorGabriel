@@ -133,7 +133,7 @@ namespace REIOtimizador
                 an.Nvidia ? null : "só para placas NVIDIA", id => NvidiaExtra.PerfilDesempenho(id, an), null, GPU);
             Add("nvidiadlss", "NVIDIA: DLSS mais novo", "Todo jogo com DLSS passa a usar a versão mais nova que o driver tem e o modelo transformer: imagem bem mais nítida, mas mais pesada. No mesmo modo de DLSS o FPS cai; para ganhar, baixe um degrau no jogo (ex.: Qualidade para Equilibrado). Fica fora dos botões de 1 clique.", "Claude", false,
                 !an.Nvidia ? "só para placas NVIDIA" : !NvidiaExtra.Rtx(an) ? "só para placas RTX (as GTX não têm DLSS)" : null, id => NvidiaExtra.Dlss(id, an), null, GPU);
-            Add("nvidia", "NVIDIA: baixa latência", "Só 1 quadro na fila e o modo de baixa latência Ultra nos drivers que têm essa opção: menos atraso em jogos sem Reflex. Cache de shaders sem limite e otimização encadeada no automático (forçada ligada, piorou os mínimos no CS2).", "Gemini", false, an.Nvidia ? null : "só para placas NVIDIA", Otim.Nvidia, null, GPU);
+            Add("nvidia", "NVIDIA: baixa latência", "Só 1 quadro na fila e o modo de baixa latência Ultra nos drivers que têm essa opção: menos atraso em jogos sem Reflex. Cache de shaders sem limite e otimização encadeada no automático (forçada ligada, piorou os mínimos no CS2). Se você já usa G-SYNC com o V-Sync ligado no painel, o driver segura o FPS um pouco abaixo dos Hz do monitor.", "Gemini", false, an.Nvidia ? null : "só para placas NVIDIA", Otim.Nvidia, null, GPU);
             Add("nvidiamax", "NVIDIA: desempenho máximo", "Gerenciamento de energia da placa em 'Preferir desempenho máximo'. Opcional: no teste do CS2 não subiu o FPS e deixou os piores quadros (0,1% low) uns 9% mais baixos.", "Claude", false, !an.Nvidia ? "só para placas NVIDIA" : an.Notebook ? "em notebook deixa a placa sempre em clock alto e acaba com a bateria" : null, Otim.NvidiaMax, false, GPU);
             string motivoAb = Afterburner.Motivo(an);
             Add("afterburner", "MSI Afterburner configurado", "Instala o Afterburner se faltar, abre com o Windows minimizado e sobe o limite de energia até onde a placa aceita (menos nas 4090/5090).", "Gabriel", false,
@@ -288,7 +288,7 @@ namespace REIOtimizador
             Add("vbs", "Sem VBS/HVCI", (tudoFora ? "Já está desligado neste PC. O Windows Update passou a ligar a Integridade de Memória sozinho em quem nunca escolheu, e ela custa FPS: aqui a sua escolha fica anotada."
                 : soHvci ? "Desliga só a Integridade de Memória, que confere cada driver e custa FPS. " + (Core.Backup.Any(m => m.Item == "vbs" && m.Tipo == "bcd") ? "Neste PC o app desligou também a virtualização: se o emulador de Android ou o WSL2 não abrir, desligue este cartão, reinicie e ligue de novo. O" : "O resto da virtualização fica, porque WSL2, Docker, Hyper-V ou emulador de Android podem precisar. O") + " Windows Update passou a ligar isso sozinho em quem nunca escolheu: aqui a sua escolha fica anotada."
                 : "Desliga a virtualização de segurança e o hipervisor: maior ganho de CPU e RAM. O Windows Update passou a ligar isso sozinho em quem nunca escolheu: aqui a sua escolha fica anotada.") + " Se um jogo com anti-cheat pedir a Integridade de Memória para abrir (Valorant, FACEIT, ranqueada alta do Rainbow Six), desligue este cartão e reinicie.", "Gemini", !tudoFora,
-                anticheatVbs ? "Valorant/LoL (Vanguard) e FACEIT podem recusar abrir com a Integridade de Memória desligada" : recusada && (tudoFora || (soHvci && an.Hvci == 0)) ? "já está desligado" : null, soHvci ? (Action<string>)Otim.SoHvci : Otim.Vbs, null, SIS);
+                anticheatVbs ? "Valorant/LoL (Vanguard) e FACEIT podem recusar abrir com a Integridade de Memória desligada" : recusada && tudoFora ? "já está desligado" : recusada && soHvci && an.Hvci == 0 ? "a Integridade de Memória, a parte que custa FPS, já está desligada; o resto da virtualização fica" : null, soHvci ? (Action<string>)Otim.SoHvci : Otim.Vbs, null, SIS);
             Add("fastboot", "Sem Inicialização Rápida", "Cada boot começa limpo, sem reaproveitar o estado de drivers do desligamento.", "Gemini", false, null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled", "DWord", "0", false), an.DiscoSsd, SIS); // em HD ligar do zero demora bem mais
             Add("servicos", "Serviços inúteis desligados", "Mapas, relatório de erros, modo de demonstração de loja e registro remoto.", "Gemini+Claude", true, null, Otim.Servicos, null, SIS);
@@ -335,7 +335,7 @@ namespace REIOtimizador
                 !an.DiscoSsd ? "sem SSD neste PC" : !(trim is int && (int)trim != 0) ? "o TRIM já está ligado" : null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\FileSystem", "DisableDeleteNotification", "DWord", "0", false), null, SIS);
             var freios = PcFraco.Freios(an);
-            Add("freios", "Soltar o freio do PC", "Desfaz ajustes que outros otimizadores e dicas da internet deixaram e que seguram o PC. Achado aqui: " + string.Join("; ", freios) + ".", "Claude", true,
+            Add("freios", "Soltar o freio do PC", "Desfaz ajustes que outros otimizadores e dicas da internet deixaram e que seguram o PC." + (freios.Count > 0 ? " Achado aqui: " + string.Join("; ", freios) + "." : ""), "Claude", true,
                 freios.Count == 0 ? "nenhum ajuste ruim de outro otimizador neste PC (núcleos e RAM limitados no boot, compressão de memória, Prefetch, desfragmentação)" : null, id => PcFraco.Soltar(id, an), null, SIS);
             Add("ultimoacesso", "Sem registrar último acesso", "O disco para de gravar a data de cada arquivo lido: menos escrita, mais rápido em HD.", "Claude", true,
                 ultimoDesligado ? "já está desligado neste PC" : null,
@@ -367,7 +367,7 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKLM", POL + @"\DataCollection", "DoNotShowFeedbackNotifications", "DWord", "1", false);
                 Core.SetReg(id, "HKLM", POL + @"\DataCollection", "LimitDiagnosticLogCollection", "DWord", "1", false);
                 Core.SetReg(id, "HKLM", POL + @"\DataCollection", "LimitDumpCollection", "DWord", "1", false);
-                Core.SetReg(id, "HKLM", POL + @"\DataCollection", "DisableOneSettingsDownloads", "DWord", "1", false);
+                if (!Otim.Win10) Core.SetReg(id, "HKLM", POL + @"\DataCollection", "DisableOneSettingsDownloads", "DWord", "1", false); // no Windows 10 fica: é por aí que chega a configuração das atualizações estendidas
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Siuf\Rules", "NumberOfSIUFInPeriod", "DWord", "0", false);
             }, null, PRIV);
             Add("anuncioid", "Sem ID de anúncios", "Apps não recebem mais um ID para anúncios e o Windows não usa seus dados em \"dicas\".", "Claude", false, null, id =>
@@ -494,7 +494,7 @@ namespace REIOtimizador
 
             // ---- Limpeza (apaga de verdade; não tem desfazer) ----
             Add("limptemp", "Arquivos temporários", "Apaga o conteúdo das pastas TEMP do usuário e do Windows.", "Claude", false, null, Otim.LimparTemp, null, LIMP);
-            Add("limpupdate", "Cache do Windows Update", "Apaga as atualizações já baixadas e instaladas.", "Claude", false, null, Otim.LimparUpdate, null, LIMP);
+            Add("limpupdate", "Cache do Windows Update", "Apaga os arquivos de atualização que o Windows já baixou. Se alguma ainda não foi instalada, ele baixa de novo.", "Claude", false, null, Otim.LimparUpdate, null, LIMP);
             Add("limplixeira", "Lixeira e miniaturas", "Esvazia a lixeira e o cache de miniaturas do Explorador.", "Claude", false, null, Otim.LimparLixeiraThumbs, null, LIMP);
             Add("limpprefetch", "Cache de DNS", "Zera o cache de DNS (resolve site que não abre depois de trocar de rede). O prefetch fica: apagar deixa o PC mais lento.", "Claude", false, null, Otim.LimparPrefetchDns, null, LIMP);
             Add("limpentrega", "Atualizações compartilhadas", "Apaga as atualizações que o Windows guarda para repassar a outros PCs (Otimização de Entrega). Pode passar de alguns GB.", "Claude", false, null, Extras.LimparEntrega, null, LIMP);

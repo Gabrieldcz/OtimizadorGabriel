@@ -124,12 +124,18 @@ namespace REIOtimizador
             if (ficou != null && !Core.Backup.Exists(x => x.Tipo == "tela" && x.Item == id)) throw new Exception(ficou);
         }
 
+        // o monitor em que a taxa foi mudada. Driver novo ou cabo em outra porta troca DISPLAY1 por DISPLAY2: aí vale o modelo
+        internal static Monitor DaMudanca(List<Monitor> l, Mudanca m)
+        {
+            if (string.IsNullOrEmpty(m.Kind)) return l.Find(x => x.Device == m.Alvo);
+            return l.Find(x => x.Device == m.Alvo && x.Id == m.Kind) ?? l.Find(x => x.Id == m.Kind);
+        }
         public static bool Desfazer(Mudanca m)
         {
             int hz; if (m.DaPessoa || !int.TryParse(m.Antes, out hz)) return true;
-            var t = Listar().Find(x => x.Device == m.Alvo); if (t != null && !string.IsNullOrEmpty(m.Kind) && t.Id != m.Kind) return true; // outro monitor no lugar
+            var t = DaMudanca(Listar(), m); if (t == null) { Core.Log("   " + (m.Nome ?? m.Alvo) + " não está ligado neste PC: nada para voltar"); return true; }
             string erro;
-            if (Mudar(m.Alvo, hz, out erro)) return true;
+            if (Mudar(t.Device, hz, out erro)) return true;
             Core.Log("   aviso: " + (m.Nome ?? m.Alvo) + ": " + erro); return true; // monitor trocado ou desligado: nada a voltar
         }
     }

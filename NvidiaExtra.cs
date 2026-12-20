@@ -226,6 +226,7 @@ namespace REIOtimizador
             double livre = -1; try { livre = new DriveInfo(Path.GetPathRoot(pasta)).AvailableFreeSpace / 1073741824.0; } catch { }
             if (livre >= 0 && livre < 8) throw new Exception("falta espaço no disco: o driver precisa de uns 8 GB livres para baixar, abrir e instalar, e só há " + livre.ToString("0.0") + " GB (nada foi baixado)");
             string exe = Path.Combine(pasta, novo.Versao + ".exe");
+            Otim.AntesDeInstalar();
             BaixarArquivo(novo.Url, exe, "driver " + novo.Versao);
             if (!AssinadoPelaNvidia(exe)) { try { File.Delete(exe); } catch { } throw new Exception("o arquivo baixado não tem a assinatura da NVIDIA; nada foi instalado"); }
 
@@ -246,20 +247,23 @@ namespace REIOtimizador
             Core.Log("   instalando o driver " + novo.Versao + " (a tela pisca algumas vezes; leva uns minutos)…");
             Afterburner.Fechar();
             var telas = Tela.Listar();
-            string o = Core.Run(setup, string.Join(" ", comps) + " -s -noreboot -noeula", 1800000);
-            int cod = Core.Codigo;
-            limpar();
+            string o; int cod;
+            try { o = Core.Run(setup, string.Join(" ", comps) + " -s -noreboot -noeula", 1800000); cod = Core.Codigo; }
+            finally
+            {
+                limpar();
+                // a instalação às vezes volta o monitor para 60 Hz, até quando falha: devolve a taxa que estava
+                foreach (var t in Tela.Listar())
+                {
+                    var a = telas.FirstOrDefault(x => x.Device == t.Device);
+                    string erro;
+                    if (a != null && a.Atual > t.Atual && Tela.Mudar(t.Device, a.Atual, out erro)) Core.Log("   " + t.Nome + ": taxa devolvida para " + a.Atual + " Hz");
+                }
+                if (Afterburner.Instalado && Reverter.TarefaExiste("MSIAfterburner")) Afterburner.Abrir(); // fechado antes de instalar: sem ele a ventoinha e o overclock ficam sem dono
+            }
             if (cod != 0 && cod != 1) throw new Exception("o instalador da NVIDIA terminou com erro " + cod + " (" + Regex.Replace(o ?? "", @"\s+", " ").Trim() + ")");
             Core.Log("   driver " + novo.Versao + " instalado" + (cod == 1 ? " (pede reiniciar)" : ""));
-            // a instalação às vezes volta o monitor para 60 Hz: devolve a taxa que estava
-            foreach (var t in Tela.Listar())
-            {
-                var a = telas.FirstOrDefault(x => x.Device == t.Device);
-                string erro;
-                if (a != null && a.Atual > t.Atual && Tela.Mudar(t.Device, a.Atual, out erro)) Core.Log("   " + t.Nome + ": taxa devolvida para " + a.Atual + " Hz");
-            }
             MarcarFeito(id, "driver NVIDIA " + novo.Versao);
-            if (Afterburner.Instalado && Reverter.TarefaExiste("MSIAfterburner")) Afterburner.Abrir();
         }
 
         // ---------------------------------------------------------------- perfil de desempenho (painel NVIDIA / Profile Inspector)

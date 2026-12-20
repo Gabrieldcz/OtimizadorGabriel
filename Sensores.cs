@@ -24,6 +24,7 @@ namespace REIOtimizador
 
         long oc0, ke0, us0;
         bool gpuDesligada;
+        public bool SemGpu { get { return gpuDesligada; } } // a primeira leitura só marca o começo: -1 nela não quer dizer que falta o contador
         UsoGpu gpu;
 
         public void Ler()

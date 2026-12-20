@@ -44,6 +44,7 @@ namespace REIOtimizador
 
         public static void Perfil(string id, Analise an)
         {
+            lido = null;
             if (Core.Simular) { Core.Log("   [simulação] tiraria os limites do Radeon Software"); return; }
             if (!Core.TemTool(EXE)) throw new Exception("a ferramenta do driver AMD não está disponível");
             string o = Core.Run(Core.Tool(EXE), "ler", 20000) ?? "";
@@ -76,6 +77,17 @@ namespace REIOtimizador
                 if (Core.Codigo == 0) passo(o2.Split('\n').Select(x => x.Trim().Split('|')).Where(x => x.Length == 4).ToList(), k => k == "vsync");
                 else Core.Log("   aviso: não deu para reler o V-Sync depois do Enhanced Sync; confira no Radeon Software se ele ficou ligado");
             }
+            // uma opção pode mexer em outra: o que ficou no driver, se já está bom, é o valor do app (o guardião e o desfazer comparam com ele)
+            if (certos > 0)
+            {
+                var fim = (Core.Run(Core.Tool(EXE), "ler", 20000) ?? "").Split('\n').Select(x => x.Trim().Split('|')).Where(x => x.Length == 4).ToList(); bool trocou = false;
+                foreach (var m in Core.Backup.Where(b => b.Tipo == "radeon"))
+                {
+                    var x = fim.FirstOrDefault(l => l[0] == m.Alvo && l[2] == m.Nome); int v;
+                    if (x != null && x[3] != m.Depois && int.TryParse(x[3], out v) && Alvo(m.Nome, v, an.Fraco) == null) { m.Depois = x[3]; trocou = true; }
+                }
+                if (trocou) Core.SalvarBackup();
+            }
             if (pedidos == 0) Core.Log("   o Radeon Software já está sem limite de FPS nem efeito forçado");
             else if (certos == 0) throw new Exception("o driver AMD recusou as mudanças");
         }
@@ -105,9 +117,14 @@ namespace REIOtimizador
             return fix;
         }
 
+        // o que o driver tinha quando o desfazer começou: voltar uma opção mexe em outra (Enhanced Sync e V-Sync), e isso não é escolha da pessoa
+        static string lido; static int lidoEm;
         public static bool Desfazer(Mudanca m)
         {
             if (!Core.TemTool(EXE)) return false;
+            if (lido == null || unchecked(Environment.TickCount - lidoEm) > 60000) { lido = Core.Run(Core.Tool(EXE), "ler", 20000) ?? ""; lidoEm = Environment.TickCount; }
+            var agora = lido.Split('\n').Select(l => l.Trim().Split('|')).FirstOrDefault(l => l.Length == 4 && l[0] == m.Alvo && l[2] == m.Nome);
+            if (agora != null && agora[3] != m.Depois && !m.Refazer) { Core.Log("   " + (NOME.ContainsKey(m.Nome) ? NOME[m.Nome] : m.Nome) + " foi mudado no Radeon Software: fica como está"); return true; }
             Core.Run(Core.Tool(EXE), "por \"" + m.Alvo + "\" " + m.Nome + " " + m.Antes, 20000);
             int cod = Core.Codigo; bool driver = File.Exists(Path.Combine(Environment.SystemDirectory, "amdadlx64.dll"));
             // "não achei" só vale se o driver listou alguma placa; lista vazia é o driver ainda acordando ou esperando reinício

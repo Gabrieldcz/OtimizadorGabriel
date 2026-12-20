@@ -1306,7 +1306,7 @@ namespace REIOtimizador
             foreach (var j in jogos)
             {
                 List<string> arquivos; try { arquivos = j.Arquivos().Where(File.Exists).ToList(); } catch (Exception e) { Core.Log("   " + j.Nome + ": não deu para procurar a config (" + e.Message + "); pulado"); continue; }
-                foreach (var f in arquivos) try
+                foreach (var f in arquivos) { Mudanca nasceu = null; try
                 {
                     string antes; Encoding enc; // grava na mesma codificação: jogos em Unreal usam UTF-16 às vezes
                     antes = Ler(f, out enc);
@@ -1335,6 +1335,7 @@ namespace REIOtimizador
                         catch (Exception e) { Core.Log("   " + j.Nome + ": não deu para guardar o original (" + e.Message + "); pulado"); continue; }
                     var donas = new List<string>(); if (pendente) { donas.Add(ja.Item); if (ja.Tambem != null) donas.AddRange(ja.Tambem); }
                     Core.Registrar(new Mudanca { Item = id, Tipo = "arquivo", Alvo = pendente ? ja.Alvo : f, Nome = pendente ? ja.Nome : "jogo:" + j.Nome, Antes = bk, Existia = true });
+                    if (!pendente) nasceu = Core.Find("arquivo", f, "jogo:" + j.Nome);
                     if (Core.Simular) { Core.Log("   [simulação] " + j.Nome + ": config de desempenho em " + f); feitos++; continue; }
                     // a marca é o original com tudo que o app mudou: é ela que diz, na hora de desfazer, quais linhas são do app
                     string marca = bk + ".app"; Encoding e1; bool soma = pendente && File.Exists(marca);
@@ -1342,16 +1343,20 @@ namespace REIOtimizador
                     string mudado = Ler(soma ? marca : bk, out e1);
                     if (!soma) foreach (var o in donas) { var d = DoArquivo(o, f); if (d != null) mudado = d.Trocar(mudado); }
                     File.WriteAllText(marca, j.Trocar(mudado), enc);
-                    Gravar(f, depois, enc);
+                    Gravar(f, depois, enc); nasceu = null;
                     Core.Log("   " + j.Nome + ": config de desempenho aplicada (original guardado" + (trava ? "; o arquivo continua travado como somente leitura" : "") + ")"); feitos++; Ver(id, f);
                     } finally { if (trava) File.SetAttributes(f, atr); }
                 }
-                catch (Exception e) { Esquecer(id, f); Core.Log("   aviso: " + j.Nome + ": não deu para mudar (" + e.Message + "); segui para o próximo"); falhou = j.Nome + ": " + e.Message; }
+                catch (Exception e) { Esquecer(id, f); Core.Log("   aviso: " + j.Nome + ": não deu para mudar (" + e.Message + "); segui para o próximo"); falhou = j.Nome + ": " + e.Message;
+                    // não gravou nada: sai do backup, senão o cartão apareceria ligado sem ter mudado o jogo
+                    try { if (nasceu != null && File.ReadAllBytes(f).SequenceEqual(File.ReadAllBytes(nasceu.Antes))) { Core.Backup.Remove(nasceu); Core.SalvarBackup(); } } catch { }
+                } }
             }
             if ((feitos > 0 || segura) && id == "configjogos" && (!soNovos || !File.Exists(ConfigArq)) && !Core.Simular) try { Directory.CreateDirectory(Path.GetDirectoryName(ConfigArq)); File.WriteAllText(ConfigArq, an.Fraco ? "fraco" : "normal"); } catch { }
             // item que já vale em outros jogos não vira erro por causa de um arquivo que sempre falha; o aviso fica no registro
             if (feitos == 0 && falhou != null && !Core.Backup.Any(m => m.Item == id || (m.Tambem != null && m.Tambem.Contains(id)))) throw new Exception("nada foi mudado: " + falhou);
             // não mudou nada porque o jogo está aberto ou o arquivo está travado: não pode aparecer como ativada
+            if (!soNovos && ((feitos > 0 && abertos.Count > 0) || falhou != null)) Otim.Parcial = Otim.PARCIAL + (abertos.Count > 0 ? "faltou " + string.Join(", ", abertos.Distinct()) + ", que estava aberto. Feche e use o 1 clique, ou desligue e ligue aqui" : "faltou " + falhou);
             if (feitos == 0 && abertos.Count > 0) throw new Exception("nada foi mudado: feche " + string.Join(", ", abertos.Distinct()) + " e ligue de novo");
             // os de "todos os jogos" ficam ligados esperando o jogo aparecer; os de um jogo só não podem dizer que estão ativos
             if (feitos == 0 && iguais == 0 && !soNovos && !Core.Simular && !DE_JOGOS.Contains(id)) throw new Exception("nada foi mudado: não achei a config do jogo. Abra o jogo uma vez, feche e ligue de novo");

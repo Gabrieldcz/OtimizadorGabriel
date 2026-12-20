@@ -227,7 +227,7 @@ namespace REIOtimizador
                 f(poucaRam ? "o SysMain está desligado e leva junto a compressão de memória" : "o SysMain está desligado, e em HD ele ajuda", id =>
                 {
                     Core.SetServico(id, "SysMain", 2);
-                    if (!Core.Simular) Core.Run("sc.exe", "start SysMain", 15000);
+                    if (!Core.Simular) { Core.Run("sc.exe", "start SysMain", 15000); System.Threading.Thread.Sleep(2000); } // a compressão de memória, logo abaixo, só liga com ele rodando
                 });
             // o Windows mostra a compressão como um processo próprio; sem ele, a RAM cheia vai direto para o disco
             if (poucaRam && Process.GetProcessesByName("Memory Compression").Length == 0)
