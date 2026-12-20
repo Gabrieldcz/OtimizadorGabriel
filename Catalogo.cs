@@ -13,6 +13,8 @@ namespace REIOtimizador
 
         static List<Item> lista;
 
+        // anti-cheats que pedem a Integridade de Memória. O Vanguard pode estar no modo que só carrega junto com o jogo: a pasta dele também conta
+        internal static bool AnticheatVbs() { return ServicoExiste("vgk") || ServicoExiste("FACEIT") || ServicoExiste("FACEITService") || System.IO.File.Exists(System.IO.Path.Combine(Environment.GetEnvironmentVariable("ProgramW6432") ?? @"C:\Program Files", @"Riot Vanguard\vgc.exe")); }
         static bool ServicoExiste(string nome) { using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + nome)) return k != null; }
         static bool Insider() { try { using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\WindowsSelfHost\Applicability")) return k != null && !string.IsNullOrEmpty(k.GetValue("BranchName") as string); } catch { return false; } }
         // Intel 12ª geração em diante e Core Ultra (núcleos P e E)
@@ -273,13 +275,13 @@ namespace REIOtimizador
             }, an.Fraco, INT);
 
             // ---- Sistema ----
-            bool anticheatVbs = ServicoExiste("vgk") || ServicoExiste("FACEIT") || ServicoExiste("FACEITService");
+            bool anticheatVbs = AnticheatVbs();
             // na dúvida se a virtualização está em uso, ela fica. Com tudo já desligado só falta anotar a escolha: sem bcdedit e sem reiniciar
             // com o item já ativo, ou desfeito e ainda sem reiniciar, "desligado agora" não garante o próximo boot: aí vale o caminho completo
             bool recusada = Otim.HvciRecusada(), tudoFora = an.Vbs == 0 && !an.Hypervisor && !(Otim.Est != null && ((Otim.Est.ReinicioPendente && !recusada) || (Otim.Est.Ativos.Contains("vbs") && Core.Backup.Any(m => m.Item == "vbs" && m.Reboot)))), soHvci = precisaHyper || an.Incerto.Contains("vmp") || tudoFora;
-            Add("vbs", "Sem VBS/HVCI", tudoFora ? "Já está desligado neste PC. O Windows Update passou a ligar a Integridade de Memória sozinho em quem nunca escolheu, e ela custa FPS: aqui a sua escolha fica anotada."
+            Add("vbs", "Sem VBS/HVCI", (tudoFora ? "Já está desligado neste PC. O Windows Update passou a ligar a Integridade de Memória sozinho em quem nunca escolheu, e ela custa FPS: aqui a sua escolha fica anotada."
                 : soHvci ? "Desliga só a Integridade de Memória, que confere cada driver e custa FPS. " + (Core.Backup.Any(m => m.Item == "vbs" && m.Tipo == "bcd") ? "Neste PC o app desligou também a virtualização: se o emulador de Android ou o WSL2 não abrir, desligue este cartão, reinicie e ligue de novo. O" : "O resto da virtualização fica, porque WSL2, Docker, Hyper-V ou emulador de Android podem precisar. O") + " Windows Update passou a ligar isso sozinho em quem nunca escolheu: aqui a sua escolha fica anotada."
-                : "Desliga a virtualização de segurança e o hipervisor: maior ganho de CPU e RAM. O Windows Update passou a ligar isso sozinho em quem nunca escolheu: aqui a sua escolha fica anotada.", "Gemini", !tudoFora,
+                : "Desliga a virtualização de segurança e o hipervisor: maior ganho de CPU e RAM. O Windows Update passou a ligar isso sozinho em quem nunca escolheu: aqui a sua escolha fica anotada.") + " Se um jogo com anti-cheat pedir a Integridade de Memória para abrir (Valorant, FACEIT, ranqueada alta do Rainbow Six), desligue este cartão e reinicie.", "Gemini", !tudoFora,
                 anticheatVbs ? "Valorant/LoL (Vanguard) e FACEIT podem recusar abrir com a Integridade de Memória desligada" : recusada && (tudoFora || (soHvci && an.Hvci == 0)) ? "já está desligado" : null, soHvci ? (Action<string>)Otim.SoHvci : Otim.Vbs, null, SIS);
             Add("fastboot", "Sem Inicialização Rápida", "Cada boot começa limpo, sem reaproveitar o estado de drivers do desligamento.", "Gemini", false, null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled", "DWord", "0", false), an.DiscoSsd, SIS); // em HD ligar do zero demora bem mais

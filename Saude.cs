@@ -116,6 +116,11 @@ namespace REIOtimizador
                 if (!an.Fraco && ConfigJogos.TemGtaLegacy() && Otim.Est != null && !Otim.Est.Ativos.Contains("gtasom"))
                     r.Add("Você tem o GTA V Legacy. Neste PC ele pode passar de uns 150 FPS, e aí o motor de som do jogo trava a tela por instantes. Ligue \"GTA V: sem a travada do som\" em GPU & Jogos.");
             });
+            ver("anti-cheat", () => // instalado depois: na hora de ligar o cartão o app já recusa
+            {
+                if (Otim.Est != null && Otim.Est.Ativos.Contains("vbs") && an.Hvci == 0 && Catalogo.AnticheatVbs())
+                    r.Add("O Vanguard (Valorant, LoL) ou o FACEIT foi instalado depois de \"Sem VBS/HVCI\" ter sido ligado, e eles podem exigir a Integridade de Memória. Se o jogo não abrir (erro VAN: RESTRICTION), desligue esse cartão em Sistema e reinicie. Se abrir normal, deixe como está: rende mais FPS.");
+            });
             ver("tomada", () =>
             {
                 if (an.Notebook && System.Windows.Forms.SystemInformation.PowerStatus.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Offline)
