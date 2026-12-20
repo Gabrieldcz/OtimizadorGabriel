@@ -521,7 +521,7 @@ namespace REIOtimizador
             {
                 int falhas = 0;
                 if (!Core.Simular && ativos.Any(x => x.Reboot)) MarcarReinicio();
-                for (int i = 0; i < ativos.Count; i++) { Status("Desfazendo (" + (i + 1) + "/" + ativos.Count + "): " + ativos[i].Titulo, 100 * i / ativos.Count); Core.Log("> Desfazer: " + ativos[i].Titulo); if (!Otim.Desativar(ativos[i])) falhas++; }
+                for (int i = 0; i < ativos.Count && !fechando; i++) { Status("Desfazendo (" + (i + 1) + "/" + ativos.Count + "): " + ativos[i].Titulo, 100 * i / ativos.Count); Core.Log("> Desfazer: " + ativos[i].Titulo); if (!Otim.Desativar(ativos[i])) falhas++; }
                 if (falhas > 0) return "Parte de " + falhas + " otimização(ões) de " + atual + " não voltou. O original continua guardado: veja em Backup e registro.";
                 return "Desfeito: " + ativos.Count + " otimização(ões) de " + atual + ".";
             }, false);
@@ -554,7 +554,7 @@ namespace REIOtimizador
                     {
                         if (pend[i].Reboot && !reboot) { reboot = true; if (!Core.Simular) MarcarReinicio(); } // na hora: se o app fechar no meio, o aviso de reinício não se perde
                         if (Catalogo.EhDriver(pend[i].Id)) releia = true;
-                        if (Catalogo.DriverDeVideo(pend[i].Id)) { driver = true; est.DriverBoot = BootAtual(); }
+                        if (Catalogo.DriverDeVideo(pend[i].Id)) { driver = true; est.DriverBoot = BootAtual(); Core.SalvarEstado(est); }
                     }
                     UI(AtualizarTela);
                 }
@@ -588,7 +588,7 @@ namespace REIOtimizador
         string Terminar()
         {
             var ids = est.Pendentes.ToList(); est.Pendentes.Clear(); Core.SalvarEstado(est);
-            var lista = ids.Select(x => itens.FirstOrDefault(i => i.Id == x)).Where(i => i != null && i.Motivo == null && !est.Ativos.Contains(i.Id)).ToList(); var ruins = new List<string>();
+            var lista = ids.Select(x => itens.FirstOrDefault(i => i.Id == x)).Where(i => i != null && i.Motivo == null && (!est.Ativos.Contains(i.Id) || Incompleta(i.Id))).ToList(); var ruins = new List<string>();
             foreach (var it in lista)
             {
                 if (fechando) { est.Pendentes.Add(it.Id); Core.SalvarEstado(est); continue; } // fica para a próxima vez que abrir
@@ -836,6 +836,7 @@ namespace REIOtimizador
                 int ok = 0;
                 foreach (var l in ls)
                 {
+                    if (fechando) break;
                     bool r = Debloat.Remover(l.App);
                     if (r) ok++;
                     var li = l;
@@ -922,7 +923,8 @@ namespace REIOtimizador
                 bool ok = Inicializacao.Definir(l.App, ligar);
                 UI(() =>
                 {
-                    ocupado = false; l.Ocupada = false; l.Atualizar(); AtualizarApps();
+                    ocupado = false; if (fechando) { Close(); return; }
+                    l.Ocupada = false; l.Atualizar(); AtualizarApps();
                     Notificar(ok ? (ligar ? "Vai abrir com o Windows: " : "Não abre mais com o Windows: ") + l.App.Nome + "." : "Não deu para mudar " + l.App.Nome + ". Veja o motivo em Backup e registro.");
                 });
             }) { IsBackground = true }.Start();
@@ -1267,7 +1269,7 @@ namespace REIOtimizador
                 // com o app aberto o Guardião espera: se o PC caiu com o overclock, o degrau baixa já aqui, antes de o Afterburner abrir
                 if (!Core.Simular && captura == null) try { OcSeguro.BaixarSeCaiu(); } catch (Exception e) { Core.Log("aviso: conferência do overclock: " + e.Message); }
                 // o motivo vale para a vez em que deu errado: reinício, internet e driver podem ter mudado. O que ficou pela metade continua avisando
-                foreach (var f in est.Falhas.Keys.Where(x => !est.Ativos.Contains(x)).ToList()) est.Falhas.Remove(f);
+                foreach (var f in est.Falhas.Keys.Where(x => !est.Ativos.Contains(x) || Catalogo.EhDriver(x)).ToList()) est.Falhas.Remove(f);
                 // 5.0: o perfil NVIDIA não inclui mais "preferir desempenho máximo" (no CS2 piorou o 0,1% low em 9%).
                 // Quem ativou o perfil numa versão antiga ainda tinha esse valor no backup, e o guardião o reaplicava: volta ao original.
                 if (!Core.Simular && !est.Ativos.Contains("nvidiamax"))
@@ -1288,6 +1290,8 @@ namespace REIOtimizador
                 // 5.2: com menos de 16 GB, desligar o SysMain tirava junto a compressão de memória; quem já tinha desligado volta ao original
                 if (!Core.Simular && est.Ativos.Contains("sysmain") && PcFraco.PrecisaSysMain(an) && Reverter.Item("sysmain") == 0)
                 { est.Ativos.Remove("sysmain"); Core.SalvarEstado(est); Core.Log("SysMain voltou ao original: com " + an.RamGB + " GB de RAM ele é necessário para a compressão de memória."); }
+                // até a 5.9.9 "USB sempre acordado" ligava também em notebook: só gastava bateria
+                if (!Core.Simular && an.Notebook && est.Ativos.Contains("usb") && Reverter.Item("usb") == 0) { est.Ativos.Remove("usb"); Core.SalvarEstado(est); Core.Log("USB sempre acordado voltou ao original: em notebook só gastava bateria."); }
                 Cs2Bench.DevolverPendente();
                 Otim.RenovarRegras();
                 try { Afterburner.AtrasarAbertura(); } catch (Exception e) { Core.Log("aviso: tarefa do Afterburner: " + e.Message); }

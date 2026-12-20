@@ -370,6 +370,8 @@ namespace REIOtimizador
         public static void AtrasarAbertura()
         {
             if (Core.Simular) return;
+            if (Otim.Est != null && Otim.Est.Ativos.Contains("afterburneroc") && Instalado && Reverter.TarefaExiste("MSIAfterburner") && Core.Find("tarefa", "MSIAfterburner", "MSIAfterburner") == null)
+                Core.Tarefa("afterburneroc", "MSIAfterburner", Exe, "/s", 90, "Abre o MSI Afterburner minimizado ao entrar no Windows (Otimizador Gabriel)"); // a dela fica guardada e volta ao desligar
             foreach (var m in Core.Backup.Where(x => x.Tipo == "tarefa" && x.Alvo == "MSIAfterburner" && File.Exists(x.Depois)).ToList())
             {
                 string xml = File.ReadAllText(m.Depois); if (!xml.Contains("<Delay>PT0S</Delay>")) continue;

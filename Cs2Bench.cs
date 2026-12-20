@@ -107,7 +107,8 @@ namespace REIOtimizador
             {
                 if (Core.Simular || !System.IO.File.Exists(ArqLimites)) return;
                 if (!Core.TemTool("REI_NvDrs.exe")) return;
-                VoltarLimitesNvidia(Core.LerJson<Dictionary<string, string>>(ArqLimites)); System.IO.File.Delete(ArqLimites);
+                var antes = Core.LerJson<Dictionary<string, string>>(ArqLimites);
+                if (antes == null || antes.Count == 0) System.IO.File.Delete(ArqLimites); else VoltarLimitesNvidia(antes);
             }
             catch (Exception e) { Core.Log("aviso: limite do driver NVIDIA: " + e.Message); }
         }
@@ -115,6 +116,7 @@ namespace REIOtimizador
         {
             if (antes == null || antes.Count == 0) return;
             string r = Core.Run(Core.Tool("REI_NvDrs.exe"), "ensure " + string.Join(" ", antes.Select(x => x.Key + "=" + x.Value)), 20000);
+            if (Core.Codigo != 0 || r.Trim().Length == 0) { Core.Log("teste do CS2: o driver da NVIDIA não respondeu; o seu limite de FPS/V-Sync volta na próxima vez que o app abrir"); return; }
             if (!antes.ContainsKey("0x10835002")) Core.Run(Core.Tool("REI_NvDrs.exe"), "reset 0x10835002", 20000);
             try { System.IO.File.Delete(ArqLimites); } catch { }
             Core.Log("teste do CS2: limite do driver NVIDIA de volta (" + r.Trim().Replace("\r\n", " ") + ")");

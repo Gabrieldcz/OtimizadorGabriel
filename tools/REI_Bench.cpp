@@ -211,7 +211,8 @@ static bool bench_gpu(double& out_bw_gbs, double& out_tflops) {
     // video fraco: um bloco grande de trabalho passa dos 2 s que o Windows tolera e o driver reinicia; vai de um em um
     bool lento = false;
     auto manda = [&](int n, UINT g) { for (int i = 0; i < n && ok; ++i) { ctx->Dispatch(g, 1, 1); if (lento) gpuSync(); } gpuSync(); };
-    auto aquece = [&](int n, UINT g) { int64_t a = qpc_now(); lento = true; manda(1, g); lento = (double)(qpc_now() - a) / qpc_freq() > 0.04; manda(n - 1, g); };
+    auto aquece = [&](int n, UINT g) { // o primeiro inclui a preparacao do driver e a placa saindo do descanso: so o segundo diz se ela e lenta
+        lento = true; manda(1, g); int64_t a = qpc_now(); manda(1, g); lento = (double)(qpc_now() - a) / qpc_freq() > 0.04; manda(n - 2, g); };
 
     const UINT BUF_BYTES = 256u * 1024u * 1024u;
     D3D11_BUFFER_DESC bd{};

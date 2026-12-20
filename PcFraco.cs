@@ -16,7 +16,7 @@ namespace REIOtimizador
         const string MM = @"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management";
         const string DEFRAG = @"\Microsoft\Windows\Defrag\ScheduledDefrag";
 
-        static int Dw(string path, string nome, int padrao)
+        internal static int Dw(string path, string nome, int padrao)
         {
             string k, v; int n;
             return Core.RegGet("HKLM", path, nome, out k, out v) && k == "DWord" && int.TryParse(v, out n) ? n : padrao;

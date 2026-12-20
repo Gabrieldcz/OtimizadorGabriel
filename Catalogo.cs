@@ -70,7 +70,8 @@ namespace REIOtimizador
                 "No CS2: +10% de FPS contra o Equilibrado; núcleos acordados deram +4%.", "Gemini+Claude", false, null, Otim.PlanoEnergia, null, ENE);
             Add("modoenergia", "Modo de energia: máximo", "Coloca o 'Modo de energia' do Windows em Melhor desempenho. No notebook é ele que libera o turbo do processador e da placa.", "Claude", false,
                 !an.Notebook ? "no PC de mesa o plano de energia máximo já faz isso" : null, id => Jogos.ModoEnergia(id, an), null, ENE);
-            Add("prioridade", "Prioridade para o app em foco", "Garante o modo 'Programas': o Windows dá mais tempo de CPU para o programa que está na frente (o jogo). É o normal do Windows; serve para quem teve isso trocado por outro programa.", "Gemini", false, null,
+            Add("prioridade", "Prioridade para o app em foco", "Garante o modo 'Programas': o Windows dá mais tempo de CPU para o programa que está na frente (o jogo). É o normal do Windows; serve para quem teve isso trocado por outro programa.", "Gemini", false,
+                System.Array.IndexOf(new[] { 2, 38 }, PcFraco.Dw(@"SYSTEM\CurrentControlSet\Control\PriorityControl", "Win32PrioritySeparation", 2)) >= 0 ? "já está assim (é o normal do Windows)" : null, // medido no FiveM com 4 núcleos: 2, 0x26, 0x2A e 0x16 dão o mesmo FPS
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\PriorityControl", "Win32PrioritySeparation", "DWord", "38", false), null, ENE);
             Add("timer", "Timer do sistema em 0,5 ms", "Permite ao Windows usar o timer mais preciso, o que reduz atraso de quadro.", "Gemini", true,
                 build > 0 && build < 22000 ? "só tem efeito no Windows 11 (no 10 o timer é de cada programa)" : null,
@@ -204,7 +205,7 @@ namespace REIOtimizador
             }, null, PER);
             Add("teclado", "Teclado de resposta rápida", "Repetição de tecla no mais rápido e sem espera para começar a repetir.", "Claude", false, null, Otim.Teclado, null, PER);
             Add("audiomic", "Áudio sem abaixar sozinho", "O Windows para de baixar o som do jogo quando chega voz ou chamada.", "Claude", false, null, Otim.AudioMic, null, PER);
-            Add("usb", "USB sempre acordado", an.Notebook ? "Mouse, teclado e fone não entram em economia de energia." : "Mouse, teclado e fone não entram em economia de energia, nem pelo Gerenciador de Dispositivos (evita desconexões e engasgos).", "Claude", true, null, Otim.UsbSempreAcordado, null, PER);
+            Add("usb", "USB sempre acordado", "Mouse, teclado e fone não entram em economia de energia, nem pelo Gerenciador de Dispositivos (evita desconexões e engasgos).", "Claude", true, an.Notebook ? "em notebook gasta bateria sem dar FPS" : null, Otim.UsbSempreAcordado, null, PER);
             Add("acessibilidade", "Sem atalhos de acessibilidade", "Apertar Shift 5 vezes (ou segurar) no jogo não abre mais o aviso de Teclas de Aderência e de Filtro.", "Claude", false,
                 (aderencia & 1) == 1 ? "as Teclas de Aderência estão em uso neste PC" : null, id =>
             {

@@ -407,10 +407,10 @@ namespace REIOtimizador
             string xp = Path.Combine(Base, "tarefas", nome + ".xml"), original = null;
             Directory.CreateDirectory(Path.GetDirectoryName(xp));
             // tarefa com o mesmo nome que já era da pessoa: guarda para devolver
-            if (persistente && !Simular && Find("tarefa", nome, nome) == null && Reverter.TarefaExiste(nome))
+            if (persistente && !Simular && !nome.StartsWith("OtimizadorGabriel_") && Find("tarefa", nome, nome) == null && Reverter.TarefaExiste(nome))
             {
                 string velha = Run("schtasks.exe", "/Query /TN \"" + nome + "\" /XML", 15000) ?? ""; int ini = velha.IndexOf("<Task");
-                if (Codigo == 0 && ini >= 0 && velha.Contains("</Task>")) { original = Path.Combine(Base, "tarefas", nome + "_original.xml"); File.WriteAllText(original, "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\n" + velha.Substring(ini, velha.LastIndexOf("</Task>") + 7 - ini), Encoding.Unicode); }
+                if (Codigo == 0 && ini >= 0 && velha.Contains("</Task>") && !velha.Contains("(Otimizador Gabriel)")) { original = Path.Combine(Base, "tarefas", nome + "_original.xml"); File.WriteAllText(original, "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\n" + velha.Substring(ini, velha.LastIndexOf("</Task>") + 7 - ini), Encoding.Unicode); }
             }
             File.WriteAllText(xp, xml, Encoding.Unicode);
             // tarefas transitórias (ex.: a de "continuar após reboot") NÃO entram no backup, senão o Guardião as recria eternamente
@@ -872,7 +872,7 @@ $v = T { [string]((Get-WindowsOptionalFeature -Online -FeatureName VirtualMachin
                 {
                     var d = Core.Json.Deserialize<Dictionary<string, object>>(o.Substring(i0, i1 - i0 + 1));
                     foreach (var k in new[] { "l3_latency_ns", "dram_latency_ns", "dram_read_bw_gbs", "timer_1ms_avg_ms", "timer_1ms_max_ms", "timer_1ms_sd_ms", "gddr7_stream_bw_gbs", "gpu_fp32_tflops" })
-                    { double v = Core.D(d, k); if (!double.IsNaN(v)) r[k] = v; }
+                    { double v = Core.D(d, k); if (!double.IsNaN(v) && v >= 0) r[k] = v; } // -1 = essa parte não rodou
                 }
                 catch (Exception ex) { Core.Log("aviso: resultado do teste do sistema ilegível (" + ex.Message + ")"); }
             }
@@ -1057,6 +1057,7 @@ $v = T { [string]((Get-WindowsOptionalFeature -Online -FeatureName VirtualMachin
                     if (hw != bom) novo = novo.Replace(hw, bom);
                     if (novo != xml) { File.WriteAllText(m.Depois, novo, Encoding.Unicode); Core.Run("schtasks.exe", "/Create /F /TN \"" + m.Alvo + "\" /XML \"" + m.Depois + "\"", 20000); }
                 }
+                if (Est.Ativos.Contains("discord") && Regras.ContainsKey("discord")) Regras["discord"] = new List<string> { RegraDiscord() }; // até a 5.9.9 ele ficava preso justamente no núcleo da placa
                 if (TotalRegras == 0 || (antes == Core.Json.Serialize(Regras) && File.Exists(ini) && File.ReadAllText(ini) == TextoIni())) return;
                 foreach (var id in Regras.Keys.Where(k => !tinham.Contains(k)).ToList()) TarefaTuner(id); // item que não usava o ajustador passa a usar: a tarefa de logon fica no nome dele também
                 AtualizarTuner(null); Core.Log("ajustador atualizado com as listas desta versão");
@@ -1430,11 +1431,11 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
                     if (app != null) Process.Start("explorer.exe", "\"" + app + "\"");
                 }
             }
-            string regra = "Discord.exe;priority=belownormal";
-            if (UsaAfinidade()) regra += string.Format(";affinity=0x{0:X}", MascaraTotal() & ~MascaraNucleoGpu());
-            Regra(id, regra);
+            string regra = RegraDiscord(); Regra(id, regra);
             Core.Log("   regra do Discord: " + regra);
         }
+
+        static string RegraDiscord() { return "Discord.exe;priority=belownormal" + (UsaAfinidade() ? string.Format(";affinity=0x{0:X}", MascaraTotal() & ~MascaraNucleoGpu()) : ""); }
 
         public static void Residentes(string id)
         {
@@ -2111,6 +2112,8 @@ $r -join ','", 70000).Trim();
             }
             catch (Exception e) { Core.Log("guardião: " + e.Message); }
             if (desistiu) { File.WriteAllText(Path.Combine(Core.Base, "guardiao_ultimo.txt"), DateTime.Now.ToString("s") + " | corrigidos=0" + nota, Encoding.UTF8); return; } // a varredura de jogos novos também esperaria o app fechar
+            // espera o Afterburner abrir (até 2 min): fora da trava, senão quem abre o app logo depois do logon ficaria esperando
+            try { Mutex jan; if (Mutex.TryOpenExisting(@"Global\OtimizadorGabriel_Janela", out jan)) jan.Dispose(); else fix += OcSeguro.Vigiar(); } catch (Exception e) { Core.Log("guardião: overclock: " + e.Message); }
             // jogos novos: a varredura demora e fica fora da trava (ele pega a trava só para gravar)
             try { fix += Jogos.NovosNoLogon(); } catch (Exception e) { Core.Log("guardião: jogos novos: " + e.Message); }
             try { if (Otim.TotalRegras > 0 && !Otim.TunerVivo() && TarefaExiste("OtimizadorGabriel_GameTuner")) { Core.RodarTarefa("OtimizadorGabriel_GameTuner"); Thread.Sleep(3000); if (Otim.TunerVivo()) { fix++; Core.Log("guardião: a ferramenta que acompanha o jogo estava parada; aberta de novo"); } } } catch (Exception e) { Core.Log("guardião: ajustador: " + e.Message); }
@@ -2212,14 +2215,15 @@ $r -join ','", 70000).Trim();
                         {
                             Core.Run("powercfg.exe", "-setactive " + m.Depois, 10000);
                             if (Core.Codigo != 0 && File.Exists(Otim.PlanoArq)) { Core.Run("powercfg.exe", "-import \"" + Otim.PlanoArq + "\" " + m.Depois, 15000); Core.Run("powercfg.exe", "-setactive " + m.Depois, 10000); }
-                            if (Core.Codigo == 0) { fix++; Core.Log("guardião: plano de energia reativado"); } else Core.Log("guardião: o plano de energia do app foi apagado; ligue o item de novo");
+                            if (Core.Codigo == 0) { fix++; Core.Log("guardião: plano de energia reativado"); } else { if (atualizou) m.Refazer = largou = true; Core.Log("guardião: o plano de energia do app não voltou; tenta de novo no próximo logon"); }
                         }
                     }
                     else if (m.Tipo == "bcd")
                     {
                         string cur = Core.BcdGet(m.Nome);
+                        if (Core.Codigo != 0) { if (atualizou) m.Refazer = largou = true; continue; } // o bcdedit não respondeu: não dá para saber se alguém mudou
                         if (!atualizou && !string.Equals(cur, m.Depois, StringComparison.OrdinalIgnoreCase)) { m.DaPessoa = largou = true; Core.Log("guardião: bcd " + m.Nome + " foi mudado fora do app; ficou como está"); continue; }
-                        if (cur == null || !cur.Equals(m.Depois, StringComparison.OrdinalIgnoreCase)) { Core.Run("bcdedit.exe", "/set {current} " + m.Nome + " " + m.Depois, 15000); if (Core.Codigo == 0) { fix++; Core.Log("guardião: bcd " + m.Nome + " corrigido"); } }
+                        if (cur == null || !cur.Equals(m.Depois, StringComparison.OrdinalIgnoreCase)) { Core.Run("bcdedit.exe", "/set {current} " + m.Nome + " " + m.Depois, 15000); if (Core.Codigo == 0) { fix++; Core.Log("guardião: bcd " + m.Nome + " corrigido"); } else if (atualizou) m.Refazer = largou = true; }
                     }
                     else if (m.Tipo == "tarefa")
                     {
@@ -2266,7 +2270,6 @@ $r -join ','", 70000).Trim();
             var drs = Core.Backup.Where(m => m.Tipo == "drs" && (m.Item != "gsync" || gs.Contains(m))).Select(m => m.Nome + "=" + m.Depois).ToArray();
             if (drs.Length > 0) { string o = Core.Run(Core.Tool("REI_NvDrs.exe"), "ensure " + string.Join(" ", drs), 20000); if (o.Contains("CORRIGIDO")) { fix++; Core.Log("guardião: NVIDIA " + o.Trim()); } }
             try { fix += Radeon.Vigiar(); } catch (Exception e) { Core.Log("guardião: Radeon: " + e.Message); }
-            try { fix += OcSeguro.Vigiar(); } catch (Exception e) { Core.Log("guardião: overclock: " + e.Message); }
             return fix;
         }
     }
