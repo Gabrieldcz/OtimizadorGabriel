@@ -2,13 +2,34 @@
 Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
 Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
-Versão 5.9.9: cada otimização tem um interruptor (igual ao do Windows 11):
-ligou, aplica na hora; desligou, volta só aquela. 123 otimizações e
+Versão 6.0: cada otimização tem um interruptor (igual ao do Windows 11):
+ligou, aplica na hora; desligou, volta só aquela. 121 otimizações e
 12 limpezas em 8 categorias no menu da esquerda: Energia & CPU,
 GPU & Jogos, Rede, Periféricos (mouse, teclado, áudio, USB), Interface, Sistema,
 Privacidade e Limpeza.
 Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
 Máximo e Completa com teste (mede antes, aplica e mede depois).
+
+Novidades da 6.0 (o app inteiro revisado):
+- Steam: não some mais da inicialização. "Desligar mais rápido" e "Steam
+  leve" saíram do app, e quem usava volta ao original ao abrir a 6.0.
+- O Iniciar volta a achar a Steam e os outros programas: o app desligava
+  os apps em segundo plano e a indexação, que a busca do Windows usa.
+- Driver da AMD: acha a placa pelo código dela (RX 580, 570, 480...),
+  continua o download de onde parou e, se o instalador da AMD falhar,
+  instala o driver pelo próprio Windows. Conferido com o pacote real, mas
+  a instalação ainda não foi testada num PC com Radeon. Se faltar o painel
+  (Adrenalin), o app avisa e tenta de novo depois do reinício.
+- As notificações do Windows voltam sozinhas: o 1 clique não desliga mais.
+- Overclock: baixa sozinho depois de travar ou dar tela azul de vídeo.
+- "Discord leve" não ocupa mais o núcleo que atende a placa de vídeo.
+- "Monitor na taxa máxima" pergunta se a imagem apareceu e volta sozinho.
+- Chamada no navegador, na Steam ou no WhatsApp não é mais freada pelo
+  "Jogo na frente, resto devagar": a voz não picota.
+- Minecraft turbinado fica de fora de quem joga com mods próprios ou em
+  versão antiga, para não estragar o mundo.
+- Quando algo falha, o cartão diz o motivo.
+- O guardião respeita o que você muda nas Configurações do Windows.
 
 Novidades da 5.9.9:
 - "FiveM: citizen massinha" mais leve (3 a 4% a mais de FPS num PC fraco

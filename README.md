@@ -2,6 +2,84 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
+## Versão 6.0
+
+Versão de correções: o app inteiro foi revisado, arquivo por arquivo, e cada otimização também.
+
+**Steam**
+- **A Steam não some mais da inicialização.** Três opções causavam isso: "Launchers só quando você abrir" tirava a Steam de abrir com o Windows, "Desligar mais rápido" dava só 2 segundos para ela fechar, e o reinício pelo app fechava os programas à força, às vezes no meio de uma atualização. O app não apaga a Steam, mas o resultado parecia isso.
+- **O Iniciar volta a achar a Steam e os outros programas.** O app desligava os apps em segundo plano e, em PC fraco, a indexação: sem eles a busca do Windows pode não mostrar programa instalado. Os dois saíram do Recomendado e voltam ao original sozinhos. "Sem indexação de busca" continua no app, só para quem quiser.
+- "Desligar mais rápido" e "Steam leve" **saíram do app**. Quem usava não precisa fazer nada: ao abrir a 6.0, esses ajustes voltam ao original sozinhos, e a Steam volta a abrir com o Windows.
+- Se o `steam.exe` sumir do disco de verdade (antivírus), o Início avisa, e diz qual detecção do Defender mexeu nele quando houver registro.
+
+**Driver da AMD**
+- A placa é achada pelo código dela, não pelo nome. RX 580, 570, 480 e parecidas recebem o pacote certo (Polaris/Vega), e o Windows 10 também.
+- O download continua de onde parou se a internet cair, confere a assinatura da AMD e o espaço em disco antes.
+- Se o instalador da AMD falhar ou travar, o app instala o driver pelo próprio Windows, e confere a versão que ficou. Conferido com o pacote real da AMD; a instalação em si ainda não foi testada num PC com Radeon.
+- Se o driver entrar e o painel da AMD (Adrenalin) não, o cartão avisa e o app tenta de novo depois do reinício, no máximo duas vezes por versão.
+- "AMD sem telemetria" desligava uma tarefa que o próprio instalador da AMD usa, e isso podia deixar a instalação seguinte sem o painel. Corrigido, e a tarefa volta em quem já tinha usado.
+- Depois do driver novo, o app espera o reinício e então termina sozinho o overclock e o perfil da Radeon. Se faltar o painel, ele fica por último: você não espera um segundo reinício para ter o ganho.
+
+**Overclock**
+- Travou no teste ou deu tela azul de vídeo? Ele baixa um degrau antes de aplicar de novo e guarda o que a sua placa aguentou.
+- Só aprova o que o driver aceitou de verdade. Troca de placa zera o aprendizado.
+
+**FPS**
+- "Discord leve" em processador de 12 threads ou mais prendia o Discord justamente no núcleo que atende a placa de vídeo. Agora ele fica em todos os outros.
+- Configs dos jogos só diminuem: nenhuma opção sobe um gráfico que você já tinha baixado. GTA V Enhanced e Minecraft 1.21.11 entram.
+- "Jogo na frente, resto devagar" freia também o Windows Update, reconhece mais jogos e emuladores, devolve tudo depois de uma queda de luz e desiste de jogos em que o anti-cheat não deixa mexer. Quem está com o microfone aberto (chamada no navegador, na Steam, no WhatsApp) continua com o processador livre (só cede a placa de vídeo), então a voz não picota. O navegador que o próprio jogo abre também não.
+- Prioridade Alta do jogo medida no FiveM em PC fraco simulado (4 núcleos, com outros programas abertos): 60,3 FPS contra 56,6 na prioridade normal (+6,5%).
+- "Monitor na taxa máxima" agora pergunta se a imagem apareceu e volta sozinho em 20 segundos se ninguém responder (cabo ou adaptador fraco deixava a tela preta).
+- O Wallpaper Engine não é mais tratado como jogo: ele disputava a placa de vídeo com o jogo de verdade.
+- "Minecraft turbinado" usa a versão e a pasta de mundos que você joga. Quem joga por último com mods próprios (Forge, Fabric...) ou em versão antiga, como a 1.8.9, fica de fora: abrir um mundo desses no perfil novo estragaria o mundo.
+- Processador de até 4 threads que já usava a 5.9.9: o timer de 0,5 ms, o Nagle desligado e os pacotes de rede um a um voltam ao original sozinhos, porque gastavam o processador que o jogo precisa. Em notebook, só o timer.
+- "Update sem trocar drivers" entra no Recomendado em PC de mesa com Radeon: o Windows Update costuma trocar o driver novo da AMD por um antigo.
+- "Sem SysMain" fica de fora até 16 GB de memória: é ele que liga a compressão que evita o jogo ir ao disco.
+- "Placa de rede sem economia" só aumenta os buffers da placa de rede, nunca diminui.
+- "Sem Power Throttling" saiu do 1 clique: ele soltava os programas de trás para disputar o processador com o jogo. Os jogos continuam livres desse freio por "Jogos sem Power Throttling".
+- Em Intel com núcleos P e E e em Ryzen X3D de dois blocos, o app não prende mais o jogo em núcleos escolhidos: o Windows faz isso melhor.
+- "CS2: config competitiva" não passa mais por cima do que você já definiu no seu autoexec, e desligar devolve também o que o CS2 tinha guardado em cada conta (`rate`, `fps_max`, avatares...). Saiu a linha que fazia o corpo do inimigo cair mais tarde. Em processador de até 4 threads, som com a folga normal, para não estalar.
+- "Sem Fault Tolerant Heap" só entra no 1 clique quando o Windows marcou mesmo algum jogo seu, e diz qual.
+- Fortnite: o app não força mais o DirectX 11, que saiu do jogo em abril de 2026. O modo Desempenho continua ligado e o jogo escolhe o DirectX.
+- G-SYNC: com ele desligado, o limite e o V-Sync que você escolher no painel da NVIDIA ficam como estão.
+- "GTA V: sem a travada do som" passa a valer no modo história também em placa AMD, Intel ou em NVIDIA que já tinha limite próprio. Depois de uma queda de luz com o GTA Online aberto, o limite temporário sai sozinho.
+- Processadores Intel novos com núcleos intercalados: os programas de trás vão para os núcleos econômicos que o Windows aponta, e não mais pela posição.
+- Aviso para Ryzen em Windows 11 antigo, sem a atualização que acelera o processador em jogos.
+
+**Guardião**
+- Depois de uma atualização do Windows ou do driver, refaz tudo e tenta de novo no próximo logon o que falhou. Fora isso, o que você mudar nas Configurações, no painel da NVIDIA ou no Radeon Software fica como você deixou, inclusive a taxa do monitor. Monitor trocado não recebe a taxa do antigo.
+
+**App**
+- Quando algo falha, o cartão diz o motivo. O 1 clique completa o que ficou pela metade.
+- Saíram do 1 clique, porque não dão FPS ou incomodavam: "Sem notificações do Windows" (calava WhatsApp e e-mail), barra de tarefas, Explorador, menu clássico, Alt+Tab, AutoPlay, espaço reservado e uso de rede por app. Continuam no app para quem quiser.
+- As notificações do Windows e a foto da tela de bloqueio voltam sozinhas em quem tinha usado o 1 clique.
+- "Serviços opcionais" não desliga mais o controle dos pais.
+- Windows 10: a telemetria mínima fica ligada, porque as atualizações de segurança estendidas dependem dela.
+- Aparelho sem driver no PC aparece na verificação, com o que fazer.
+- Fechar no meio termina o passo atual antes de sair, em vez de deixar pela metade.
+- O plano de energia não muda mais quando o PC dorme ou apaga a tela.
+- O monitor de CPU, RAM e GPU do Início ficou bem mais leve e, com duas placas, mostra a mais usada em vez de somar.
+- Notebook sem bateria (ou com ela morta) é reconhecido como notebook: não recebe mais plano de energia nem overclock de PC de mesa.
+- Teste de FPS esquecido aberto não deixa mais a gravação de eventos do Windows ligada, o que pesava em cada quadro. O teste do CS2 só começa se souber devolver o seu limite de FPS.
+- "Hora do jogo" avisa antes de fechar o navegador (texto não enviado se perde) e não abre navegador que só rodava escondido.
+- "Discord leve": desligar devolve só a opção que o app mudou e reabre o Discord.
+- "Serviços inúteis desligados" não mexe mais no serviço de impressão, e ele volta em quem tinha perdido: sem ele o Windows não instala uma impressora comprada depois.
+- "Sem VBS/HVCI" em notebook com rosto ou digital protegidos pelo Windows desliga só a Integridade de Memória.
+- Política do navegador ou do Windows que você apagar não volta mais sozinha no logon.
+- Em tela pequena ou com dois monitores, a janela abre inteira e centralizada.
+- FiveM que mudou de pasta: a citizen massinha vai junto, e desligar devolve os arquivos originais.
+- A config de um jogo não fica mais cortada se faltar luz bem na hora de gravar.
+- "Filmes e TV" não é mais sugerido para remoção no Windows 10, onde é ele que abre os vídeos.
+- A página Inicialização agora mostra também os apps da Microsoft Store que abrem com o Windows (WhatsApp, Teams, Spotify da Loja), e "Launchers só quando você abrir" cuida do Teams e do Spotify da Loja.
+- Instalou o Valorant ou o FACEIT depois de ligar "Sem VBS/HVCI"? O Início avisa qual cartão desligar se o jogo não abrir.
+- Fechar o app no meio de um download cancela o download.
+- Limpeza de temporários não apaga pasta com arquivo mexido hoje.
+- O teste de FPS mede o jogo certo quando o launcher usa o mesmo programa (TLauncher), e conta travada de mais de 2 segundos.
+- "Sem VBS/HVCI" não desliga a virtualização de quem usa emulador de Android.
+- Notebook: o app não faz mais overclock nem instala o Afterburner (calor e limite de energia comem o ganho); USB e timer ficam como o Windows usa, para não gastar bateria. Ryzen X3D de notebook com dois blocos de núcleos é reconhecido.
+- O teste mede a placa dos jogos em PC com duas placas, e não apaga a medição antiga se o antivírus tiver removido as ferramentas.
+- Desfazer devolve também tarefas do Windows que já existiam e ajustes de rede com o adaptador desligado.
+
 ## Versão 5.9.9
 
 - **FiveM: citizen massinha** mais leve, sem mexer na distância em que jogadores e carros aparecem (conferido de dia e de noite, até 250 m): o mapa não é mais desenhado de novo para o reflexo, a sombra fica só de perto e o mapa vai até 1,5 km. Medido dentro do FiveM em PC fraco simulado (4 núcleos a 1,7 GHz), contra a 5.9.8:
