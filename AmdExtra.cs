@@ -15,8 +15,11 @@ namespace REIOtimizador
         // RX 400/500, Vega e Radeon VII: ramo separado da AMD (pacote "vega-polaris"), conferido na página da RX 580
         public static bool RamoPolaris(Analise an) { return Antiga(an) && !SemDriver(an); }
         // Radeon HD e R5/R7/R9: a AMD parou de lançar driver
-        public static bool SemDriver(Analise an) { return Regex.IsMatch(an.GpuNome ?? "", @"(?i)\bR[579]\s|\bHD\s*\d") && !Regex.IsMatch(an.GpuNome ?? "", @"(?i)Vega"); }
-        public static bool Antiga(Analise an) { return Regex.IsMatch(an.GpuNome ?? "", @"(?i)RX\s*[45]\d0X?\b|Vega|Radeon\s*VII|R[579]\s|HD\s*\d"); }
+        // o ramo certo vem do código da placa, e não só do nome: sem driver o Windows chama tudo de "Adaptador de Vídeo Básico da Microsoft",
+        // e os Ryzen G com Vega (2200G a 5700G) aparecem só como "AMD Radeon(TM) Graphics". Lista tirada do INF do pacote Vega/Polaris 26.12.1
+        static bool IdPolarisVega(Analise an) { return Regex.IsMatch(an.GpuPnp ?? "", @"(?i)VEN_1002&DEV_(15D8|15DD|15E7|1636|1638|164C|66A[0-9A-F]|67[C-F][0-9A-F]|686[0-9A-F]|687F|69[89][0-9A-F]|69A[0-9A-F]|6FDF|694[CE])"); }
+        public static bool SemDriver(Analise an) { return !IdPolarisVega(an) && Regex.IsMatch(an.GpuNome ?? "", @"(?i)\bR[579]\s|\bHD\s*\d") && !Regex.IsMatch(an.GpuNome ?? "", @"(?i)Vega"); }
+        public static bool Antiga(Analise an) { return IdPolarisVega(an) || Regex.IsMatch(an.GpuNome ?? "", @"(?i)RX\s*[45]\d0X?\b|Vega|Radeon\s*VII|R[579]\s|HD\s*\d"); }
 
         static string DevId(Analise an) { var m = Regex.Match(an.GpuPnp ?? "", @"(?i)VEN_1002&DEV_[0-9A-F]{4}"); return m.Success ? m.Value.ToUpperInvariant() : null; }
 
@@ -45,7 +48,15 @@ namespace REIOtimizador
         // a página da RX 580 lista o pacote atual do ramo Polaris/Vega (o mesmo arquivo serve para RX 400, RX 500, Vega e Radeon VII)
         public static Pacote UltimoPolaris()
         {
-            string h = NvidiaExtra.Baixar("https://www.amd.com/en/support/downloads/drivers.html/graphics/radeon-600-500-400/radeon-rx-500-series/radeon-rx-580.html", 90000);
+            Exception erro = null;
+            foreach (var pag in new[] { "radeon-600-500-400/radeon-rx-500-series/radeon-rx-580", "radeon-600-500-400/radeon-rx-500-series/radeon-rx-570", "radeon-600-500-400/radeon-rx-400-series/radeon-rx-480" })
+                try { var p = DaPagina(NvidiaExtra.Baixar("https://www.amd.com/en/support/downloads/drivers.html/graphics/" + pag + ".html", 40000)); if (p != null) return p; }
+                catch (Exception e) { erro = e; }
+            if (erro != null) throw erro;
+            return null;
+        }
+        internal static Pacote DaPagina(string h)
+        {
             return Regex.Matches(h, @"https://drivers\.amd\.com/drivers/whql-amd-software-adrenalin-edition-(\d+\.\d+\.\d+)-win1\d-[a-z0-9-]*(?:polaris|vega)[a-z0-9-]*\.exe").Cast<Match>()
                 .Select(m => new Pacote { Versao = m.Groups[1].Value, Url = m.Value }).OrderByDescending(p => new Version(p.Versao)).FirstOrDefault();
         }
@@ -78,6 +89,32 @@ namespace REIOtimizador
             return ok;
         }
 
+        // o Setup.exe da AMD é só um lançador: quem instala são os programas da pasta Bin64. Enquanto um deles estiver vivo a pasta não pode ser apagada
+        static void EsperarInstalador(string pasta, string log, int prazoMs)
+        {
+            var t = System.Diagnostics.Stopwatch.StartNew(); int quietos = 0, sobra = 0;
+            while (t.ElapsedMilliseconds < prazoMs && quietos < 4)
+            {
+                bool vivo = false;
+                foreach (var p in System.Diagnostics.Process.GetProcesses())
+                    using (p)
+                        try { if (!vivo && Regex.IsMatch(p.ProcessName, @"(?i)^(ATISetup|Setup|AMDSoftwareInstaller|AMDSplashScreen|InstallManagerApp|RadeonInstaller|AMDCleanupUtility|AUEP\w*)$") && p.MainModule.FileName.StartsWith(pasta, StringComparison.OrdinalIgnoreCase)) vivo = true; } catch { }
+                bool pronto = false; try { pronto = File.Exists(log) && File.ReadAllText(log).Contains("ResultCode"); } catch { }
+                if (pronto && ++sobra > 20) return; // resultado gravado há 1 min e sobrou só uma janela aberta
+                quietos = vivo ? 0 : pronto ? 4 : quietos + 1; // sem ninguém vivo e sem resultado: ainda dá 12 s de tolerância
+                if (quietos < 4) System.Threading.Thread.Sleep(3000);
+            }
+        }
+
+        // nome das partes que falharam, do log "-log" da AMD: [Details] Package Name = ... / ErrorCode = 0 certo, 1 falhou, 2 falhou e pede reinício, 3 certo e pede reinício
+        internal static string Falhas(string log)
+        {
+            var f = Regex.Matches(log, @"Package Name\s*=\s*([^\r\n]+)(?:(?!Package Name)[\s\S])*?ErrorCode\s*=\s*(\d+)").Cast<Match>()
+                .Where(m => m.Groups[2].Value == "1" || m.Groups[2].Value == "2").Select(m => m.Groups[1].Value.Trim()).Distinct().ToList();
+            var rc = Regex.Match(log, @"ResultCode\s*=\s*(\d+)");
+            return f.Count > 0 ? "não instalou: " + string.Join(", ", f) : "ResultCode " + (rc.Success ? rc.Groups[1].Value : "?");
+        }
+
         static void MarcarFeito(string id, string texto)
         {
             Core.Registrar(new Mudanca { Item = id, Tipo = "comando", Alvo = "amd-driver", Nome = texto, Antes = "", Depois = texto });
@@ -93,11 +130,14 @@ namespace REIOtimizador
             catch (Exception e) { throw new Exception("não deu para consultar o site da AMD (" + e.Message + "). Confira a internet e tente de novo."); }
             if (novo == null) throw new Exception("não deu para achar o driver mais novo no site da AMD");
             Core.Log("   Adrenalin instalado: " + (atual ?? "?") + " | mais novo da AMD: " + novo.Versao);
-            if (atual != null && Comparar(atual, novo.Versao) >= 0) { Core.Log("   = o driver já é o mais novo"); MarcarFeito(id, "driver AMD em dia (" + atual + ")"); return; }
+            if (atual != null && Comparar(atual, novo.Versao) >= 0) { Core.Log("   = o driver já é o mais novo"); Otim.SemMudanca = true; MarcarFeito(id, "driver AMD em dia (" + atual + ")"); return; }
             if (Core.Simular) { Core.Log("   [simulação] baixaria " + novo.Url + " (" + (polaris ? "uns 650 MB" : "uns 1,8 GB") + ") e instalaria em modo silencioso, sem reiniciar sozinho"); MarcarFeito(id, "driver AMD " + novo.Versao); return; }
 
             string pasta = Path.Combine(Core.Base, "driver-amd");
             Directory.CreateDirectory(pasta);
+            double livre = -1; try { livre = new DriveInfo(Path.GetPathRoot(pasta)).AvailableFreeSpace / 1073741824.0; } catch { }
+            double precisa = polaris ? 6 : 12;
+            if (livre >= 0 && livre < precisa) throw new Exception("falta espaço no disco: o driver precisa de uns " + precisa + " GB livres para baixar, abrir e instalar, e só há " + livre.ToString("0.0") + " GB (nada foi baixado)");
             foreach (var velho in Directory.GetFiles(pasta, "*.exe")) try { File.Delete(velho); } catch { }
             string exe = Path.Combine(pasta, novo.Versao + ".exe");
             NvidiaExtra.BaixarArquivo(novo.Url, exe, "driver AMD " + novo.Versao, SITE);
@@ -121,6 +161,8 @@ namespace REIOtimizador
 
             // sem a telemetria (AUEP) no pacote, do mesmo jeito que o Radeon Software Slimmer faz
             string man = Path.Combine(ext, @"Config\InstallManifest.json");
+            string inf = Directory.EnumerateFiles(drv, "*.inf", SearchOption.AllDirectories)
+                .Where(f => f.IndexOf(@"\Display", StringComparison.OrdinalIgnoreCase) >= 0).FirstOrDefault(f => { try { return File.ReadAllText(f).ToUpperInvariant().Contains(dev); } catch { return false; } });
             try
             {
                 if (File.Exists(man))
@@ -143,10 +185,34 @@ namespace REIOtimizador
             string log = Path.Combine(pasta, "instalacao.log");
             try { File.Delete(log); } catch { }
             Core.Run(setup, "-install -log \"" + log + "\"", 2400000); // sem -boot: não reinicia sozinho
-            string res = File.Exists(log) ? File.ReadAllText(log) : "";
+            int saida = Core.Codigo;
+            EsperarInstalador(ext, log, 2400000);
+            string res = ""; try { if (File.Exists(log)) res = File.ReadAllText(log); } catch { }
+            var rc = Regex.Match(res, @"ResultCode\s*=\s*(\d+)");
+            bool certo = rc.Success && rc.Groups[1].Value == "0";
+            if (!certo)
+            {
+                string motivo = rc.Success ? Falhas(res) : "o instalador não deixou resultado (código " + saida + ")";
+                // um extra que falha (aplicativo, áudio HDMI) marca a instalação inteira como erro: o que importa é o driver de vídeo, e ele se confere na placa
+                if (Comparar(VersaoInstalada(an), novo.Versao) >= 0) { certo = true; Core.Log("   o driver de vídeo entrou; o instalador da AMD reclamou só de uma parte extra: " + motivo); }
+                else if (inf != null)
+                {
+                    Core.Log("   o instalador da AMD falhou (" + motivo + "); instalando só o driver de vídeo, pelo próprio Windows…");
+                    string pn = Core.Run(Path.Combine(Environment.SystemDirectory, "pnputil.exe"), "/add-driver \"" + inf + "\" /install", 900000);
+                    int cp = Core.Codigo; // 3010 = entrou e pede para reiniciar; 259 = nada a trocar
+                    certo = cp == 3010 || (cp == 0 && Comparar(VersaoInstalada(an), novo.Versao) >= 0);
+                    if (certo) Core.Log("   driver de vídeo instalado pelo Windows. O painel (Adrenalin) pode faltar: os jogos não precisam dele");
+                    else motivo += "; pelo Windows também não entrou (código " + cp + ": " + Regex.Replace(pn, @"\s+", " ").Trim() + ")";
+                }
+                if (!certo)
+                {
+                    limpar();
+                    foreach (var l in res.Split('\n').Select(x => x.Trim()).Where(x => x != "").Take(60)) Core.Log("      " + l);
+                    if (Afterburner.Instalado && Reverter.TarefaExiste("MSIAfterburner")) Afterburner.Abrir();
+                    throw new Exception("o driver não instalou: " + motivo + ". Reinicie o PC e tente de novo; se repetir, rode o AMD Cleanup Utility (site da AMD) e tente outra vez");
+                }
+            }
             limpar();
-            var rc = Regex.Match(res, @"ResultCode\s*=\s*(\d)");
-            if (!rc.Success || rc.Groups[1].Value != "0") throw new Exception("o instalador da AMD terminou com erro (" + (rc.Success ? "ResultCode " + rc.Groups[1].Value : "sem log") + ")");
             Core.Log("   driver AMD " + novo.Versao + " instalado (reinicie para terminar)");
             // driver antigo não tinha a interface do perfil de FPS: depois de reiniciar ele aparece
             if (!tinhaPerfil) Core.Log("   depois de reiniciar, abra o app de novo e ligue 'Radeon: perfil de FPS' (ou o Recomendado): ele só aparece com o driver novo");

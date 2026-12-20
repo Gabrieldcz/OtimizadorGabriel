@@ -73,29 +73,66 @@ namespace REIOtimizador
             return Core.Codigo == 0 && pronto();
         }
 
+        class Recusado : Exception { public Recusado(string m) : base(m) { } }
         // referer: a AMD só entrega o arquivo para quem vem do site dela (sem ele responde 302 para uma página de erro)
         internal static void BaixarArquivo(string url, string destino, string oque, string referer = null)
         {
             Tls();
-            var req = (HttpWebRequest)WebRequest.Create(url);
-            req.Timeout = 60000; req.ReadWriteTimeout = 120000;
-            req.UserAgent = "OtimizadorGabriel";
-            if (referer != null) { req.Referer = referer; req.AllowAutoRedirect = false; }
             string tmp = destino + ".parcial";
-            using (var r = (HttpWebResponse)req.GetResponse())
-            using (var s = r.GetResponseStream())
-            using (var f = File.Create(tmp))
+            try { File.Delete(tmp); } catch { }
+            long lido = 0, total = -1; int ultimo = -1, visto = -1; string marca = null; Core.PararDownload = false;
+            // internet que cai no meio de um arquivo grande: continua de onde parou em vez de começar do zero
+            try {
+            for (int falhas = 0; ;)
             {
-                if ((int)r.StatusCode != 200) throw new Exception("o servidor recusou o download (HTTP " + (int)r.StatusCode + ")");
-                long total = r.ContentLength, lido = 0; int ultimo = -1;
-                var buf = new byte[1 << 20]; int n;
-                while ((n = s.Read(buf, 0, buf.Length)) > 0)
+                long antes = lido;
+                try
                 {
-                    f.Write(buf, 0, n); lido += n;
-                    int pct = total > 0 ? (int)(lido * 100 / total) : -1;
-                    if (pct >= 0 && pct / 10 != ultimo && total > 8 * 1048576) { ultimo = pct / 10; Core.Log("   baixando " + oque + ": " + pct + "% (" + lido / 1048576 + " de " + total / 1048576 + " MB)"); }
+                    var req = (HttpWebRequest)WebRequest.Create(url);
+                    req.Timeout = 60000; req.ReadWriteTimeout = 60000;
+                    req.UserAgent = "OtimizadorGabriel";
+                    if (referer != null) { req.Referer = referer; req.AllowAutoRedirect = false; }
+                    if (lido > 0) { req.AddRange(lido); if (marca != null) req.Headers["If-Range"] = marca; }
+                    using (var r = (HttpWebResponse)req.GetResponse())
+                    using (var s = r.GetResponseStream())
+                    {
+                        int cod = (int)r.StatusCode;
+                        if (cod != 200 && cod != 206) throw new Recusado("o servidor recusou o download (HTTP " + cod + ")");
+                        if (cod == 200) { lido = 0; total = r.ContentLength; string et = r.Headers["ETag"]; marca = et != null && !et.StartsWith("W/") ? et : null; } // começo, ou o servidor não aceitou continuar
+                        using (var f = new FileStream(tmp, cod == 206 ? FileMode.Open : FileMode.Create, FileAccess.Write))
+                        {
+                            f.SetLength(lido); f.Seek(lido, SeekOrigin.Begin);
+                            var buf = new byte[1 << 20]; int n;
+                            while ((n = s.Read(buf, 0, buf.Length)) > 0)
+                            {
+                                f.Write(buf, 0, n); lido += n;
+                                int pct = total > 0 ? (int)(lido * 100 / total) : -1;
+                                if (total > 8 * 1048576)
+                                {
+                                    if (pct != visto) { visto = pct; Core.Baixando = true; if (Core.Progresso != null) Core.Progresso("Baixando " + oque + ": " + pct + "% (" + lido / 1048576 + " de " + total / 1048576 + " MB)", pct); }
+                                    if (Core.PararDownload) throw new Recusado("você cancelou o download; nada foi instalado");
+                                }
+                                if (pct >= 0 && pct / 10 != ultimo && total > 8 * 1048576) { ultimo = pct / 10; Core.Log("   baixando " + oque + ": " + pct + "% (" + lido / 1048576 + " de " + total / 1048576 + " MB)"); }
+                            }
+                        }
+                    }
+                    if (total > 0 && lido < total) throw new IOException("a conexão caiu em " + lido / 1048576 + " de " + total / 1048576 + " MB");
+                    break;
+                }
+                catch (Exception e)
+                {
+                    var we = e as WebException; var resp = we == null ? null : we.Response as HttpWebResponse;
+                    int st = resp == null ? 0 : (int)resp.StatusCode;
+                    bool acabou = e is Recusado || (st >= 400 && st < 500 && st != 408 && st != 416 && st != 429) || e is UnauthorizedAccessException || (e is IOException && (e.HResult & 0xFFFF) == 112); // 112 = disco cheio
+                    if (st == 416) lido = 0;
+                    if (lido > antes) falhas = 0; // andou: a contagem recomeça
+                    if (acabou || ++falhas >= 5) { try { File.Delete(tmp); } catch { } throw; }
+                    Core.Log("   a conexão falhou (" + e.Message + "); tentando de novo…");
+                    System.Threading.Thread.Sleep(2000 * falhas);
                 }
             }
+            }
+            finally { if (Core.Baixando) { Core.Baixando = false; if (Core.Progresso != null) Core.Progresso(null, -1); } }
             if (File.Exists(destino)) File.Delete(destino);
             File.Move(tmp, destino);
         }
@@ -178,7 +215,7 @@ namespace REIOtimizador
             catch (Exception e) { throw new Exception("não deu para consultar o site da NVIDIA (" + e.Message + "). Confira a internet e tente de novo."); }
             if (novo == null) throw new Exception("o site da NVIDIA não tem driver para " + an.GpuNome + " neste Windows");
             Core.Log("   driver instalado: " + (atual ?? "?") + " | mais novo da NVIDIA: " + novo.Versao + " (" + novo.Tamanho + ")");
-            if (atual != null && Comparar(atual, novo.Versao) >= 0) { Core.Log("   = o driver já é o mais novo"); MarcarFeito(id, "driver NVIDIA em dia (" + atual + ")"); return; }
+            if (atual != null && Comparar(atual, novo.Versao) >= 0) { Core.Log("   = o driver já é o mais novo"); Otim.SemMudanca = true; MarcarFeito(id, "driver NVIDIA em dia (" + atual + ")"); return; }
             if (Core.Simular) { Core.Log("   [simulação] baixaria " + novo.Url + " e instalaria em modo silencioso (sem apagar as configurações do painel)"); MarcarFeito(id, "driver NVIDIA " + novo.Versao); return; }
 
             string pasta = Path.Combine(Core.Base, "driver-nvidia");

@@ -31,7 +31,7 @@ namespace REIOtimizador
             string atual = Instalado();
             Version va, vn = new Version(novo);
             Core.Log("   chipset AMD instalado: " + (atual ?? "nenhum") + " | mais novo: " + novo);
-            if (atual != null && Version.TryParse(atual, out va) && va >= vn) { Core.Log("   = o chipset já é o mais novo"); Marcar(id, "chipset AMD em dia (" + atual + ")"); return; }
+            if (atual != null && Version.TryParse(atual, out va) && va >= vn) { Core.Log("   = o chipset já é o mais novo"); Otim.SemMudanca = true; Marcar(id, "chipset AMD em dia (" + atual + ")"); return; }
             string url = "https://drivers.amd.com/drivers/amd_chipset_software_" + novo + ".exe";
             if (Core.Simular) { Core.Log("   [simulação] baixaria " + url + " e instalaria em modo silencioso"); Marcar(id, "chipset AMD " + novo); return; }
             string pasta = Path.Combine(Core.Base, "chipset-amd"); Directory.CreateDirectory(pasta);
