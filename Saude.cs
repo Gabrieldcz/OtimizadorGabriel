@@ -97,7 +97,7 @@ namespace REIOtimizador
             {
                 var c = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory));
                 double livre = c.AvailableFreeSpace / 1073741824.0, pct = 100.0 * c.AvailableFreeSpace / c.TotalSize;
-                if (livre < 15 || pct < 8) r.Add("O disco do Windows (" + c.Name.Substring(0, 2) + ") está quase cheio: " + livre.ToString("0") + " GB livres. " + (an.DiscoSsd ? "SSD cheio fica bem mais lento para gravar" : "HD cheio espalha os arquivos e fica mais lento")
+                if (livre < 15 || (pct < 8 && livre < 60)) r.Add("O disco do Windows (" + c.Name.Substring(0, 2) + ") está quase cheio: " + livre.ToString("0") + " GB livres. " + (an.DiscoSsd ? "SSD cheio fica bem mais lento para gravar" : "HD cheio espalha os arquivos e fica mais lento")
                     + ", e a memória virtual pode não ter para onde crescer (jogo fecha sozinho). Passe na página Limpeza e desinstale o que não usa, até sobrar uns 15%.");
             });
             ver("gravação da Steam", () =>

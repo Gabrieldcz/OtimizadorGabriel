@@ -242,6 +242,7 @@ namespace REIOtimizador
         public Item It;
         public string Icone; // glifo da categoria
         public string Info;  // linha extra (ex.: "Liberou 320 MB", jogo escolhido)
+        public string Falha; // por que a última tentativa não deu certo
         public event Action<CartaoOtim> Acionar;
         bool ativo, trabalhando, hoverBotao;
         float pos, hb, giro; // posição do interruptor, hover do controle, girador de "aplicando"
@@ -249,7 +250,7 @@ namespace REIOtimizador
 
         public CartaoOtim(Item it) { It = it; Size = new Size(Tema.P(290), Tema.P(134)); }
 
-        string TextoDescricao { get { return Indisponivel ? char.ToUpper(It.Motivo[0]) + It.Motivo.Substring(1) + "." : It.Descricao ?? ""; } }
+        string TextoDescricao { get { return Indisponivel ? char.ToUpper(It.Motivo[0]) + It.Motivo.Substring(1) + "." : (string.IsNullOrEmpty(Falha) ? "" : "NÃO DEU CERTO: " + Falha.TrimEnd('.') + ".\n") + (It.Descricao ?? ""); } }
 
         // altura que cabe a descrição inteira nesta largura (topo 46 + texto + rodapé 32)
         public int AlturaPara(int largura)
@@ -348,6 +349,7 @@ namespace REIOtimizador
             string sit; Color corSit;
             if (Indisponivel) { sit = "Indisponível"; corSit = Tema.Suave; }
             else if (trabalhando) { sit = It.Acao ? "Limpando…" : ativo ? "Desfazendo…" : "Aplicando…"; corSit = Tema.Destaque; }
+            else if (!string.IsNullOrEmpty(Falha)) { sit = ativo ? "Ficou pela metade" : "Não deu certo"; corSit = Tema.Vermelho; }
             else if (It.Acao) { sit = string.IsNullOrEmpty(Info) ? "Pronto para limpar" : Info; corSit = string.IsNullOrEmpty(Info) ? Tema.Suave : Tema.Verde; }
             else if (ativo) { sit = string.IsNullOrEmpty(Info) ? "Ativo" : "Ativo  •  " + Info; corSit = Tema.Verde; }
             else { sit = "Desligado"; corSit = Tema.Suave; }
@@ -592,7 +594,10 @@ namespace REIOtimizador
         public void Mostrar(string titulo, string texto, Color cor, string icone)
         {
             Titulo = titulo; Texto = texto; Cor = cor; Icone = icone;
-            saindo = false; ate = DateTime.Now.AddSeconds(5);
+            // a caixa cresce com o texto, e o que deu errado fica tempo bastante para ler
+            int alt = Math.Max(Tema.P(76), Math.Min(Tema.P(170), Tema.P(48) + TextRenderer.MeasureText(texto, Tema.Pequena, new Size(Width - Tema.P(66), 2000), TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Height));
+            Top -= alt - Height; Height = alt;
+            saindo = false; ate = DateTime.Now.AddSeconds(cor == Tema.Vermelho ? 12 : 5);
             if (!Visible) entrada = 0;
             Visible = true; BringToFront(); Posicionar(); Animar();
         }

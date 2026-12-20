@@ -60,7 +60,7 @@ namespace REIOtimizador
                     var cat = new PerformanceCounterCategory("GPU Engine");
                     var nomes = new HashSet<string>(cat.GetInstanceNames().Where(n => n.EndsWith("engtype_3D")));
                     foreach (var velho in gpu.Keys.Where(k => !nomes.Contains(k)).ToList()) { gpu[velho].Dispose(); gpu.Remove(velho); }
-                    foreach (var n in nomes) if (!gpu.ContainsKey(n)) { var c = new PerformanceCounter("GPU Engine", "Utilization Percentage", n, true); c.NextValue(); gpu[n] = c; }
+                    foreach (var n in nomes) if (!gpu.ContainsKey(n)) try { var c = new PerformanceCounter("GPU Engine", "Utilization Percentage", n, true); c.NextValue(); gpu[n] = c; } catch { } // o programa fechou entre a lista e a leitura
                 }
                 float soma = 0;
                 foreach (var c in gpu.Values) { try { soma += c.NextValue(); } catch { } }
