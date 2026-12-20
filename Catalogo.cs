@@ -333,7 +333,6 @@ namespace REIOtimizador
             Add("updatesemreiniciar", "Update sem reiniciar sozinho", "Das 8h às 2h o Windows Update avisa e espera em vez de reiniciar no meio do jogo. Fora desse horário ele ainda pode reiniciar.", "Claude", false, null,
                 id =>
             {
-                Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU", "NoAutoRebootWithLoggedOnUsers", "DWord", "1", false);
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate", "SetActiveHours", "DWord", "1", false);
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate", "ActiveHoursStart", "DWord", "8", false);
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate", "ActiveHoursEnd", "DWord", "2", false);
@@ -486,7 +485,7 @@ namespace REIOtimizador
             Add("limpentrega", "Atualizações compartilhadas", "Apaga as atualizações que o Windows guarda para repassar a outros PCs (Otimização de Entrega). Pode passar de alguns GB.", "Claude", false, null, Extras.LimparEntrega, null, LIMP);
             Add("limpdumps", "Despejos de memória e erros", "Apaga os arquivos que o Windows grava quando um programa ou o PC trava (MEMORY.DMP sozinho pode ter o tamanho da RAM).", "Claude", false, null, Extras.LimparDumps, null, LIMP);
             Add("limpdrivers", "Instaladores de driver antigos", "Apaga as pastas C:\\NVIDIA e C:\\AMD, onde os instaladores de driver se extraem e ficam esquecidos (1 a 2 GB cada). O driver instalado não é tocado.", "Claude", false, null, Extras.LimparDrivers, null, LIMP);
-            Add("limpcomponentes", "Componentes antigos do Windows", "Remove as versões de arquivos do Windows que as atualizações já substituíram (pasta WinSxS). Quem faz é o próprio Windows. Leva de 5 a 30 minutos.", "Claude", false, null, Extras.LimparComponentes, false, LIMP);
+            Add("limpcomponentes", "Arquivos antigos do Windows", "Remove as versões de arquivos do Windows que as atualizações já substituíram (pasta WinSxS). Quem faz é o próprio Windows. Leva de 5 a 30 minutos.", "Claude", false, null, Extras.LimparComponentes, false, LIMP);
             Add("arrumardiscos", "Desfragmentar e otimizar discos", "Em HD, junta os arquivos espalhados: jogos e Windows carregam mais rápido. Em SSD, manda só o TRIM. O Windows escolhe o certo para cada disco. Em HD pode passar de uma hora.", "Claude", false, null, Extras.ArrumarDiscos, false, LIMP);
             Add("limpfivem", "Cache de servidores do FiveM", "Apaga os mapas, carros e roupas guardados de cada servidor que você visitou (pode passar de 20 GB). Também resolve textura sumindo e erro ao entrar. O próximo acesso a cada servidor baixa tudo de novo.", "Claude", false, FiveM.Motivo(), FiveM.LimparCache, false, LIMP);
             Add("limplaunchers", "Cache da Steam, Epic e Discord", "Apaga as imagens de loja e conversa que esses programas guardam e baixam de novo sozinhos (1 GB no PC de teste). Login, conversas e jogos ficam. Feche os programas antes.", "Claude", false, null, Extras.LimparLaunchers, null, LIMP);

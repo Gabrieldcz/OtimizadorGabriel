@@ -1356,7 +1356,7 @@ namespace REIOtimizador
             add("\uE945", "Plano de energia", v(an.Plano), an.Notebook ? "notebook" : null, null);
             if (an.Vbs == 2) add("\uEA18", "Segurança (VBS)", "Ligada", an.Hvci == 0 ? "sem a Integridade de Memória, que é o que pesa" : "custa desempenho" + (an.Hypervisor ? " · hipervisor ativo" : ""), an.Hvci == 0 ? Tema.Verde : Tema.Destaque);
             else if (an.Vbs == 0) add("\uEA18", "Segurança (VBS)", "Desligada", "sem custo de desempenho", Tema.Verde);
-            if (an.Fraco) add("\uE9D9", "Perfil", "PC mais fraco", "o Recomendado já inclui as otimizações leves", Tema.Destaque);
+            if (an.Fraco) add("\uE9D9", "Perfil", "PC mais fraco", "Recomendado com ajustes leves", Tema.Destaque);
             fichaPc.Pecas = ps; fichaPc.Invalidate();
         }
 

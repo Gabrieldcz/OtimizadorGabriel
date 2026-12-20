@@ -20,7 +20,7 @@ namespace REIOtimizador
         public static float E = 1f; // fator de escala do monitor (1 = 96 DPI)
         public static int P(int v) { return (int)Math.Round(v * E); }
 
-        public static Font TituloCartaoMenor, Titulo, Subtitulo, Corpo, CorpoB, Pequena, PequenaB, Botao, Grande, Valor, Mono, Icone, IconeG;
+        public static Font TituloCartaoMenor, TituloCartaoMinimo, Titulo, Subtitulo, Corpo, CorpoB, Pequena, PequenaB, Botao, Grande, Valor, Mono, Icone, IconeG;
         public static bool TemIcones;
 
         public static void Iniciar(float dpi, float fonte = 1f) // fonte != 1 só na conferência visual (simula outra escala de tela)
@@ -31,6 +31,7 @@ namespace REIOtimizador
             Corpo = new Font("Segoe UI", 9.5f * fonte);
             CorpoB = new Font("Segoe UI Semibold", 10.5f * fonte);
             TituloCartaoMenor = new Font("Segoe UI Semibold", 9.25f * fonte);
+            TituloCartaoMinimo = new Font("Segoe UI Semibold", 8.25f * fonte);
             Pequena = new Font("Segoe UI", 8.75f * fonte);
             PequenaB = new Font("Segoe UI Semibold", 8f * fonte);
             Botao = new Font("Segoe UI Semibold", 9.5f * fonte);
@@ -327,7 +328,8 @@ namespace REIOtimizador
             // título e quando vale
             int xt = pad + Tema.P(48), wt = Width - xt - pad;
             // título que não cabe usa a fonte menor antes de cortar com "…"
-            var fTit = TextRenderer.MeasureText(It.Titulo, Tema.CorpoB, Size.Empty, TextFormatFlags.NoPadding).Width <= wt ? Tema.CorpoB : Tema.TituloCartaoMenor;
+            var fTit = TextRenderer.MeasureText(It.Titulo, Tema.CorpoB, Size.Empty, TextFormatFlags.NoPadding).Width <= wt ? Tema.CorpoB
+                : TextRenderer.MeasureText(It.Titulo, Tema.TituloCartaoMenor, Size.Empty, TextFormatFlags.NoPadding).Width <= wt ? Tema.TituloCartaoMenor : Tema.TituloCartaoMinimo;
             Tema.Texto1(g, It.Titulo, fTit, new Rectangle(xt, pad - Tema.P(1), wt, Tema.P(21)), Indisponivel ? Tema.Suave : Tema.Texto, TextFormatFlags.VerticalCenter);
             string sub = Indisponivel ? "Não se aplica a este PC" : It.Acao ? "Ação única, sem desfazer" : It.Reboot ? "Vale depois de reiniciar" : "Vale na hora";
             Color csub = It.Reboot && !Indisponivel && !It.Acao ? Tema.Misturar(Tema.Suave, Tema.Destaque, 0.6f) : Tema.Suave;

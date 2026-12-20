@@ -61,7 +61,7 @@ namespace REIOtimizador
                     for (int k = 0; EnumDisplaySettings(dd.DeviceName, k, ref m); k++)
                     {
                         if (m.dmPelsWidth == cur.dmPelsWidth && m.dmPelsHeight == cur.dmPelsHeight && m.dmBitsPerPel == cur.dmBitsPerPel
-                            && m.dmDisplayFrequency > max && m.dmDisplayFrequency <= 1000) max = m.dmDisplayFrequency;
+                            && (m.dmDisplayFlags & 2) == 0 /* entrelaçado: 1080i, pior que 60 Hz */ && m.dmDisplayFrequency > max && m.dmDisplayFrequency <= 1000) max = m.dmDisplayFrequency;
                         m = Novo();
                     }
                     r.Add(new Monitor { Device = dd.DeviceName, Nome = dd.DeviceString, Atual = cur.dmDisplayFrequency, Maximo = max, Largura = cur.dmPelsWidth, Altura = cur.dmPelsHeight });
@@ -92,11 +92,12 @@ namespace REIOtimizador
             foreach (var m in Listar())
             {
                 if (m.Atual <= 1 || m.Maximo <= m.Atual) { Core.Log("   = " + m.Nome + " já está em " + m.Atual + " Hz (máximo nesta resolução)"); continue; }
+                bool primeira = Core.Find("tela", m.Device, m.Nome) == null;
                 Core.Registrar(new Mudanca { Item = id, Tipo = "tela", Alvo = m.Device, Nome = m.Nome, Antes = m.Atual.ToString(), Depois = m.Maximo.ToString() });
                 if (Core.Simular) { Core.Log("   [simulação] " + m.Nome + " (" + m.Largura + "x" + m.Altura + "): " + m.Atual + " Hz -> " + m.Maximo + " Hz"); continue; }
                 string erro;
                 if (Mudar(m.Device, m.Maximo, out erro)) Core.Log("   " + m.Nome + ": " + m.Atual + " Hz -> " + m.Maximo + " Hz");
-                else Core.Log("   aviso: " + m.Nome + ": " + erro + "; ficou em " + m.Atual + " Hz");
+                else { Core.Log("   aviso: " + m.Nome + ": " + erro + "; ficou em " + m.Atual + " Hz"); Core.NaoEntrou("tela", m.Device, m.Nome, primeira); }
             }
         }
 

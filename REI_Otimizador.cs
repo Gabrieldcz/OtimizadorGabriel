@@ -291,7 +291,7 @@ namespace REIOtimizador
             }
         }
         // a mudança foi anotada mas o Windows recusou: sai do backup (só se nasceu agora) e conta como negada
-        static void NaoEntrou(string tipo, string alvo, string nome, bool primeira) { if (primeira) { Backup.Remove(Find(tipo, alvo, nome)); SalvarBackup(); } Negados++; }
+        internal static void NaoEntrou(string tipo, string alvo, string nome, bool primeira) { if (primeira) { Backup.Remove(Find(tipo, alvo, nome)); SalvarBackup(); } Negados++; }
         public static Action<string, int> Progresso; // download grande: texto e % para a tela (null = acabou)
         public static volatile bool Baixando, PararDownload;
         public static int Negados; // escritas que o Windows recusou desde que a otimização começou (Otim.Ativar zera)
