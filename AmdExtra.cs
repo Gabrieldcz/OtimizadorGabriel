@@ -194,6 +194,8 @@ namespace REIOtimizador
             Afterburner.Fechar();
             var telas = Tela.Listar();
             bool tinhaPerfil = File.Exists(Path.Combine(Environment.SystemDirectory, "amdadlx64.dll")); // antes de instalar: o instalador já copia a DLL nova
+            // o Windows Update instalando o driver dele no meio derruba o instalador (erro 205 da AMD): para agora, e o Windows liga de novo sozinho depois
+            Core.Run("net.exe", "stop UsoSvc /y", 60000); Core.Run("net.exe", "stop wuauserv /y", 60000);
             string log = Path.Combine(pasta, "instalacao.log");
             try { File.Delete(log); } catch { }
             Core.Run(setup, "-install -log \"" + log + "\"", 2400000); // sem -boot: não reinicia sozinho

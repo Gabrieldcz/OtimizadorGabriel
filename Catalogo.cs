@@ -338,8 +338,8 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate", "ActiveHoursStart", "DWord", "8", false);
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate", "ActiveHoursEnd", "DWord", "2", false);
             }, null, SIS);
-            Add("updatedrivers", "Update sem trocar drivers", "O Windows Update para de instalar drivers por cima dos seus (ex.: o da placa de vídeo).", "Claude", false, null,
-                id => Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate", "ExcludeWUDriversInQualityUpdate", "DWord", "1", false), false, SIS);
+            Add("updatedrivers", "Update sem trocar drivers", "O Windows Update para de instalar drivers por cima dos seus. " + (RadeonDeMesa(an) ? "Em placa AMD ele costuma trocar o driver novo por um antigo, e o painel da AMD para de abrir. " : "") + "Aparelho novo que você ligar pode precisar do driver do site do fabricante.", "Claude", false, null,
+                id => Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate", "ExcludeWUDriversInQualityUpdate", "DWord", "1", false), RadeonDeMesa(an) ? (bool?)null : false, SIS);
             Add("reservado", "Sem armazenamento reservado", "Libera os ~7 GB que o Windows guarda para atualizações. Bom em SSD pequeno.", "Claude", false,
                 build > 0 && build < 18362 ? "precisa do Windows 10 1903 ou mais novo" : null, Otim.ArmazenamentoReservado, an.Fraco, SIS);
             Add("xbox", "Serviços Xbox desligados", "Login e nuvem do Xbox. Não dá FPS e impede de entrar no Game Pass, no Forza e em outros jogos da Microsoft: só para quem não joga nenhum. Fica fora dos botões de 1 clique.", "Claude", false, null, id =>
@@ -501,6 +501,7 @@ namespace REIOtimizador
         }
 
         // o que a otimização completa liga: tudo que se aplica ao PC e vem marcado por padrão (limpeza fica de fora)
+        static bool RadeonDeMesa(Analise an) { return an.Amd && !an.Notebook && !an.GpuIntegrada && !AmdExtra.SemDriver(an); }
         public static List<Item> Recomendados(List<Item> todos)
         {
             return todos.Where(i => i.Motivo == null && !i.Acao && i.Id != "jogo" && !Arriscado(i.Id) && (i.Marcado ?? true)).ToList();
