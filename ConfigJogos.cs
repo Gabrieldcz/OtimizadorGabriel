@@ -64,7 +64,7 @@ namespace REIOtimizador
                 new Jogo { Nome = "Apex Legends", Processos = new[] { "r5apex", "r5apex_dx12" },
                     Arquivos = () => new[] { Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), @"Saved Games\Respawn\Apex\local\videoconfig.txt") },
                     Trocar = s => {
-                        foreach (var k in new[] { "setting.mat_vsync_mode", "setting.ssao_enabled", "setting.csm_enabled", "setting.shadow_enable", "setting.volumetric_lighting", "setting.r_decals", "setting.mat_depthfeather_enable", "setting.particle_cpu_level" }) s = Kv(s, k, "0");
+                        foreach (var k in new[] { "setting.mat_vsync_mode", "setting.ssao_enabled", "setting.ssao_quality", "setting.csm_enabled", "setting.shadow_enable", "setting.volumetric_lighting", "setting.r_decals", "setting.mat_depthfeather_enable", "setting.particle_cpu_level" }) s = Kv(s, k, "0");
                         return TetoKv(s, "setting.mat_forceaniso", fraco ? 1 : 4); } }, // a resolução adaptativa (dvs) fica: é ela que segura o FPS de quem ligou
                 new Jogo { Nome = "Minecraft Java", Processos = new[] { "javaw", "Minecraft" },
                     Arquivos = () => new[] { Path.Combine(Roaming, @".minecraft\options.txt") },
@@ -83,7 +83,7 @@ namespace REIOtimizador
                     Arquivos = () => new[] { Path.Combine(Docs, @"My Games\Rocket League\TAGame\Config\TASystemSettings.ini") },
                     Trocar = s => { foreach (var k in new[] { "MotionBlur", "DepthOfField", "Bloom", "LensFlares", "bAllowLightShafts", "Distortion", "AmbientOcclusion", "UseVsync" }) s = Ini(s, k, "False"); return s; } },
                 new Jogo { Nome = "Deadlock", Processos = new[] { "deadlock" },
-                    Arquivos = () => Jogos.Pastas(an).Where(p => Path.GetFileName(p).Equals("Deadlock", StringComparison.OrdinalIgnoreCase)).Select(p => Path.Combine(p, @"game\citadel\cfg\video.txt")),
+                    Arquivos = () => Jogos.Pastas(an).Where(p => Path.GetFileName(p).Equals("Deadlock", StringComparison.OrdinalIgnoreCase)).Select(p => Path.Combine(p, @"game\citadel\cfg\video.txt")).Concat(NaContaSteam(an, @"1422450\local\cfg\video.txt")), // desde setembro de 2026 a config fica na conta da Steam
                     Trocar = s => { foreach (var k in new[] { "setting.r_citadel_motion_blur", "r_citadel_motion_blur", "setting.r_depth_of_field", "r_depth_of_field" }) s = Kv(s, k, "0"); return s; } },
             };
             l.Add(Rdr(s => RdrPerfil(s, fraco)));
@@ -136,6 +136,12 @@ namespace REIOtimizador
         {
             s = Regex.Replace(s, "(\"setting\\.mat_queue_mode\"\\s+)\"0\"", "$1\"-1\"");
             return fraco ? Regex.Replace(s, "(\"setting\\.mat_antialias\"\\s+)\"[2-9]\\d*\"", "$1\"1\"") : s;
+        }
+        // jogos da Valve guardam a config de vídeo por conta: Steam\userdata\<conta>\<jogo>\local\cfg
+        static IEnumerable<string> NaContaSteam(Analise an, string resto)
+        {
+            string u = string.IsNullOrEmpty(an.SteamPath) ? null : Path.Combine(an.SteamPath.Replace('/', '\\'), "userdata");
+            return u == null || !Directory.Exists(u) ? new string[0] : Directory.GetDirectories(u).Select(d => Path.Combine(d, resto)).ToArray();
         }
         static List<Jogo> Cs2(Analise an)
         {
@@ -211,6 +217,9 @@ namespace REIOtimizador
         // Forza Horizon 6: o bloco "selections" guarda o que está no menu, de 0 (desligado ou mínimo) a 4 ou 5. Carros e texturas ficam.
         static string OpcaoForza(string s, string id, int max)
         { return Regex.Replace(s, "(<option id=\"" + id + "\" value=\")(\\d{1,2})(?=\")", m => m.Groups[1].Value + Math.Min(int.Parse(m.Groups[2].Value), max)); }
+        // FrameRate de 0 a 3 = Hz do monitor dividido por 4, 3, 2 e 1; só o 4 solta, e só com o V-Sync desligado
+        internal static string ForzaLivre(string s)
+        { return Regex.Replace(OpcaoForza(s, "VSync", 0), "(<option id=\"FrameRate\" value=\")[0-3](?=\")", "${1}4"); }
         internal static string ForzaPerfil(string s, bool fraco)
         {
             //                        opção, fraco, outros
@@ -230,12 +239,13 @@ namespace REIOtimizador
             //                        opção, fraco, outros
             foreach (var t in new[] { "r_ssao 0 0", "r_deferred_height_fog 0 0", "r_deferred_additive_pass 0 0", "r_deferred_specular_bloom 0 0", "dota_ambient_creatures 0 0", "dota_ambient_cloth 0 0", "dota_portrait_animate 0 0",
                 "r_dota_allow_wind_on_trees 0 0", "cl_globallight_shadow_mode 0 1", "r_grass_quality 0 1", "r_deferred_specular 0 9", "r_dota_normal_maps 0 9", "r_dota_allow_parallax_mapping 0 9", "shaderquality 0 9" })
-            { var p = t.Split(' '); s = Regex.Replace(s, "(\"setting\\." + p[0] + "\"\\s+\")(\\d{1,2})(?=\")", m => m.Groups[1].Value + Math.Min(int.Parse(m.Groups[2].Value), int.Parse(p[fraco ? 1 : 2]))); }
-            return fraco ? Kv(s, "setting.dota_cheap_water", "1") : s;
+            { var p = t.Split(' '); s = Regex.Replace(s, "(\"setting\\." + p[0] + "\"\\s+\")(\\d{1,2})(?=\")", m => m.Groups[1].Value + Math.Min(int.Parse(m.Groups[2].Value), int.Parse(p[fraco ? 1 : 2])));
+              if (p[fraco ? 1 : 2] == "0") s = Regex.Replace(s, "(\"setting\\." + p[0] + "\"\\s+\")true(?=\")", "${1}false"); } // o jogo de hoje grava liga/desliga por extenso
+            return fraco ? Regex.Replace(Regex.Replace(s, "(\"setting\\.dota_cheap_water\"\\s+\")0(?=\")", "${1}1"), "(\"setting\\.dota_cheap_water\"\\s+\")false(?=\")", "${1}true") : s;
         }
         static Jogo Dota(Analise an, Func<string, string> trocar)
         {
-            return new Jogo { Nome = "Dota 2", Processos = new[] { "dota2" }, Trocar = trocar, Arquivos = () => Jogos.Pastas(an).Where(p => Path.GetFileName(p.TrimEnd('\\', '/')).Equals("dota 2 beta", StringComparison.OrdinalIgnoreCase)).Select(p => Path.Combine(p, @"game\dota\cfg\video.txt")) };
+            return new Jogo { Nome = "Dota 2", Processos = new[] { "dota2" }, Trocar = trocar, Arquivos = () => Jogos.Pastas(an).Where(p => Path.GetFileName(p.TrimEnd('\\', '/')).Equals("dota 2 beta", StringComparison.OrdinalIgnoreCase)).Select(p => Path.Combine(p, @"game\dota\cfg\video.txt")).Concat(NaContaSteam(an, @"570\local\cfg\video.txt")) };
         }
         // Rainbow Six: os números só valem com o preset em Custom. Textura e LOD ficam, e a sombra não sai: no baixo o jogo deixa de desenhar a dos inimigos.
         internal static string SiegePerfil(string s, bool fraco)
@@ -351,7 +361,7 @@ namespace REIOtimizador
             int alvo = fraco ? 2 : 1;
             s = Regex.Replace(s, @"(?m)^(water|puddles)=([0-2])(?=\r?$)", m => int.Parse(m.Groups[2].Value) < alvo ? m.Groups[1].Value + "=" + alvo : m.Value);
             if (!fraco) return s;
-            s = Regex.Replace(s, @"(?m)^perfPuddles=[01](?=\r?$)", "perfPuddles=2");
+            s = Regex.Replace(s, @"(?m)^perfPuddles=[0-2](?=\r?$)", "perfPuddles=3"); // 3 = sem poças (Core.java do jogo)
             return Regex.Replace(s, @"(?m)^(doWindSpriteEffects|corpseShadows)=true(?=\r?$)", "$1=false");
         }
         // vem preso em 60. uncappedFPS não serve: o próprio jogo desfaz e volta para 60. 244 é o máximo que ele aceita.
@@ -474,7 +484,8 @@ namespace REIOtimizador
             if (nivel > 0 && Regex.IsMatch(s, "<MSAA value=\"[1-9]")) s = Xml(s, "FXAA_Enabled", "true"); // sai o MSAA, entra o suavizador leve
             foreach (var k in new[] { "MSAA", "MSAAFragments", "MSAAQuality", "ReflectionMSAA", "VSync" }) s = TetoXml(s, k, 0);
             foreach (var k in new[] { "TXAA_Enabled", "UltraShadows_Enabled", "Shadow_LongShadows", "HdStreamingInFlight", "DoF" }) s = Xml(s, k, "false");
-            s = Regex.Replace(s, "(<SamplingMode value=\")[6-8](?=\")", "${1}0"); // escala de quadro acima de 1x: desenha o jogo maior que a tela. Abaixo de 1x é de quem quer mais FPS, e fica
+            // Legacy e FiveM: 5 = 1,25x até 9 = 2,5x. O Enhanced conta diferente e é tratado lá
+            if (!s.Contains("<ResScalingType ")) s = Regex.Replace(s, "(<SamplingMode value=\")[5-9](?=\")", "${1}0"); // escala de quadro acima de 1x: desenha o jogo maior que a tela. Abaixo de 1x é de quem quer mais FPS, e fica
             s = TetoXml(TetoXml(TetoXml(s, "MaxLodScale", 0), "MotionBlurStrength", 0), "Shadow_Distance", 1);
             //                  opção               fraco medio forte
             foreach (var t in new[] { new[] { "GrassQuality", "0", "1", "2" }, new[] { "ReflectionQuality", "0", "1", "2" }, new[] { "ShadowQuality", "1", "2", "2" }, new[] { "Shadow_SoftShadows", "1", "2", "3" },
@@ -498,6 +509,8 @@ namespace REIOtimizador
         {
             bool dofNum = Regex.IsMatch(s, "<DoF value=\"\\d") || s.Contains("<SSAOType ");
             s = GtaPerfil(s, nivel, vram, false);
+            // aqui SamplingMode 0 é metade da resolução, e quem desliga é o ResScalingType. 4 a 8 = de 1,25x a 2,5x
+            if (Regex.IsMatch(s, "<ResScalingType value=\"1\"") && Regex.IsMatch(s, "<SamplingMode value=\"[4-8]\"")) s = Xml(Xml(s, "ResScalingType", "0"), "SamplingMode", "0");
             if (dofNum) s = Xml(s, "DoF", "0"); // até a 5.9.9 o app gravava "false" aqui
             s = TetoXml(s, "SSAOType", nivel);
             if (nivel < 2) foreach (var k in new[] { "Raytracing_Enabled", "RTShadows_Enabled", "RTReflection_Enabled", "RTAmbientOcclusion_Enabled", "RTIndirectDiffuse_Enabled" }) s = Xml(s, k, "false");
@@ -916,7 +929,7 @@ namespace REIOtimizador
                 Trocar = s => Regex.Replace(Dois(s, "gfx_vsync", "0"), @"(?m)^(gfx_max_framerate):([1-9]\d*)", m => m.Groups[1].Value + ":0") }); // 0 = ilimitado (faixa 0-250, Minecraft Wiki)
             // emulador de Android (Free Fire): as mesmas opções de Configurações > Desempenho, em cada instância
             l.Add(new Jogo { Nome = "BlueStacks", Processos = new[] { "HD-Player", "HD-MultiInstanceManager" }, Arquivos = () => PastasBlueStacks().Select(p => Path.Combine(p, "bluestacks.conf")), Trocar = EmuladorLivre });
-            l.AddRange(Gta(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = s => Xml(s, "VSync", "0") }));
+            l.AddRange(Gta(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = s => { s = Xml(s, "VSync", "0"); return j.Nome == "GTA V Enhanced" ? Xml(s, "FrameLimit", "0") : s; } })); // o Enhanced tem limite próprio: 0 = desligado
             // GameAudioState.cpp: o motor de som do GTA segura o jogo em 188 FPS e, sem o modo síncrono, trava a tela em FPS alto. Só muda em PC que chega lá
             if (!an.Fraco) l.Add(new Jogo { Nome = "FiveM, teto de 188 FPS", Processos = Gta(an).Last().Processos, Arquivos = () => new[] { Path.Combine(Roaming, @"CitizenFX\fivem.cfg") },
                 Trocar = s => { s = FivemVar(s, "game_useAudioFrameLimiter", "false"); return Regex.IsMatch(s, "(?i)game_useSynchronousAudio") ? FivemVar(s, "game_useSynchronousAudio", "true") : s; } });
@@ -938,12 +951,13 @@ namespace REIOtimizador
             l.Add(new Jogo { Nome = "GTA San Andreas (SA-MP)", Processos = new[] { "gta_sa", "samp" }, Arquivos = () => new[] { Path.Combine(Docs, @"GTA San Andreas User Files\SAMP\sa-mp.cfg") },
                 Trocar = s => Regex.Replace(s, @"(?im)^(fpslimit\s*=\s*)(\d{1,4})(?=\s*$)", m => m.Groups[1].Value + Math.Max(90, int.Parse(m.Groups[2].Value))) });
             l.Add(Siege(s => Ini(Ini(s, "VSync", "0"), "FPSLimit", "0"))); // o próprio arquivo explica: abaixo de 30 = sem limite
-            l.AddRange(Caminhao(s => Regex.Replace(s, "(?m)^(uset r_vsync )\"[^\"]*\"", "$1\"0\"")));
+            l.AddRange(Caminhao(s => Regex.Replace(s, "(?m)^(uset r_vsync )\"[^\"]*\"", "$1\"0\"")).Select(j => { var t = j.Trocar; // limite próprio do jogo: 1000 já foi visto em uso e não segura ninguém; 0 fica como está
+                j.Trocar = s => Regex.Replace(t(s), "(?m)^(uset t_limit_fps \")(\\d{1,3})(?:\\.\\d+)?(?=\")", m => int.Parse(m.Groups[2].Value) > 0 ? m.Groups[1].Value + "1000" : m.Value); return j; }));
             l.Add(Dota(an, s => Kv(s, "setting.mat_vsync", "0")));
             l.Add(Rdr(s => Xml(s, "vSync", "0")));
             // V-Sync e limite fora (0 = sem limite); as cenas e replays saem da metade dos quadros
             l.Add(EaFc(s => Regex.Replace(Regex.Replace(s, @"(?m)^((?:WAITFORVSYNC|MAX_FRAME_RATE)\s*=\s*)\d+(?=\s*$)", "${1}0"), @"(?m)^(NIS_AT_FULL_FPS\s*=\s*)0(?=\s*$)", "${1}1")));
-            l.Add(Forza(s => OpcaoForza(s, "VSync", 0))); // o PresentInterval acompanha a geração de quadros (2 = 2x): não é trava
+            l.Add(Forza(ForzaLivre)); // o PresentInterval acompanha a geração de quadros (2 = 2x): não é trava
             l.Add(WarThunder(an, s => Regex.Replace(s, @"(?m)^(\s*(?:adaptive_)?vsync:b=)yes", "${1}no")));
             // The Witcher 3: um arquivo para o DX11 e outro para o DX12; LimitFPS=0 é "ilimitado" no menu
             l.Add(new Jogo { Nome = "The Witcher 3", Processos = new[] { "witcher3" }, Arquivos = () => new[] { "user.settings", "dx12user.settings" }.Select(x => Path.Combine(Docs, "The Witcher 3", x)),
@@ -959,7 +973,7 @@ namespace REIOtimizador
                 if (j.Nome == "Apex Legends") j.Trocar = s => Kv(s, "setting.mat_vsync_mode", "0");
                 else if (j.Nome == "League of Legends") j.Trocar = s => Lol(Lol(s, "WaitForVerticalSync", v => 0), "FrameCapType", v => v >= 3 && v <= 9 ? 10 : v); // 3 a 9 = 25 a 200 FPS, 2 = 240, 10 = sem limite
                 else if (j.Nome == "Rocket League") j.Trocar = s => Ini(s, "UseVsync", "False");
-                else if (j.Nome == "Deadlock") j.Trocar = s => Kv(s, "setting.mat_vsync", "0");
+                else if (j.Nome == "Deadlock") j.Trocar = s => Kv(Kv(s, "setting.mat_vsync", "0"), "setting.fps_max", "0");
                 else continue;
                 l.Add(j);
             }
