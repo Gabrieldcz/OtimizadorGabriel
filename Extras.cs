@@ -16,6 +16,20 @@ namespace REIOtimizador
             try { using (var k = raiz.OpenSubKey(path)) return k == null ? null : k.GetValue(nome); } catch { return null; }
         }
 
+        // jogos que o Windows marcou para rodar na memória tolerante a falhas (Fault Tolerant Heap), que é mais lenta
+        public static List<string> FthJogos()
+        {
+            var r = new List<string>();
+            try
+            {
+                object lig = Ler(Registry.LocalMachine, @"SOFTWARE\Microsoft\FTH", "Enabled"); if (lig is int && (int)lig == 0) return r;
+                using (var k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\FTH\State"))
+                    if (k != null) foreach (var n in k.GetValueNames()) if (Otim.PareceJogo(n)) r.Add(Path.GetFileName(n));
+            }
+            catch { }
+            return r.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
         // memória virtual desligada: PagingFiles existe e está vazio (sem nenhum arquivo de paginação)
         public static bool PaginacaoDesligada()
         {

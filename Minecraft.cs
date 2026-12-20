@@ -45,6 +45,8 @@ namespace REIOtimizador
 
         // a versão que a pessoa jogou por último: um mundo aberto numa versão mais nova não volta para a antiga
         // "fabric-loader-0.16.9-1.21.11", "1.20.1-forge-47.2.0", "neoforge-21.1.73", "1.8.9-OptiFine_HD_U_M5" -> versão do jogo; null se não dá para saber (snapshot e afins)
+        // os mods de desempenho (Sodium e companhia) começam no 1.16
+        internal static bool Antiga(string mc) { Version v; return Version.TryParse(mc, out v) && v.Major == 1 && v.Minor < 16; }
         internal static string VersaoDoPerfil(string v)
         {
             v = v ?? "";
@@ -72,7 +74,7 @@ namespace REIOtimizador
                 }
                 catch (Exception e) { Core.Log("   aviso: não deu para ler " + Path.GetFileName(f) + " (" + e.Message + ")"); }
             var ordem = usados.OrderByDescending(x => x.Key, StringComparer.Ordinal).ToList();
-            foreach (var u in ordem) { string mc = VersaoDoPerfil(u.Value); if (mc != null) return mc; Core.Log("   aviso: não dá para saber a versão do jogo do perfil \"" + u.Value + "\"; se os seus mundos são dele, faça uma cópia antes de abrir no turbinado"); }
+            foreach (var u in ordem) { string mc = VersaoDoPerfil(u.Value); if (mc != null && Antiga(mc)) { Core.Log("   aviso: o perfil \"" + u.Value + "\" é do Minecraft " + mc + ", que não tem estes mods; ficou fora"); continue; } if (mc != null) return mc; Core.Log("   aviso: não dá para saber a versão do jogo do perfil \"" + u.Value + "\"; se os seus mundos são dele, faça uma cópia antes de abrir no turbinado"); }
             return ultima;
         }
 

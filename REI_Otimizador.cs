@@ -66,7 +66,7 @@ namespace REIOtimizador
         public bool Fraco; // PC fraco: liga por padrão as otimizações mais agressivas (visual, indexação)
         public int Gpus;
         public string GpuNome = "?", GpuPnp, GpuDriver = "", HwinfoExe, SteamPath;
-        public List<string> Discos = new List<string>(), Redes = new List<string>(), Recomendacoes = new List<string>();
+        public List<string> Discos = new List<string>(), Redes = new List<string>(), Recomendacoes = new List<string>(), SemDriver = new List<string>(); // SemDriver: aparelhos com o código 28 no Gerenciador de Dispositivos
     }
 
     public class Item
@@ -598,7 +598,7 @@ namespace REIOtimizador
             d["vtx"] = true; d["ramGB"] = 8; d["ramMHz"] = 1333; d["ramVel"] = 1600; d["ramTipo"] = 24; d["ramPentes"] = 2; d["ramCanais"] = 1;
             d["discoSsd"] = false; d["discos"] = new object[] { "ST1000DM010 (HDD, 932 GB)" }; d["notebook"] = false; d["chassis"] = "3";
             d["vbs"] = 0; d["hvci"] = 0; d["hypervisor"] = false; d["wsl"] = false; d["docker"] = false; d["hyperv"] = false; d["vmp"] = false; d["sandbox"] = false;
-            d["redes"] = new object[] { "Ethernet - Realtek PCIe GbE Family Controller (100 Mbps)" }; d["ethernet"] = true; d["wifi"] = true; d["erroDispositivos"] = new object[0];
+            d["redes"] = new object[] { "Ethernet - Realtek PCIe GbE Family Controller (100 Mbps)" }; d["ethernet"] = true; d["wifi"] = true; d["erroDispositivos"] = new object[0]; d["semDriver"] = new object[0];
         }
 
         // quem reabre o HWiNFO é uma tarefa de administrador: só de uma pasta onde programa comum não consegue trocar o arquivo
@@ -664,6 +664,7 @@ $hw = Get-Process HWiNFO64 -ErrorAction SilentlyContinue | Select-Object -First 
 $o.hwinfo = if ($hw -and $hw.Path) { $hw.Path } elseif (Test-Path 'C:\Program Files\HWiNFO64\HWiNFO64.exe') { 'C:\Program Files\HWiNFO64\HWiNFO64.exe' } else { '' }
 $o.steam = T { [string](Get-ItemProperty HKCU:\Software\Valve\Steam -ErrorAction Stop).SteamPath } ''
 $o.erroDispositivos = @(T { Get-CimInstance Win32_PnPEntity -ErrorAction Stop | Where-Object { $_.Name -match 'NVIDIA Platform Controllers and Framework|Dynamic Tuning' -and $_.ConfigManagerErrorCode -ne 0 } | ForEach-Object { [string]$_.Name } } @())
+$o.semDriver = @(T { Get-CimInstance Win32_PnPEntity -Filter 'ConfigManagerErrorCode=28' -ErrorAction Stop | ForEach-Object { if ($_.Name) { [string]$_.Name } else { 'Aparelho desconhecido' } } } @())
 $o.rebar = T { if ([string]$o.gpuPnp -match 'VEN_10DE' -and (Get-Command nvidia-smi -ErrorAction Stop)) { $q = (nvidia-smi -q -d MEMORY) -join ""`n""; $mt = [regex]::Match($q, 'BAR1 Memory Usage\s+Total\s*:\s*(\d+)'); if ($mt.Success) { $mt.Groups[1].Value } else { '' } } else { '' } } ''
 '<<<JSON'
 $o | ConvertTo-Json -Depth 4 -Compress
@@ -753,6 +754,11 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             // Microsoft: com a Economia de energia ligada, o Windows não deixa trocar o modo de energia e segura a CPU
             if (psOk && ps2.SystemStatusFlag == 1 && ps2.ACLineStatus == 1)
                 a.Recomendacoes.Add("A Economia de energia do Windows está LIGADA mesmo na tomada. Desligue em Configurações > Sistema > Energia, senão ela segura o desempenho.");
+            a.SemDriver = L("semDriver").Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().ToList();
+            string td, vd;
+            if (a.SemDriver.Count > 0)
+                a.Recomendacoes.Add("Sem driver neste PC: " + string.Join(", ", a.SemDriver.Take(4)) + (a.SemDriver.Count > 4 ? " e mais " + (a.SemDriver.Count - 4) : "") + ". " + (Core.RegGet("HKLM", @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate", "ExcludeWUDriversInQualityUpdate", out td, out vd) && vd == "1"
+                    ? "Desligue \"Update sem trocar drivers\" no app, procure atualizações no Windows Update e ligue de novo depois." : "Procure em Windows Update > Opções avançadas > Atualizações opcionais, ou no site do fabricante."));
             // limite de FPS no perfil global do driver (FRL_FPS do NVAPI); o Whisper Mode também usa esse limite
             if (a.Nvidia && Core.TemTool("REI_NvDrs.exe"))
                 try
@@ -1000,7 +1006,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             var ini = new StringBuilder("# Gerado pelo Otimizador Gabriel. Formato: exe;priority=;affinity=;pause=;resume_task=\r\n");
             foreach (var r in todas.Where(x => x != "@nvidia")) ini.Append(r).Append("\r\n");
             // marca dos itens da NVIDIA: aqui viram os valores que estão mesmo valendo, um de cada
-            var nv = todas.Contains("@nvidia") ? Core.Backup.Where(m => m.Tipo == "drs" && (m.Item != "gsync" || NvidiaExtra.VrrLigado() != false)).GroupBy(m => m.Nome.ToLowerInvariant()).Select(g => g.Last().Nome + "=" + g.Last().Depois).ToList() : new List<string>();
+            var nv = todas.Contains("@nvidia") ? Core.Backup.Where(m => m.Tipo == "drs" && !m.DaPessoa && (m.Item != "gsync" || NvidiaExtra.VrrLigado() != false)).GroupBy(m => m.Nome.ToLowerInvariant()).Select(g => g.Last().Nome + "=" + g.Last().Depois).ToList() : new List<string>();
             if (nv.Count > 1) ini.Append("@nvidia=" + string.Join(" ", nv) + "\r\n");
             // jogo em janela e fora das pastas de loja (WoW, Genshin, emulador portátil) também conta como "jogo na frente"
             if (todas.Any(r => r.StartsWith("@", StringComparison.Ordinal)))
@@ -1065,6 +1071,10 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
                     if (novo != xml) { File.WriteAllText(m.Depois, novo, Encoding.Unicode); Core.Run("schtasks.exe", "/Create /F /TN \"" + m.Alvo + "\" /XML \"" + m.Depois + "\"", 20000); }
                 }
                 if (Est.Ativos.Contains("discord") && Regras.ContainsKey("discord")) Regras["discord"] = new List<string> { RegraDiscord() }; // até a 5.9.9 ele ficava preso justamente no núcleo da placa
+                if (!UsaAfinidade()) // núcleos P e E ou X3D de dois blocos: até a 5.9.9 os jogos também ficavam presos
+                    foreach (var k in Regras.Keys.ToList())
+                        if (Regras[k].Any(r => r.Contains(";affinity=")))
+                            Regras[k] = Regras[k].Select(r => Regex.Replace(r, ";affinity=0x[0-9A-Fa-f]+", "")).Where(r => !Regex.IsMatch(r, "^[^;@]+;priority=high$")).ToList();
                 if (TotalRegras == 0 || (antes == Core.Json.Serialize(Regras) && File.Exists(ini) && File.ReadAllText(ini) == TextoIni())) return;
                 foreach (var id in Regras.Keys.Where(k => !tinham.Contains(k)).ToList()) TarefaTuner(id); // item que não usava o ajustador passa a usar: a tarefa de logon fica no nome dele também
                 AtualizarTuner(null); Core.Log("ajustador atualizado com as listas desta versão");
@@ -1130,7 +1140,8 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
         // Ryzen X3D de dois CCDs, de mesa e de notebook (7945HX3D, 9955HX3D): só um dos lados tem o cache grande
         internal static bool X3dDuplo(string cpu) { return Regex.IsMatch(cpu ?? "", @"(?i)(79|99)([05]0X|[45]5HX)3D"); }
         // núcleos diferentes entre si (P e E, ou só um lado com o cache grande): quem escolhe o núcleo do jogo é o Windows
-        static bool UsaAfinidade() { return !Catalogo.IntelHibrido(An) && !X3dDuplo(An.Cpu) && An.Threads >= 12 && Est.GpuIrqCpu >= 0 && Est.GpuIrqCpu < An.Threads; }
+        internal static bool PodeAfinidade(Analise an) { return !Catalogo.IntelHibrido(an) && !X3dDuplo(an.Cpu) && an.Threads >= 12; }
+        static bool UsaAfinidade() { return PodeAfinidade(An) && Est.GpuIrqCpu >= 0 && Est.GpuIrqCpu < An.Threads; }
         static long MascaraNucleoGpu()
         {
             long m = 1L << Est.GpuIrqCpu;
@@ -1272,9 +1283,12 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             Core.SetReg(id, "HKCU", @"Software\Microsoft\GameBar", "AllowAutoGameMode", "DWord", "1", false);
         }
 
+        // Windows 10: o botão de entrar nas atualizações de segurança estendidas (ESU) some sem o serviço de telemetria, o nível mínimo e o Compatibility Appraiser
+        internal static bool Win10 { get { int b = Catalogo.Build(); return b > 0 && b < 22000; } }
         public static void Servicos(string id)
         {
-            foreach (var s in new[] { "DiagTrack", "dmwappushservice", "MapsBroker", "RetailDemo", "RemoteRegistry", "WerSvc" }) Core.SetServico(id, s, 4);
+            if (Win10) Core.Log("   telemetria (DiagTrack) mantida: no Windows 10 as atualizações de segurança estendidas dependem dela"); else Core.SetServico(id, "DiagTrack", 4);
+            foreach (var s in new[] { "dmwappushservice", "MapsBroker", "RetailDemo", "RemoteRegistry", "WerSvc" }) Core.SetServico(id, s, 4);
             if (An.Incerto.Contains("impressoras")) Core.Log("   Spooler mantido (não deu para conferir se há impressora)");
             else if (An.Impressoras == 0) Core.SetServico(id, "Spooler", 4); else Core.Log("   Spooler mantido (" + An.Impressoras + " impressora(s), contando o Imprimir em PDF)");
             Core.Log("   XblAuthManager mantido (login Xbox: Forza e jogos da Microsoft precisam)");
@@ -1481,7 +1495,7 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
             var nomes = lig.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0 && !x.Contains("'")).ToList();
             if (nomes.Count == 0) { Core.Log("   = economia dos aparelhos USB já está desligada"); return; }
             Func<bool, string> cmd = on => "-NoProfile -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(
-                "$n=@('" + string.Join("','", nomes) + "'); Get-CimInstance -Namespace root\\wmi -ClassName MSPower_DeviceEnable | Where-Object { $n -contains $_.InstanceName } | ForEach-Object { $_.Enable=$" + (on ? "true" : "false") + "; Set-CimInstance -InputObject $_ -ErrorAction SilentlyContinue }; exit 0"));
+                "$n=@('" + string.Join("','", nomes) + "'); Get-CimInstance -Namespace root\\wmi -ClassName MSPower_DeviceEnable | Where-Object { $n -contains $_.InstanceName } | ForEach-Object { $_.Enable=$" + (on ? "true" : "false") + "; Set-CimInstance -InputObject $_ -ErrorAction SilentlyContinue }" + (on ? "; $r=@(Get-CimInstance -Namespace root\\wmi -ClassName MSPower_DeviceEnable | Where-Object { ($n -contains $_.InstanceName) -and -not $_.Enable }); if ($r.Count -gt 0) { exit 3 }" : "") + "; exit 0"));
             Core.Comando(id, "powershell.exe", cmd(false), cmd(true), nomes.Count + " aparelho(s) USB sem 'desligar para economizar energia'");
         }
         public static void SemFth(string id)
@@ -1575,6 +1589,12 @@ $r -join ','", 70000).Trim();
             "r5apex_dx12.exe","RainbowSix_DX11.exe","RainbowSix_Vulkan.exe","cod24-cod.exe","cod25-cod.exe","cod26-cod.exe","FC24.exe","FC25.exe","FC26.exe","DeltaForceClient-Win64-Shipping.exe","PioneerGame.exe","Discovery.exe","EscapeFromTarkov.exe"
         };
         // o FiveM usa um executável por versão do GTA que o servidor pede
+        internal static bool PareceJogo(string caminho)
+        {
+            string n; try { n = Path.GetFileName(caminho ?? ""); } catch { return false; } if (n == "") return false;
+            return JOGOS.Any(g => g[0].Equals(n, StringComparison.OrdinalIgnoreCase)) || n.StartsWith("FiveM", StringComparison.OrdinalIgnoreCase)
+                || Regex.IsMatch(caminho, @"(?i)\\(steamapps\\common|Epic Games|Riot Games|Rockstar Games|GOG Games|GOG Galaxy\\Games|EA Games|Ubisoft Game Launcher\\games|XboxGames|Battle\.net\\Games|Roblox)\\");
+        }
         static IEnumerable<string[]> ExesFiveM() { return new[] { "", "b2060_", "b2189_", "b2372_", "b2545_", "b2612_", "b2699_", "b2802_", "b2944_", "b3095_", "b3258_", "b3323_", "b3407_", "b3570_", "b3751_", "b3788_", "b3889_" }.Select(b => new[] { "FiveM_" + b + "GTAProcess.exe", "FiveM" }); }
         static bool FaltaConhecido()
         {
@@ -1695,14 +1715,14 @@ $r -join ','", 70000).Trim();
             foreach (var t in new[] {
                 @"\Microsoft\Windows\Customer Experience Improvement Program\Consolidator",
                 @"\Microsoft\Windows\Customer Experience Improvement Program\UsbCeip",
-                @"\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser",
+                Win10 ? null : @"\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser",
                 @"\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser Exp", // o nome novo, nos Windows 11 recentes
                 @"\Microsoft\Windows\Application Experience\MareBackup",
                 @"\Microsoft\Windows\Application Experience\ProgramDataUpdater",
                 @"\Microsoft\Windows\Autochk\Proxy",
                 @"\Microsoft\Windows\DiskDiagnostic\Microsoft-Windows-DiskDiagnosticDataCollector",
                 @"\Microsoft\Windows\Feedback\Siuf\DmClient",
-                @"\Microsoft\Windows\Feedback\Siuf\DmClientOnScenarioDownload" })
+                @"\Microsoft\Windows\Feedback\Siuf\DmClientOnScenarioDownload" }.Where(x => x != null))
                 Core.DesligarTarefaSistema(id, t);
         }
         public static void Hibernacao(string id)
@@ -1760,6 +1780,20 @@ $r -join ','", 70000).Trim();
             if (!s.Contains(CS2_ANTIGO) && !s.Contains("Frametime Config (Otimizador Gabriel)")) return s;
             string sobra = SemLinhasDoApp(s, c), dela = guardado == null ? "" : ParteDaPessoaCs2(guardado, null);
             return sobra.Length == 0 ? dela : dela.Length == 0 ? sobra : dela.TrimEnd('\r', '\n') + "\r\n" + sobra;
+        }
+        // até a 5.9.9 o autoexec ia com 1 ms de folga no som também em processador pequeno, e ele estalava
+        internal static void RenovarCs2()
+        {
+            if (Core.Simular || An == null || !CpuPequena(An)) return;
+            foreach (var m in Core.Backup.Where(x => x.Tipo == "arquivo" && x.Nome == "cs2cfg").ToList())
+                try
+                {
+                    if (!File.Exists(m.Alvo)) continue;
+                    Encoding enc; string s = ConfigJogos.Ler(m.Alvo, out enc); int i = s.IndexOf(CS2_INI, StringComparison.Ordinal); if (i < 0) continue;
+                    string novo = s.Substring(0, i) + s.Substring(i).Replace("snd_mixahead 0.001", "snd_mixahead 0.02");
+                    if (novo != s) { File.WriteAllText(m.Alvo, novo, enc); Core.Log("CS2: folga do som ajustada para processador de até 4 threads"); }
+                }
+                catch (Exception e) { Core.Log("aviso: CS2: " + e.Message); }
         }
         internal static bool DesfazerCs2(Mudanca m)
         {
@@ -1926,6 +1960,7 @@ $r -join ','", 70000).Trim();
                         "Enable-MMAgent -" + m.Nome + " -ErrorAction Stop; if ($parado) { Stop-Service SysMain -Force -ErrorAction SilentlyContinue; Set-Service SysMain -StartupType $tipo -ErrorAction SilentlyContinue }; if ((Get-MMAgent)." + m.Nome + ") { '" + OK + "' }", 60000).Contains(OK);
                 case "drs":
                     if (!File.Exists(Core.Tool("REI_NvDrs.exe"))) return false;
+                    if (m.DaPessoa) { string na = Core.Run(Core.Tool("REI_NvDrs.exe"), "get " + m.Nome, 20000); var mm = Regex.Match(na, @"=(0x[0-9A-Fa-f]+|PADRAO_DO_DRIVER)"); if (mm.Success && Num(mm.Groups[1].Value) != Num(m.Depois)) return true; } // mudado no painel depois: fica como a pessoa deixou
                     if (m.Antes != null && m.Antes.StartsWith("0x")) Core.Run(Core.Tool("REI_NvDrs.exe"), "ensure " + m.Nome + "=" + m.Antes, 20000);
                     else if (m.Antes == "PADRAO_DO_DRIVER") Core.Run(Core.Tool("REI_NvDrs.exe"), "reset " + m.Nome, 20000); // não estava definido: volta ao padrão do driver
                     else return true; // registro antigo sem valor lido: não há para onde voltar
@@ -2146,29 +2181,94 @@ $r -join ','", 70000).Trim();
         // steamleve: a janela da Steam passava a ser desenhada pelo processador, que em PC fraco é o que falta.
         // Wallpaper Engine vem da Steam mas não é jogo: na placa dedicada, o papel de parede disputava com o jogo
         static readonly Regex Papel = new Regex(@"(?i)\\steamapps\\common\\wallpaper_engine\\");
-        internal static readonly string[] APOSENTADOS = { "desligarrapido", "steamleve", "indexacao" }; // a indexação continua no app, mas quem quiser liga de novo: sem ela (e sem os apps em segundo plano) a busca do Iniciar não achava a Steam
+        internal static readonly string[] APOSENTADOS = { "desligarrapido", "steamleve", "indexacao", "focojogo", "throttling" }; // a indexação continua no app, mas quem quiser liga de novo: sem ela (e sem os apps em segundo plano) a busca do Iniciar não achava a Steam
+        static bool Aposentado(Mudanca x)
+        {
+            if (x.Tipo != "reg") return false; string a = x.Alvo ?? "", n = x.Nome ?? "";
+            return APOSENTADOS.Contains(x.Item) || n == "GlobalUserDisabled"
+                || (x.Item == "servicos2" && (a.EndsWith(@"\lfsvc") || a.EndsWith(@"\WpcMonSvc")))
+                || n == "ContentDeliveryAllowed" || n == "RotatingLockScreenOverlayEnabled" // paravam a foto do dia da tela de bloqueio
+                || (x.Item == "jogosgpu" && Papel.IsMatch(n))
+                || (x.Item == "semlaunchers" && Regex.IsMatch(n, @"(?i)^Steam(\.lnk)?$"))
+                || (Otim.Win10 && (n == "AllowTelemetry" || a.EndsWith(@"\DiagTrack")));
+        }
+        // AMDInstallLauncher: o instalador do driver da AMD cria e chama essa tarefa; desligada, a instalação seguinte falhava ou ficava sem o painel.
+        static bool TarefaDevolvida(Mudanca x) { return x.Tipo == "schtask_off" && ((x.Nome ?? "").EndsWith("AMDInstallLauncher") || (Otim.Win10 && (x.Nome ?? "").EndsWith("Microsoft Compatibility Appraiser"))); }
+        // até a 5.9.9 "Placa de rede sem economia" baixava o buffer de quem já tinha um maior
+        internal static bool BufferRebaixado(Mudanca m) { int a, d; return m.Tipo == "nic" && (m.Nome ?? "").EndsWith("Buffers", StringComparison.OrdinalIgnoreCase) && int.TryParse(m.Antes, out a) && int.TryParse(m.Depois, out d) && a > d; }
         public static void Aposentar()
         {
             string feito = Path.Combine(Core.Base, "aposentados_60.txt"); if (Core.Simular || File.Exists(feito)) return;
             try
             {
-                int n = 0; bool mudou = false;
-                foreach (var m in Core.Backup.Where(x => x.Tipo == "reg" && (APOSENTADOS.Contains(x.Item) || (x.Item == "servicos2" && (x.Alvo ?? "").EndsWith(@"\lfsvc")) || x.Nome == "GlobalUserDisabled" || (x.Item == "jogosgpu" && Papel.IsMatch(x.Nome ?? "")) || (x.Item == "semlaunchers" && Regex.IsMatch(x.Nome ?? "", @"(?i)^Steam(\.lnk)?$")))).ToList())
+                int n = 0; bool mudou = false, falhou = false;
+                foreach (var m in Core.Backup.Where(Aposentado).ToList())
                 {
                     if (m.Tambem != null && m.Tambem.Count > 0) { m.Item = m.Tambem[0]; m.Tambem.RemoveAt(0); mudou = true; continue; }
-                    string k, v; bool ex = Core.RegGet(m.Alvo.Substring(0, 4), m.Alvo.Substring(5), m.Nome, out k, out v);
-                    if (ex && MesmoValor(k, v, m.Depois)) Desfazer(m); // mudado depois pela pessoa: fica como ela deixou
-                    Core.Backup.Remove(m); n++;
+                    try
+                    {
+                        string k, v; bool ex = Core.RegGet(m.Alvo.Substring(0, 4), m.Alvo.Substring(5), m.Nome, out k, out v);
+                        if (ex && MesmoValor(k, v, m.Depois)) // mudado depois pela pessoa: fica como ela deixou
+                        {
+                            if (!Desfazer(m)) { falhou = true; continue; }
+                            // o Windows só relê o tipo de início ao ligar: assim a busca volta já
+                            if (m.Item == "indexacao" && m.Nome == "Start" && (m.Antes == "2" || m.Antes == "3")) { Core.Run("sc.exe", "config WSearch start= " + (m.Antes == "2" ? "delayed-auto" : "demand"), 15000); Core.Run("sc.exe", "start WSearch", 15000); }
+                        }
+                        Core.Backup.Remove(m); n++;
+                    }
+                    catch (Exception e) { falhou = true; Core.Log("ajustes antigos: " + m.Nome + ": " + e.Message); }
                 }
-                foreach (var m in Core.Backup.Where(x => x.Tipo == "comando" && x.Item == "throttlingjogos" && Papel.IsMatch(x.Depois ?? "")).ToList()) { Desfazer(m); Core.Backup.Remove(m); n++; }
+                foreach (var m in Core.Backup.Where(x => (x.Tipo == "comando" && x.Item == "throttlingjogos" && Papel.IsMatch(x.Depois ?? "")) || BufferRebaixado(x) || TarefaDevolvida(x)).ToList())
+                    try { if (Desfazer(m)) { Core.Backup.Remove(m); n++; } else falhou = true; } catch (Exception e) { falhou = true; Core.Log("ajustes antigos: " + m.Nome + ": " + e.Message); }
+                nicsReiniciar.Clear(); // a placa de rede relê no próximo início do PC: não derruba a internet agora
                 if (n > 0 || mudou) Core.SalvarBackup();
                 var est = Otim.Est ?? Core.CarregarEstado(); int antes = est.Ativos.Count;
-                est.Ativos.RemoveAll(APOSENTADOS.Contains); if (!Core.Backup.Any(m => m.Item == "semlaunchers")) est.Ativos.Remove("semlaunchers");
+                est.Ativos.RemoveAll(a => APOSENTADOS.Contains(a) && !Core.Backup.Any(m => m.Item == a)); if (!Core.Backup.Any(m => m.Item == "semlaunchers")) est.Ativos.Remove("semlaunchers");
                 if (est.Ativos.Count != antes) Core.SalvarEstado(est);
-                File.WriteAllText(feito, DateTime.Now.ToString("s") + " " + n);
-                if (n > 0) Core.Log("ajustes que saíram do app (Steam fora da inicialização, fechar em 2 s, busca do Iniciar, localização, Wallpaper Engine como jogo): " + n + " ajuste(s) antigos voltaram ao original");
+                if (!falhou) File.WriteAllText(feito, DateTime.Now.ToString("s") + " " + n); // o que não voltou tenta de novo na próxima vez
+                if (n > 0) Core.Log("ajustes que saíram do app (Steam fora da inicialização, fechar em 2 s, busca do Iniciar, notificações, localização, Wallpaper Engine como jogo): " + n + " ajuste(s) antigos voltaram ao original");
             }
             catch (Exception e) { Core.Log("ajustes antigos: " + e.Message); }
+        }
+
+        // "0xFFFFFFFF", "174" ou "0x1" -> número; null se não é um valor
+        static uint? Num(string s)
+        {
+            uint n; s = (s ?? "").Trim();
+            return s.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? uint.TryParse(s.Substring(2), System.Globalization.NumberStyles.HexNumber, null, out n) ? n : (uint?)null : uint.TryParse(s, out n) ? n : (uint?)null;
+        }
+        // o que cada opção do driver precisa: null = nada; "pessoa" = foi mudada no painel da NVIDIA; "repor" = a atualização ou outro programa desfez
+        internal static List<KeyValuePair<Mudanca, string>> LerNvidia(List<Mudanca> ms, string saida, bool atualizou)
+        {
+            var lido = ms.Select(m => Regex.Match(saida ?? "", "(?im)^" + Regex.Escape(m.Nome) + @"=(0x[0-9A-F]+|PADRAO_DO_DRIVER)(.*)$")).ToList();
+            // perfil inteiro no padrão: outro programa ou a instalação do driver apagou
+            bool apagado = lido.Any(l => l.Success) && lido.All(l => !l.Success || l.Groups[1].Value == "PADRAO_DO_DRIVER" || l.Groups[2].Value.Contains("[predefinido]"));
+            return ms.Select((m, i) =>
+            {
+                if (!lido[i].Success) return new KeyValuePair<Mudanca, string>(m, atualizou || m.Refazer ? "depois" : null);
+                if (Num(lido[i].Groups[1].Value) != null && Num(lido[i].Groups[1].Value) == Num(m.Depois)) return new KeyValuePair<Mudanca, string>(m, null);
+                return new KeyValuePair<Mudanca, string>(m, atualizou || apagado || m.Refazer ? "repor" : "pessoa");
+            }).ToList();
+        }
+        static int VigiarNvidia(List<Mudanca> ms, bool atualizou)
+        {
+            if (ms.Count == 0 || !Core.TemTool("REI_NvDrs.exe")) return 0;
+            int fix = 0; bool mudou = false; string exe = Core.Tool("REI_NvDrs.exe");
+            foreach (var x in LerNvidia(ms, Core.Run(exe, "get " + string.Join(" ", ms.Select(m => m.Nome)), 20000), atualizou))
+            {
+                bool antes = x.Key.Refazer;
+                if (x.Value == null) { if (Regex.IsMatch(x.Key.Nome, "^0x")) x.Key.Refazer = false; }
+                else if (x.Value == "depois") x.Key.Refazer = true; // o driver não respondeu: confere de novo no próximo logon
+                else if (x.Value == "pessoa") { x.Key.DaPessoa = mudou = true; Core.Log("guardião: NVIDIA: " + x.Key.Nome + " foi mudado no painel; ficou como está"); }
+                else
+                {
+                    string o = Core.Run(exe, "ensure " + x.Key.Nome + "=" + x.Key.Depois, 20000); x.Key.Refazer = Core.Codigo != 0;
+                    if (o.Contains("CORRIGIDO")) { fix++; Core.Log("guardião: NVIDIA " + o.Trim()); }
+                }
+                if (antes != x.Key.Refazer) mudou = true;
+            }
+            if (mudou) Core.SalvarBackup();
+            return fix;
         }
 
         internal static bool SistemaMudou = true; // Windows ou driver de vídeo atualizado desde o último logon conferido
@@ -2188,7 +2288,7 @@ $r -join ','", 70000).Trim();
                 try
                 {
                     if (m.DaPessoa) continue;
-                    if (m.Tipo == "radeon") continue; // tem conferência própria, com o driver respondendo
+                    if (m.Tipo == "radeon" || m.Tipo == "drs") continue; // têm conferência própria, com o driver respondendo
                     if (m.Refazer) { m.Refazer = false; largou = true; }
                     // VBS/Integridade de Memória e o hipervisor: religar foi decisão da pessoa (Valorant/FACEIT exigem, WSL2 e Docker precisam)
                     if (m.Item == "vbs") continue;
@@ -2261,7 +2361,7 @@ $r -join ','", 70000).Trim();
                 catch { }
             // G-SYNC: o limite segue a taxa ATUAL do monitor (trocou de monitor ou subiu os Hz: não fica preso no teto velho);
             // sem G-SYNC/VRR ligado, V-Sync + limite no driver só atrapalham: volta o que era antes
-            bool capNovo = false; var gs = Core.Backup.Where(m => m.Tipo == "drs" && m.Item == "gsync").ToList();
+            var gs = Core.Backup.Where(m => m.Tipo == "drs" && m.Item == "gsync").ToList();
             if (gs.Count > 0)
                 try
                 {
@@ -2269,22 +2369,20 @@ $r -join ','", 70000).Trim();
                     var tela = mons.FirstOrDefault(x => x.Device == prim) ?? mons.FirstOrDefault();
                     if (NvidiaExtra.VrrLigado() == false)
                     {
-                        foreach (var m in gs) Desfazer(m);
-                        Core.Log("guardião: G-SYNC desligado no monitor: V-Sync e limite do driver voltaram ao que eram"); gs.Clear();
+                        foreach (var m in gs) { Desfazer(m); m.Refazer = true; } // Refazer: religou o G-SYNC, os dois voltam
+                        Core.SalvarBackup(); Core.Log("guardião: G-SYNC desligado no monitor: V-Sync e limite do driver voltaram ao que eram"); gs.Clear();
                     }
                     // só com o monitor na taxa máxima dele: driver atualizado que voltou a tela para 60 Hz não prende os jogos em 57 FPS
                     else if (tela != null && tela.Atual >= 60 && tela.Atual >= tela.Maximo)
                     {
                         var cap = gs.FirstOrDefault(m => m.Nome.Equals("0x10835002", StringComparison.OrdinalIgnoreCase));
                         string lim = (tela.Atual - Math.Max(3, tela.Atual / 40)).ToString();
-                        if (cap != null && cap.Depois != lim) { Core.Log("guardião: monitor a " + tela.Atual + " Hz: limite do G-SYNC de " + cap.Depois + " para " + lim + " FPS"); cap.Depois = lim; Core.SalvarBackup(); capNovo = true; }
+                        if (cap != null && cap.Depois != lim) { Core.Log("guardião: monitor a " + tela.Atual + " Hz: limite do G-SYNC de " + cap.Depois + " para " + lim + " FPS"); cap.Depois = lim; cap.Refazer = true; Core.SalvarBackup(); }
                     }
                 }
                 catch (Exception e) { Core.Log("guardião: G-SYNC: " + e.Message); }
             try { if (Otim.IniVelho()) Otim.AtualizarTuner(null); } catch (Exception e) { Core.Log("guardião: ajustador: " + e.Message); } // o limite do G-SYNC mudou: o ajustador vigia o valor novo
-            // mudado no painel da NVIDIA sem atualização no meio foi a pessoa: só volta se o perfil inteiro foi apagado
-            var drs = Core.Backup.Where(m => m.Tipo == "drs" && (m.Item != "gsync" || gs.Contains(m))).Select(m => m.Nome + "=" + m.Depois).ToArray();
-            if (drs.Length > 0) { string o = Core.Run(Core.Tool("REI_NvDrs.exe"), (SistemaMudou || capNovo ? "ensure " : "seapagou ") + string.Join(" ", drs), 20000); if (o.Contains("CORRIGIDO")) { fix++; Core.Log("guardião: NVIDIA " + o.Trim()); } }
+            try { fix += VigiarNvidia(Core.Backup.Where(m => m.Tipo == "drs" && !m.DaPessoa && (m.Item != "gsync" || gs.Contains(m))).ToList(), SistemaMudou); } catch (Exception e) { Core.Log("guardião: NVIDIA: " + e.Message); }
             try { fix += Radeon.Vigiar(); } catch (Exception e) { Core.Log("guardião: Radeon: " + e.Message); }
             return fix;
         }

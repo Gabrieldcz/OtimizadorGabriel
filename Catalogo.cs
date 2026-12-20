@@ -77,9 +77,9 @@ namespace REIOtimizador
                 build > 0 && build < 22000 ? "só tem efeito no Windows 11 (no 10 o timer é de cada programa)" : null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Session Manager\kernel", "GlobalTimerResolutionRequests", "DWord", "1", true), Otim.CpuPequena(an) || an.Notebook ? false : (bool?)null, ENE); // até 4 threads: 2000 interrupções por segundo fazem falta ao jogo; notebook: gasta bateria o dia todo
             Add("timerestavel", "Timer estável", "Desliga o tick dinâmico do kernel. Opcional: não há ganho de FPS medido, e acordar os núcleos parados o tempo todo pode tirar um pouco do turbo do processador.", "Claude", true, an.Notebook ? "em notebook gasta bateria sem ganho que compense" : null, Otim.TimerEstavel, false, ENE);
-            Add("memoria", "Kernel fixo na RAM", "Mantém o núcleo do Windows na memória e desliga a compressão de páginas.", "Gemini", true, an.RamGB > 0 && an.RamGB < 16 ? "precisa de 16 GB de RAM" : null, Otim.Memoria, false, ENE);
-            Add("throttling", "Sem Power Throttling", "Impede o Windows de reduzir a CPU de programas em segundo plano.", "Gemini", true, an.Notebook ? "não indicado em notebook" : IntelHibrido(an) ? "Intel com núcleos P e E: o Windows usa o Power Throttling para mandar o que está em segundo plano para os núcleos E (use 'Jogos sem Power Throttling')" : an.Incerto.Contains("notebook") ? "não deu para confirmar se é notebook" : null,
-                id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", "PowerThrottlingOff", "DWord", "1", true), null, ENE);
+            Add("memoria", "Kernel fixo na RAM", "Mantém o núcleo do Windows na memória e desliga a compressão de páginas.", "Gemini", true, PcFraco.PrecisaSysMain(an) ? "precisa de mais de 16 GB de RAM: até aí a compressão de memória evita o jogo ir ao disco" : null, Otim.Memoria, false, ENE);
+            Add("throttling", "Sem Power Throttling", "O Windows para de segurar a CPU dos programas em segundo plano. Para jogar não ajuda: os jogos já ficam de fora desse freio (veja 'Jogos sem Power Throttling'), e o que está atrás passa a disputar com eles. Só para quem deixa trabalho pesado rodando minimizado.", "Gemini", true, an.Notebook ? "não indicado em notebook" : IntelHibrido(an) ? "Intel com núcleos P e E: o Windows usa o Power Throttling para mandar o que está em segundo plano para os núcleos E (use 'Jogos sem Power Throttling')" : an.Incerto.Contains("notebook") ? "não deu para confirmar se é notebook" : null,
+                id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Power\PowerThrottling", "PowerThrottlingOff", "DWord", "1", true), false, ENE);
             Add("hpet", "Relógio do sistema no padrão", "Tira o HPET forçado (useplatformclock): o relógio rápido do processador volta a ser usado.", "Claude", true,
                 hpet == null || System.Text.RegularExpressions.Regex.IsMatch(hpet, "^(No|N[ãa]o|Off|False|0)$", System.Text.RegularExpressions.RegexOptions.IgnoreCase) ? "já está no padrão (HPET não forçado)" : null,
                 id => Core.Comando(id, "bcdedit.exe", "/deletevalue {current} useplatformclock", "/set {current} useplatformclock yes", "HPET deixa de ser forçado"), null, ENE);
@@ -108,13 +108,13 @@ namespace REIOtimizador
             Add("graficos", AmdExtra.Antiga(an) ? (w11 ? "Modo de Jogo e jogos em janela" : "Modo de Jogo") : hags ? "HAGS e Modo de Jogo" : "Modo de Jogo",
                 AmdExtra.Antiga(an) ? (w11 ? "Modo de Jogo ligado e menos atraso nos jogos em janela. " : "Modo de Jogo ligado. ") + "O agendamento por hardware (HAGS) não existe nesta placa, então não muda nada nela." :
                 (hags ? "Agendamento de GPU por hardware, " : "") + (w11 ? "otimização de jogos em janela e " : "") + "Modo de Jogo" + (w11 ? "." : " (a otimização de jogos em janela só existe no Windows 11)."), "Gemini", true, null, Otim.Graficos, null, GPU);
-            Add("gamedvr", "Sem gravação em segundo plano", "Desliga o Game DVR. Com a gravação em segundo plano ligada ele grava o jogo o tempo todo e custa FPS (no CS2, cerca de 3%).", "Gemini", false, null, id =>
+            Add("gamedvr", "Sem gravação do Windows", "Desliga a captura de jogo do Windows (Game DVR), inclusive a da tecla Windows+G. Com a gravação em segundo plano ligada ela grava o jogo o tempo todo e custa FPS (no CS2, cerca de 3%). OBS, Discord, NVIDIA e AMD continuam gravando.", "Gemini", false, null, id =>
             {
                 Core.SetReg(id, "HKCU", @"System\GameConfigStore", "GameDVR_Enabled", "DWord", "0", false);
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\GameDVR", "AppCaptureEnabled", "DWord", "0", false);
             }, null, GPU);
             Add("fullscreen", "Tela cheia otimizada", "Usa a tela cheia exclusiva de verdade quando o jogo pede. Ajuda jogos antigos (DX9/DX11) que ficam com atraso na tela cheia otimizada.", "Claude", false, null, Otim.FullscreenOtim, false, GPU);
-            Add("focojogo", "Sem notificações no jogo", "Desliga os pop-ups de notificação do Windows, no jogo e fora dele. Se quiser de volta, desligue aqui.", "Claude", false, null, Otim.FocoJogo, null, GPU);
+            Add("focojogo", "Sem notificações do Windows", "Desliga todos os pop-ups de notificação, no jogo e fora dele: WhatsApp, e-mail e navegador param de avisar. O Windows já silencia sozinho com jogo em tela cheia, então só ligue se quiser silêncio o tempo todo.", "Claude", false, null, Otim.FocoJogo, false, GPU);
             Add("msi", "Placa de vídeo em modo MSI", "Interrupções da GPU por mensagem: menos latência de driver.", "Gemini", true, (an.Nvidia || an.Amd) && !an.GpuIntegrada ? null : an.GpuIntegrada || !(an.GpuNome ?? "").Contains("Arc") ? "sem placa de vídeo dedicada" : "só para placas NVIDIA ou AMD", Otim.Msi, null, GPU);
             Add("jogosgpu", "Jogos na placa de vídeo dedicada", "Marca como 'Alto desempenho' nas configurações de gráficos do Windows os jogos da Steam, Epic, Riot, Rockstar, GOG, Ubisoft, EA, Battle.net e Xbox, o FiveM, o Roblox, o Java do Minecraft e os emuladores (RetroArch, PCSX2, RPCS3, Dolphin, Ryujinx, Yuzu, Citra, Cemu, PPSSPP, DuckStation, BlueStacks, LDPlayer, MuMu, Nox, MEmu, GameLoop e outros): rodam sempre na placa de vídeo, nunca no vídeo integrado do processador. Vale para PC de mesa e notebook. Com o 'Guardião' ligado, jogo ou emulador instalado depois (e o Roblox a cada atualização) entra sozinho no próximo logon.", "Claude", false,
                 an.Gpus < 2 ? "o PC tem uma placa de vídeo só: os jogos já rodam nela" : null, id => Jogos.PlacaDedicada(id, an), null, GPU);
@@ -179,7 +179,7 @@ namespace REIOtimizador
             Add("cs2leve", "CS2: imagem leve", "Sombras, texturas e efeitos no baixo e o suavizador CMAA2 no lugar do MSAA. Numa placa fraca simulada em 1080p: cerca de +40% de FPS e +30% de 1% low contra o médio. Não muda resolução nem tela cheia, e a sua imagem de antes fica guardada.", "Claude", false, Otim.TemCS2() ? null : "CS2 não está instalado", id => ConfigJogos.Cs2Leve(id, an), an.Fraco, GPU);
             Add("cs2res", "CS2: resolução 1280x960", "A resolução 4:3 que muito profissional usa. Numa placa fraca simulada: +28% de FPS e +21% de 1% low contra 1080p. A imagem muda: fica menos nítida e, pela escala da placa de vídeo, esticada ou com barras dos lados. Só em tela cheia.", "Claude", false, Otim.TemCS2() ? null : "CS2 não está instalado", id => ConfigJogos.Cs2Resolucao(id, an), false, GPU);
             Add("cs2reflex", "CS2: FPS acima da latência", "Desliga o NVIDIA Reflex do CS2. Numa placa fraca simulada: 1% low de +11 a 18% e até +17% de FPS. Em troca, o mouse responde com um pouco mais de atraso quando a placa de vídeo está no limite. Teste: se a mira ficar pesada, é só desligar.", "Claude", false, !an.Nvidia ? "só para placas NVIDIA" : Otim.TemCS2() ? null : "CS2 não está instalado", id => ConfigJogos.Cs2SemReflex(id, an), false, GPU);
-            Add("jogo", "Otimizar um jogo específico", "Escolha o .exe (jogo ou emulador): prioridade alta, QoS de rede, placa de vídeo dedicada quando o PC tem duas e, em jogo sem anti-cheat conhecido, fora do núcleo da GPU e com pausa do HWiNFO.", "Claude", false, null, Otim.Jogo, null, GPU);
+            Add("jogo", "Otimizar um jogo específico", "Escolha o .exe (jogo ou emulador): prioridade alta, QoS de rede, placa de vídeo dedicada quando o PC tem duas e, em jogo sem anti-cheat conhecido, " + (Otim.PodeAfinidade(an) ? "fora do núcleo da GPU e " : "") + "com pausa do HWiNFO.", "Claude", false, null, Otim.Jogo, null, GPU);
 
             // ---- Rede ----
             Add("rede", "Placa de rede sem economia", Otim.CpuPequena(an) ? "Rede com fio sem economia de energia e TCP enxuto. Neste processador a placa continua juntando pacotes, para não gastar a CPU do jogo." : "Rede com fio sem moderação de interrupção nem economia de energia; TCP enxuto.", "Gemini", true, an.EthernetAtiva ? null : "sem cabo de rede conectado", Otim.Rede, null, RED);
@@ -188,7 +188,7 @@ namespace REIOtimizador
             Add("entregaotim", "Update sem usar sua internet", "O Windows para de enviar atualizações a outros PCs pela sua internet (upload no jogo).", "Claude", false, null,
                 id => Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization", "DODownloadMode", "DWord", "0", false), null, RED);
             Add("ndu", "Sem monitor de uso de dados", "Desliga o serviço que conta os dados de cada app (conhecido por vazar memória). A tela de uso de dados para de contar.", "Claude", true, null,
-                id => Core.SetServico(id, "Ndu", 4), null, RED);
+                id => Core.SetServico(id, "Ndu", 4), false, RED);
             Add("dnsseguro", "DNS só pela rede certa", "O Windows para de mandar cada consulta de DNS por todas as conexões ao mesmo tempo e de perguntar nomes para a rede local (LLMNR), uma porta conhecida para roubo de senha em Wi-Fi público.", "Claude", false, null, id =>
             {
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows NT\DNSClient", "DisableSmartNameResolution", "DWord", "1", false);
@@ -220,7 +220,7 @@ namespace REIOtimizador
                     Core.SetReg(id, "HKCU", @"Keyboard Layout\Toggle", n, "String", "3", true);
             }, null, PER);
             Add("autoplay", "Sem janela ao ligar pen drive", "Ligar pen drive, celular ou cartão não abre mais a janela de Reprodução Automática por cima do jogo (e um pen drive não roda nada sozinho).", "Claude", false, null,
-                id => Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\AutoplayHandlers", "DisableAutoplay", "DWord", "1", false), null, PER);
+                id => Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\AutoplayHandlers", "DisableAutoplay", "DWord", "1", false), false, PER);
             Add("freiofundo", "Jogo na frente, resto devagar", "Enquanto o jogo está na tela, navegador, nuvem e papel de parede animado cedem a vez na placa de vídeo, no processador, no disco e na memória; os launchers, no processador, no disco e na memória. Fechou, tudo volta. Discord e OBS ficam de fora. Com a placa no limite e um vídeo no navegador, o Minecraft foi de 506 para 541 FPS. Vídeo ao lado pode travar durante o jogo; se não voltar, recarregue a página.", "Claude", false, null, PcFraco.FreioFundo, an.Fraco, GPU);
             Add("telaroblox", "Roblox em resolução menor", "Com o Roblox em tela cheia, o monitor desce para perto de 720p e volta sozinho quando você sai do jogo. A placa de vídeo trabalha bem menos, mas a imagem fica menos nítida e janelas abertas podem mudar de lugar. O ganho ainda não foi medido dentro do Roblox.", "Claude", false, null, PcFraco.TelaRoblox, false, GPU);
             Add("monitorjogo", "HWiNFO fora do jogo", "O HWiNFO lê sensores sem parar, e cada leitura pode custar um quadro. Com ele aberto, o CS2 perdeu cerca de 7% no 0,1% low; no GTA V não fez diferença. Com um jogo na frente ele fecha, e quando o jogo fecha ele abre de novo.", "Claude", false,
@@ -230,7 +230,7 @@ namespace REIOtimizador
             var launchers = Inicializacao.Launchers();
             Add("semlaunchers", "Launchers só quando você abrir", "Epic, EA, Ubisoft, Battle.net, Riot, Spotify e Teams param de abrir junto com o Windows e abrem normal quando você clicar. Nada é desinstalado. A Steam continua abrindo, para atualizar os jogos; se não quiser, desligue na página Inicialização." + (launchers.Count > 0 ? " Neste PC: " + string.Join(", ", launchers.Select(a => a.Nome).Distinct()) + "." : ""), "Claude", false,
                 launchers.Count == 0 ? "nenhum launcher conhecido abre com o Windows neste PC" : null, Inicializacao.SemLaunchers, an.Fraco, PER);
-            Add("discord", "Discord leve", Otim.CpuPequena(an) ? "Sem aceleração de hardware e com prioridade baixa: sobra placa de vídeo para o jogo. Em processador de até 4 threads não vem marcado, porque vídeo e tela compartilhada do Discord passam para o processador." : "Sem aceleração de hardware, prioridade baixa" + (an.Threads >= 12 ? " e longe do núcleo da GPU." : "."), "Gemini+Claude", false, an.Discord ? null : "Discord não está instalado", Otim.Discord, Otim.CpuPequena(an) ? false : (bool?)null, PER);
+            Add("discord", "Discord leve", Otim.CpuPequena(an) ? "Sem aceleração de hardware e com prioridade baixa: sobra placa de vídeo para o jogo. Em processador de até 4 threads não vem marcado, porque vídeo e tela compartilhada do Discord passam para o processador." : "Sem aceleração de hardware, prioridade baixa" + (Otim.PodeAfinidade(an) ? " e longe do núcleo da GPU." : "."), "Gemini+Claude", false, an.Discord ? null : "Discord não está instalado", Otim.Discord, Otim.CpuPequena(an) ? false : (bool?)null, PER);
 
             // ---- Interface ----
             Add("visual", "Sem transparência e animações", "Desliga a transparência e as animações da barra de tarefas e janelas.", "Gemini", false, null, id =>
@@ -250,17 +250,17 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "ShowTaskViewButton", "DWord", "0", true);
                 if (build >= 22000) Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarMn", "DWord", "0", true);
                 else Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "ShowCortanaButton", "DWord", "0", true);
-            }, null, INT);
+            }, false, INT);
             Add("explorador", "Explorador prático", "Mostra a extensão dos arquivos (evita abrir \"foto.jpg.exe\") e abre direto em Este Computador.", "Claude", false, null, id =>
             {
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "HideFileExt", "DWord", "0", false);
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "LaunchTo", "DWord", "1", false);
-            }, null, INT);
+            }, false, INT);
             Add("menuclassico", "Menu do botão direito completo", "Volta o menu clássico do clique direito, sem precisar de \"Mostrar mais opções\".", "Claude", true,
-                build > 0 && build < 22000 ? "só no Windows 11 (o Windows 10 já usa o menu completo)" : null, Otim.MenuClassico, null, INT);
+                build > 0 && build < 22000 ? "só no Windows 11 (o Windows 10 já usa o menu completo)" : null, Otim.MenuClassico, false, INT);
             Add("alttab", "Alt+Tab só com janelas", "O Alt+Tab mostra só as janelas abertas, sem as abas do Edge no meio: voltar para o jogo é um toque só.", "Claude", false,
                 build > 0 && build < 19042 ? "o Alt+Tab deste Windows já mostra só janelas" : null,
-                id => Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "MultiTaskingAltTabFilter", "DWord", "3", false), null, INT);
+                id => Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "MultiTaskingAltTabFilter", "DWord", "3", false), false, INT);
             Add("visualperf", "Efeitos visuais em desempenho", "Tira sombras, animações e arrasto com conteúdo. Ideal para PC fraco.", "Claude", true, null, id =>
             {
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects", "VisualFXSetting", "DWord", "2", false);
@@ -278,21 +278,21 @@ namespace REIOtimizador
             // com o item já ativo, ou desfeito e ainda sem reiniciar, "desligado agora" não garante o próximo boot: aí vale o caminho completo
             bool recusada = Otim.HvciRecusada(), tudoFora = an.Vbs == 0 && !an.Hypervisor && !(Otim.Est != null && ((Otim.Est.ReinicioPendente && !recusada) || (Otim.Est.Ativos.Contains("vbs") && Core.Backup.Any(m => m.Item == "vbs" && m.Reboot)))), soHvci = precisaHyper || an.Incerto.Contains("vmp") || tudoFora;
             Add("vbs", "Sem VBS/HVCI", tudoFora ? "Já está desligado neste PC. O Windows Update passou a ligar a Integridade de Memória sozinho em quem nunca escolheu, e ela custa FPS: aqui a sua escolha fica anotada."
-                : soHvci ? "Desliga só a Integridade de Memória, que confere cada driver e custa FPS. O resto da virtualização fica, porque WSL2, Docker, Hyper-V ou emulador de Android podem precisar. O Windows Update passou a ligar isso sozinho em quem nunca escolheu: aqui a sua escolha fica anotada."
+                : soHvci ? "Desliga só a Integridade de Memória, que confere cada driver e custa FPS. " + (Core.Backup.Any(m => m.Item == "vbs" && m.Tipo == "bcd") ? "Neste PC o app desligou também a virtualização: se o emulador de Android ou o WSL2 não abrir, desligue este cartão, reinicie e ligue de novo. O" : "O resto da virtualização fica, porque WSL2, Docker, Hyper-V ou emulador de Android podem precisar. O") + " Windows Update passou a ligar isso sozinho em quem nunca escolheu: aqui a sua escolha fica anotada."
                 : "Desliga a virtualização de segurança e o hipervisor: maior ganho de CPU e RAM. O Windows Update passou a ligar isso sozinho em quem nunca escolheu: aqui a sua escolha fica anotada.", "Gemini", !tudoFora,
                 anticheatVbs ? "Valorant/LoL (Vanguard) e FACEIT podem recusar abrir com a Integridade de Memória desligada" : recusada && (tudoFora || (soHvci && an.Hvci == 0)) ? "já está desligado" : null, soHvci ? (Action<string>)Otim.SoHvci : Otim.Vbs, null, SIS);
             Add("fastboot", "Sem Inicialização Rápida", "Cada boot começa limpo, sem reaproveitar o estado de drivers do desligamento.", "Gemini", false, null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled", "DWord", "0", false), an.DiscoSsd, SIS); // em HD ligar do zero demora bem mais
-            Add("servicos", "Serviços inúteis desligados", "Telemetria, mapas, relatório de erros, registro remoto e, se não houver nenhuma impressora instalada, o Spooler.", "Gemini+Claude", true, null, Otim.Servicos, null, SIS);
-            Add("servicos2", "Mais serviços sem uso", "Fax, controle dos pais, Insider e assistente de compatibilidade.", "Claude", true, Insider() ? "este PC está no Windows Insider, que usa esses serviços" : null, id =>
+            Add("servicos", "Serviços inúteis desligados", (Otim.Win10 ? "Mapas" : "Telemetria, mapas") + ", relatório de erros, registro remoto e, se não houver nenhuma impressora instalada, o Spooler.", "Gemini+Claude", true, null, Otim.Servicos, null, SIS);
+            Add("servicos2", "Mais serviços sem uso", "Fax, Insider e assistente de compatibilidade.", "Claude", true, Insider() ? "este PC está no Windows Insider, que usa esses serviços" : null, id =>
             {
-                Core.SetServico(id, "Fax", 4); Core.SetServico(id, "WpcMonSvc", 4);
+                Core.SetServico(id, "Fax", 4);
                 Core.SetServico(id, "wisvc", 4); Core.SetServico(id, "PcaSvc", 4);
             }, null, SIS);
             Add("telemetria2", "Menu Iniciar sem sugestões", "Desliga as sugestões, os apps que o Windows instala sozinho e a busca na web do Menu Iniciar.", "Claude", false, null, id =>
             {
                 string cd = @"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
-                foreach (var n in new[] { "SubscribedContent-338388Enabled", "SubscribedContent-338389Enabled", "SubscribedContent-310093Enabled", "SubscribedContent-338393Enabled", "SilentInstalledAppsEnabled", "SystemPaneSuggestionsEnabled", "SoftLandingEnabled", "RotatingLockScreenOverlayEnabled" })
+                foreach (var n in new[] { "SubscribedContent-338388Enabled", "SubscribedContent-338389Enabled", "SubscribedContent-310093Enabled", "SubscribedContent-338393Enabled", "SilentInstalledAppsEnabled", "SystemPaneSuggestionsEnabled", "SoftLandingEnabled" })
                     Core.SetReg(id, "HKCU", cd, n, "DWord", "0", false);
                 // GlobalUserDisabled (todos os apps em segundo plano) ficou de fora: com ele a busca do Iniciar do Windows 10 para de achar programa instalado, e parece que sumiram do PC
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Search", "BingSearchEnabled", "DWord", "0", false);
@@ -315,7 +315,8 @@ namespace REIOtimizador
             Add("hibernacao", "Sem hibernação", "Apaga o hiberfil.sys e libera vários GB de disco.", "Claude", false, an.Notebook ? "notebook usa hibernação" : an.Incerto.Contains("notebook") ? "não deu para confirmar se é notebook" : null, Otim.Hibernacao, an.Fraco && an.DiscoSsd, SIS); // sem hiberfil.sys não existe Inicialização Rápida
             Add("reabrirapps", "Sem reabrir apps ao ligar", "O Windows para de reabrir sozinho os programas que estavam abertos antes de reiniciar: o boot fica mais leve. Se você gosta que eles voltem abertos, deixe desligado.", "Claude", false, null,
                 id => Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows NT\CurrentVersion\Winlogon", "RestartApps", "DWord", "0", false), false, SIS);
-            Add("fth","Sem Fault Tolerant Heap", "O Windows para de deixar mais lento (de propósito) um jogo que já fechou com erro. Vale depois de reiniciar.", "Claude", true, null, Otim.SemFth, null, SIS);
+            var lentos = Extras.FthJogos();
+            Add("fth","Sem Fault Tolerant Heap", "Quando um jogo fecha com erro algumas vezes, o Windows passa a rodar ele numa memória mais lenta e tolerante. Isto desliga e limpa essa lista: o jogo volta à velocidade normal, mas pode voltar a fechar sozinho. " + (lentos.Count > 0 ? "Marcado neste PC: " + string.Join(", ", lentos.Take(4)) + "." : "Nenhum jogo está marcado neste PC, então aqui não muda nada.") + " Vale depois de reiniciar.", "Claude", true, null, Otim.SemFth, lentos.Count > 0 ? (bool?)null : false, SIS);
             Add("paginacao", "Memória virtual ligada", "Quando a memória virtual foi desligada (dica antiga de \"otimização\"), jogos grandes fecham sozinhos ao encher a RAM. Volta para o tamanho automático do Windows.", "Claude", true,
                 !Extras.PaginacaoDesligada() ? "a memória virtual já está ligada neste PC" : null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management", "PagingFiles", "MultiString", @"?:\pagefile.sys", true), null, SIS);
@@ -339,9 +340,9 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate", "ActiveHoursEnd", "DWord", "2", false);
             }, null, SIS);
             Add("updatedrivers", "Update sem trocar drivers", "O Windows Update para de instalar drivers por cima dos seus. " + (RadeonDeMesa(an) ? "Em placa AMD ele costuma trocar o driver novo por um antigo, e o painel da AMD para de abrir. " : "") + "Aparelho novo que você ligar pode precisar do driver do site do fabricante.", "Claude", false, null,
-                id => Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate", "ExcludeWUDriversInQualityUpdate", "DWord", "1", false), RadeonDeMesa(an) ? (bool?)null : false, SIS);
-            Add("reservado", "Sem armazenamento reservado", "Libera os ~7 GB que o Windows guarda para atualizações. Bom em SSD pequeno.", "Claude", false,
-                build > 0 && build < 18362 ? "precisa do Windows 10 1903 ou mais novo" : null, Otim.ArmazenamentoReservado, an.Fraco, SIS);
+                id => Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate", "ExcludeWUDriversInQualityUpdate", "DWord", "1", false), RadeonDeMesa(an) && an.SemDriver.Count == 0 ? (bool?)null : false, SIS);
+            Add("reservado", "Sem armazenamento reservado", "Libera os ~7 GB que o Windows guarda para atualizações. Só em SSD pequeno: não muda o FPS, e com o disco cheio a atualização do Windows pode falhar.", "Claude", false,
+                build > 0 && build < 18362 ? "precisa do Windows 10 1903 ou mais novo" : null, Otim.ArmazenamentoReservado, false, SIS);
             Add("xbox", "Serviços Xbox desligados", "Login e nuvem do Xbox. Não dá FPS e impede de entrar no Game Pass, no Forza e em outros jogos da Microsoft: só para quem não joga nenhum. Fica fora dos botões de 1 clique.", "Claude", false, null, id =>
             {
                 Core.SetServico(id, "XblAuthManager", 4); Core.SetServico(id, "XblGameSave", 4); Core.SetServico(id, "XboxNetApiSvc", 4);
@@ -353,8 +354,8 @@ namespace REIOtimizador
             const string POL = @"SOFTWARE\Policies\Microsoft\Windows";
             Add("telemetria", "Telemetria no mínimo", "Diagnóstico no nível mínimo que a sua edição do Windows permite, sem pedidos de feedback nem envio de logs extras.", "Claude", false, Insider() ? "o Windows Insider precisa da telemetria completa" : null, id =>
             {
-                Core.SetReg(id, "HKLM", POL + @"\DataCollection", "AllowTelemetry", "DWord", "0", false);
-                Core.SetReg(id, "HKLM", @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataCollection", "AllowTelemetry", "DWord", "0", false);
+                Core.SetReg(id, "HKLM", POL + @"\DataCollection", "AllowTelemetry", "DWord", Otim.Win10 ? "1" : "0", false); // 1 = só o obrigatório: com 0 o Windows 10 pode esconder as atualizações de segurança estendidas
+                Core.SetReg(id, "HKLM", @"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataCollection", "AllowTelemetry", "DWord", Otim.Win10 ? "1" : "0", false);
                 Core.SetReg(id, "HKLM", POL + @"\DataCollection", "DoNotShowFeedbackNotifications", "DWord", "1", false);
                 Core.SetReg(id, "HKLM", POL + @"\DataCollection", "LimitDiagnosticLogCollection", "DWord", "1", false);
                 Core.SetReg(id, "HKLM", POL + @"\DataCollection", "LimitDumpCollection", "DWord", "1", false);
@@ -402,7 +403,7 @@ namespace REIOtimizador
                 Core.SetReg(id, "HKLM", POL + @"\CloudContent", "DisableWindowsConsumerFeatures", "DWord", "1", false);
                 Core.SetReg(id, "HKLM", POL + @"\CloudContent", "DisableCloudOptimizedContent", "DWord", "1", false);
                 string cd = @"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
-                foreach (var n in new[] { "ContentDeliveryAllowed", "OemPreInstalledAppsEnabled", "PreInstalledAppsEnabled", "PreInstalledAppsEverEnabled", "SubscribedContent-338387Enabled", "SubscribedContent-353694Enabled", "SubscribedContent-353696Enabled" })
+                foreach (var n in new[] { "OemPreInstalledAppsEnabled", "PreInstalledAppsEnabled", "PreInstalledAppsEverEnabled", "SubscribedContent-338387Enabled", "SubscribedContent-353694Enabled", "SubscribedContent-353696Enabled" })
                     Core.SetReg(id, "HKCU", cd, n, "DWord", "0", false);
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement", "ScoobeSystemSettingEnabled", "DWord", "0", false);
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "ShowSyncProviderNotifications", "DWord", "0", false);
@@ -514,7 +515,7 @@ namespace REIOtimizador
         // fullscreen: troca o modo de tela de todos os jogos sem ganho medido; memoria: tira a compressão de memória sem ganho medido
         // Máximo e Só jogos: estes dependem do PC (disco, PC fraco) e só entram onde já vêm marcados
         static readonly HashSet<string> DEPENDE = new HashSet<string> { "fastboot", "hibernacao", "cs2leve", "unrealleve", "freiofundo", "semlaunchers", "discord", "nagle", "timer", "reabrirapps", "indexacao",
-            "dnsseguro", "localizacao", "sincronizacao", "recentes", "updatedrivers" }; // estes não dão FPS e mudam o uso do PC: só quem escolher
+            "dnsseguro", "localizacao", "sincronizacao", "recentes", "updatedrivers", "focojogo", "throttling", "ndu", "autoplay", "barralimpa", "explorador", "menuclassico", "alttab", "reservado", "fth" }; // estes não dão FPS e mudam o uso do PC: só quem escolher
         public static bool UmClique(Item i) { return !i.Acao && i.Id != "jogo" && !Arriscado(i.Id) && (i.Marcado != false || !DEPENDE.Contains(i.Id)); }
         static readonly HashSet<string> ARRISCADOS = new HashSet<string> { "xbox", "timerestavel", "nvidiamax", "gsync", "nvidiadlss", "fullscreen", "memoria", "telaroblox", "cs2res", "cs2reflex", "fivemleve", "fivemvisao240", "fivemvisao180", "compactarjogos" };
         // valem para cada jogo instalado: aplicar de novo pega jogo instalado depois e jogo que o app passou a conhecer

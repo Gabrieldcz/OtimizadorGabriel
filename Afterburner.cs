@@ -51,7 +51,7 @@ namespace REIOtimizador
             if (!an.Nvidia && !an.Amd) return "precisa de placa de vídeo NVIDIA ou AMD";
             if (an.GpuIntegrada) return "sem placa de vídeo dedicada: no vídeo do processador não há overclock nem limite de energia para subir";
             if (PrefixoGpu(an.GpuPnp) == null) return "a placa de vídeo não foi identificada";
-            if (an.Notebook) return "em notebook o driver não deixa subir o limite de energia nem fazer overclock, e o programa só ficaria aberto gastando memória";
+            if (an.Notebook) return "em notebook o limite é o calor e a energia, e a fabricante trava os dois: o app não faz overclock nele, e o programa só ficaria aberto gastando memória";
             return null; // sem winget (Windows 10 antigo, LTSC) o app baixa o instalador oficial direto
         }
 

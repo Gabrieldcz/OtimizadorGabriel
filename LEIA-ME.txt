@@ -508,7 +508,7 @@ Novidades da 4.1:
 Destaques:
 - Jogos: detecta e otimiza CS2, GTA V, Valorant, Minecraft, Fortnite, LoL,
   Apex, R6, Dota 2, PUBG, Overwatch, Rocket League, Elden Ring, Deadlock
-  (prioridade alta, fora do núcleo da GPU, e QoS de rede nos competitivos);
+  (prioridade alta e QoS de rede nos competitivos);
   modo tela cheia otimizado e foco total em jogo (sem pop-ups).
 - Periféricos: mouse e teclado pró-gamer (resposta rápida), áudio/microfone
   sem "ducking", USB sempre acordado.

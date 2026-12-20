@@ -502,6 +502,7 @@ namespace REIOtimizador
                 if (Catalogo.DriverDeVideo(it.Id)) est.DriverBoot = BootAtual();
                 if (it.Reboot && !Core.Simular) MarcarReinicio();
                 if (Catalogo.EhDriver(it.Id)) Reanalisar();
+                if (it.Id == "amddriver" && est.Pendentes.Contains(it.Id)) { Pendurar(new List<string>(), false); return "Driver da AMD instalado, mas o painel (Adrenalin) não entrou. Reinicie o PC: o app abre sozinho e tenta de novo."; }
                 return (it.Acao ? "Feito: " : "Ativado: ") + it.Titulo + (it.Reboot ? ". Vale depois de reiniciar." : ".");
             }, !desfazer && !it.Acao);
         }
@@ -583,14 +584,23 @@ namespace REIOtimizador
             est.Pendentes = l; Core.SalvarEstado(est);
             try { Core.Tarefa("continuar", "OtimizadorGabriel_Continuar", Path.Combine(Core.Base, "OtimizadorGabriel.exe"), "--continuar", 20, "Termina de otimizar depois de reiniciar", false); }
             catch (Exception e) { Core.Log("aviso: " + e.Message); } // sem a tarefa, termina quando a pessoa abrir o app
-            return string.Join(" e ", l.Select(x => x == "afterburneroc" ? "o overclock" : "o perfil da Radeon"));
+            return string.Join(" e ", l.Select(x => x == "afterburneroc" ? "o overclock" : x == "amddriver" ? "o painel da AMD" : "o perfil da Radeon"));
         }
 
         // depois do reinício. A lista sai do disco antes de começar: se o PC travar no meio, não vira um laço a cada boot
         string Terminar()
         {
             var ids = est.Pendentes.ToList(); est.Pendentes.Clear(); Core.SalvarEstado(est);
-            var lista = ids.Select(x => itens.FirstOrDefault(i => i.Id == x)).Where(i => i != null && i.Motivo == null && (!est.Ativos.Contains(i.Id) || Incompleta(i.Id))).ToList(); var ruins = new List<string>();
+            var lista = ids.Select(x => itens.FirstOrDefault(i => i.Id == x)).Where(i => i != null && i.Motivo == null && (!est.Ativos.Contains(i.Id) || Incompleta(i.Id) || i.Id == "amddriver")).ToList(); var ruins = new List<string>();
+            // o instalador da AMD vem sozinho: ele mexe no perfil da Radeon e no overclock, que ficam para o reinício seguinte
+            var amd = lista.FirstOrDefault(i => i.Id == "amddriver");
+            if (amd != null && lista.Count > 1)
+            {
+                Status("Terminando o que faltava: " + amd.Titulo, -1); Core.Log("> " + amd.Titulo + " (faltava o painel)");
+                bool foi = Otim.Ativar(amd); lista.Remove(amd);
+                if (foi && !Otim.SemMudanca) { est.DriverBoot = BootAtual(); MarcarReinicio(); return "O painel da AMD foi instalado de novo. Reinicie o PC: o app abre sozinho e termina " + Pendurar(lista.Select(i => i.Id).ToList(), false) + "."; }
+                if (!foi) ruins.Add(amd.Titulo);
+            }
             foreach (var it in lista)
             {
                 if (fechando) { est.Pendentes.Add(it.Id); Core.SalvarEstado(est); continue; } // fica para a próxima vez que abrir
@@ -1252,6 +1262,7 @@ namespace REIOtimizador
                 else { Reverter.Tudo(); Otim.ZerarRegras(); }
                 est = Core.CarregarEstado(); Otim.Est = est;
                 if (!Core.Simular) MarcarReinicio();
+                if (!Core.Simular && Reverter.UltimasFalhas > 0 && Jogos.NaBateria() && Core.Backup.Any(m => m.Nome == Jogos.MODO_NOME)) return "O modo de energia só volta com o notebook na tomada. Ligue o carregador e clique em Desfazer tudo de novo.";
                 if (!Core.Simular && Reverter.UltimasFalhas > 0) return Reverter.UltimasFalhas + " mudança(s) não voltaram e continuam no backup. Reinicie e clique em Desfazer tudo de novo.";
                 return "Tudo desfeito. Reinicie o PC para concluir.";
             }, false);
@@ -1294,7 +1305,9 @@ namespace REIOtimizador
                 { est.Ativos.Remove("sysmain"); Core.SalvarEstado(est); Core.Log("SysMain voltou ao original: com " + an.RamGB + " GB de RAM ele é necessário para a compressão de memória."); }
                 // até a 5.9.9 "USB sempre acordado" ligava também em notebook: só gastava bateria
                 if (!Core.Simular && an.Notebook && est.Ativos.Contains("usb") && Reverter.Item("usb") == 0) { est.Ativos.Remove("usb"); Core.SalvarEstado(est); Core.Log("USB sempre acordado voltou ao original: em notebook só gastava bateria."); }
-                Cs2Bench.DevolverPendente();
+                // até a 5.9.9 "Kernel fixo na RAM" valia com 16 GB e desligava a compressão de memória
+                if (!Core.Simular && est.Ativos.Contains("memoria") && PcFraco.PrecisaSysMain(an) && Reverter.Item("memoria") == 0) { est.Ativos.Remove("memoria"); Core.SalvarEstado(est); Core.Log("Kernel fixo na RAM voltou ao original: com " + an.RamGB + " GB de RAM a compressão de memória ajuda mais."); }
+                Cs2Bench.DevolverPendente(); Otim.RenovarCs2();
                 Otim.RenovarRegras();
                 try { Afterburner.AtrasarAbertura(); } catch (Exception e) { Core.Log("aviso: tarefa do Afterburner: " + e.Message); }
                 itens = Catalogo.Montar(an);
@@ -1322,7 +1335,7 @@ namespace REIOtimizador
                         else Status("Falta o teste DEPOIS para medir o ganho: clique em Medir DEPOIS.", -2);
                     }
                     else if (faltaTerminar && !est.ReinicioPendente) Rodar("Terminando o que faltava…", Terminar, true);
-                    else if (faltaTerminar) Status("Reinicie o PC para o app terminar: " + string.Join(" e ", est.Pendentes.Select(x => x == "afterburneroc" ? "overclock" : "perfil da Radeon")) + ".", -2);
+                    else if (faltaTerminar) Status("Reinicie o PC para o app terminar: " + string.Join(" e ", est.Pendentes.Select(x => x == "afterburneroc" ? "overclock" : x == "amddriver" ? "painel da AMD" : "perfil da Radeon")) + ".", -2);
                     else Status("Pronto. Ligue cada otimização no interruptor dela (vale na hora) ou use a otimização com 1 clique no Início.", -2);
                     if (captura != null) new Thread(Capturar) { IsBackground = true }.Start();
                 });
@@ -1520,11 +1533,11 @@ namespace REIOtimizador
                         var l = new Label { Text = texto, Bounds = new Rectangle(Tema.P(20), Tema.P(16), Tema.P(400), Tema.P(64)) };
                         var ok = new Button { Text = "Manter", FlatStyle = FlatStyle.Flat, DialogResult = DialogResult.OK, Bounds = new Rectangle(Tema.P(20), Tema.P(94), Tema.P(150), Tema.P(38)) };
                         var nao = new Button { Text = "Voltar (" + falta + ")", FlatStyle = FlatStyle.Flat, DialogResult = DialogResult.Cancel, Bounds = new Rectangle(Tema.P(180), Tema.P(94), Tema.P(150), Tema.P(38)) };
-                        f.Controls.AddRange(new Control[] { l, ok, nao }); f.AcceptButton = ok; f.CancelButton = nao;
+                        f.Controls.AddRange(new Control[] { l, ok, nao }); f.AcceptButton = nao; f.CancelButton = nao; // Enter às cegas, com a tela preta, volta a taxa
                         var a = (Screen.AllScreens.FirstOrDefault(x => string.Equals(x.DeviceName, device, StringComparison.OrdinalIgnoreCase)) ?? Screen.PrimaryScreen).WorkingArea;
                         f.Location = new Point(a.X + (a.Width - f.Width) / 2, a.Y + (a.Height - f.Height) / 2);
                         rel.Tick += (s, e) => { falta--; nao.Text = "Voltar (" + falta + ")"; if (falta <= 0) f.DialogResult = DialogResult.Cancel; };
-                        f.Shown += (s, e) => { rel.Start(); f.Activate(); };
+                        f.Shown += (s, e) => { rel.Start(); f.Activate(); nao.Select(); };
                         sim = f.ShowDialog() == DialogResult.OK;
                     }
                 }));

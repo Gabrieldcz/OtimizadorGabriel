@@ -126,6 +126,34 @@ namespace REIOtimizador
             return f.Count > 0 ? "não instalou: " + string.Join(", ", f) : "ResultCode " + (rc.Success ? rc.Groups[1].Value : "?");
         }
 
+        // o painel do Adrenalin, na pasta que o próprio instalador usa, ou a versão dele da Microsoft Store
+        internal static bool TemPainel()
+        {
+            try
+            {
+                foreach (var pf in new[] { Environment.GetEnvironmentVariable("ProgramW6432"), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) })
+                    foreach (var n in new[] { "RadeonSoftware.exe", "RadeonSettings.exe" })
+                        if (!string.IsNullOrEmpty(pf) && File.Exists(Path.Combine(pf, @"AMD\CNext\CNext", n))) return true;
+                using (var b = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry64))
+                using (var k = b.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore\Applications"))
+                    return k != null && k.GetSubKeyNames().Any(x => x.StartsWith("AdvancedMicroDevicesInc-2.", StringComparison.OrdinalIgnoreCase));
+            }
+            catch { return true; } // não deu para ver: não baixa tudo de novo à toa
+        }
+        // quantas instalações desta versão terminaram sem o painel: duas bastam, para não baixar centenas de MB a cada clique
+        static string ArqPainel { get { return Path.Combine(Core.Base, "amd_painel.txt"); } }
+        internal static int Tentativas(string versao) { try { var p = File.ReadAllText(ArqPainel).Split('|'); int n; return p.Length == 2 && p[0] == versao && int.TryParse(p[1], out n) ? n : 0; } catch { return 0; } }
+        internal static void Tentou(string versao) { try { File.WriteAllText(ArqPainel, versao + "|" + (Tentativas(versao) + 1)); } catch { } }
+        static void DizerPainel(string id, string versao)
+        {
+            if (Otim.Est == null || Core.Simular) return;
+            if (TemPainel()) { Otim.Est.Resumo.Remove(id); return; }
+            bool mais = Tentativas(versao) < 2;
+            if (mais && !Otim.Est.Pendentes.Contains(id)) Otim.Est.Pendentes.Add(id);
+            Otim.Est.Resumo[id] = mais ? "Driver instalado. Falta o painel da AMD: reinicie e o app tenta de novo" : "Driver instalado, mas o painel da AMD não entrou. Os jogos não precisam dele";
+            Core.Log("   " + Otim.Est.Resumo[id]);
+        }
+
         static void MarcarFeito(string id, string texto)
         {
             Core.Registrar(new Mudanca { Item = id, Tipo = "comando", Alvo = "amd-driver", Nome = texto, Antes = "", Depois = texto });
@@ -141,7 +169,12 @@ namespace REIOtimizador
             catch (Exception e) { throw new Otim.SemSite("não deu para consultar o site da AMD (" + e.Message + "). Confira a internet e tente de novo."); }
             if (novo == null) throw new Exception("não deu para achar o driver mais novo no site da AMD");
             Core.Log("   Adrenalin instalado: " + (atual ?? "?") + " | mais novo da AMD: " + novo.Versao);
-            if (atual != null && Comparar(atual, novo.Versao) >= 0) { Core.Log("   = o driver já é o mais novo"); Otim.SemMudanca = true; MarcarFeito(id, "driver AMD em dia (" + atual + ")"); return; }
+            bool emDia = atual != null && Comparar(atual, novo.Versao) >= 0;
+            if (emDia && (TemPainel() || Tentativas(novo.Versao) >= 2 || Core.Simular))
+            {
+                Core.Log("   = o driver já é o mais novo"); Otim.SemMudanca = true; MarcarFeito(id, "driver AMD em dia (" + atual + ")"); DizerPainel(id, novo.Versao); return;
+            }
+            if (emDia) Core.Log("   o driver já é o mais novo, mas falta o painel da AMD (Adrenalin): rodando o instalador completo outra vez…");
             if (Core.Simular) { Core.Log("   [simulação] baixaria " + novo.Url + " (" + (polaris ? "uns 650 MB" : "uns 1,8 GB") + ") e instalaria em modo silencioso, sem reiniciar sozinho"); MarcarFeito(id, "driver AMD " + novo.Versao); return; }
 
             string pasta = Path.Combine(Core.Base, "driver-amd");
@@ -196,6 +229,7 @@ namespace REIOtimizador
             bool tinhaPerfil = File.Exists(Path.Combine(Environment.SystemDirectory, "amdadlx64.dll")); // antes de instalar: o instalador já copia a DLL nova
             // o Windows Update instalando o driver dele no meio derruba o instalador (erro 205 da AMD): para agora, e o Windows liga de novo sozinho depois
             Core.Run("net.exe", "stop UsoSvc /y", 60000); Core.Run("net.exe", "stop wuauserv /y", 60000);
+            Core.Run("schtasks.exe", "/Change /TN AMDInstallLauncher /ENABLE", 15000); // o instalador da AMD usa essa tarefa; "AMD sem telemetria" desligava ela até a 5.9.9
             string log = Path.Combine(pasta, "instalacao.log");
             try { File.Delete(log); } catch { }
             Core.Run(setup, "-install -log \"" + log + "\"", 2400000); // sem -boot: não reinicia sozinho
@@ -215,7 +249,7 @@ namespace REIOtimizador
                     string pn = Core.Run(Path.Combine(Environment.SystemDirectory, "pnputil.exe"), "/add-driver \"" + inf + "\" /install", 900000);
                     int cp = Core.Codigo; // 3010 = entrou e pede para reiniciar; 259 = nada a trocar
                     certo = cp == 3010 || (cp == 0 && Comparar(VersaoInstalada(an), novo.Versao) >= 0);
-                    if (certo) Core.Log("   driver de vídeo instalado pelo Windows. O painel (Adrenalin) pode faltar: os jogos não precisam dele");
+                    if (certo) Core.Log("   driver de vídeo instalado pelo Windows. O painel (Adrenalin) pode faltar: depois de reiniciar o app tenta de novo");
                     else motivo += "; pelo Windows também não entrou (código " + cp + ": " + Regex.Replace(pn, @"\s+", " ").Trim() + ")";
                 }
                 if (!certo)
@@ -237,6 +271,8 @@ namespace REIOtimizador
                 if (a != null && a.Atual > t.Atual && Tela.Mudar(t.Device, a.Atual, out erro)) Core.Log("   " + t.Nome + ": taxa devolvida para " + a.Atual + " Hz");
             }
             MarcarFeito(id, "driver AMD " + novo.Versao);
+            if (!TemPainel()) Tentou(novo.Versao);
+            DizerPainel(id, novo.Versao);
             if (Afterburner.Instalado && Reverter.TarefaExiste("MSIAfterburner")) Afterburner.Abrir();
         }
 
@@ -244,7 +280,7 @@ namespace REIOtimizador
         public static void Telemetria(string id)
         {
             Core.SetServico(id, "AUEPLauncher", 4);
-            foreach (var t in Core.PS("Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -match '^(StartAUEP|DVRAnalytics|AMDInstallUEP|AMDInstallLauncher)$' } | ForEach-Object { $_.TaskPath + $_.TaskName }", 30000)
+            foreach (var t in Core.PS("Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -match '^(StartAUEP|DVRAnalytics|AMDInstallUEP)$' } | ForEach-Object { $_.TaskPath + $_.TaskName }", 30000)
                 .Split('\n').Select(x => x.Trim()).Where(x => x.StartsWith("\\")))
                 Core.DesligarTarefaSistema(id, t);
         }

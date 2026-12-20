@@ -93,7 +93,7 @@ namespace REIOtimizador
                 {
                     var x = o.Split('\n').Select(l => l.Trim().Split('|')).FirstOrDefault(l => l.Length == 4 && l[0] == m.Alvo && l[2] == m.Nome);
                     int v; if (x == null) { if (atualizou && !m.Refazer) { m.Refazer = mudou = true; } continue; } // o driver ainda não respondeu: confere de novo no próximo logon
-                    if ( !int.TryParse(x[3], out v) || Alvo(m.Nome, v, m.Nome != "antilag") == null) continue; // só se voltou a prender: escolha melhor da pessoa fica
+                    if ( !int.TryParse(x[3], out v) || Alvo(m.Nome, v, m.Nome != "antilag") == null) { if (m.Refazer) { m.Refazer = false; mudou = true; } continue; } // só se voltou a prender: escolha melhor da pessoa fica
                     if (!atualizou && !m.Refazer) { m.DaPessoa = mudou = true; Core.Log("guardião: Radeon: " + NOME[m.Nome] + " foi mudado no Radeon Software; ficou como está"); continue; } // sem atualização no meio, foi a pessoa
                     Core.Run(Core.Tool(EXE), "por \"" + m.Alvo + "\" " + m.Nome + " " + m.Depois, 20000);
                     if (Core.Codigo == 0) { fix++; if (m.Refazer) { m.Refazer = false; mudou = true; } if (m.Nome == "esync") esync = true; Core.Log("guardião: Radeon: " + NOME[m.Nome] + " corrigido"); }

@@ -37,6 +37,8 @@ namespace REIOtimizador
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettings(string dev, int modo, ref DEVMODE dm);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettingsEx(string dev, ref DEVMODE dm, IntPtr hwnd, int flags, IntPtr param);
 
+        [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "ChangeDisplaySettingsExW")] static extern int VoltarGravado(string dev, IntPtr dm, IntPtr hwnd, int flags, IntPtr param);
+
         const int ATTACHED = 1, ENUM_CURRENT = -1, DM_FREQ = 0x400000, CDS_UPDATEREGISTRY = 1, CDS_TEST = 2;
 
         public class Monitor { public string Device, Nome; public int Atual, Maximo, Largura, Altura; }
@@ -103,9 +105,10 @@ namespace REIOtimizador
                     if (!Mudar(m.Device, m.Maximo, out erro, false)) { Core.Log("   aviso: " + m.Nome + ": " + erro + "; ficou em " + m.Atual + " Hz"); ficou = erro; continue; }
                     if (!Confirmar(m.Device, "O monitor passou de " + m.Atual + " para " + m.Maximo + " Hz. A imagem está normal?"))
                     {
-                        string e2; Mudar(m.Device, m.Atual, out e2);
-                        Core.Log("   " + m.Nome + ": ninguém confirmou a imagem em " + m.Maximo + " Hz; voltou para " + m.Atual + " Hz");
-                        ficou = "ninguém confirmou a imagem em " + m.Maximo + " Hz, então voltou para " + m.Atual + " Hz. Ligue de novo e clique em \"Manter\""; continue;
+                        string e2; bool voltou = Mudar(m.Device, m.Atual, out e2);
+                        if (!voltou) voltou = VoltarGravado(null, IntPtr.Zero, IntPtr.Zero, 0, IntPtr.Zero) == 0; // o monitor sumiu do Windows: o modo gravado ainda é o antigo
+                        ficou = "a imagem em " + m.Maximo + " Hz não foi confirmada, então " + (voltou ? "voltou para " + m.Atual + " Hz" : "o app tentou voltar para " + m.Atual + " Hz e o Windows recusou (reinicie o PC para voltar)") + ". Se a imagem estava boa, ligue de novo e clique em \"Manter\"";
+                        Core.Log("   " + m.Nome + ": " + ficou); continue;
                     }
                 }
                 Core.Registrar(new Mudanca { Item = id, Tipo = "tela", Alvo = m.Device, Nome = m.Nome, Antes = m.Atual.ToString(), Depois = m.Maximo.ToString() });
