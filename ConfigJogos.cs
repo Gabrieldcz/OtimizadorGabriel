@@ -834,24 +834,32 @@ namespace REIOtimizador
                 File.WriteAllText(marca, DateTime.Now.ToString("s"));
             }
             catch { }
+            string feita = Path.Combine(Core.Base, "configs_versao.txt"); bool falta = false; // uma vez por versão; jogo aberto agora fica para a próxima abertura
+            try { if (File.Exists(feita) && File.ReadAllText(feita).Trim() == Janela.Versao) return; } catch { return; }
             foreach (var m in Core.Backup.Where(x => x.Tipo == "arquivo" && (x.Nome ?? "").StartsWith("jogo:", StringComparison.Ordinal)).ToList()) try
             {
                 if (string.IsNullOrEmpty(m.Antes) || string.Equals(Path.GetFileName(m.Alvo), "fivem.cfg", StringComparison.OrdinalIgnoreCase) || Core.DiscoAusente(m.Alvo) || !File.Exists(m.Alvo) || !File.Exists(m.Antes) || !File.Exists(m.Antes + ".app")) continue;
                 var donas = new List<string> { m.Item }; if (m.Tambem != null) donas.AddRange(m.Tambem); donas = donas.Distinct().ToList();
                 if (donas.Any(d => !RENOVA.Contains(d) || !Otim.Est.Ativos.Contains(d))) continue;
-                Encoding e; string novo = Ler(m.Antes, out e); bool da = true;
+                Encoding e; string novo = Ler(m.Antes, out e); bool da = true; var perfis = new List<Func<string, string>>();
                 foreach (var d in donas)
                 {
                     // mais de um perfil para o mesmo arquivo na mesma opção (ou nenhum): aí só religando o cartão
                     int quantos = string.Equals(d, "configjogos") && GTA_ARQ.Contains(m.Alvo, StringComparer.OrdinalIgnoreCase) ? 1 : Da(d).Count(x => { try { return x.Arquivos().Any(y => string.Equals(y, m.Alvo, StringComparison.OrdinalIgnoreCase)); } catch { return false; } });
                     if (quantos != 1) { da = false; break; }
-                    novo = DoArquivo(d, m.Alvo).Trocar(novo);
+                    var j = DoArquivo(d, m.Alvo); perfis.Add(j.Trocar); novo = j.Trocar(novo);
                 }
-                if (!da || novo == Ler(m.Antes + ".app", out e)) continue;
-                string antes = Ler(m.Alvo, out e);
-                if (Refazer(m) && Ler(m.Alvo, out e) != antes) Core.Log("   " + m.Nome.Substring(5) + ": ajustes desta versão do app somados à config");
+                string marcado = Ler(m.Antes + ".app", out e); if (!da || novo == marcado) continue;
+                string antes = Ler(m.Alvo, out e), fica = Costurar(antes, marcado, PresetDaPessoa(antes, marcado, novo)); if (fica == null || fica == antes) continue;
+                // perfil que depende de outra linha (preset do Rainbow Six, modo avançado do Dota): se o próprio perfil mudaria de novo o que entraria agora, o original guardado é de outro preset, e o arquivo fica como está
+                string prova = fica; foreach (var p in perfis) prova = p(prova);
+                string[] la = antes.Split('\n'), lf = fica.Split('\n'), lp = prova.Split('\n');
+                if (la.Length != lf.Length || lf.Length != lp.Length || Enumerable.Range(0, la.Length).Any(i => la[i] != lf[i] && lf[i] != lp[i])) continue;
+                if (!Refazer(m)) { falta = true; continue; }
+                if (Ler(m.Alvo, out e) != antes) Core.Log("   " + m.Nome.Substring(5) + ": ajustes desta versão do app somados à config");
             }
-            catch (Exception ex) { Core.Log("configs de jogos: " + m.Nome + ": " + ex.Message); }
+            catch (Exception ex) { falta = true; Core.Log("configs de jogos: " + m.Nome + ": " + ex.Message); }
+            if (!falta) try { File.WriteAllText(feita, Janela.Versao); } catch { }
         }
         public static bool Refazer(Mudanca m)
         {
