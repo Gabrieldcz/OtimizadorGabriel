@@ -820,17 +820,38 @@ namespace REIOtimizador
             File.WriteAllText(bk + ".tmp", FecharLinha(string.Join("\n", bl)), eb); File.WriteAllText(marca + ".tmp", FecharLinha(string.Join("\n", ml)), em);
             File.Replace(bk + ".tmp", bk, null); File.Replace(marca + ".tmp", marca, null);
         }
-        // a 6.0 zerava a escala do GTA V Enhanced de quem usava acima de 1x, e lá o zero é metade da resolução: refaz a partir do original
-        public static void ConsertarEnhanced()
+        static readonly string[] RENOVA = { "configjogos", "fpslivre", "gtafivem", "unrealleve" };
+        // Versão nova do app com ajuste a mais (ou corrigido) para um jogo que já estava ligado: entra só a diferença entre o que o app pôs e o que ele põe hoje.
+        // Linha que a pessoa ou o jogo mudou depois fica. Sem diferença, não encosta no arquivo.
+        public static void Renovar()
         {
             if (Core.Simular) return;
-            foreach (var m in Core.Backup.Where(x => x.Tipo == "arquivo" && string.Equals(x.Alvo, GTA_ARQ[1], StringComparison.OrdinalIgnoreCase)).ToList()) try
+            // jogo em que a versão anterior não achava nada para mudar (nome ou pasta velhos): volta uma vez para a lista de "jogo sem a otimização"
+            string marca = Path.Combine(Core.Base, "vistos_61.txt");
+            if (!File.Exists(marca)) try
             {
-                if (!File.Exists(m.Alvo) || !File.Exists(m.Antes ?? "")) continue;
-                string hoje = File.ReadAllText(m.Alvo), era = File.ReadAllText(m.Antes); const string LIGADA = "<ResScalingType value=\"1\"";
-                if (hoje.Contains(LIGADA) && hoje.Contains("<SamplingMode value=\"0\"") && era.Contains(LIGADA) && Regex.IsMatch(era, "<SamplingMode value=\"[6-8]\"") && Refazer(m)) Core.Log("GTA V Enhanced: a resolução voltou ao normal (a 6.0 deixava pela metade em quem usava escala acima de 1x)");
+                lock (DE_JOGOS) if (Vistos().RemoveWhere(v => Regex.IsMatch(v, @"(?i)\\dota\\cfg\\|\\citadel\\cfg\\|\\Rainbow Six - Siege\\|\\(?:Euro|American) Truck Simulator|\\minecraftpe\\|\\ForzaUserConfigSelections\\|\\GTAV Enhanced\\|\\Respawn\\Apex\\")) > 0) File.WriteAllLines(VistosArq, vistos);
+                File.WriteAllText(marca, DateTime.Now.ToString("s"));
             }
-            catch (Exception e) { Core.Log("GTA V Enhanced: " + e.Message); }
+            catch { }
+            foreach (var m in Core.Backup.Where(x => x.Tipo == "arquivo" && (x.Nome ?? "").StartsWith("jogo:", StringComparison.Ordinal)).ToList()) try
+            {
+                if (string.IsNullOrEmpty(m.Antes) || string.Equals(Path.GetFileName(m.Alvo), "fivem.cfg", StringComparison.OrdinalIgnoreCase) || Core.DiscoAusente(m.Alvo) || !File.Exists(m.Alvo) || !File.Exists(m.Antes) || !File.Exists(m.Antes + ".app")) continue;
+                var donas = new List<string> { m.Item }; if (m.Tambem != null) donas.AddRange(m.Tambem); donas = donas.Distinct().ToList();
+                if (donas.Any(d => !RENOVA.Contains(d) || !Otim.Est.Ativos.Contains(d))) continue;
+                Encoding e; string novo = Ler(m.Antes, out e); bool da = true;
+                foreach (var d in donas)
+                {
+                    // mais de um perfil para o mesmo arquivo na mesma opção (ou nenhum): aí só religando o cartão
+                    int quantos = string.Equals(d, "configjogos") && GTA_ARQ.Contains(m.Alvo, StringComparer.OrdinalIgnoreCase) ? 1 : Da(d).Count(x => { try { return x.Arquivos().Any(y => string.Equals(y, m.Alvo, StringComparison.OrdinalIgnoreCase)); } catch { return false; } });
+                    if (quantos != 1) { da = false; break; }
+                    novo = DoArquivo(d, m.Alvo).Trocar(novo);
+                }
+                if (!da || novo == Ler(m.Antes + ".app", out e)) continue;
+                string antes = Ler(m.Alvo, out e);
+                if (Refazer(m) && Ler(m.Alvo, out e) != antes) Core.Log("   " + m.Nome.Substring(5) + ": ajustes desta versão do app somados à config");
+            }
+            catch (Exception ex) { Core.Log("configs de jogos: " + m.Nome + ": " + ex.Message); }
         }
         public static bool Refazer(Mudanca m)
         {

@@ -2,13 +2,20 @@
 Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
 Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
-Versão 6.0: cada otimização tem um interruptor (igual ao do Windows 11):
+Versão 6.0.1: cada otimização tem um interruptor (igual ao do Windows 11):
 ligou, aplica na hora; desligou, volta só aquela. 121 otimizações e
 12 limpezas em 8 categorias no menu da esquerda: Energia & CPU,
 GPU & Jogos, Rede, Periféricos (mouse, teclado, áudio, USB), Interface, Sistema,
 Privacidade e Limpeza.
 Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
 Máximo e Completa com teste (mede antes, aplica e mede depois).
+
+Novidades da 6.0.1:
+- PC fraco: "Discord leve" sai sozinho em processador de até 4 threads.
+- FPS destravado tira também o limite próprio do GTA V Enhanced, Forza
+  Horizon 6, Deadlock, Euro Truck 2, American Truck e Minecraft Bedrock.
+- Configs leves voltam a pegar no Dota 2, Deadlock, Rainbow Six, Apex e
+  Roblox, que mudaram de pasta ou de nome.
 
 Novidades da 6.0 (o app inteiro revisado):
 - Steam: não some mais da inicialização. "Desligar mais rápido" e "Steam

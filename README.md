@@ -2,6 +2,26 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
+## Versão 6.0.1
+
+Correções em cima da 6.0, com o que mudou nos jogos em 2026 conferido arquivo por arquivo.
+
+**PC fraco que vem da 5.9.9 ou antes**
+- "Discord leve" ficava ligado em processador de até 4 threads, mesmo já tendo saído do Recomendado: vídeo e tela compartilhada do Discord caíam no processador que o jogo precisa. Agora ele volta a usar a placa de vídeo sozinho, e o app espera se você estiver em chamada.
+- O serviço de uso de dados (Ndu), que servidor de FiveM com telagem pode pedir ligado, também volta.
+- O app avisa quando a versão nova devolve ajustes antigos e o PC precisa reiniciar.
+
+**FPS destravado**
+- **GTA V Enhanced**, **Forza Horizon 6**, **Deadlock**, **Euro Truck 2**, **American Truck** e **Minecraft Bedrock** têm um limite de FPS próprio além do V-Sync, e ele continuava ligado. Agora sai também.
+
+**Configs leves que não estavam pegando**
+- **Dota 2** e **Deadlock** mudaram a pasta da configuração, e o Dota passou a gravar liga/desliga de outro jeito. O app acompanha os dois.
+- **Rainbow Six** e **Apex** mudaram o nome de várias opções. **Roblox** guarda a qualidade em dois lugares, e o app só baixava um.
+- **GTA V e FiveM**: a escala de quadro de 1,25x e de 2,5x (desenha o jogo maior que a tela) agora também sai.
+- **GTA V Enhanced**: quem usava essa escala ficava com metade da resolução depois da 6.0. Conserta sozinho ao abrir.
+- **Project Zomboid** em PC fraco fica sem poças.
+- Quem já usa "Configs leves", "FPS destravado" ou "GTA V e FiveM" recebe essas correções ao abrir a 6.0.1, com o jogo fechado. O que você mudou no jogo depois continua como você deixou.
+
 ## Versão 6.0
 
 Versão de correções: o app inteiro foi revisado, arquivo por arquivo, e cada otimização também.
