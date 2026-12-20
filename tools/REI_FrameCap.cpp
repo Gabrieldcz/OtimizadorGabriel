@@ -34,6 +34,24 @@ static std::vector<int64_t> g_dxgkrnlPresents;
 
 static int64_t qpc_now() { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart; }
 
+struct Busca { const std::wstring* exe; DWORD pid; LONGLONG area; };
+static bool mesmo_exe(DWORD pid, const std::wstring& exe) {
+    HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid); if (!h) return false;
+    wchar_t c[1024]; DWORD n = 1024; bool ok = QueryFullProcessImageNameW(h, 0, c, &n); CloseHandle(h); if (!ok) return false;
+    const wchar_t* b = wcsrchr(c, L'\\'); return !_wcsicmp(b ? b + 1 : c, exe.c_str());
+}
+static BOOL CALLBACK maior_janela(HWND w, LPARAM l) {
+    Busca* b = (Busca*)l; RECT r; DWORD p = 0; if (!IsWindowVisible(w) || !GetWindowRect(w, &r)) return TRUE;
+    LONGLONG a = (LONGLONG)(r.right - r.left) * (r.bottom - r.top); if (a <= b->area) return TRUE;
+    GetWindowThreadProcessId(w, &p); if (p && mesmo_exe(p, *b->exe)) { b->pid = p; b->area = a; } return TRUE;
+}
+// launcher e jogo com o mesmo .exe (javaw do TLauncher, Roblox antigo escondido): vale o que esta na frente, ou o de janela maior
+static DWORD jogo_de_verdade(const std::wstring& exe) {
+    DWORD p = 0; HWND f = GetForegroundWindow(); if (f) GetWindowThreadProcessId(f, &p);
+    if (p && mesmo_exe(p, exe)) return p;
+    Busca b{ &exe, 0, 0 }; EnumWindows(maior_janela, (LPARAM)&b); return b.pid;
+}
+
 static DWORD find_pid_by_name(const std::wstring& exeName) {
     HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snap == INVALID_HANDLE_VALUE) return 0;
@@ -194,7 +212,7 @@ int main(int argc, char** argv) {
 
     if (!g_stopFlag.load()) {
         // Confere o PID de novo, caso o launcher tenha aberto um processo filho
-        DWORD curPid = find_pid_by_name(wProc);
+        DWORD curPid = jogo_de_verdade(wProc); if (!curPid) curPid = find_pid_by_name(wProc);
         if (curPid) g_targetPid.store(curPid);
         fprintf(stderr, "[REI_FrameCap] Recording %s (PID %lu) for %ds...\n", procName.c_str(), (unsigned long)g_targetPid.load(), durationSec);
         g_recStartQpc.store(qpc_now());
@@ -248,7 +266,7 @@ int main(int argc, char** argv) {
     if (fcsv) fprintf(fcsv, "FrameIndex,TimeSec,FrameTimeMs\n");
     for (size_t i = 1; i < ts.size(); ++i) {
         double dtMs = ((double)(ts[i] - ts[i - 1]) / g_qpcFreq) * 1000.0;
-        if (dtMs > 0.05 && dtMs < 2000.0) {
+        if (dtMs > 0.05 && dtMs < 10000.0) {
             fts.push_back(dtMs);
             if (fcsv) {
                 double tSec = (double)(ts[i] - t0) / g_qpcFreq;

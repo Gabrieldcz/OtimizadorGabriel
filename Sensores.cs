@@ -24,8 +24,7 @@ namespace REIOtimizador
 
         long oc0, ke0, us0;
         bool gpuDesligada;
-        readonly Dictionary<string, PerformanceCounter> gpu = new Dictionary<string, PerformanceCounter>();
-        DateTime proximaLista = DateTime.MinValue;
+        UsoGpu gpu;
 
         public void Ler()
         {
@@ -47,30 +46,19 @@ namespace REIOtimizador
             LerGpu();
         }
 
-        // GPU: soma do uso dos motores 3D de todos os processos (é o que o Gerenciador de Tarefas mostra).
+        // GPU: a placa mais usada, somando os motores 3D de todos os processos (é o que o Gerenciador de Tarefas mostra). Uma coleta só para todos:
+        // um contador por processo relia a lista inteira a cada um, e num PC de 4 threads isso pesava.
         // Existe no Windows 10 1709 em diante; se não existir ou der erro, o monitor mostra "indisponível".
         void LerGpu()
         {
             if (gpuDesligada) return;
-            try
+            if (gpu == null)
             {
-                if (DateTime.Now >= proximaLista)
-                {
-                    proximaLista = DateTime.Now.AddSeconds(5); // processos abrem e fecham: atualiza a lista de vez em quando
-                    var cat = new PerformanceCounterCategory("GPU Engine");
-                    var nomes = new HashSet<string>(cat.GetInstanceNames().Where(n => n.EndsWith("engtype_3D")));
-                    foreach (var velho in gpu.Keys.Where(k => !nomes.Contains(k)).ToList()) { gpu[velho].Dispose(); gpu.Remove(velho); }
-                    foreach (var n in nomes) if (!gpu.ContainsKey(n)) try { var c = new PerformanceCounter("GPU Engine", "Utilization Percentage", n, true); c.NextValue(); gpu[n] = c; } catch { } // o programa fechou entre a lista e a leitura
-                }
-                float soma = 0;
-                foreach (var c in gpu.Values) { try { soma += c.NextValue(); } catch { } }
-                Gpu = Math.Min(100, soma);
+                gpu = new UsoGpu();
+                if (!gpu.Abrir()) { gpuDesligada = true; Gpu = -1; Core.Log("Monitor: uso da GPU indisponível neste Windows."); }
+                return; // a primeira leitura só marca o começo
             }
-            catch (Exception e)
-            {
-                gpuDesligada = true; Gpu = -1;
-                Core.Log("Monitor: uso da GPU indisponível neste Windows (" + e.Message + ").");
-            }
+            double v = gpu.Ler(); if (!double.IsNaN(v)) Gpu = (float)v;
         }
     }
 }

@@ -39,8 +39,10 @@ namespace REIOtimizador
         };
 
         // onde o FiveM está: o endereço que ele mesmo grava ao instalar e ao abrir, e o padrão
+        internal static string PastaTeste; // só nos testes
         internal static string App()
         {
+            if (PastaTeste != null) return PastaTeste;
             string tipo, v; var r = new List<string>();
             if (Core.RegGet("HKCU", @"SOFTWARE\CitizenFX\FiveM", "Last Run Location", out tipo, out v)) r.Add(v);
             if (Core.RegGet("HKCU", @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\CitizenFX_FiveM", "InstallLocation", out tipo, out v)) r.Add(v);
@@ -113,6 +115,18 @@ namespace REIOtimizador
             return Regex.Replace(s, "(<lod_mult>)([^<]*)(</lod_mult>)", x => x.Groups[1].Value + Regex.Replace(x.Groups[2].Value, @"[\d.]+", F(v)) + x.Groups[3].Value);
         }
         static Mudanca Ligada(string tipo, string app) { return Core.Backup.FirstOrDefault(x => x.Tipo == tipo && string.Equals(x.Alvo, app, StringComparison.OrdinalIgnoreCase)); }
+        // a pessoa mudou o FiveM de pasta com os arquivos do app dentro: os registros vão junto, senão desligar não desfaz e religar guarda a massinha como se fosse a original
+        static void Seguir(Mudanca c)
+        {
+            if (Core.Simular || c == null || string.IsNullOrEmpty(c.Antes) || Directory.Exists(Path.Combine(c.Alvo, @"citizen\common\data"))) return;
+            string app = App(); if (app == null || string.Equals(app, c.Alvo, StringComparison.OrdinalIgnoreCase)) return;
+            string dados = Path.Combine(app, @"citizen\common\data");
+            if (!LerIndice(c.Antes).Any(p => { string f = Path.Combine(dados, p.Key); return File.Exists(f) && p.Value.Shas.Contains(Sha(File.ReadAllBytes(f))); })) return; // FiveM novo, sem nada do app
+            Core.Log("   o FiveM mudou de " + c.Alvo + " para " + app + " com os arquivos do app dentro; sigo na pasta nova");
+            foreach (var v in Core.Backup.Where(x => x.Tipo == "fivemvisao" && string.Equals(x.Alvo, c.Alvo, StringComparison.OrdinalIgnoreCase))) v.Alvo = app;
+            c.Alvo = app; Core.SalvarBackup();
+        }
+        static void SeguirTudo() { foreach (var c in Core.Backup.Where(x => x.Tipo == "citizen").ToList()) Seguir(c); }
         static double VisaoLigada(string app) { var m = Ligada("fivemvisao", app); return m == null ? 1 : N(m.Depois) / 300; }
 
         public static void Visao(string id, int metros)
@@ -121,6 +135,7 @@ namespace REIOtimizador
             if (!Core.Simular)
             {
                 if (Aberto()) throw new Exception("feche o FiveM e ligue de novo");
+                SeguirTudo();
                 var c = Ligada("citizen", app); if (c == null && Core.Backup.Any(x => x.Tipo == "citizen")) throw new Exception("o FiveM mudou de pasta; desligue e ligue de novo \"FiveM: citizen massinha\" e depois este cartão");
                 if (c == null || string.IsNullOrEmpty(c.Antes)) throw new Exception("ligue antes \"FiveM: citizen massinha\": a distância vai nos arquivos dela");
                 int meus = PorVisao(c, 1, true), total = ORIGINAIS.Count(o => o[0].StartsWith("timecycle")); if (meus == 0) throw new Exception("os arquivos da citizen massinha foram trocados; desligue e ligue ela de novo antes");
@@ -157,8 +172,9 @@ namespace REIOtimizador
         }
         public static bool DesfazerVisao(Mudanca m)
         {
-            if (Core.DiscoAusente(m.Alvo)) { Core.Log("   o disco do FiveM não está ligado: conecte e tente de novo"); return false; }
             if (Aberto()) { Core.Log("   o FiveM está aberto: feche e tente de novo"); return false; }
+            SeguirTudo();
+            if (Core.DiscoAusente(m.Alvo)) { Core.Log("   o disco do FiveM não está ligado: conecte e tente de novo"); return false; }
             var c = Ligada("citizen", m.Alvo); if (c != null && !string.IsNullOrEmpty(c.Antes)) PorVisao(c, 1, false);
             return true;
         }
@@ -170,6 +186,7 @@ namespace REIOtimizador
             string app = App(); if (app == null) throw new Exception("o FiveM não está neste PC");
             if (Core.Simular) { Core.Registrar(new Mudanca { Item = id, Tipo = "citizen", Alvo = app, Nome = "citizen", Existia = false }); Core.Log("   [simulação] poria a citizen massinha em " + app); return; }
             if (Aberto()) throw new Exception("feche o FiveM e ligue de novo");
+            SeguirTudo();
             string dados = Path.Combine(app, @"citizen\common\data");
             // tudo é baixado, conferido e gerado antes de encostar no FiveM
             var novos = new Dictionary<string, byte[]>(); var latin = Encoding.GetEncoding(28591); // ida e volta byte a byte
@@ -240,6 +257,7 @@ namespace REIOtimizador
         public static bool Desfazer(Mudanca m)
         {
             if (Aberto()) { Core.Log("   o FiveM está aberto: feche e tente de novo"); return false; }
+            Seguir(m);
             if (Core.DiscoAusente(m.Alvo)) { Core.Log("   o disco do FiveM não está ligado: conecte e tente de novo"); return false; }
             string dados = Path.Combine(m.Alvo, @"citizen\common\data");
             if (!Directory.Exists(dados)) { Core.Log("   o FiveM não está mais em " + m.Alvo + "; nada para voltar"); return true; }

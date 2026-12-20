@@ -73,10 +73,11 @@ namespace REIOtimizador
 
             Text = "Otimizador Gabriel " + Versao + (Core.Simular ? "  —  MODO SIMULAÇÃO (nada é alterado)" : "");
             BackColor = Tema.Fundo; ForeColor = Tema.Texto; Font = Tema.Corpo; DoubleBuffered = true;
-            StartPosition = FormStartPosition.CenterScreen;
             var area = Screen.FromPoint(Cursor.Position).WorkingArea;
             Size = new Size(Math.Min(Tema.P(1200), area.Width), Math.Min(Tema.P(780), area.Height));
             MinimumSize = new Size(Math.Min(Tema.P(980), area.Width), Math.Min(Tema.P(620), area.Height));
+            // o CreateGraphics acima já criou a janela, e aí o CenterScreen não vale mais: em tela pequena o rodapé nascia fora
+            StartPosition = FormStartPosition.Manual; Location = new Point(area.X + (area.Width - Width) / 2, area.Y + (area.Height - Height) / 2);
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             // conferência visual: a janela abre fora da tela para não atrapalhar quem está usando o PC
             if (captura != null) { StartPosition = FormStartPosition.Manual; Location = new Point(-Width - 4000, 0); ShowInTaskbar = false; }
@@ -103,6 +104,7 @@ namespace REIOtimizador
                 if (t != null) Status(t, pct);
                 UI(() => { bool b = t != null; if (btnCancelar.Visible != b) { btnCancelar.Visible = b; btnCancelar.Enabled = true; } });
             };
+            Tela.Confirmar = ConfirmarTela;
             Core.OnLog = s => { try { BeginInvoke(new Action(() => { if (txtLog.TextLength > 400000) txtLog.Clear(); txtLog.AppendText(s + "\r\n"); })); } catch { } };
             Shown += (s, e) =>
             {
@@ -361,7 +363,7 @@ namespace REIOtimizador
             p.Resize += (s, e) => LayoutInicio();
         }
 
-        // menu: itens de 40 px; em tela pequena (ou escala grande) encolhem até 28 px para tudo caber sem sobrepor
+        // menu: itens de 40 px; em tela pequena (ou escala grande) encolhem até 22 px para tudo caber sem sobrepor
         readonly List<Control> itensMenu = new List<Control>();
         void LayoutMenu()
         {
@@ -369,7 +371,7 @@ namespace REIOtimizador
             int topo = Tema.P(128), livre = lateral.ClientSize.Height - topo - (Core.Simular ? Tema.P(72) : Tema.P(12));
             int n = itensMenu.Count(c => c is ItemMenu), seps = itensMenu.Count - n;
             int h = Tema.P(40), sepH = Tema.P(21);
-            if (n * h + seps * sepH > livre) { sepH = Tema.P(9); h = Math.Max(Tema.P(28), (livre - seps * sepH) / Math.Max(1, n)); }
+            if (n * h + seps * sepH > livre) { sepH = Tema.P(9); h = Math.Max(Tema.P(22), (livre - seps * sepH) / Math.Max(1, n)); }
             int y = topo;
             foreach (var c in itensMenu)
             {
@@ -1498,9 +1500,37 @@ namespace REIOtimizador
                     LerNovidades();
                     if (fechando) UI(() => { ocupado = false; Close(); });
                     if (Testes.Cancelado) fim = "Teste cancelado. Nada do que foi medido nesta rodada foi salvo.";
-                    UI(() => { ocupado = false; btnCancelar.Visible = false; AtualizarTela(); if (atual == "apps") AtualizarDebloat(); if (alteraPc) CarregarApps(); Status(fim ?? "Pronto.", -2); Notificar(fim); });
+                    UI(() => { ocupado = false; btnCancelar.Visible = false; AtualizarTela(); if (atual == "apps") AtualizarDebloat(); CarregarApps(); Status(fim ?? "Pronto.", -2); Notificar(fim); });
                 }
             }) { IsBackground = true }.Start();
+        }
+
+        // na tela que mudou, e voltando sozinha: se ela ficou preta, ninguém consegue clicar
+        bool ConfirmarTela(string device, string texto)
+        {
+            bool sim = false;
+            try
+            {
+                Invoke(new Action(() =>
+                {
+                    using (var f = new Form { Text = "Otimizador Gabriel", FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, TopMost = true, ShowInTaskbar = true, BackColor = Tema.Fundo, ForeColor = Tema.Texto, Font = Tema.Corpo, ClientSize = new Size(Tema.P(440), Tema.P(150)), StartPosition = FormStartPosition.Manual })
+                    using (var rel = new System.Windows.Forms.Timer { Interval = 1000 })
+                    {
+                        int falta = 20;
+                        var l = new Label { Text = texto, Bounds = new Rectangle(Tema.P(20), Tema.P(16), Tema.P(400), Tema.P(64)) };
+                        var ok = new Button { Text = "Manter", FlatStyle = FlatStyle.Flat, DialogResult = DialogResult.OK, Bounds = new Rectangle(Tema.P(20), Tema.P(94), Tema.P(150), Tema.P(38)) };
+                        var nao = new Button { Text = "Voltar (" + falta + ")", FlatStyle = FlatStyle.Flat, DialogResult = DialogResult.Cancel, Bounds = new Rectangle(Tema.P(180), Tema.P(94), Tema.P(150), Tema.P(38)) };
+                        f.Controls.AddRange(new Control[] { l, ok, nao }); f.AcceptButton = ok; f.CancelButton = nao;
+                        var a = (Screen.AllScreens.FirstOrDefault(x => string.Equals(x.DeviceName, device, StringComparison.OrdinalIgnoreCase)) ?? Screen.PrimaryScreen).WorkingArea;
+                        f.Location = new Point(a.X + (a.Width - f.Width) / 2, a.Y + (a.Height - f.Height) / 2);
+                        rel.Tick += (s, e) => { falta--; nao.Text = "Voltar (" + falta + ")"; if (falta <= 0) f.DialogResult = DialogResult.Cancel; };
+                        f.Shown += (s, e) => { rel.Start(); f.Activate(); };
+                        sim = f.ShowDialog() == DialogResult.OK;
+                    }
+                }));
+            }
+            catch (Exception e) { Core.Log("   aviso: não deu para perguntar sobre a tela (" + e.Message + ")"); }
+            return sim;
         }
 
         volatile bool fechando; // a pessoa mandou fechar: o passo atual termina e a janela fecha
@@ -1513,7 +1543,7 @@ namespace REIOtimizador
                     : "O app ainda está trabalhando (" + lblStatus.Text + ").\n\nSe continuar, ele termina só o passo atual, não começa os outros e fecha sozinho. O que já foi aplicado continua valendo e pode ser desfeito depois.\n\nFechar?",
                     "Otimizador Gabriel", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
                 if (r != DialogResult.Yes) { e.Cancel = true; return; }
-                if (ocupado && !fechando) { e.Cancel = true; fechando = true; btnCancelar.Enabled = false; new Thread(Testes.Cancelar) { IsBackground = true }.Start(); return; }
+                if (ocupado && !fechando) { e.Cancel = true; fechando = true; btnCancelar.Enabled = false; if (Core.Baixando) Core.PararDownload = true; new Thread(Testes.Cancelar) { IsBackground = true }.Start(); return; }
             }
             base.OnFormClosing(e);
         }

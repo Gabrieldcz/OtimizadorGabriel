@@ -669,7 +669,8 @@ $o.rebar = T { if ([string]$o.gpuPnp -match 'VEN_10DE' -and (Get-Command nvidia-
 $o | ConvertTo-Json -Depth 4 -Compress
 'JSON>>>'
 # por ultimo e fora do JSON: passa pelo DISM, que em PC lento pode estourar o tempo e levaria a analise inteira junto
-$v = T { [string]((Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform -ErrorAction Stop).State -eq 'Enabled') } ''
+# VirtualMachinePlatform: WSL2. HypervisorPlatform: Google Play Games, emulador do Android Studio e afins
+$v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatform') { if ((Get-WindowsOptionalFeature -Online -FeatureName $f -ErrorAction Stop).State -eq 'Enabled') { $r = $true } }; [string]$r } ''
 'VMP=' + $v
 ";
             string outp = Core.PS(ps, 120000);
@@ -1336,10 +1337,10 @@ foreach ($a in Get-NetAdapter -Physical | Where-Object { $_.Status -eq 'Up' -and
     $p = Get-NetAdapterAdvancedProperty -Name $a.Name -AllProperties -ErrorAction SilentlyContinue | Where-Object { $_.RegistryKeyword -eq $kw } | Select-Object -First 1
     if (-not $p) { continue }
     $old = ($p.RegistryValue -join ',')
-    if ($kw -like '*Buffers') { $vv = @($p.ValidRegistryValues); $max = 0; if ($p.NumericParameterMaxValue) { $max = [int]$p.NumericParameterMaxValue }; if ($max -gt 0 -and [int]$alvo[$kw] -gt $max) { continue } }
-    if ($old -eq $alvo[$kw]) { 'IGUAL|' + $a.Name + '|' + $kw + '|' + $old; continue }
-    if (-not $sim) { try { $p | Set-NetAdapterAdvancedProperty -RegistryValue $alvo[$kw] -NoRestart -ErrorAction Stop; $mudou = $true } catch { 'RECUSOU|' + $a.Name + '|' + $kw; continue } }
-    'MUDA|' + $a.Name + '|' + $kw + '|' + $old + '|' + $alvo[$kw]
+    if ($kw -like '*Buffers') { $vv = @($p.ValidRegistryValues); $max = 0; if ($p.NumericParameterMaxValue) { $max = [int]$p.NumericParameterMaxValue }; $quer = [int]$alvo[$kw]; if ($max -gt 0 -and $quer -gt $max) { $quer = $max }; $tinha = 0; if ([int]::TryParse($old, [ref]$tinha) -and $tinha -ge $quer) { $quer = $tinha }; $novo = [string]$quer } else { $novo = $alvo[$kw] } # buffer so aumenta
+    if ($old -eq $novo) { 'IGUAL|' + $a.Name + '|' + $kw + '|' + $old; continue }
+    if (-not $sim) { try { $p | Set-NetAdapterAdvancedProperty -RegistryValue $novo -NoRestart -ErrorAction Stop; $mudou = $true } catch { 'RECUSOU|' + $a.Name + '|' + $kw; continue } }
+    'MUDA|' + $a.Name + '|' + $kw + '|' + $old + '|' + $novo
   }
   if ($mudou) { Restart-NetAdapter -Name $a.Name -Confirm:$false }
 }
@@ -2141,6 +2142,8 @@ $r -join ','", 70000).Trim();
         // Itens que saíram do app, ou que mudaram, porque faziam mais mal do que bem: quem já tinha ligado volta ao original, uma vez só.
         // semlaunchers: a Steam não abria mais com o Windows e parecia desinstalada. desligarrapido: 2 s para fechar cortava a Steam no meio de uma atualização.
         // steamleve: a janela da Steam passava a ser desenhada pelo processador, que em PC fraco é o que falta.
+        // Wallpaper Engine vem da Steam mas não é jogo: na placa dedicada, o papel de parede disputava com o jogo
+        static readonly Regex Papel = new Regex(@"(?i)\\steamapps\\common\\wallpaper_engine\\");
         internal static readonly string[] APOSENTADOS = { "desligarrapido", "steamleve" };
         public static void Aposentar()
         {
@@ -2148,19 +2151,20 @@ $r -join ','", 70000).Trim();
             try
             {
                 int n = 0; bool mudou = false;
-                foreach (var m in Core.Backup.Where(x => x.Tipo == "reg" && (APOSENTADOS.Contains(x.Item) || (x.Item == "servicos2" && (x.Alvo ?? "").EndsWith(@"\lfsvc")) || (x.Item == "semlaunchers" && Regex.IsMatch(x.Nome ?? "", @"(?i)^Steam(\.lnk)?$")))).ToList())
+                foreach (var m in Core.Backup.Where(x => x.Tipo == "reg" && (APOSENTADOS.Contains(x.Item) || (x.Item == "servicos2" && (x.Alvo ?? "").EndsWith(@"\lfsvc")) || (x.Item == "jogosgpu" && Papel.IsMatch(x.Nome ?? "")) || (x.Item == "semlaunchers" && Regex.IsMatch(x.Nome ?? "", @"(?i)^Steam(\.lnk)?$")))).ToList())
                 {
                     if (m.Tambem != null && m.Tambem.Count > 0) { m.Item = m.Tambem[0]; m.Tambem.RemoveAt(0); mudou = true; continue; }
                     string k, v; bool ex = Core.RegGet(m.Alvo.Substring(0, 4), m.Alvo.Substring(5), m.Nome, out k, out v);
                     if (ex && MesmoValor(k, v, m.Depois)) Desfazer(m); // mudado depois pela pessoa: fica como ela deixou
                     Core.Backup.Remove(m); n++;
                 }
+                foreach (var m in Core.Backup.Where(x => x.Tipo == "comando" && x.Item == "throttlingjogos" && Papel.IsMatch(x.Depois ?? "")).ToList()) { Desfazer(m); Core.Backup.Remove(m); n++; }
                 if (n > 0 || mudou) Core.SalvarBackup();
                 var est = Otim.Est ?? Core.CarregarEstado(); int antes = est.Ativos.Count;
                 est.Ativos.RemoveAll(APOSENTADOS.Contains); if (!Core.Backup.Any(m => m.Item == "semlaunchers")) est.Ativos.Remove("semlaunchers");
                 if (est.Ativos.Count != antes) Core.SalvarEstado(est);
                 File.WriteAllText(feito, DateTime.Now.ToString("s") + " " + n);
-                if (n > 0) Core.Log("ajustes que saíram do app (Steam fora da inicialização, fechar em 2 s, localização): " + n + " ajuste(s) antigos voltaram ao original");
+                if (n > 0) Core.Log("ajustes que saíram do app (Steam fora da inicialização, fechar em 2 s, localização, Wallpaper Engine como jogo): " + n + " ajuste(s) antigos voltaram ao original");
             }
             catch (Exception e) { Core.Log("ajustes antigos: " + e.Message); }
         }
@@ -2210,6 +2214,7 @@ $r -join ','", 70000).Trim();
                         // serviço, placa ou Steam que não existe mais: gravar recriaria uma chave fantasma
                         if (!ex && Regex.IsMatch(p, @"(?i)^SYSTEM\\CurrentControlSet\\(Services\\[^\\]+$|Control\\Class\\|Enum\\)|^Software\\Valve\\Steam$"))
                             using (var pai = Core.Root(h).OpenSubKey(p)) if (pai == null) continue;
+                        if (!ex && !atualizou && p.EndsWith("UserGpuPreferences", StringComparison.OrdinalIgnoreCase)) { m.DaPessoa = largou = true; Core.Log("guardião: " + m.Nome + " foi tirado da lista de gráficos do Windows; ficou como está"); continue; }
                         if (ex && !atualizou && !MesmoValor(k, v, m.Depois)) { m.DaPessoa = largou = true; Core.Log("guardião: " + m.Alvo + "\\" + m.Nome + " foi mudado fora do app; ficou como está"); continue; }
                         if (!ex || !MesmoValor(k, v, m.Depois)) { Core.RegSetRaw(h, p, m.Nome, ex ? k : (m.Kind ?? "DWord"), m.Depois); fix++; Core.Log("guardião: corrigido " + m.Alvo + "\\" + m.Nome); }
                     }

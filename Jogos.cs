@@ -29,7 +29,7 @@ namespace REIOtimizador
                 foreach (var l in libs.Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     string c = Path.Combine(l, @"steamapps\common");
-                    if (Directory.Exists(c)) r.AddRange(Directory.GetDirectories(c).Where(d => !Regex.IsMatch(Path.GetFileName(d), "(?i)^Steamworks Shared$|^SteamVR$|Redistributable")));
+                    if (Directory.Exists(c)) r.AddRange(Directory.GetDirectories(c).Where(d => !Regex.IsMatch(Path.GetFileName(d), "(?i)^Steamworks Shared$|^SteamVR$|Redistributable|^wallpaper_engine$|^Soundpad$|^ShareX$|^Rainmeter$|^DisplayFusion$")));
                 }
             }
             catch (Exception e) { Core.Log("   aviso: Steam: " + e.Message); }
@@ -39,7 +39,7 @@ namespace REIOtimizador
                 var js = new JavaScriptSerializer();
                 if (Directory.Exists(man))
                     foreach (var f in Directory.GetFiles(man, "*.item"))
-                        try { var d = js.Deserialize<Dictionary<string, object>>(File.ReadAllText(f)); object p; if (d.TryGetValue("InstallLocation", out p) && p != null) r.Add(p.ToString()); } catch { }
+                        try { var d = js.Deserialize<Dictionary<string, object>>(File.ReadAllText(f)); object p; if (d.TryGetValue("InstallLocation", out p) && p != null) r.Add(p.ToString().Replace('/', '\\').TrimEnd('\\')); } catch { }
             }
             catch (Exception e) { Core.Log("   aviso: Epic: " + e.Message); }
             r.AddRange(PastasRiot());
@@ -300,8 +300,11 @@ namespace REIOtimizador
         static void GuardarVistas(string id, IEnumerable<string> novas)
         {
             if (Core.Simular || id == null) return;
-            try { var v = LerVistas(id); int antes = v.Count; foreach (var p in novas) v.Add(p); if (v.Count != antes) File.WriteAllLines(ArqVistas(id), v.ToArray(), Encoding.UTF8); } catch { }
+            try { var v = LerVistas(id); int antes = v.Count; foreach (var p in novas) v.Add(p); if (v.Count != antes) File.WriteAllLines(ArqVistas(id), v.ToArray(), Encoding.UTF8); else if (File.Exists(ArqVistas(id))) File.SetLastWriteTimeUtc(ArqVistas(id), DateTime.UtcNow); } catch { }
         }
+
+        // o jogo terminou de baixar ou mudou de .exe depois da última olhada
+        static bool Mexida(string pasta, string id) { try { return Directory.GetLastWriteTimeUtc(pasta) > File.GetLastWriteTimeUtc(ArqVistas(id)); } catch { return false; } }
 
         [DllImport("kernel32.dll")] static extern bool SetPriorityClass(IntPtr h, uint c);
         [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
@@ -320,7 +323,7 @@ namespace REIOtimizador
             {
                 var a = new Analise();
                 try { using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam")) a.SteamPath = k == null ? null : k.GetValue("SteamPath") as string; } catch { }
-                foreach (var p in Pastas(a).Concat(PastasOutras()).Distinct(StringComparer.OrdinalIgnoreCase).Where(p => (gpu && !vg.Contains(p)) || (thr && !vt.Contains(p))))
+                foreach (var p in Pastas(a).Concat(PastasOutras()).Distinct(StringComparer.OrdinalIgnoreCase).Where(p => (gpu && (!vg.Contains(p) || Mexida(p, "jogosgpu"))) || (thr && (!vt.Contains(p) || Mexida(p, "throttlingjogos")))))
                 { var e = ExesDe(p); if (e.Count > 0) porPasta[p] = e; }
                 avulsos = Avulsos().ToList();
             }
@@ -340,8 +343,8 @@ namespace REIOtimizador
                     if (!gpu && !thr) return 0;
                     Core.CarregarBackup(); // o que está no disco agora
                     int n = 0;
-                    if (gpu) n += Marcar("jogosgpu", porPasta.Where(x => !vg.Contains(x.Key)), avulsos);
-                    if (thr) n += Marcar("throttlingjogos", porPasta.Where(x => !vt.Contains(x.Key)), avulsos);
+                    if (gpu) n += Marcar("jogosgpu", porPasta, avulsos);
+                    if (thr) n += Marcar("throttlingjogos", porPasta, avulsos);
                     return n;
                 }
                 finally { if (tem) mb.ReleaseMutex(); }

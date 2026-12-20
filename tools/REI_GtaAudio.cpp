@@ -35,11 +35,12 @@ static bool de_pe(SC_HANDLE m, const wchar_t* n) { // servico ou driver que nao 
     SC_HANDLE s = OpenServiceW(m, n, SERVICE_QUERY_STATUS); if (!s) return GetLastError() != ERROR_SERVICE_DOES_NOT_EXIST;
     SERVICE_STATUS st{}; bool r = !QueryServiceStatus(s, &st) || st.dwCurrentState != SERVICE_STOPPED; CloseServiceHandle(s); return r;
 }
-static bool anticheat() {
-    if (acha(L"BEService.exe") || acha(L"BEService_x64.exe") || acha(L"BEService_paradise.exe") || acha(L"GTA5_BE.exe")) return true;
+static bool protegido() { // o BattlEye em si; o GTA5_BE.exe e so o iniciador
+    if (acha(L"BEService.exe") || acha(L"BEService_x64.exe") || acha(L"BEService_paradise.exe")) return true;
     SC_HANDLE m = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT); if (!m) return true;
     bool r = de_pe(m, L"BEService") || de_pe(m, L"BEDaisy"); CloseServiceHandle(m); return r;
 }
+static bool anticheat() { return acha(L"GTA5_BE.exe") || protegido(); }
 // roda o REI_NvDrs.exe desta mesma pasta e devolve o que ele escreveu
 static std::wstring pasta() { wchar_t p[MAX_PATH]; GetModuleFileNameW(nullptr, p, MAX_PATH); std::wstring s = p; return s.substr(0, s.find_last_of(L'\\') + 1); }
 static std::string nvidia(const wchar_t* args) {
@@ -70,7 +71,7 @@ static bool limite_poe() {
     for (bool abriu = false;;) { // fechou e abriu de novo em seguida: o limite continua la, sem correr contra o jogo novo
         DWORD pid = 0; for (int sem = 0; sem < 15 && !(pid = acha(L"GTA5.exe")); Sleep(1000)) sem = acha(L"GTA5_BE.exe") ? 0 : sem + 1;
         if (!pid) { limite_tira(abriu ? "jogo fechado" : "o jogo nao chegou a abrir"); return false; }
-        int livre = 0; while (livre < 3 && !anticheat()) { livre++; Sleep(1000); }
+        int livre = 0; for (int t = 0; t < 20 && livre < 3 && !protegido(); t++) { livre = acha(L"GTA5_BE.exe") ? 0 : livre + 1; Sleep(1000); } // no modo historia o iniciador pode demorar a sair
         if (livre == 3 && acha(L"GTA5.exe")) { limite_tira("modo historia"); return true; }
         HANDLE g = OpenProcess(SYNCHRONIZE, FALSE, pid); diz("GTA5.exe apareceu"); abriu = true; // so para saber quando o jogo fecha
         if (g) { WaitForSingleObject(g, INFINITE); CloseHandle(g); } else while (acha(L"GTA5.exe") == pid) Sleep(5000);

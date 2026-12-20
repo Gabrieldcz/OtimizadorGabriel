@@ -74,7 +74,10 @@ namespace REIOtimizador
         // 1 = 60 Hz "padrão do hardware"; frequências de 0/1 não são reais
         public static bool TemGanho() { return Listar().Exists(m => m.Atual > 1 && m.Maximo > m.Atual); }
 
-        public static bool Mudar(string device, int hz, out string erro)
+        // pergunta se a imagem apareceu na taxa nova (a janela põe a dela); sem resposta vale "não"
+        public static Func<string, string, bool> Confirmar;
+
+        public static bool Mudar(string device, int hz, out string erro, bool gravar = true)
         {
             erro = null;
             var dm = Novo();
@@ -82,23 +85,35 @@ namespace REIOtimizador
             dm.dmDisplayFrequency = hz; dm.dmFields = DM_FREQ;
             int t = ChangeDisplaySettingsEx(device, ref dm, IntPtr.Zero, CDS_TEST, IntPtr.Zero);
             if (t != 0) { erro = "o monitor recusou " + hz + " Hz (código " + t + ")"; return false; }
-            int c = ChangeDisplaySettingsEx(device, ref dm, IntPtr.Zero, CDS_UPDATEREGISTRY, IntPtr.Zero);
+            int c = ChangeDisplaySettingsEx(device, ref dm, IntPtr.Zero, gravar ? CDS_UPDATEREGISTRY : 0, IntPtr.Zero);
             if (c != 0) { erro = "o Windows não aplicou " + hz + " Hz (código " + c + ")"; return false; }
             return true;
         }
 
         public static void TaxaMaxima(string id)
         {
+            string ficou = null;
             foreach (var m in Listar())
             {
                 if (m.Atual <= 1 || m.Maximo <= m.Atual) { Core.Log("   = " + m.Nome + " já está em " + m.Atual + " Hz (máximo nesta resolução)"); continue; }
-                bool primeira = Core.Find("tela", m.Device, m.Nome) == null;
+                bool primeira = Core.Find("tela", m.Device, m.Nome) == null; string erro;
+                // como o próprio Windows faz: primeiro só experimenta. Cabo ou adaptador que não aguenta deixa a tela preta, e ela volta sozinha
+                if (!Core.Simular && Confirmar != null)
+                {
+                    if (!Mudar(m.Device, m.Maximo, out erro, false)) { Core.Log("   aviso: " + m.Nome + ": " + erro + "; ficou em " + m.Atual + " Hz"); ficou = erro; continue; }
+                    if (!Confirmar(m.Device, "O monitor passou de " + m.Atual + " para " + m.Maximo + " Hz. A imagem está normal?"))
+                    {
+                        string e2; Mudar(m.Device, m.Atual, out e2);
+                        Core.Log("   " + m.Nome + ": ninguém confirmou a imagem em " + m.Maximo + " Hz; voltou para " + m.Atual + " Hz");
+                        ficou = "ninguém confirmou a imagem em " + m.Maximo + " Hz, então voltou para " + m.Atual + " Hz. Ligue de novo e clique em \"Manter\""; continue;
+                    }
+                }
                 Core.Registrar(new Mudanca { Item = id, Tipo = "tela", Alvo = m.Device, Nome = m.Nome, Antes = m.Atual.ToString(), Depois = m.Maximo.ToString() });
                 if (Core.Simular) { Core.Log("   [simulação] " + m.Nome + " (" + m.Largura + "x" + m.Altura + "): " + m.Atual + " Hz -> " + m.Maximo + " Hz"); continue; }
-                string erro;
                 if (Mudar(m.Device, m.Maximo, out erro)) Core.Log("   " + m.Nome + ": " + m.Atual + " Hz -> " + m.Maximo + " Hz");
                 else { Core.Log("   aviso: " + m.Nome + ": " + erro + "; ficou em " + m.Atual + " Hz"); Core.NaoEntrou("tela", m.Device, m.Nome, primeira); }
             }
+            if (ficou != null && !Core.Backup.Exists(x => x.Tipo == "tela" && x.Item == id)) throw new Exception(ficou);
         }
 
         public static bool Desfazer(Mudanca m)

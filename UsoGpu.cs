@@ -20,14 +20,24 @@ namespace REIOtimizador
 
         IntPtr q, c; Thread t; volatile bool vivo; readonly List<double> amostras = new List<double>();
 
-        // começa a amostrar a cada 500 ms numa thread separada
-        public bool Iniciar()
+        // só abre o contador; quem chama lê quando quiser
+        internal bool Abrir()
         {
             try
             {
                 if (PdhOpenQuery(null, IntPtr.Zero, out q) != 0) return false;
                 if (PdhAddEnglishCounter(q, @"\GPU Engine(*engtype_3D)\Utilization Percentage", IntPtr.Zero, out c) != 0) { PdhCloseQuery(q); q = IntPtr.Zero; return false; }
-                PdhCollectQueryData(q);
+                PdhCollectQueryData(q); return true;
+            }
+            catch { return false; }
+        }
+
+        // começa a amostrar a cada 500 ms numa thread separada
+        public bool Iniciar()
+        {
+            try
+            {
+                if (!Abrir()) return false;
                 vivo = true; t = new Thread(Loop) { IsBackground = true, Priority = ThreadPriority.BelowNormal }; t.Start();
                 return true;
             }
@@ -45,7 +55,7 @@ namespace REIOtimizador
         }
 
         // soma do motor 3D de todos os processos (é o que o Gerenciador de Tarefas mostra), limitada a 100
-        double Ler()
+        internal double Ler()
         {
             try
             {

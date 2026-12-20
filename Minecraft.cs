@@ -44,6 +44,17 @@ namespace REIOtimizador
         }
 
         // a versão que a pessoa jogou por último: um mundo aberto numa versão mais nova não volta para a antiga
+        // "fabric-loader-0.16.9-1.21.11", "1.20.1-forge-47.2.0", "neoforge-21.1.73", "1.8.9-OptiFine_HD_U_M5" -> versão do jogo; null se não dá para saber (snapshot e afins)
+        internal static string VersaoDoPerfil(string v)
+        {
+            v = v ?? "";
+            if (Regex.IsMatch(v, @"^\d+(\.\d+){1,2}$")) return v;
+            var m = Regex.Match(v, @"(?i)^(?:fabric|quilt)-loader-[\w.+-]*?-(\d+(?:\.\d+){1,2})$"); if (m.Success) return m.Groups[1].Value;
+            m = Regex.Match(v, @"(?i)^(\d+(?:\.\d+){1,2})-(?:forge|optifine|neoforge|liteloader|fabric|quilt)"); if (m.Success) return m.Groups[1].Value;
+            m = Regex.Match(v, @"(?i)^neoforge-(\d+)\.(\d+)\."); int a; // a numeração dele até o 1.21: 21.1.73 é do 1.21.1
+            if (m.Success && int.TryParse(m.Groups[1].Value, out a) && a >= 20 && a <= 21) return "1." + a + (m.Groups[2].Value == "0" ? "" : "." + m.Groups[2].Value);
+            return null;
+        }
         static string VersaoUsada(string ultima)
         {
             var usados = new List<KeyValuePair<string, string>>();
@@ -55,11 +66,14 @@ namespace REIOtimizador
                         var p = Dic(kv.Value); string v = Txt(p, "lastVersionId"), tipo = Txt(p, "type");
                         if (kv.Key == PERFIL) continue;
                         if (tipo == "latest-release" || v == "latest-release") v = ultima;
-                        if (Regex.IsMatch(v, @"^\d+(\.\d+){1,2}$")) usados.Add(new KeyValuePair<string, string>(Txt(p, "lastUsed"), v));
+                        if (v == "" || tipo == "latest-snapshot" || v == "latest-snapshot") continue; // o launcher cria este sozinho
+                        usados.Add(new KeyValuePair<string, string>(Txt(p, "lastUsed"), v));
                     }
                 }
                 catch (Exception e) { Core.Log("   aviso: não deu para ler " + Path.GetFileName(f) + " (" + e.Message + ")"); }
-            return usados.Count == 0 ? ultima : usados.OrderByDescending(x => x.Key, StringComparer.Ordinal).First().Value;
+            var ordem = usados.OrderByDescending(x => x.Key, StringComparer.Ordinal).ToList();
+            foreach (var u in ordem) { string mc = VersaoDoPerfil(u.Value); if (mc != null) return mc; Core.Log("   aviso: não dá para saber a versão do jogo do perfil \"" + u.Value + "\"; se os seus mundos são dele, faça uma cópia antes de abrir no turbinado"); }
+            return ultima;
         }
 
         // a versão do Java que a Mojang manda para esta versão do jogo. Com o Java 25, os objetos ocupam 18% menos memória com o mesmo FPS (medido em 18/12/2026);
@@ -125,7 +139,7 @@ namespace REIOtimizador
             var manifesto = Dic(Core.Json.DeserializeObject(NvidiaExtra.Baixar("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")));
             string ultima = Txt(Dic(manifesto["latest"]), "release");
             string mc = VersaoUsada(ultima);
-            Core.Log("   versão do Minecraft: " + mc + (mc == ultima ? " (a mais nova)" : " (a última que você jogou)"));
+            Core.Log("   versão do Minecraft: " + mc + (mc == ultima ? " (a mais nova)" : " (a do perfil que você usou por último)"));
 
             // tudo é baixado e conferido antes de mexer no launcher
             string nova = Path.Combine(PastaMods, "novo"), pasta = Path.Combine(PastaMods, "mods-" + mc);

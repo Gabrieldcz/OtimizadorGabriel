@@ -45,6 +45,11 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE, LPSTR, int) {
     g_NtSetTimerRes = reinterpret_cast<NtSetTimerRes_t>(GetProcAddress(ntdll, "NtSetTimerResolution"));
     if (!g_NtSetTimerRes) { CloseHandle(hMutex); return 2; }
 
+    // o Windows 11 pode ignorar o pedido de um programa sem janela visivel: avisa que este e para valer (ProcessPowerThrottling, IGNORE_TIMER_RESOLUTION desligado)
+    struct { ULONG versao, controle, estado; } timer_vale = { 1, 4, 0 };
+    typedef BOOL(WINAPI * SetInfo_t)(HANDLE, int, LPVOID, DWORD);
+    if (SetInfo_t si = reinterpret_cast<SetInfo_t>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "SetProcessInformation"))) si(GetCurrentProcess(), 4, &timer_vale, sizeof timer_vale);
+
     ULONG actual = 0;
     LONG status = g_NtSetTimerRes(5000, TRUE, &actual);
     if (status < 0) { CloseHandle(hMutex); return 3; }

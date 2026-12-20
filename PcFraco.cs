@@ -178,8 +178,8 @@ namespace REIOtimizador
             catch (Exception e) { Core.Log("aviso: não deu para ver em que disco os jogos estão (" + e.Message + ")"); return null; }
         }
 
-        // com menos de 16 GB a compressão de memória evita ir ao disco, e ela só liga com o SysMain rodando (conferido em 16/12/2026)
-        public static bool PrecisaSysMain(Analise an) { return an.RamGB > 0 && an.RamGB < 16; }
+        // até 16 GB a compressão de memória evita ir ao disco, e ela só liga com o SysMain rodando (conferido em 16/12/2026)
+        public static bool PrecisaSysMain(Analise an) { return an.RamGB > 0 && an.RamGB <= 16; }
 
         class Freio { public string Texto; public Action<string> Soltar; }
 

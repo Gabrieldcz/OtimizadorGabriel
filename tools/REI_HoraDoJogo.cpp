@@ -76,8 +76,11 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     if (unico && GetLastError() == ERROR_ALREADY_EXISTS) { if (!teste) MessageBoxW(nullptr, L"A Hora do jogo já está ligada. Use a janela dela para reabrir os programas.", L"Hora do jogo", MB_ICONINFORMATION | MB_SETFOREGROUND); return 0; }
 
     auto alvos = Achar(so); double antes = LivreGB();
+    // programa aberto como administrador: um so faz o Windows recusar o pedido inteiro, entao ele fica de fora
+    std::vector<Proc> adm; for (auto it = alvos.begin(); it != alvos.end();) { HANDLE h = OpenProcess(PROCESS_TERMINATE, FALSE, it->pid); if (h) { CloseHandle(h); ++it; } else { adm.push_back(*it); it = alvos.erase(it); } }
+    std::wstring deAdm = adm.empty() ? L"" : L"\nAbertos como administrador (feche você): " + Nomes(adm) + L".";
     if (alvos.empty()) {
-        if (log) { fprintf(log, "nada para fechar\nFIM\n"); fclose(log); } else MessageBoxW(nullptr, L"Nada pesado aberto: o PC já está livre para o jogo.", L"Hora do jogo", MB_ICONINFORMATION | MB_SETFOREGROUND);
+        if (log) { fprintf(log, "nada para fechar\nFIM\n"); fclose(log); } else MessageBoxW(nullptr, adm.empty() ? L"Nada pesado aberto: o PC já está livre para o jogo." : (L"Não consigo fechar os programas abertos como administrador. Feche você: " + Nomes(adm) + L".").c_str(), L"Hora do jogo", MB_ICONINFORMATION | MB_SETFOREGROUND);
         return 0;
     }
     DWORD sessao = 0; wchar_t chave[CCH_RM_SESSION_KEY + 1] = {}; DWORD r = RmStartSession(&sessao, 0, chave);
@@ -95,9 +98,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         fprintf(log, "iniciar=%lu fechar=%lu fechados=%zu ficaram=%zu livre=%.2f->%.2f\n", r, s, fechados.size(), ficaram.size(), antes, depois); fflush(log);
         Sleep(3000); Reabrir(sessao, fechados, so); RmEndSession(sessao); fprintf(log, "FIM\n"); fclose(log); return 0;
     }
-    if (fechados.empty()) { RmEndSession(sessao); MessageBoxW(nullptr, (L"Estes programas não quiseram fechar (pode ter algo não salvo neles): " + Nomes(ficaram) + L".").c_str(), L"Hora do jogo", MB_ICONWARNING | MB_SETFOREGROUND); return 0; }
+    if (fechados.empty()) { RmEndSession(sessao); MessageBoxW(nullptr, (L"Estes programas não quiseram fechar (pode ter algo não salvo neles): " + Nomes(ficaram) + L"." + deAdm).c_str(), L"Hora do jogo", MB_ICONWARNING | MB_SETFOREGROUND); return 0; }
     wchar_t m[160]; swprintf(m, 160, L"\n\nMemória livre: de %.1f para %.1f GB.", antes, depois); Virgula(m + 2); if (wchar_t* f = wcsrchr(m, L',')) if (!f[1]) *f = L'.';
-    std::wstring t = L"Fechei: " + Nomes(fechados) + L"." + (ficaram.empty() ? L"" : L"\nContinuam abertos (pode ter algo não salvo): " + Nomes(ficaram) + L".") + m
+    std::wstring t = L"Fechei: " + Nomes(fechados) + L"." + (ficaram.empty() ? L"" : L"\nContinuam abertos (pode ter algo não salvo): " + Nomes(ficaram) + L".") + deAdm + m
         + L"\n\nBom jogo! Deixe esta janela aberta e, quando terminar, clique em OK para reabrir tudo.\nCancelar: não reabrir.";
     if (MessageBoxW(nullptr, t.c_str(), L"Hora do jogo", MB_OKCANCEL | MB_ICONINFORMATION | MB_SETFOREGROUND) == IDOK) Reabrir(sessao, fechados, 0);
     RmEndSession(sessao); return 0;
