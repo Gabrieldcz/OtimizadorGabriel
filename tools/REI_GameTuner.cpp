@@ -626,7 +626,7 @@ static bool abrir_ferramenta(const std::wstring& exe, const std::wstring& args =
     std::wstring p = pasta_minha() + exe, cmd = L"\"" + p + L"\"" + args;
     STARTUPINFOW si{}; si.cb = sizeof(si); si.dwFlags = STARTF_USESHOWWINDOW; si.wShowWindow = SW_HIDE; PROCESS_INFORMATION pi{};
     BOOL ok = CreateProcessW(p.c_str(), &cmd[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, pasta_minha().c_str(), &si, &pi);
-    DWORD cod = 0; if (ok) { if (espera) { WaitForSingleObject(pi.hProcess, espera); GetExitCodeProcess(pi.hProcess, &cod); } CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
+    DWORD cod = 0; if (ok) { if (espera) { if (WaitForSingleObject(pi.hProcess, espera) == WAIT_TIMEOUT) { TerminateProcess(pi.hProcess, 1); cod = 1; } else GetExitCodeProcess(pi.hProcess, &cod); } CloseHandle(pi.hThread); CloseHandle(pi.hProcess); } // travada (driver se instalando): nao fica pendurada
     if (!ok || !espera || cod) logf("  %s %s", narrow(exe).c_str(), !ok ? "nao abriu" : cod ? "devolveu erro" : "aberta");
     return ok && !cod;
 }
@@ -641,7 +641,7 @@ static void nvidia() {
     ULONGLONG m = banco_nvidia(); if (!m || m == visto) return;
     if (m != novo) { novo = m; desde = ag; return; }
     if (ag - desde < 10000) return;
-    if (!abrir_ferramenta(L"REI_NvDrs.exe", L" seapagou " + g_nvidia, 20000)) { static int falhas = 0; prox = ag + 60000; if (++falhas >= 10) { visto = m; falhas = 0; } return; } // driver ainda se instalando: tenta de novo em um minuto; dez vezes e desiste ate o banco mudar
+    if (!abrir_ferramenta(L"REI_NvDrs.exe", L" seapagou " + g_nvidia, 90000)) { static int falhas = 0; prox = ag + 60000; if (++falhas >= 10) { visto = m; falhas = 0; } return; } // driver ainda se instalando: tenta de novo em um minuto; dez vezes e desiste ate o banco mudar
     visto = banco_nvidia(); if (visto != m) logf("o perfil da NVIDIA tinha sido apagado: posto de volta");
 }
 // programas que atrapalham qualquer jogo: fecha quando o jogo vem para a frente, reabre quando o processo dele acaba
@@ -711,8 +711,10 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
         if (g_medir) medir(naFrente, procs);
         if (g_freio.on) {
             mic(naFrente);
-            if (naFrente) { frear(procs, ntset, ntget); fila_ceder(procs); fila_respirar(); }
-            else { if (!g_freados.empty()) soltar(ntset); if (!g_fila.empty()) fila_soltar(); }
+            // Alt+Tab rapido (Discord, mapa no navegador) nao solta e prende tudo de novo: so solta depois de 8 s fora do jogo
+            static ULONGLONG fora = 0;
+            if (naFrente) { fora = 0; frear(procs, ntset, ntget); fila_ceder(procs); fila_respirar(); }
+            else { if (!fora) fora = GetTickCount64(); if (GetTickCount64() - fora >= 8000) { if (!g_freados.empty()) soltar(ntset); if (!g_fila.empty()) fila_soltar(); } }
         }
         std::set<DWORD> alive;
         for (auto& r : g_rules) {
@@ -723,7 +725,9 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
             for (auto it = range.first; it != range.second; ++it) {
                 DWORD pid = it->second; alive.insert(pid); if (!r.prio && !r.aff) continue; // linha que so abre ferramenta ou pausa: nem pede acesso ao jogo
                 HANDLE hp = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid); if (!hp) continue;
-                { DWORD_PTR pm = 0, sm = 0; bool falta = (r.prio && GetPriorityClass(hp) != r.prio) || (r.aff && GetProcessAffinityMask(hp, &pm, &sm) && pm != (r.aff & sm)); CloseHandle(hp); if (!falta) { tuned.insert(pid); continue; } } // ja esta certo: nem pede acesso de mudanca
+                { DWORD_PTR pm = 0, sm = 0; DWORD pc = GetPriorityClass(hp); bool temAff = r.aff && GetProcessAffinityMask(hp, &pm, &sm); bool falta = (r.prio && pc != r.prio) || (temAff && pm != (r.aff & sm)); CloseHandle(hp); if (!falta) { tuned.insert(pid); continue; } // ja esta certo: nem pede acesso de mudanca
+                  // ja ajustado e mudado por outro (Process Lasso, a pessoa): so volta se for o padrao do Windows (o CS2 zera a afinidade ~10 s depois de abrir); brigar a cada 2 s troca as threads de nucleo o tempo todo
+                  if (tuned.count(pid) && (!r.prio || pc != NORMAL_PRIORITY_CLASS) && (!temAff || pm != sm)) continue; }
                 if (recusas[pid] >= 3) continue;
                 hp = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
                 if (!hp) { recusas[pid]++; continue; }

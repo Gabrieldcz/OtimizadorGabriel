@@ -2,6 +2,34 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
+## Versão 6.2
+
+**CS2 e atraso do mouse**
+- Novo no Recomendado: **"CS2: taxa máxima do monitor"**. Em tela cheia, o CS2 usa a taxa gravada nele, e não a do Windows. Depois de trocar de monitor ou de resolução, ele pode ficar preso em 60 Hz. A 60 Hz cada quadro espera até 16,7 ms para aparecer; a 144 Hz, 6,9 ms. Se o jogo estiver abaixo do máximo que o monitor aceita naquela resolução, o app põe o máximo. Com dois monitores de taxas diferentes, fica como está (não dá para saber em qual o jogo abre).
+- "CS2: resolução 1280x960" não troca mais a resolução quando o monitor não aceita 1280x960 na taxa atual (o jogo cairia para 60 Hz).
+- O ajustador que fica rodando no jogo não solta e prende os programas de fundo a cada Alt+Tab rápido: só solta depois de 8 s fora do jogo.
+- Ele também não briga mais, a cada 2 s, com a afinidade ou a prioridade escolhida por outro programa (Process Lasso, por exemplo). Trocar as threads de núcleo o tempo todo dá engasgadas. Se o valor voltar ao padrão do Windows, como o CS2 faz uns 10 s depois de abrir, o ajustador põe de novo.
+
+**Bugs corrigidos**
+- Overclock NVIDIA: se o Afterburner tivesse gravado uma curva de clock (Aplicar ou Salvar nele), uma queda do driver não baixava o overclock de verdade. Agora a curva sai junto.
+- Driver novo da NVIDIA ou da AMD podia deixar o monitor em 60 Hz quando o Windows trocava a numeração das saídas. Na AMD, também quando a instalação falhava.
+- Uma queda do vídeo integrado da Intel baixava o overclock da placa dedicada.
+- Desligar o perfil da NVIDIA gravava um valor fixo onde antes estava o padrão do driver.
+- Quadro RTX 4000/5000 (antigas) recebiam o ajuste de DLSS das RTX 40/50, que pesa nelas.
+- Driver AMD: placa nova podia baixar primeiro o pacote das Polaris/Vega, para só depois ser recusado.
+- Teste do CS2: o jogo era fechado à força 5 s depois do "quit", e as configs dele podiam ser cortadas. Agora espera até 60 s.
+- Desligar o FPS destravado com o FiveM aberto podia perder o fivem.cfg original.
+- Uma biblioteca da Steam com erro escondia os jogos das outras.
+- "Jogos menores no disco": jogo com anticheat aberto não era visto como aberto. Agora o app só pede o nome do processo, sem tentar ler a memória do jogo.
+- Desligar o último item do ajustador o fechava à força, e os programas de fundo ficavam freados.
+- Reaplicar um item já ligado que falhava apagava as regras dele (o "Discord leve" ficava sem efeito).
+- Ao desligar um item da NVIDIA, o ajustador podia repor o perfil logo depois.
+- O plano de energia "original" podia ser o próprio plano do app, e desligar não voltava ao Equilibrado.
+- Um app velho esquecido em Downloads rebaixava o guardião e as ferramentas. O guardião da versão anterior não roda mais depois de atualizar.
+- O backup e o estado que sumiam numa gravação cortada pelo antivírus voltam da cópia de segurança.
+- PC com 64 threads: o último núcleo ficava fora do jogo. Acima de 64, a afinidade não é usada.
+- Ferramenta da NVIDIA travada (driver se instalando) ficava pendurada e parava o ajustador.
+
 ## Versão 6.1
 
 **Teste antes e depois, agora obrigatório**

@@ -253,12 +253,7 @@ namespace REIOtimizador
             {
                 limpar();
                 // a instalação às vezes volta o monitor para 60 Hz, até quando falha: devolve a taxa que estava
-                foreach (var t in Tela.Listar())
-                {
-                    var a = telas.FirstOrDefault(x => x.Device == t.Device);
-                    string erro;
-                    if (a != null && a.Atual > t.Atual && Tela.Mudar(t.Device, a.Atual, out erro)) Core.Log("   " + t.Nome + ": taxa devolvida para " + a.Atual + " Hz");
-                }
+                Tela.Devolver(telas);
                 if (Afterburner.Instalado && Reverter.TarefaExiste("MSIAfterburner")) Afterburner.Abrir(); // fechado antes de instalar: sem ele a ventoinha e o overclock ficam sem dono
             }
             if (cod != 0 && cod != 1) throw new Exception("o instalador da NVIDIA terminou com erro " + cod + " (" + Regex.Replace(o ?? "", @"\s+", " ").Trim() + ")");
@@ -284,7 +279,7 @@ namespace REIOtimizador
 
         // DLSS sempre com a DLL mais nova que o driver tem e o modelo transformer (mais nítido: dá para usar um modo de DLSS mais rápido)
         public static bool Rtx(Analise an) { return Regex.IsMatch(an.GpuNome ?? "", @"(?i)RTX"); }
-        public static bool Rtx4050(Analise an) { return Regex.IsMatch(an.GpuNome ?? "", @"(?i)RTX\s*(PRO\s*)?[45]0\d0|RTX\s*[45]\d{3}"); }
+        public static bool Rtx4050(Analise an) { return Regex.IsMatch(an.GpuNome ?? "", @"(?i)(?<!Quadro\s*)RTX\s*(?:(?:PRO\s*)?[45]0\d0|[45]\d{3})"); }
         public static void Dlss(string id, Analise an)
         {
             bool nova = Rtx4050(an);
@@ -347,6 +342,7 @@ namespace REIOtimizador
             foreach (var x in itens)
             {
                 string antes = Regex.Match(o, x[0] + @"=(\S+)").Groups[1].Value;
+                if (Regex.IsMatch(o, x[0] + @"=0x[0-9A-Fa-f]+ \(\d+\) \[predefinido\]")) antes = "PADRAO_DO_DRIVER"; // valor de fábrica do driver: desfazer devolve o padrão, não um valor fixo
                 Core.Registrar(new Mudanca { Item = id, Tipo = "drs", Alvo = "global", Nome = x[0], Antes = antes, Depois = x[1] });
                 foreach (var b in Core.Backup.Where(b => b.Tipo == "drs" && b.Nome == x[0])) { b.Kind = null; b.DaPessoa = false; } // ligada de novo pela pessoa: volta a valer
                 Core.Log("   " + x[2] + (antes == x[1] ? " (já estava)" : ""));

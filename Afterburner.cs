@@ -661,6 +661,8 @@ namespace REIOtimizador
                 if (chave.EndsWith("Boost")) novo = novo / 1000 * 1000;
                 GravarIni(m.Alvo, "Startup", chave, novo.ToString()); m.Depois = novo.ToString();
                 Core.Log("   Afterburner " + chave + ": " + agora + " -> " + novo);
+                // a curva manda mais que o deslocamento: se o Afterburner gravou uma de novo (Aplicar/Salvar nele), baixar só o deslocamento não baixaria nada
+                if (chave == "CoreClkBoost" && !string.IsNullOrEmpty(LerIni(m.Alvo, "Startup", "VFCurve"))) { Ini("afterburneroc", m.Alvo, "Startup", "VFCurve", ""); Core.Log("   Afterburner: curva de clock tirada, para o degrau valer"); }
             }
             Core.SalvarBackup();
         }

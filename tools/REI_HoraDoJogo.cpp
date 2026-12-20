@@ -86,7 +86,9 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     }
     // o navegador fecha como no desligar do Windows, sem perguntar "sair do site?": a pergunta fica aqui
     bool nav = false; for (auto& p : alvos) nav |= p.visivel && (p.alvo->chromium || !_wcsicmp(p.alvo->exe, L"firefox.exe"));
-    if (!teste && nav && MessageBoxW(nullptr, (L"Vou fechar: " + Nomes(alvos) + L".\n\nSe estiver escrevendo algo numa página, salve antes. As abas voltam quando você terminar de jogar; texto não enviado, janela anônima e download no meio, não.\n\nFechar agora?").c_str(), L"Hora do jogo", MB_OKCANCEL | MB_ICONQUESTION | MB_SETFOREGROUND) != IDOK) return 0;
+    // conversa aberta (Teams, Slack, Telegram) pode estar numa chamada: também pergunta antes
+    bool conversa = false; for (auto& p : alvos) conversa |= !_wcsicmp(p.alvo->exe, L"ms-teams.exe") || !_wcsicmp(p.alvo->exe, L"slack.exe") || !_wcsicmp(p.alvo->exe, L"telegram.exe");
+    if (!teste && (nav || conversa) && MessageBoxW(nullptr, (L"Vou fechar: " + Nomes(alvos) + L".\n\n" + (conversa ? L"Se estiver numa chamada, ela cai. " : L"") + L"Se estiver escrevendo algo numa página, salve antes. As abas voltam quando você terminar de jogar; texto não enviado, janela anônima e download no meio, não.\n\nFechar agora?").c_str(), L"Hora do jogo", MB_OKCANCEL | MB_ICONQUESTION | MB_SETFOREGROUND) != IDOK) return 0;
     DWORD sessao = 0; wchar_t chave[CCH_RM_SESSION_KEY + 1] = {}; DWORD r = RmStartSession(&sessao, 0, chave);
     std::vector<RM_UNIQUE_PROCESS> u; for (auto& p : alvos) u.push_back({ p.pid, p.ini });
     if (!r) r = RmRegisterResources(sessao, 0, nullptr, (UINT)u.size(), u.data(), 0, nullptr);

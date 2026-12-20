@@ -61,7 +61,7 @@ namespace REIOtimizador
         {
             if (nc != null && conectou) nc.Enviar("quit");
             if (nc != null) nc.Dispose();
-            for (int i = 0; i < (conectou ? 5 : 30); i++)
+            for (int i = 0; i < (conectou ? (Testes.Cancelado ? 5 : 60) : 30); i++) // fechando, o CS2 grava as configs: matar no meio pode cortar o arquivo
             {
                 Thread.Sleep(1000);
                 if (conectou && Process.GetProcessesByName("cs2").Length == 0) return;

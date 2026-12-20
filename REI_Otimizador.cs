@@ -21,8 +21,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyDescription("Analisa, mede, otimiza e mede de novo o PC para jogos. Com backup e desfazer.")]
 [assembly: System.Reflection.AssemblyCompany("Gabriel")]
 [assembly: System.Reflection.AssemblyCopyright("Gabriel 2026")]
-[assembly: System.Reflection.AssemblyVersion("6.1.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("6.1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("6.2.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("6.2.0.0")]
 
 namespace REIOtimizador
 {
@@ -156,8 +156,21 @@ namespace REIOtimizador
             return false;
         }
 
+        // a cópia fixa é de uma versão mais nova que esta? (exe velho esquecido em Downloads não pode rebaixar o guardião nem as ferramentas)
+        internal static bool HaMaisNova()
+        {
+            try
+            {
+                string fixo = Path.Combine(Base, "OtimizadorGabriel.exe");
+                string eu = Assembly.GetExecutingAssembly().Location;
+                if (string.IsNullOrEmpty(eu) || string.Equals(eu, fixo, StringComparison.OrdinalIgnoreCase) || !File.Exists(fixo)) return false;
+                var v = FileVersionInfo.GetVersionInfo(fixo); return new Version(v.FileMajorPart, v.FileMinorPart, v.FileBuildPart, v.FilePrivatePart) > Assembly.GetExecutingAssembly().GetName().Version;
+            }
+            catch { return false; }
+        }
         public static void ExtrairFerramentas()
         {
+            if (HaMaisNova()) { Log("esta cópia do app é mais antiga que a instalada: as ferramentas e o guardião ficam os da versão nova"); return; }
             Directory.CreateDirectory(Bin);
             var asm = Assembly.GetExecutingAssembly();
             var fechadas = new List<string>();
@@ -364,7 +377,14 @@ namespace REIOtimizador
         // lê o JSON; se estiver estragado, usa a cópia .bak
         public static T LerJson<T>(string arquivo) where T : class
         {
-            if (!File.Exists(arquivo)) return null; // apagado de propósito (ex.: Desfazer tudo): a .bak não volta
+            if (!File.Exists(arquivo))
+            {
+                // a troca parou no meio (antivírus): o novo ficou no .tmp ou o anterior no .bak. Apagado de propósito (Desfazer tudo) leva o .bak junto
+                if (!Regex.IsMatch(Path.GetFileName(arquivo), "^(backup|estado|regras_tuner)\\.json$", RegexOptions.IgnoreCase)) return null; // os outros somem de propósito quando já foram usados
+                foreach (var f in new[] { arquivo + ".tmp", arquivo + ".bak" })
+                    try { if (File.Exists(f)) { var v = Json.Deserialize<T>(File.ReadAllText(f)); if (v != null) { File.Copy(f, arquivo, false); Log("aviso: " + Path.GetFileName(arquivo) + " sumiu numa gravação interrompida; voltou da cópia " + Path.GetExtension(f)); return v; } } } catch { }
+                return null;
+            }
             foreach (var f in new[] { arquivo, arquivo + ".bak" })
             {
                 bool preso = false;
@@ -1044,7 +1064,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             if (!Regras[id].Contains(r)) Regras[id].Add(r);
         }
         public static int TotalRegras { get { return Regras.Values.Sum(l => l.Count); } }
-        public static void ZerarRegras() { regras = new Dictionary<string, List<string>>(); try { File.Delete(ArqRegras); } catch { } }
+        public static void ZerarRegras() { regras = new Dictionary<string, List<string>>(); foreach (var f in new[] { ArqRegras, ArqRegras + ".bak", ArqRegras + ".tmp" }) try { File.Delete(f); } catch { } if (File.Exists(ArqRegras + ".bak") || File.Exists(ArqRegras + ".tmp")) Core.GravarSeguro(ArqRegras, "{}"); } // cópia presa (antivírus): vazio no lugar, senão a cópia voltaria
 
         // a janela do emulador (no BlueStacks, Nox e afins não é a máquina virtual), para os portáteis que a busca não acha
         static readonly string[] JANELA_EMU = { "Nox.exe", "MEmu.exe", "dnplayer.exe", "HD-Player.exe", "AndroidEmulator.exe", "AndroidEmulatorEn.exe", "AndroidEmulatorEx.exe", "PPSSPPWindows.exe", "PPSSPPWindows64.exe", "pcsx2.exe", "pcsx2-qt.exe", "duckstation-qt.exe", "duckstation-qt-x64-ReleaseLTCG.exe",
@@ -1145,12 +1165,13 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
         static bool Falhou(Item it, string motivo) { UltimoMotivo = motivo; Est.Falhas[it.Id] = motivo; Core.SalvarEstado(Est); return false; }
         public static bool Ativar(Item it)
         {
-            bool tinhaRegra = Regras.Remove(it.Id); string semTuner = null;
+            List<string> velhas; Regras.TryGetValue(it.Id, out velhas); bool tinhaRegra = Regras.Remove(it.Id); string semTuner = null;
             Core.Negados = 0; UltimoMotivo = ""; Parcial = null; SemMudanca = FaltouSite = false;
             try { it.Aplicar(); }
             catch (Exception e)
             {
                 FaltouSite = e is SemSite;
+                if (velhas != null && !Regras.ContainsKey(it.Id) && Est.Ativos.Contains(it.Id)) Regras[it.Id] = velhas; // já estava ligada: a nova tentativa falhou, o que valia continua valendo
                 if (FaltouSite && Est.Ativos.Contains(it.Id)) { Core.Log("   aviso: " + e.Message + " O que já está instalado continua valendo."); SemMudanca = true; Est.Falhas.Remove(it.Id); return true; }
                 Core.Log("   ERRO: " + e.Message);
                 // parou no meio: o que já mudou está no backup; fica marcada como ativa para o interruptor conseguir desfazer
@@ -1182,8 +1203,11 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
         // false = alguma parte não voltou: a otimização continua marcada como ativa para tentar de novo
         public static bool Desativar(Item it)
         {
+            // o ajustador para de vigiar antes: com ele vivo, o perfil da NVIDIA que voltou pareceria apagado e seria reposto
+            List<string> velhas; Regras.TryGetValue(it.Id, out velhas);
+            if (Regras.Remove(it.Id)) try { AtualizarTuner(null); } catch (Exception e) { Core.Log("   aviso: " + e.Message); } // falta da ferramenta não é motivo para ele continuar ligado
             Reverter.OutraConta = null; int falhas = Reverter.Item(it.Id);
-            if (Regras.Remove(it.Id)) try { AtualizarTuner(null); } catch (Exception e) { Core.Log("   aviso: " + e.Message); } // o que o item mudou já voltou: falta da ferramenta não é motivo para ele continuar ligado
+            if (falhas > 0 && velhas != null && Est.Ativos.Contains(it.Id)) { Regras[it.Id] = velhas; try { AtualizarTuner(null); } catch (Exception e) { Core.Log("   aviso: " + e.Message); } } // continua ligada: o que sobrou dela segue vigiado
             if (it.Id == "gtasom" && !Core.Simular) PcFraco.GtaLimiteFora();
             Vivo.Empurrar(it.Id);
             if (falhas > 0 && Reverter.OutraConta != null) return Falhou(it, falhas + " ajuste(s) são da conta " + Reverter.OutraConta + " deste PC: entre nela, abra o app e desligue por lá");
@@ -1197,11 +1221,11 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
         }
         const string HIGH_PERF = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c", BALANCED = "381b4222-f694-41f0-9685-ff5bb260df2e";
 
-        static long MascaraTotal() { int t = Math.Min(An.Threads, 63); return t >= 63 ? long.MaxValue : (1L << t) - 1; }
+        static long MascaraTotal() { int t = Math.Min(An.Threads, 64); return t >= 64 ? -1L : (1L << t) - 1; }
         // Ryzen X3D de dois CCDs, de mesa e de notebook (7945HX3D, 9955HX3D): só um dos lados tem o cache grande
         internal static bool X3dDuplo(string cpu) { return Regex.IsMatch(cpu ?? "", @"(?i)(79|99)([05]0X|[45]5HX)3D"); }
         // núcleos diferentes entre si (P e E, ou só um lado com o cache grande): quem escolhe o núcleo do jogo é o Windows
-        internal static bool PodeAfinidade(Analise an) { return !Catalogo.IntelHibrido(an) && !X3dDuplo(an.Cpu) && an.Threads >= 12; }
+        internal static bool PodeAfinidade(Analise an) { return !Catalogo.IntelHibrido(an) && !X3dDuplo(an.Cpu) && an.Threads >= 12 && an.Threads <= 64; } // acima de 64 o Windows divide em grupos e uma máscara só não cobre
         static bool UsaAfinidade() { return PodeAfinidade(An) && Est.GpuIrqCpu >= 0 && Est.GpuIrqCpu < An.Threads; }
         static long MascaraNucleoGpu()
         {
@@ -1217,6 +1241,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             string lista = Core.Run("powercfg.exe", "/list", 10000);
             var ex = Regex.Match(lista, @"([0-9a-fA-F]{8}-[0-9a-fA-F-]{27})\s+\(Otimizador Gabriel - M");
             string guid = ex.Success ? ex.Groups[1].Value : Guid.NewGuid().ToString();
+            if (ativo == "" || ativo.Equals(guid, StringComparison.OrdinalIgnoreCase)) ativo = BALANCED; // o original perdido não pode ser o próprio plano do app: desligar voltaria para ele
             Core.Registrar(new Mudanca { Item = id, Tipo = "power_ativo", Alvo = "plano", Nome = "ativo", Antes = ativo, Depois = guid });
             if (Core.Simular) { Core.Log("   [simulação] criaria/ativaria o plano 'Otimizador Gabriel - Maximo' (atual: " + An.Plano + ")"); return; }
             if (!ex.Success)
@@ -2122,6 +2147,7 @@ $r -join ','", 70000).Trim();
                 case "power_criado":
                     // o Windows não exclui o plano ativo: reativa o plano original antes
                     var pa = Core.Backup.FirstOrDefault(x => x.Tipo == "power_ativo");
+                    if ((pa == null || string.IsNullOrEmpty(pa.Antes) || pa.Antes.Equals(m.Alvo, StringComparison.OrdinalIgnoreCase)) && Core.Run("powercfg.exe", "/getactivescheme", 10000).ToLowerInvariant().Contains(m.Alvo.ToLowerInvariant())) Core.Run("powercfg.exe", "-setactive 381b4222-f694-41f0-9685-ff5bb260df2e", 10000); // sem original que preste: o Equilibrado do Windows
                     if (pa != null && !string.IsNullOrEmpty(pa.Antes) && Core.Run("powercfg.exe", "/getactivescheme", 10000).ToLowerInvariant().Contains(m.Alvo.ToLowerInvariant())) { Core.Run("powercfg.exe", "-setactive " + pa.Antes, 10000); if (Core.Codigo != 0) Core.Run("powercfg.exe", "-setactive 381b4222-f694-41f0-9685-ff5bb260df2e", 10000); }
                     Core.Run("powercfg.exe", "-delete " + m.Alvo, 10000);
                     if (Core.Codigo == 0) return true;
@@ -2198,6 +2224,7 @@ $r -join ','", 70000).Trim();
                     Afterburner.ReabrirDepois();
                     return ok;
                 case "tarefa":
+                    if (m.Alvo == "OtimizadorGabriel_GameTuner") Core.FecharResidente("REI_GameTuner"); // sai com educação: solta o freio dos programas e reabre o HWiNFO
                     Core.Run("schtasks.exe", "/End /TN \"" + m.Alvo + "\"", 10000);
                     if (m.Existia && m.Antes != null && File.Exists(m.Antes)) { Core.Run("schtasks.exe", "/Create /F /TN \"" + m.Alvo + "\" /XML \"" + m.Antes + "\"", 20000); return Core.Codigo == 0; }
                     Core.Run("schtasks.exe", "/Delete /F /TN \"" + m.Alvo + "\"", 10000);
@@ -2263,7 +2290,8 @@ $r -join ','", 70000).Trim();
             Core.Run("schtasks.exe", "/Delete /F /TN OtimizadorGabriel_Continuar", 10000); // não entra no backup: sem isto o app abriria sozinho no próximo logon
             string bf = Path.Combine(Core.Base, "backup.json");
             if (File.Exists(bf)) File.Move(bf, Path.Combine(Core.Base, "backup_desfeito_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".json"));
-            try { File.Delete(bf + ".bak"); } catch { }
+            foreach (var f in new[] { bf + ".bak", bf + ".tmp" }) try { File.Delete(f); } catch { }
+            if (falhas.Count == 0 && (File.Exists(bf + ".bak") || File.Exists(bf + ".tmp"))) Core.GravarSeguro(bf, "[]"); // cópia presa: vazio no lugar, senão o backup de antes voltaria sozinho
             // o que não voltou fica no backup, ligado ao item, para tentar de novo
             Core.Backup = falhas;
             if (falhas.Count > 0) Core.SalvarBackup();
@@ -2318,6 +2346,12 @@ $r -join ','", 70000).Trim();
 
         internal static int ESPERA_VOLTAS = 40, ESPERA_MS = 15000; // 10 min (o teste encurta)
 
+        // o arquivo de onde este guardião abriu foi trocado por uma versão mais nova enquanto ele esperava a janela fechar
+        static bool VersaoTrocada()
+        {
+            try { string eu = Assembly.GetExecutingAssembly().Location; if (string.IsNullOrEmpty(eu) || !File.Exists(eu)) return false; var v = FileVersionInfo.GetVersionInfo(eu); return new Version(v.FileMajorPart, v.FileMinorPart, v.FileBuildPart, v.FilePrivatePart) > Assembly.GetExecutingAssembly().GetName().Version; }
+            catch { return false; }
+        }
         public static void Guardiao()
         {
             if (Core.Simular) { Core.Log("guardião: em simulação não reaplica nada"); return; }
@@ -2338,6 +2372,7 @@ $r -join ','", 70000).Trim();
                             Mutex jan;
                             if (!tem) { nota = " (o backup estava em uso; fica para o próximo logon)"; Core.Log("guardião: o backup estava em uso por outro processo do app; fica para o próximo logon"); }
                             else if (Mutex.TryOpenExisting(@"Global\OtimizadorGabriel_Janela", out jan)) { jan.Dispose(); aberto = true; }
+                            else if (VersaoTrocada()) { Core.Log("guardião: o app foi atualizado enquanto eu esperava; o da versão nova cuida disso no próximo logon"); }
                             else fix = Reaplicar();
                         }
                         finally { if (tem) mb.ReleaseMutex(); }

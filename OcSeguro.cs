@@ -186,7 +186,7 @@ namespace REIOtimizador
                         using (e)
                         {
                             string texto = string.Join(" ", e.Properties.Select(p => Convert.ToString(p.Value)));
-                            if (e.Id == 4101 && e.ProviderName == "Display") n++;
+                            if (e.Id == 4101 && e.ProviderName == "Display" && !Regex.IsMatch(texto, @"(?i)\b(igfx\w*|iigd\w*|igdkmd\w*|ki\d+\w*|BasicDisplay)\b")) n++; // queda do vídeo integrado da Intel não é culpa do overclock da dedicada
                             else if (e.Id == 153 && e.ProviderName == "nvlddmkm" && texto.IndexOf("TDR", StringComparison.OrdinalIgnoreCase) >= 0) n++;
                             else if (e.Id == 1001 && e.ProviderName == "Microsoft-Windows-WER-SystemErrorReporting" && Regex.IsMatch(texto, @"(?i)0x0*(113|116|117|119|141)\b")) n++;
                         }

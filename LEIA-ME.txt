@@ -2,14 +2,21 @@
 Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
 Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
-Versão 6.1: cada otimização tem um interruptor (igual ao do Windows 11):
-ligou, aplica na hora; desligou, volta só aquela. 121 otimizações e
+Versão 6.2: cada otimização tem um interruptor (igual ao do Windows 11):
+ligou, aplica na hora; desligou, volta só aquela. 122 otimizações e
 12 limpezas em 8 categorias no menu da esquerda: Energia & CPU,
 GPU & Jogos, Rede, Periféricos (mouse, teclado, áudio, USB), Interface, Sistema,
 Privacidade e Limpeza.
 Na tela Início tem a otimização com 1 clique: Recomendado, Só jogos,
 Máximo e Completa com FPS. Todas medem o PC antes de aplicar e, depois de
 reiniciar, o app abre sozinho e mede de novo.
+
+Novidades da 6.2:
+- CS2: novo "taxa máxima do monitor", para o jogo não ficar preso em 60 Hz.
+- No jogo, Alt+Tab rápido não solta e prende os programas de fundo.
+- Overclock NVIDIA baixa de verdade quando o driver cai.
+- Driver novo não deixa mais o monitor em 60 Hz.
+- A lista completa está no README, no GitHub.
 
 Novidades da 6.1:
 - O teste ANTES é obrigatório: roda sozinho antes de qualquer otimização.

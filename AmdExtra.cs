@@ -80,8 +80,8 @@ namespace REIOtimizador
             if (!m.Success) return null;
             string v = m.Groups[1].Value;
             string notas = NvidiaExtra.Baixar("https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-WIN-" + v.Replace('.', '-') + ".html", 90000);
-            var u = Regex.Match(notas, @"https://drivers\.amd\.com/drivers/whql-amd-software-adrenalin-edition-" + Regex.Escape(v) + @"-win1\d-[a-z0-9-]+\.exe");
-            if (!u.Success) return null;
+            var u = Regex.Matches(notas, @"https://drivers\.amd\.com/drivers/whql-amd-software-adrenalin-edition-" + Regex.Escape(v) + @"-win1\d-[a-z0-9-]+\.exe").Cast<Match>().FirstOrDefault(x => !Regex.IsMatch(x.Value, "(?i)polaris|vega")); // o das placas antigas tem pacote próprio
+            if (u == null) return null;
             return new Pacote { Versao = v, Url = u.Value };
         }
 
@@ -259,6 +259,7 @@ namespace REIOtimizador
                     limpar();
                     foreach (var l in res.Split('\n').Select(x => x.Trim()).Where(x => x != "").Take(60)) Core.Log("      " + l);
                     if (Afterburner.Instalado && Reverter.TarefaExiste("MSIAfterburner")) Afterburner.Abrir();
+                    Tela.Devolver(telas);
                     throw new Exception("o driver não instalou: " + motivo + ". Reinicie o PC e tente de novo; se repetir, rode o AMD Cleanup Utility (site da AMD) e tente outra vez");
                 }
             }
@@ -266,12 +267,7 @@ namespace REIOtimizador
             Core.Log("   driver AMD " + novo.Versao + " instalado (reinicie para terminar)");
             // driver antigo não tinha a interface do perfil de FPS: depois de reiniciar ele aparece
             if (!tinhaPerfil) Core.Log("   o cartão 'Radeon: perfil de FPS' só funciona depois de reiniciar com o driver novo");
-            foreach (var t in Tela.Listar())
-            {
-                var a = telas.FirstOrDefault(x => x.Device == t.Device);
-                string erro;
-                if (a != null && a.Atual > t.Atual && Tela.Mudar(t.Device, a.Atual, out erro)) Core.Log("   " + t.Nome + ": taxa devolvida para " + a.Atual + " Hz");
-            }
+            Tela.Devolver(telas);
             // reinstalar a mesma versão também pode zerar o perfil: sem isto o guardião acharia que foi a pessoa que mudou no painel
             var rad = Core.Backup.Where(m => (m.Tipo == "radeon" || (m.Tipo == "reg" && (m.Alvo ?? "").IndexOf(Otim.CLASSE_VIDEO, StringComparison.OrdinalIgnoreCase) >= 0)) && !m.DaPessoa).ToList(); foreach (var m in rad) m.Refazer = true; if (rad.Count > 0) Core.SalvarBackup();
             MarcarFeito(id, "driver AMD " + novo.Versao);

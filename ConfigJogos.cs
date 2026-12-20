@@ -567,12 +567,28 @@ namespace REIOtimizador
             int l, a;
             if (!int.TryParse(Valor(s, "setting.defaultres"), out l) || !int.TryParse(Valor(s, "setting.defaultresheight"), out a) || l * a <= 1280 * 960) return s; // já é leve
             if (Valor(s, "setting.fullscreen") != "1") { Core.Log("   CS2: o jogo está em janela; a resolução menor só ajuda em tela cheia. Mude em Vídeo > Modo de exibição e ative de novo"); return s; }
+            // monitor que não tem 1280x960 na taxa de agora: o CS2 cairia para 60 Hz, e o atraso do mouse sobe muito
+            int num, den; int hz = int.TryParse(Valor(s, "setting.refreshrate_numerator"), out num) && int.TryParse(Valor(s, "setting.refreshrate_denominator"), out den) && den > 0 ? (int)Math.Round((double)num / den) : 0;
+            int pode = Tela.MaiorHz(1280, 960);
+            if (pode > 0 && hz > 0 && pode < hz - 1) { Core.Log("   CS2: o monitor só aceita 1280x960 a " + pode + " Hz (o jogo está a " + hz + " Hz); a resolução ficou como estava para não perder a taxa"); return s; }
             return Kv(Kv(Kv(s, "setting.defaultres", "1280"), "setting.defaultresheight", "960"), "setting.aspectratiomode", "0"); // 0 = 4:3
         }
         static List<Jogo> Cs2Res(Analise an) { return Cs2(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = Res960 }).ToList(); }
         // Medido em 16/12/2026, placa presa em 600 MHz, 1080p leve, 3 rodadas: Reflex ligado 257 FPS (1% low 114), desligado 299 (131); repetido: 262 (116) contra 296 (135); 3a vez: 283 (117) contra 292 (139). Em troca, mais atraso.
         static List<Jogo> Cs2Reflex(Analise an) { return Cs2(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = s => Kv(s, "setting.r_low_latency", "0") }).ToList(); }
         public static void Cs2SemReflex(string id, Analise an) { Aplicar(id, an, Cs2Reflex(an)); }
+        // em tela cheia quem manda na taxa é o próprio CS2: preso em 60 Hz num monitor de 144, cada quadro chega até 10 ms mais tarde na tela
+        internal static string Cs2Hz(string s)
+        {
+            int l, a, num, den;
+            if (Valor(s, "setting.fullscreen") != "1" || !int.TryParse(Valor(s, "setting.defaultres"), out l) || !int.TryParse(Valor(s, "setting.defaultresheight"), out a)
+                || !int.TryParse(Valor(s, "setting.refreshrate_numerator"), out num) || !int.TryParse(Valor(s, "setting.refreshrate_denominator"), out den) || den <= 0) return s;
+            int max = Tela.MaiorHz(l, a); double hz = (double)num / den;
+            if (max < 60 || hz >= max - 1) return s; // já está na maior, ou o monitor não diz
+            return Kv(Kv(s, "setting.refreshrate_numerator", (max * 1000).ToString()), "setting.refreshrate_denominator", "1000");
+        }
+        static List<Jogo> Cs2Taxa(Analise an) { return Cs2(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = Cs2Hz }).ToList(); }
+        public static void Cs2TaxaMaxima(string id, Analise an) { Aplicar(id, an, Cs2Taxa(an)); }
         public static void Cs2Resolucao(string id, Analise an)
         {
             Aplicar(id, an, Cs2Res(an));
@@ -598,7 +614,7 @@ namespace REIOtimizador
             try { using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam")) a.SteamPath = k == null ? null : k.GetValue("SteamPath") as string; } catch { }
             return a;
         }
-        static List<Jogo> Da(string id) { var an = An(); return id == "configjogos" ? ListaAplicada(an) : id == "cs2leve" ? Cs2(an) : id == "gtafivem" ? GtaAplicado(an) : id == "cs2res" ? Cs2Res(an) : id == "cs2reflex" ? Cs2Reflex(an) : id == "fpslivre" ? Destravar(an) : id == "unrealleve" ? UnrealAplicado() : new List<Jogo>(); }
+        static List<Jogo> Da(string id) { var an = An(); return id == "configjogos" ? ListaAplicada(an) : id == "cs2leve" ? Cs2(an) : id == "gtafivem" ? GtaAplicado(an) : id == "cs2res" ? Cs2Res(an) : id == "cs2reflex" ? Cs2Reflex(an) : id == "cs2hz" ? Cs2Taxa(an) : id == "fpslivre" ? Destravar(an) : id == "unrealleve" ? UnrealAplicado() : new List<Jogo>(); }
         // nível em que "Configs leves" foi ligada: desfazer e refazer usam o mesmo, mesmo depois de trocar uma peça
         static string ConfigArq { get { return Path.Combine(Core.Base, "jogos-original", "config-nivel.txt"); } }
         static List<Jogo> ListaAplicada(Analise an)
@@ -748,6 +764,7 @@ namespace REIOtimizador
             }
             if (string.Equals(Path.GetFileName(m.Alvo), "fivem.cfg", StringComparison.OrdinalIgnoreCase)) // só as duas opções do app voltam; o resto do console é da pessoa
             {
+                if (Process.GetProcesses().Any(p => p.ProcessName.StartsWith("FiveM", StringComparison.OrdinalIgnoreCase))) { Core.Log("   o FiveM está aberto: feche e tente de novo (ele regrava o fivem.cfg ao sair)"); return false; }
                 Encoding ef, eo; string hoje = Ler(m.Alvo, out ef); var at = File.GetAttributes(m.Alvo); if ((at & FileAttributes.ReadOnly) != 0) File.SetAttributes(m.Alvo, at & ~FileAttributes.ReadOnly);
                 File.WriteAllText(m.Alvo, FivemVolta(hoje, Ler(m.Antes, out eo)), ef); if ((at & FileAttributes.ReadOnly) != 0) File.SetAttributes(m.Alvo, at);
                 foreach (var f in new[] { m.Antes, m.Antes + ".app" }) try { File.Delete(f); } catch { }
@@ -1269,7 +1286,7 @@ namespace REIOtimizador
         public static void Dispensar(List<string> ativos) { foreach (var id in DE_JOGOS.Where(ativos.Contains)) foreach (var f in Novos(id).SelectMany(j => j.Arquivos())) Ver(id, f); }
         // Jogo instalado depois (ou que entrou no app numa versão nova) ainda sem a otimização que a pessoa já ligou.
         // Arquivo que já passou pelo app fica de fora: se está diferente agora, foi escolha da pessoa.
-        static readonly string[] DE_JOGOS = { "configjogos", "fpslivre", "unrealleve" };
+        static readonly string[] DE_JOGOS = { "configjogos", "fpslivre", "unrealleve", "cs2hz" }; // cs2hz: no PC em que já está certo fica ligado vigiando
         static List<Jogo> Novos(string id)
         {
             var r = new List<Jogo>();

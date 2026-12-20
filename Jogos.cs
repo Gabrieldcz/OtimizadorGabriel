@@ -29,7 +29,8 @@ namespace REIOtimizador
                 foreach (var l in libs.Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     string c = Path.Combine(l, @"steamapps\common");
-                    if (Directory.Exists(c)) r.AddRange(Directory.GetDirectories(c).Where(d => !Regex.IsMatch(Path.GetFileName(d), "(?i)^Steamworks Shared$|^SteamVR$|Redistributable|^wallpaper_engine$|^Soundpad$|^ShareX$|^Rainmeter$|^DisplayFusion$")));
+                    try { if (Directory.Exists(c)) r.AddRange(Directory.GetDirectories(c).Where(d => !Regex.IsMatch(Path.GetFileName(d), "(?i)^Steamworks Shared$|^SteamVR$|Redistributable|^wallpaper_engine$|^Soundpad$|^ShareX$|^Rainmeter$|^DisplayFusion$"))); }
+                    catch (Exception e) { Core.Log("   aviso: Steam em " + l + ": " + e.Message); } // uma biblioteca com problema não esconde as outras
                 }
             }
             catch (Exception e) { Core.Log("   aviso: Steam: " + e.Message); }

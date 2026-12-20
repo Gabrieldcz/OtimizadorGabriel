@@ -138,8 +138,7 @@ namespace REIOtimizador
 
         static bool InstaladorRodando(string pasta)
         {
-            foreach (var p in System.Diagnostics.Process.GetProcesses()) using (p) try { if (p.MainModule.FileName.StartsWith(pasta + "\\", StringComparison.OrdinalIgnoreCase)) return true; } catch { }
-            return false;
+            return Compactar.EmUso(pasta);
         }
 
         // instaladores de driver já usados: C:\NVIDIA e C:\AMD (os instaladores extraem ali) e o que o app baixou

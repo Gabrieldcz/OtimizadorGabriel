@@ -2,6 +2,7 @@
 // Reversível: guarda a taxa de cada monitor (tipo "tela") e volta para ela.
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 
 namespace REIOtimizador
@@ -72,6 +73,37 @@ namespace REIOtimizador
             }
             catch (Exception e) { Core.Log("   aviso: não leu os monitores (" + e.Message + ")"); }
             return r;
+        }
+
+        // depois de instalar driver: devolve a taxa de cada monitor (o driver novo pode renumerar as saídas, então casa pelo modelo)
+        public static void Devolver(List<Monitor> antes)
+        {
+            foreach (var t in Listar())
+            {
+                var a = (t.Id != null && antes.Count(x => x.Id == t.Id) == 1 ? antes.First(x => x.Id == t.Id) : null) ?? antes.FirstOrDefault(x => x.Device == t.Device && (x.Id == null || t.Id == null || x.Id == t.Id));
+                string erro;
+                if (a != null && a.Atual > t.Atual && a.Largura == t.Largura && a.Altura == t.Altura && Mudar(t.Device, a.Atual, out erro)) Core.Log("   " + t.Nome + ": taxa devolvida para " + a.Atual + " Hz");
+            }
+        }
+
+        // maior taxa que o monitor principal aceita nesta resolução (0 = não deu para ler)
+        public static int MaiorHz(int largura, int altura)
+        {
+            try
+            {
+                // o jogo pode estar em qualquer monitor: com vários, só vale se todos derem o mesmo máximo (senão 0 = não mexe)
+                int achado = -1;
+                foreach (var mon in Listar())
+                {
+                    var cur = Novo(); if (!EnumDisplaySettings(mon.Device, ENUM_CURRENT, ref cur)) return 0;
+                    int max = 0; var m = Novo();
+                    for (int k = 0; EnumDisplaySettings(mon.Device, k, ref m); k++) { if (m.dmPelsWidth == largura && m.dmPelsHeight == altura && m.dmBitsPerPel == cur.dmBitsPerPel && (m.dmDisplayFlags & 2) == 0 && m.dmDisplayFrequency <= 1000 && m.dmDisplayFrequency > max) max = m.dmDisplayFrequency; m = Novo(); }
+                    if (achado >= 0 && max != achado) return 0;
+                    achado = max;
+                }
+                return Math.Max(achado, 0);
+            }
+            catch { return 0; }
         }
 
         // \\?\DISPLAY#AOC2402#5&1a2b&0&UID4352#{...}: só o modelo; o resto muda quando o mesmo monitor troca de porta

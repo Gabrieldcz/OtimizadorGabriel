@@ -74,9 +74,27 @@ namespace REIOtimizador
             return Alvos(an).Count > 0 ? null : "seus jogos já estão em SSD com espaço livre: compactar só gastaria processador";
         }
 
-        static bool EmUso(string pasta)
+        [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(int acesso, bool herda, int pid);
+        [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr h, int flags, StringBuilder nome, ref int tam);
+        // algum processo rodando de dentro da pasta? Pede só o nome do arquivo (não lê a memória do jogo, o que anticheat corta);
+        // processo que nem isso deixa ver conta como aberto se um .exe com o nome dele estiver na pasta
+        internal static bool EmUso(string pasta)
         {
-            return Process.GetProcesses().Any(p => { try { return p.MainModule.FileName.StartsWith(pasta.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase); } catch { return false; } });
+            string raiz = pasta.TrimEnd('\\') + "\\";
+            foreach (var p in Process.GetProcesses())
+                using (p)
+                    try
+                    {
+                        if (p.Id <= 4) continue;
+                        IntPtr h = OpenProcess(0x1000, false, p.Id); // PROCESS_QUERY_LIMITED_INFORMATION
+                        if (h != IntPtr.Zero)
+                            try { var sb = new StringBuilder(1024); int t = sb.Capacity; if (QueryFullProcessImageName(h, 0, sb, ref t) && sb.ToString().StartsWith(raiz, StringComparison.OrdinalIgnoreCase)) return true; }
+                            finally { CloseHandle(h); }
+                        else if (Directory.Exists(pasta) && Directory.EnumerateFiles(pasta, p.ProcessName + ".exe", SearchOption.AllDirectories).Any()) return true;
+                    }
+                    catch { }
+            return false;
         }
 
         public static void Aplicar(string id, Analise an)
