@@ -3,6 +3,7 @@
 #include <evntrace.h>
 #include <evntcons.h>
 #include <tlhelp32.h>
+#include <shellapi.h>
 #include <cstdio>
 #include <cstdlib>
 #include <cstdint>
@@ -115,6 +116,7 @@ int main(int argc, char** argv) {
     g_qpcFreq = (double)fq.QuadPart;
 
     std::wstring wProc = utf8_to_wide(procName.c_str());
+    { int n = 0; LPWSTR* w = CommandLineToArgvW(GetCommandLineW(), &n); for (int i = 1; w && i + 1 < n; ++i) if (!wcscmp(w[i], L"--process")) wProc = w[i + 1]; if (w) LocalFree(w); } // nome com acento chega quebrado pelo argv
     fprintf(stderr, "[REI_FrameCap] Waiting for process %s (max %ds)...\n", procName.c_str(), waitProcSec);
     DWORD pid = 0;
     for (int i = 0; i < waitProcSec * 4 && !g_stopFlag.load(); ++i) {

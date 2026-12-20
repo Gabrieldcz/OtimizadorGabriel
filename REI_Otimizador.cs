@@ -413,7 +413,7 @@ namespace REIOtimizador
         static void Fechar(Process p)
         {
             if (p.ProcessName == "REI_GameTuner")
-                try { using (var e = EventWaitHandle.OpenExisting(@"Global\REI_GameTuner_Sair")) e.Set(); if (p.WaitForExit(4000)) return; } catch { }
+                try { using (var e = EventWaitHandle.OpenExisting(@"Global\REI_GameTuner_Sair")) e.Set(); if (p.WaitForExit(15000)) return; } catch { } // pode estar reabrindo um programa: morto no meio, deixaria o fundo freado
             p.Kill(); p.WaitForExit(3000);
         }
         public static void FecharResidente(string nome)
@@ -957,7 +957,7 @@ $v = T { [string]((Get-WindowsOptionalFeature -Online -FeatureName VirtualMachin
             {
                 if (regras == null)
                 {
-                    try { if (File.Exists(ArqRegras)) regras = Core.Json.Deserialize<Dictionary<string, List<string>>>(File.ReadAllText(ArqRegras)); } catch { }
+                    regras = Core.LerJson<Dictionary<string, List<string>>>(ArqRegras);
                     if (regras == null) regras = new Dictionary<string, List<string>>();
                 }
                 return regras;
@@ -971,6 +971,9 @@ $v = T { [string]((Get-WindowsOptionalFeature -Online -FeatureName VirtualMachin
         public static int TotalRegras { get { return Regras.Values.Sum(l => l.Count); } }
         public static void ZerarRegras() { regras = new Dictionary<string, List<string>>(); try { File.Delete(ArqRegras); } catch { } }
 
+        // a janela do emulador (no BlueStacks, Nox e afins não é a máquina virtual), para os portáteis que a busca não acha
+        static readonly string[] JANELA_EMU = { "Nox.exe", "MEmu.exe", "dnplayer.exe", "HD-Player.exe", "AndroidEmulator.exe", "AndroidEmulatorEn.exe", "AndroidEmulatorEx.exe", "PPSSPPWindows.exe", "PPSSPPWindows64.exe", "pcsx2.exe", "pcsx2-qt.exe", "duckstation-qt.exe", "duckstation-qt-x64-ReleaseLTCG.exe",
+            "snes9x.exe", "snes9x-x64.exe", "mGBA.exe", "melonDS.exe", "flycast.exe", "redream.exe", "ePSXe.exe", "Project64.exe", "lime3ds.exe", "lime3ds-gui.exe", "azahar.exe", "Dolphin.exe", "DolphinWX.exe", "xenia.exe", "xenia_canary.exe", "retroarch.exe", "xemu.exe", "shadPS4.exe", "Vita3K.exe" };
         public static string TextoIni()
         {
             var todas = Regras.Values.SelectMany(x => x).Distinct().ToList();
@@ -980,22 +983,33 @@ $v = T { [string]((Get-WindowsOptionalFeature -Online -FeatureName VirtualMachin
             var nv = todas.Contains("@nvidia") ? Core.Backup.Where(m => m.Tipo == "drs" && (m.Item != "gsync" || NvidiaExtra.VrrLigado() != false)).GroupBy(m => m.Nome.ToLowerInvariant()).Select(g => g.Last().Nome + "=" + g.Last().Depois).ToList() : new List<string>();
             if (nv.Count > 1) ini.Append("@nvidia=" + string.Join(" ", nv) + "\r\n");
             // jogo em janela e fora das pastas de loja (WoW, Genshin, emulador portátil) também conta como "jogo na frente"
-            if (todas.Any(r => r.StartsWith("@", StringComparison.Ordinal))) ini.Append("@jogos=" + string.Join(",", JOGOS.Concat(ExesFiveM()).Select(g => g[0].ToLowerInvariant()).Distinct()) + "\r\n");
+            if (todas.Any(r => r.StartsWith("@", StringComparison.Ordinal)))
+            {
+                var emus = new List<string>(); try { emus = Jogos.Emuladores().Select(Path.GetFileName).ToList(); } catch { }
+                ini.Append("@jogos=" + string.Join(",", JOGOS.Select(g => g[0]).Concat(ExesFiveM().Select(g => g[0])).Concat(JANELA_EMU).Concat(emus).Select(x => x.ToLowerInvariant()).Distinct()) + "\r\n");
+                // jogo instalado fora das pastas de costume (GOG, Epic em pasta própria, Battle.net, Ubisoft em outro disco)
+                var ps = new List<string>(); try { ps = Jogos.Pastas(An ?? new Analise()).Concat(Jogos.PastasOutras()).Where(p => p.IndexOf(@"\steamapps\common\", StringComparison.OrdinalIgnoreCase) < 0 && p.Split('\\').Length > 2 && p.IndexOf('|') < 0).Select(p => p.TrimEnd('\\').ToLowerInvariant() + "\\").Distinct().OrderBy(p => p).Take(80).ToList(); } catch { }
+                if (ps.Count > 0) ini.Append("@pastas=" + string.Join("|", ps) + "\r\n");
+            }
             return ini.ToString();
         }
 
         // grava o .ini com todas as regras e reinicia o GameTuner; a tarefa de logon fica com quem tem regra
         public static void AtualizarTuner(string id)
         {
-            try { File.WriteAllText(ArqRegras, Core.Json.Serialize(Regras), Encoding.UTF8); } catch { }
+            Core.GravarSeguro(ArqRegras, Core.Json.Serialize(Regras));
             if (Core.Simular) { Core.Log("   [simulação] GameTuner com " + TotalRegras + " regra(s)"); return; }
             try { File.WriteAllText(Core.Tool("REI_GameTuner.ini"), TextoIni(), new UTF8Encoding(false)); } catch (Exception e) { Core.Log("   ERRO ao gravar regras do GameTuner: " + e.Message); }
             Core.FecharResidente("REI_GameTuner");
             if (TotalRegras == 0) return;
             if (id != null) TarefaTuner(id);
             Thread.Sleep(500);
+            if (!Core.TemTool("REI_GameTuner.exe")) throw new Exception("falta a ferramenta que acompanha o jogo: o antivírus pode ter apagado; abra o app de novo");
             Core.RodarTarefa("OtimizadorGabriel_GameTuner");
+            for (int i = 0; i < 20 && !TunerVivo(); i++) Thread.Sleep(250);
+            if (!TunerVivo()) Core.Log("   aviso: a ferramenta que acompanha o jogo não abriu agora; o guardião tenta de novo no próximo logon. Se repetir, veja se o antivírus bloqueou " + Core.Tool("REI_GameTuner.exe"));
         }
+        public static bool TunerVivo() { var l = Process.GetProcessesByName("REI_GameTuner"); foreach (var p in l) p.Dispose(); return l.Length > 0; }
 
         // só a linha da NVIDIA conta: o resto é assunto da janela do app
         public static bool IniVelho() { string ini = Core.Tool("REI_GameTuner.ini"); if (TotalRegras == 0 || !File.Exists(ini)) return false; Func<string, string> nv = s => Regex.Match(s, "(?m)^@nvidia=.*$").Value.Trim(); string a = File.ReadAllText(ini); return a.Contains("@nvidia=") && nv(a) != nv(TextoIni()); }
@@ -1010,8 +1024,8 @@ $v = T { [string]((Get-WindowsOptionalFeature -Online -FeatureName VirtualMachin
             {
                 var tinham = new HashSet<string>(Regras.Keys);
                 string antes = Core.Json.Serialize(Regras), ini = Core.Tool("REI_GameTuner.ini");
-                foreach (var x in new[] { new KeyValuePair<string, Action<string>>("freiofundo", PcFraco.FreioFundo), new KeyValuePair<string, Action<string>>("wifijogo", PcFraco.WifiJogo) })
-                    if (Est.Ativos.Contains(x.Key) && Regras.ContainsKey(x.Key)) { Regras.Remove(x.Key); x.Value(x.Key); }
+                foreach (var x in new[] { new KeyValuePair<string, Action<string>>("freiofundo", PcFraco.FreioFundo), new KeyValuePair<string, Action<string>>("wifijogo", PcFraco.WifiJogo), new KeyValuePair<string, Action<string>>("medirjogo", PcFraco.MedirJogo), new KeyValuePair<string, Action<string>>("telaroblox", PcFraco.TelaRoblox) })
+                    if (Est.Ativos.Contains(x.Key)) { Regras.Remove(x.Key); x.Value(x.Key); } // mesmo sem a regra: o arquivo pode ter se perdido
                 foreach (var m in Core.Backup.Where(x => x.Tipo == "drs" && x.Item != null && Est.Ativos.Contains(x.Item))) Regra(m.Item, "@nvidia"); // quem vem de versão anterior
                 // até a 5.9.7 a tarefa que reabre o HWiNFO também disparava no logon, e aceitava o programa em qualquer pasta
                 foreach (var m in Core.Backup.Where(x => x.Tipo == "tarefa" && x.Alvo == "OtimizadorGabriel_HWiNFO" && File.Exists(x.Depois)).ToList())
@@ -1039,7 +1053,7 @@ $v = T { [string]((Get-WindowsOptionalFeature -Online -FeatureName VirtualMachin
         static bool Falhou(Item it, string motivo) { UltimoMotivo = motivo; Est.Falhas[it.Id] = motivo; Core.SalvarEstado(Est); return false; }
         public static bool Ativar(Item it)
         {
-            bool tinhaRegra = Regras.Remove(it.Id);
+            bool tinhaRegra = Regras.Remove(it.Id); string semTuner = null;
             Core.Negados = 0; UltimoMotivo = ""; SemMudanca = false;
             try { it.Aplicar(); }
             catch (Exception e)
@@ -1049,7 +1063,12 @@ $v = T { [string]((Get-WindowsOptionalFeature -Online -FeatureName VirtualMachin
                 if (!it.Acao && Core.Backup.Any(m => m.Item == it.Id || (m.Tambem != null && m.Tambem.Contains(it.Id))) && !Est.Ativos.Contains(it.Id)) Est.Ativos.Add(it.Id);
                 return Falhou(it, e.Message);
             }
-            finally { if (tinhaRegra || Regras.ContainsKey(it.Id)) AtualizarTuner(Regras.ContainsKey(it.Id) ? it.Id : null); }
+            finally
+            {
+                if (tinhaRegra || Regras.ContainsKey(it.Id))
+                    try { AtualizarTuner(Regras.ContainsKey(it.Id) ? it.Id : null); } catch (Exception e) { Core.Log("   ERRO: " + e.Message); semTuner = e.Message; }
+            }
+            if (semTuner != null && !it.Acao) { Regras.Remove(it.Id); if (Core.Backup.Any(m => m.Item == it.Id || (m.Tambem != null && m.Tambem.Contains(it.Id))) && !Est.Ativos.Contains(it.Id)) Est.Ativos.Add(it.Id); return Falhou(it, semTuner); }
             // o Windows recusou tudo que ela mudaria: não diz que está ativada sem estar
             if (!it.Acao && Core.Negados > 0 && !Core.Backup.Any(m => m.Item == it.Id || (m.Tambem != null && m.Tambem.Contains(it.Id))))
             {
@@ -1343,6 +1362,7 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
                 regra += ";pause=HWiNFO64.exe;resume_task=OtimizadorGabriel_HWiNFO";
             }
             if (longe) Core.Log("   " + exe + " pode ter anti-cheat: só a prioridade do Windows e a rede, sem mexer no processo");
+            else if (regra == exe + ";priority=high") Core.Log("   " + exe + ": a prioridade alta já vem do Windows; o ajustador não precisa abrir o processo");
             else { Regra(id, regra); Core.Log("   regra do jogo: " + regra); }
             Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Services\Tcpip\QoS", "Do not use NLA", "String", "1", true); // sem isso o Windows fora de domínio ignora a política
             string q = Core.PS("if (Get-NetQosPolicy -Name 'OtimizadorGabriel_Jogo_" + Regex.Replace(exe, "[^a-zA-Z0-9]", "") + "' -ErrorAction SilentlyContinue) { 'EXISTE' } elseif (-not $" + (Core.Simular ? "true" : "false") + ") { New-NetQosPolicy -Name 'OtimizadorGabriel_Jogo_" + Regex.Replace(exe, "[^a-zA-Z0-9]", "") + "' -AppPathNameMatchCondition '" + exe.Replace("'", "''") + "' -DSCPAction 46 -NetworkProfile All | Out-Null; 'CRIADA' } else { 'SIM' }", 30000).Trim();
@@ -2028,6 +2048,7 @@ $r -join ','", 30000).Trim();
             if (desistiu) { File.WriteAllText(Path.Combine(Core.Base, "guardiao_ultimo.txt"), DateTime.Now.ToString("s") + " | corrigidos=0" + nota, Encoding.UTF8); return; } // a varredura de jogos novos também esperaria o app fechar
             // jogos novos: a varredura demora e fica fora da trava (ele pega a trava só para gravar)
             try { fix += Jogos.NovosNoLogon(); } catch (Exception e) { Core.Log("guardião: jogos novos: " + e.Message); }
+            try { if (Otim.TotalRegras > 0 && !Otim.TunerVivo() && TarefaExiste("OtimizadorGabriel_GameTuner")) { Core.RodarTarefa("OtimizadorGabriel_GameTuner"); Thread.Sleep(3000); if (Otim.TunerVivo()) { fix++; Core.Log("guardião: a ferramenta que acompanha o jogo estava parada; aberta de novo"); } } } catch (Exception e) { Core.Log("guardião: ajustador: " + e.Message); }
             File.WriteAllText(Path.Combine(Core.Base, "guardiao_ultimo.txt"), DateTime.Now.ToString("s") + " | corrigidos=" + fix + nota, Encoding.UTF8);
         }
 

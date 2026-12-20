@@ -57,12 +57,17 @@ static std::map<DWORD, ULONGLONG> g_vistos; // filhos de fora da lista que ja fo
 typedef LONG (NTAPI* NtSIP)(HANDLE, ULONG, PVOID, ULONG);
 typedef LONG (NTAPI* NtQIP)(HANDLE, ULONG, PVOID, ULONG, PULONG);
 static const ULONG PROC_IO_PRIORITY = 33;
+static NtSIP g_ntset = nullptr; static NtQIP g_ntget = nullptr;
 
 static std::wstring lower(std::wstring s) { for (auto& c : s) c = towlower(c); return s; }
 static std::string narrow(const std::wstring& w) { std::string s; for (wchar_t c : w) s += (c < 128 ? (char)c : '?'); return s; }
 
 static ULONGLONG nascimento(HANDLE h) { FILETIME a, b, c, d; if (!GetProcessTimes(h, &a, &b, &c, &d)) return 0; return ((ULONGLONG)a.dwHighDateTime << 32) | a.dwLowDateTime; }
 
+// programas que moram na pasta de jogos da Steam e nao sao jogo
+static const std::set<std::wstring> NAO_JOGO = { L"obs64.exe", L"obs32.exe", L"blender.exe", L"soundpad.exe", L"aseprite.exe", L"krita.exe", L"losslessscaling.exe", L"vtube studio.exe", L"voicemod.exe", L"sharex.exe", L"rainmeter.exe",
+    L"displayfusion.exe", L"godot.windows.opt.tools.64.exe", L"rpgmv.exe", L"3dmark.exe", L"vrmonitor.exe", L"vrserver.exe", L"vrdashboard.exe", L"borderless gaming.exe", L"borderlessgaming.exe", L"crosshairx.exe", L"fpsmonitor.exe", L"icue.exe" };
+static std::vector<std::wstring> g_pastas; // pastas onde o app achou jogo instalado (outro disco, pasta escolhida pela pessoa)
 // a janela da frente e de um jogo?
 static DWORD g_frente_pid = 0; static std::wstring g_frente_exe; // quem esta na frente
 static bool jogo_na_frente() {
@@ -78,15 +83,17 @@ static bool jogo_na_frente() {
     wchar_t p[1024]; DWORD n = 1024; bool ok = QueryFullProcessImageNameW(h, 0, p, &n); CloseHandle(h); if (!ok) return cheia;
     std::wstring f = lower(p), exe = f.substr(f.find_last_of(L'\\') + 1);
     g_frente_pid = pid; g_frente_exe = exe;
-    if (cheia) return true;
     if (g_freio.jogos.count(exe)) return true;
+    if (NAO_JOGO.count(exe)) return false; // programa comum que a Steam tambem vende
+    if (cheia) return !g_freio.freio.count(exe); // jogo exclusivo num monitor e a pessoa no navegador do outro: quem esta na frente e o navegador
     // Minecraft Java em qualquer launcher (oficial, Modrinth, Prism, CurseForge): o processo e o Java, entao quem diz que e jogo e a janela (GLFW ou LWJGL)
     if (exe == L"javaw.exe" || exe == L"java.exe") { wchar_t c[64] = L""; GetClassNameW(w, c, 64); return !wcsncmp(c, L"GLFW", 4) || !wcscmp(c, L"LWJGL"); }
     if (g_freio.freio.count(exe) || f.find(L"wallpaper_engine") != std::wstring::npos || f.find(L"\\launcher\\") != std::wstring::npos || f.find(L"\\riot client\\") != std::wstring::npos
         || f.find(L"\\social club\\") != std::wstring::npos || exe == L"robloxstudiobeta.exe") return false;
     for (const wchar_t* s : { L"\\steamapps\\common\\", L"\\epic games\\", L"\\riot games\\", L"\\xboxgames\\", L"\\ea games\\", L"\\ubisoft game launcher\\games\\", L"\\gog galaxy\\games\\",
-        L"\\rockstar games\\", L"\\fivem.app\\", L"\\roblox\\versions\\", L"\\bluestacks_nxt\\" })
+        L"\\rockstar games\\", L"\\fivem.app\\", L"\\roblox\\versions\\", L"\\bluestacks_nxt\\", L"\\gog games\\", L"\\origin games\\", L"\\amazon games\\library\\" })
         if (f.find(s) != std::wstring::npos) return true;
+    for (auto& s : g_pastas) if (f.compare(0, s.size(), s) == 0) return true;
     // jogo da Microsoft Store instalado direto em WindowsApps: o pacote de jogo traz um MicrosoftGame.config na raiz
     size_t a = f.find(L"\\windowsapps\\"), b = a == std::wstring::npos ? a : f.find(L'\\', a + 13);
     return b != std::wstring::npos && GetFileAttributesW((f.substr(0, b) + L"\\microsoftgame.config").c_str()) != INVALID_FILE_ATTRIBUTES;
@@ -158,14 +165,21 @@ static const Guardado* pai_freado(DWORD pid, ULONGLONG nasc, bool solta = false)
 static void soltar_filhos() {
     for (auto& kv : g_pai) {
         if (g_freados.count(kv.first) || !g_freados.count(kv.second)) continue;
-        HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, kv.first); if (!h) continue;
+        // primeiro so olha, e uma vez por processo: pode ser um jogo com anti-cheat. Acesso de mudanca so para quem herdou mesmo o freio, e uma vez
+        HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, kv.first); if (!h) continue;
         ULONGLONG nasc = nascimento(h); auto v = g_vistos.find(kv.first);
         const Guardado* p = v != g_vistos.end() && v->second == nasc ? nullptr : pai_freado(kv.first, nasc, true);
-        if (p) {
-            DWORD_PTR pm = 0, sm = 0;
-            if (p->aff && GetProcessAffinityMask(h, &pm, &sm) && pm == (p->aff & g_freio_nucleos)) SetProcessAffinityMask(h, p->aff);
-            if (p->classe && GetPriorityClass(h) == g_freio_classe) SetPriorityClass(h, p->classe);
-            g_vistos[kv.first] = nasc;
+        g_vistos[kv.first] = nasc;
+        DWORD_PTR pm = 0, sm = 0; bool aff = false, cls = false;
+        if (p) { aff = p->aff && p->aff != (p->aff & g_freio_nucleos) && GetProcessAffinityMask(h, &pm, &sm) && pm == (p->aff & g_freio_nucleos); cls = p->classe && p->classe != g_freio_classe && GetPriorityClass(h) == g_freio_classe; }
+        CloseHandle(h); if (!p || (!aff && !cls)) continue;
+        h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, kv.first); if (!h) continue;
+        if (nascimento(h) == nasc) {
+            if (aff) SetProcessAffinityMask(h, p->aff);
+            if (cls) SetPriorityClass(h, p->classe);
+            MEMORY_PRIORITY_INFORMATION m{ MEMORY_PRIORITY_NORMAL };
+            if (GetProcessInformation(h, ProcessMemoryPriority, &m, sizeof(m)) && m.MemoryPriority == MEMORY_PRIORITY_LOW && p->mem > MEMORY_PRIORITY_LOW) mem_prio(h, p->mem);
+            ULONG io = 2; if (g_ntget && g_ntset && g_ntget(h, PROC_IO_PRIORITY, &io, sizeof(io), nullptr) == 0 && io == 1 && p->io > 1) { io = p->io; g_ntset(h, PROC_IO_PRIORITY, &io, sizeof(io)); }
         }
         CloseHandle(h);
     }
@@ -252,6 +266,34 @@ static void frear(const std::multimap<std::wstring, DWORD>& procs, NtSIP set, Nt
     }
     soltar_filhos();
     if (novos) logf("jogo na frente: %d processo(s) de fundo com prioridade baixa", novos);
+}
+
+// ajustador morto no meio do jogo (Gerenciador de Tarefas, antivirus): os programas ficavam freados ate o proximo jogo. Ao abrir, devolve ao padrao do Windows
+// quem tem as quatro marcas juntas, que so o freio deixa
+static void recuperar(const std::multimap<std::wstring, DWORD>& procs) {
+    int n = 0;
+    if (g_freio_eco) for (auto& nome : g_freio.freio) {
+        auto r = procs.equal_range(nome);
+        for (auto it = r.first; it != r.second; ++it) {
+            HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, it->second); if (!h) continue;
+            MEMORY_PRIORITY_INFORMATION m{ MEMORY_PRIORITY_NORMAL }; GetProcessInformation(h, ProcessMemoryPriority, &m, sizeof(m));
+            ULONG io = 2; if (g_ntget) g_ntget(h, PROC_IO_PRIORITY, &io, sizeof(io), nullptr);
+            PROCESS_POWER_THROTTLING_STATE ec{ 1, 0, 0 }; GetProcessInformation(h, ProcessPowerThrottling, &ec, sizeof(ec)); DWORD c = GetPriorityClass(h);
+            if ((ec.StateMask & 1) && m.MemoryPriority == MEMORY_PRIORITY_LOW && io == 1 && (c == g_freio_classe || c == IDLE_PRIORITY_CLASS)) {
+                if (c == g_freio_classe) SetPriorityClass(h, NORMAL_PRIORITY_CLASS);
+                mem_prio(h, MEMORY_PRIORITY_NORMAL); io = 2; if (g_ntset) g_ntset(h, PROC_IO_PRIORITY, &io, sizeof(io));
+                DWORD_PTR pm = 0, sm = 0; if (g_freio_nucleos && GetProcessAffinityMask(h, &pm, &sm) && pm == (sm & g_freio_nucleos)) SetProcessAffinityMask(h, sm);
+                PROCESS_POWER_THROTTLING_STATE livre{ 1, 0, 0 }; SetProcessInformation(h, ProcessPowerThrottling, &livre, sizeof(livre)); n++;
+            }
+            CloseHandle(h);
+        }
+    }
+    int v = 0;
+    if (g_kpor && g_kler) for (auto* lista : { &g_freio.freio, &g_freio.placa }) for (auto& nome : *lista) {
+        auto r = procs.equal_range(nome);
+        for (auto it = r.first; it != r.second; ++it) if (HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, it->second)) { int c = -1; if (g_kler(h, &c) == 0 && c == 0 && g_kpor(h, 2) == 0) v++; CloseHandle(h); }
+    }
+    if (n || v) logf("sobra de um ajustador que parou no meio do jogo: %d processo(s) de volta ao normal, %d na placa de video", n, v);
 }
 
 static void soltar(NtSIP set) {
@@ -434,6 +476,12 @@ static void load_config() {
             while (c <= v.size()) { size_t d = v.find(L',', c); std::wstring x = lower(trim(v.substr(c, d == std::wstring::npos ? std::wstring::npos : d - c))); if (!x.empty()) g_freio.jogos.insert(x); if (d == std::wstring::npos) break; c = d + 1; }
             continue;
         }
+        if (l.rfind(L"@pastas=", 0) == 0) { // separadas por | ; pasta curta demais (raiz do disco) nao vale
+            std::wstring v = l.substr(8); size_t c = 0;
+            while (c <= v.size()) { size_t d = v.find(L'|', c); std::wstring x = lower(trim(v.substr(c, d == std::wstring::npos ? std::wstring::npos : d - c))); if (x.size() > 5 && x.find(L'\\', 3) != std::wstring::npos) { if (x.back() != L'\\') x += L'\\'; g_pastas.push_back(x); } if (d == std::wstring::npos) break; c = d + 1; }
+            logf("jogos: %zu pasta(s) a mais", g_pastas.size());
+            continue;
+        }
         if (l.rfind(L"@wifi", 0) == 0) {
             g_wifi = true; size_t a = l.find(L";jogos=");
             if (a != std::wstring::npos) { std::wstring x = lower(trim(l.substr(a + 7))); if (!x.empty()) g_freio.jogos.insert(x); }
@@ -535,6 +583,14 @@ static void pausar(bool jogo, const std::multimap<std::wstring, DWORD>& procs) {
     if (falta && !g_pausa.tarefa.empty()) { run_task(g_pausa.tarefa); logf("jogo fechado: reaberto via tarefa %s", narrow(g_pausa.tarefa).c_str()); }
 }
 
+// Windows Update e busca rodam como SYSTEM: sem este privilegio (que o administrador ja tem, so vem desligado) o Windows recusa baixar a prioridade deles
+static void privilegio() {
+    HANDLE t; if (!OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &t)) return;
+    TOKEN_PRIVILEGES p{}; p.PrivilegeCount = 1; p.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+    if (LookupPrivilegeValueW(nullptr, L"SeDebugPrivilege", &p.Privileges[0].Luid)) AdjustTokenPrivileges(t, FALSE, &p, sizeof p, nullptr, nullptr);
+    CloseHandle(t);
+}
+
 int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     HANDLE mtx = CreateMutexW(nullptr, TRUE, L"Global\\REI_GameTuner_Singleton");
     if (!mtx || GetLastError() == ERROR_ALREADY_EXISTS) return 0;
@@ -542,9 +598,10 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS);
     HANDLE sair = CreateEventW(nullptr, TRUE, FALSE, L"Global\\REI_GameTuner_Sair");
     if (sair) ResetEvent(sair);
+    privilegio();
     load_config(); if (g_rules.empty() && !g_freio.on && !g_wifi && !g_medir && !g_tela && g_pausa.quem.empty() && g_nvidia.empty()) return 1;
     HMODULE nt = GetModuleHandleW(L"ntdll.dll");
-    NtSIP ntset = (NtSIP)(void*)GetProcAddress(nt, "NtSetInformationProcess"); NtQIP ntget = (NtQIP)(void*)GetProcAddress(nt, "NtQueryInformationProcess");
+    NtSIP ntset = (NtSIP)(void*)GetProcAddress(nt, "NtSetInformationProcess"); NtQIP ntget = (NtQIP)(void*)GetProcAddress(nt, "NtQueryInformationProcess"); g_ntset = ntset; g_ntget = ntget;
     if (HMODULE g = LoadLibraryExW(L"gdi32.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) { g_kpor = (KmtPor)(void*)GetProcAddress(g, "D3DKMTSetProcessSchedulingPriorityClass"); g_kler = (KmtLer)(void*)GetProcAddress(g, "D3DKMTGetProcessSchedulingPriorityClass"); }
     logf("REI_GameTuner iniciado (%zu regra(s))", g_rules.size());
     std::set<DWORD> tuned;
@@ -557,6 +614,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
             if (Process32FirstW(snap, &pe)) do { std::wstring n = pe.szExeFile; for (auto& c : n) c = towlower(c); procs.insert({n, pe.th32ProcessID}); g_pai[pe.th32ProcessID] = pe.th32ParentProcessID; } while (Process32NextW(snap, &pe));
             CloseHandle(snap);
         }
+        if (primeira && g_freio.on) recuperar(procs);
         bool naFrente = (g_freio.on || g_wifi || g_medir || g_tela || !g_pausa.quem.empty()) && jogo_na_frente();
         if (!g_pausa.quem.empty()) pausar(naFrente, procs);
         if (!g_nvidia.empty()) nvidia();
@@ -575,7 +633,9 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
             if (primeira && !running) DeleteFileW(marca(r).c_str());
             for (auto it = range.first; it != range.second; ++it) {
                 DWORD pid = it->second; alive.insert(pid); if (!r.prio && !r.aff) continue; // linha que so abre ferramenta ou pausa: nem pede acesso ao jogo
-                HANDLE hp = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+                HANDLE hp = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid); if (!hp) continue;
+                { DWORD_PTR pm = 0, sm = 0; bool falta = (r.prio && GetPriorityClass(hp) != r.prio) || (r.aff && GetProcessAffinityMask(hp, &pm, &sm) && pm != (r.aff & sm)); CloseHandle(hp); if (!falta) { tuned.insert(pid); continue; } } // ja esta certo: nem pede acesso de mudanca
+                hp = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
                 if (!hp) continue;
                 bool first = tuned.insert(pid).second;
                 if (r.prio && GetPriorityClass(hp) != r.prio) { BOOL ok = SetPriorityClass(hp, r.prio); if (first || !ok) logf("%s pid=%lu prioridade -> %s", narrow(r.exe).c_str(), pid, ok ? "OK" : "FALHOU"); }
