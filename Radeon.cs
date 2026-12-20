@@ -83,22 +83,25 @@ namespace REIOtimizador
         // Guardião: atualizar o driver da AMD pode voltar tudo ao padrão de fábrica
         public static int Vigiar()
         {
-            var meus = Core.Backup.Where(m => m.Tipo == "radeon").ToList(); int fix = 0;
+            var meus = Core.Backup.Where(m => m.Tipo == "radeon").ToList(); int fix = 0; bool atualizou = Reverter.SistemaMudou, mudou = false;
             if (meus.Count == 0 || !Core.TemTool(EXE)) return 0;
             // duas voltas: desligar o Enhanced Sync faz o driver religar o V-Sync guardado
             for (int volta = 0; volta < 2; volta++)
             {
                 string o = Core.Run(Core.Tool(EXE), "ler", 20000) ?? ""; bool esync = false;
-                foreach (var m in meus)
+                foreach (var m in meus.Where(x => !x.DaPessoa))
                 {
                     var x = o.Split('\n').Select(l => l.Trim().Split('|')).FirstOrDefault(l => l.Length == 4 && l[0] == m.Alvo && l[2] == m.Nome);
-                    // o Anti-Lag volta mesmo se foi desligado no Radeon Software (atualização de driver desliga): para tirar, desligue o cartão no app
-                    int v; if (x == null || !int.TryParse(x[3], out v) || Alvo(m.Nome, v, m.Nome != "antilag") == null) continue; // só se voltou a prender: escolha melhor da pessoa fica
+                    int v; if (x == null) { if (atualizou && !m.Refazer) { m.Refazer = mudou = true; } continue; } // o driver ainda não respondeu: confere de novo no próximo logon
+                    if ( !int.TryParse(x[3], out v) || Alvo(m.Nome, v, m.Nome != "antilag") == null) continue; // só se voltou a prender: escolha melhor da pessoa fica
+                    if (!atualizou && !m.Refazer) { m.DaPessoa = mudou = true; Core.Log("guardião: Radeon: " + NOME[m.Nome] + " foi mudado no Radeon Software; ficou como está"); continue; } // sem atualização no meio, foi a pessoa
                     Core.Run(Core.Tool(EXE), "por \"" + m.Alvo + "\" " + m.Nome + " " + m.Depois, 20000);
-                    if (Core.Codigo == 0) { fix++; if (m.Nome == "esync") esync = true; Core.Log("guardião: Radeon: " + NOME[m.Nome] + " corrigido"); }
+                    if (Core.Codigo == 0) { fix++; if (m.Refazer) { m.Refazer = false; mudou = true; } if (m.Nome == "esync") esync = true; Core.Log("guardião: Radeon: " + NOME[m.Nome] + " corrigido"); }
                 }
                 if (!esync) break;
+                atualizou = true; // o V-Sync que o driver religar agora foi por causa nossa
             }
+            if (mudou) Core.SalvarBackup();
             return fix;
         }
 

@@ -70,7 +70,7 @@ namespace REIOtimizador
             }
             Core.Log("   extraindo com o 7-Zip (" + Path.GetFileName(z) + ")…");
             Core.Run(z, "x -y \"-o" + destino + "\" \"" + pacote + "\"", tempo);
-            return Core.Codigo == 0 && pronto();
+            return (Core.Codigo == 0 || Core.Codigo == 1) && pronto(); // 1 = só aviso (a assinatura digital fica depois do fim do pacote); o instalador ainda tem a assinatura conferida
         }
 
         class Recusado : Exception { public Recusado(string m) : base(m) { } }

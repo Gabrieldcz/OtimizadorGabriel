@@ -289,12 +289,12 @@ namespace REIOtimizador
                 Core.SetServico(id, "Fax", 4); Core.SetServico(id, "WpcMonSvc", 4);
                 Core.SetServico(id, "wisvc", 4); Core.SetServico(id, "PcaSvc", 4);
             }, null, SIS);
-            Add("telemetria2", "Sem apps de fundo", "Desliga sugestões, apps em segundo plano e a busca na web do Menu Iniciar.", "Claude", false, null, id =>
+            Add("telemetria2", "Menu Iniciar sem sugestões", "Desliga as sugestões, os apps que o Windows instala sozinho e a busca na web do Menu Iniciar.", "Claude", false, null, id =>
             {
                 string cd = @"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
                 foreach (var n in new[] { "SubscribedContent-338388Enabled", "SubscribedContent-338389Enabled", "SubscribedContent-310093Enabled", "SubscribedContent-338393Enabled", "SilentInstalledAppsEnabled", "SystemPaneSuggestionsEnabled", "SoftLandingEnabled", "RotatingLockScreenOverlayEnabled" })
                     Core.SetReg(id, "HKCU", cd, n, "DWord", "0", false);
-                Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications", "GlobalUserDisabled", "DWord", "1", false);
+                // GlobalUserDisabled (todos os apps em segundo plano) ficou de fora: com ele a busca do Iniciar do Windows 10 para de achar programa instalado, e parece que sumiram do PC
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Search", "BingSearchEnabled", "DWord", "0", false);
                 Core.SetReg(id, "HKCU", @"Software\Policies\Microsoft\Windows\Explorer", "DisableSearchBoxSuggestions", "DWord", "1", false); // Windows 11
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\Windows Search", "AllowCortana", "DWord", "0", false);
@@ -304,14 +304,14 @@ namespace REIOtimizador
                 an.RamGB > 12 ? "com mais de 12 GB de RAM não faz falta" : an.RamGB <= 0 ? "não deu para ver quanta RAM este PC tem" : null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control", "SvcHostSplitThresholdInKB", "DWord", ((an.RamGB + 2) * 1048576L).ToString(), true), an.RamGB <= 8, SIS);
             Add("sysmain", "Sem SysMain (Superfetch)", "Em SSD o pré-carregamento só gasta disco e CPU.", "Claude", true, PcFraco.PrecisaSysMain(an) ? "com até 16 GB de RAM ele fica: é o SysMain que liga a compressão de memória, e sem ela o jogo engasga no disco" : an.Incerto.Contains("discoSsd") ? "não deu para confirmar se o disco é SSD" : an.DiscoSsd ? null : "em HD o SysMain ajuda", Otim.SysMain, null, SIS);
-            Add("indexacao", "Sem indexação de busca", "Libera disco e CPU. A busca de arquivos do Windows fica mais lenta.", "Claude", true, null,
-                id => Core.SetServico(id, "WSearch", 4), an.Fraco, SIS);
+            Add("indexacao", "Sem indexação de busca", "Só para quem não usa a busca do Windows: sem ela, o Iniciar demora mais e pode não achar programas e arquivos. Não muda o FPS: durante o jogo, 'Jogo na frente, resto devagar' já freia a indexação.", "Claude", true, null,
+                id => Core.SetServico(id, "WSearch", 4), false, SIS);
             Add("defender", "Defender leve nas varreduras", "A varredura agendada do Windows Defender passa a rodar com o processador em prioridade baixa: se ela começar no meio do jogo, o jogo vem primeiro. A proteção em tempo real não muda.", "Claude", false, null,
                 Extras.DefenderLeve, null, SIS);
             int wsearch; int.TryParse(Convert.ToString(Ler(Registry.LocalMachine, @"SYSTEM\CurrentControlSet\Services\WSearch", "Start")), out wsearch);
             Add("indexeducada", "Sem indexar na bateria", "Para quem deixa a busca do Windows ligada: na bateria, a indexação de arquivos para e só volta na tomada. É a política oficial do Windows.", "Claude", false,
                 !an.Notebook ? "só para notebook" : wsearch == 4 ? "a indexação está desligada neste PC" : null,
-                id => Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\Windows Search", "PreventIndexOnBattery", "DWord", "1", false), !an.Fraco, SIS); // em PC fraco a indexação inteira já sai
+                id => Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\Windows\Windows Search", "PreventIndexOnBattery", "DWord", "1", false), null, SIS);
             Add("hibernacao", "Sem hibernação", "Apaga o hiberfil.sys e libera vários GB de disco.", "Claude", false, an.Notebook ? "notebook usa hibernação" : an.Incerto.Contains("notebook") ? "não deu para confirmar se é notebook" : null, Otim.Hibernacao, an.Fraco && an.DiscoSsd, SIS); // sem hiberfil.sys não existe Inicialização Rápida
             Add("reabrirapps", "Sem reabrir apps ao ligar", "O Windows para de reabrir sozinho os programas que estavam abertos antes de reiniciar: o boot fica mais leve. Se você gosta que eles voltem abertos, deixe desligado.", "Claude", false, null,
                 id => Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows NT\CurrentVersion\Winlogon", "RestartApps", "DWord", "0", false), false, SIS);
@@ -513,7 +513,7 @@ namespace REIOtimizador
         // xbox: sem o serviço de login, Game Pass e Forza não abrem, e o FPS não muda; timerestavel: sem ganho medido, e núcleo que não descansa tira turbo dos outros;
         // fullscreen: troca o modo de tela de todos os jogos sem ganho medido; memoria: tira a compressão de memória sem ganho medido
         // Máximo e Só jogos: estes dependem do PC (disco, PC fraco) e só entram onde já vêm marcados
-        static readonly HashSet<string> DEPENDE = new HashSet<string> { "fastboot", "hibernacao", "cs2leve", "unrealleve", "freiofundo", "semlaunchers", "discord", "nagle", "timer", "reabrirapps",
+        static readonly HashSet<string> DEPENDE = new HashSet<string> { "fastboot", "hibernacao", "cs2leve", "unrealleve", "freiofundo", "semlaunchers", "discord", "nagle", "timer", "reabrirapps", "indexacao",
             "dnsseguro", "localizacao", "sincronizacao", "recentes", "updatedrivers" }; // estes não dão FPS e mudam o uso do PC: só quem escolher
         public static bool UmClique(Item i) { return !i.Acao && i.Id != "jogo" && !Arriscado(i.Id) && (i.Marcado != false || !DEPENDE.Contains(i.Id)); }
         static readonly HashSet<string> ARRISCADOS = new HashSet<string> { "xbox", "timerestavel", "nvidiamax", "gsync", "nvidiadlss", "fullscreen", "memoria", "telaroblox", "cs2res", "cs2reflex", "fivemleve", "fivemvisao240", "fivemvisao180", "compactarjogos" };

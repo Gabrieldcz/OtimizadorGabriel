@@ -439,12 +439,17 @@ namespace REIOtimizador
             return "-NoProfile -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(ps));
         }
 
+        // o Windows guarda um modo para a tomada e outro para a bateria, e só troca o do momento
+        internal static bool NaBateria() { try { return System.Windows.Forms.SystemInformation.PowerStatus.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Offline; } catch { return false; } }
+        internal const string MODO_NOME = "modo de energia do Windows em 'Melhor desempenho'";
+
         public static void ModoEnergia(string id, Analise an)
         {
+            if (!Core.Simular && NaBateria()) throw new Exception("ligue o notebook na tomada e tente de novo: o Windows guarda um modo para a tomada e outro para a bateria");
             Guid atual = Guid.Empty;
             try { PowerGetEffectiveOverlayScheme(out atual); } catch { }
             if (atual.ToString() == MELHOR_DESEMPENHO) { Core.Log("   = o modo de energia já está em 'Melhor desempenho'"); return; }
-            const string D = "modo de energia do Windows em 'Melhor desempenho'";
+            const string D = MODO_NOME;
             bool tinha = Core.Find("comando", "powershell.exe", D) != null;
             Core.Comando(id, "powershell.exe", Overlay(MELHOR_DESEMPENHO), Overlay(atual.ToString()), D);
             if (Core.Simular) return;
