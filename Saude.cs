@@ -121,6 +121,12 @@ namespace REIOtimizador
                 if (Otim.Est != null && Otim.Est.Ativos.Contains("vbs") && an.Hvci == 0 && Catalogo.AnticheatVbs())
                     r.Add("O Vanguard (Valorant, LoL) ou o FACEIT foi instalado depois de \"Sem VBS/HVCI\" ter sido ligado, e eles podem exigir a Integridade de Memória. Se o jogo não abrir (erro VAN: RESTRICTION), desligue esse cartão em Sistema e reinicie. Se abrir normal, deixe como está: rende mais FPS.");
             });
+            ver("telagem", () => // vistoria de PC de servidor: serviço desligado conta como tentativa de esconder algo
+            {
+                if (FiveM.Motivo() != null) return;
+                var fora = new[] { "PcaSvc", "DPS", "SysMain", "DiagTrack", "EventLog", "DusmSvc" }.Where(s => { using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + s)) return k != null && Convert.ToString(k.GetValue("Start")) == "4"; }).ToList();
+                if (fora.Count > 0) r.Add("Você joga FiveM e este PC está com serviço do Windows desligado: " + string.Join(", ", fora) + ". Servidor que faz telagem (vistoria no PC) costuma exigir eles ligados e pode punir. Para ligar: Windows+R, services.msc, abra o serviço, Tipo de inicialização Automático, e reinicie.");
+            });
             ver("tomada", () =>
             {
                 if (an.Notebook && System.Windows.Forms.SystemInformation.PowerStatus.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Offline)

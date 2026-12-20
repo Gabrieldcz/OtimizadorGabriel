@@ -12,6 +12,10 @@ Versão de correções: o app inteiro foi revisado, arquivo por arquivo, e cada 
 - "Desligar mais rápido" e "Steam leve" **saíram do app**. Quem usava não precisa fazer nada: ao abrir a 6.0, esses ajustes voltam ao original sozinhos, e a Steam volta a abrir com o Windows.
 - Se o `steam.exe` sumir do disco de verdade (antivírus), o Início avisa, e diz qual detecção do Defender mexeu nele quando houver registro.
 
+**Servidor de FiveM com telagem**
+- Servidor que faz vistoria no PC costuma exigir certos serviços do Windows ligados, e pode punir quem está com eles desligados. O app desligava três: PcaSvc, DiagTrack e, em PC com bastante memória, o SysMain. **Não desliga mais, e eles voltam sozinhos em quem já usou** (reinicie o PC depois de abrir a 6.0). Não davam FPS.
+- O Início avisa se algum desses serviços estiver desligado por outro programa.
+
 **Driver da AMD**
 - A placa é achada pelo código dela, não pelo nome. RX 580, 570, 480 e parecidas recebem o pacote certo (Polaris/Vega), e o Windows 10 também.
 - O download continua de onde parou se a internet cair, confere a assinatura da AMD e o espaço em disco antes.
@@ -34,11 +38,14 @@ Versão de correções: o app inteiro foi revisado, arquivo por arquivo, e cada 
 - "Minecraft turbinado" usa a versão e a pasta de mundos que você joga. Quem joga por último com mods próprios (Forge, Fabric...) ou em versão antiga, como a 1.8.9, fica de fora: abrir um mundo desses no perfil novo estragaria o mundo.
 - Processador de até 4 threads que já usava a 5.9.9: o timer de 0,5 ms, o Nagle desligado e os pacotes de rede um a um voltam ao original sozinhos, porque gastavam o processador que o jogo precisa. Em notebook, só o timer.
 - "Update sem trocar drivers" entra no Recomendado em PC de mesa com Radeon: o Windows Update costuma trocar o driver novo da AMD por um antigo.
-- "Sem SysMain" fica de fora até 16 GB de memória: é ele que liga a compressão que evita o jogo ir ao disco.
-- "Placa de rede sem economia" só aumenta os buffers da placa de rede, nunca diminui.
+- "Sem SysMain" saiu do 1 clique em todo PC, e fica indisponível até 16 GB de memória: é ele que liga a compressão que evita o jogo ir ao disco.
+- "Placa de rede sem economia" só aumenta os buffers da placa de rede, nunca diminui. E não desliga mais a divisão de pacotes feita pela própria placa (LSO), que a Microsoft recomenda deixar ligada.
+- "Plano de energia máximo": em Intel com núcleos P e E, os núcleos P também param de estacionar. Antes só os outros.
+- "Configs leves nos jogos": no Rocket League os raios de luz não desligavam, porque o nome estava errado. O cartão agora diz em quais jogos a mudança aparece.
+- Vários cartões prometiam mais do que o Windows entrega (Copilot, busca, USB, Windows Home). Os textos foram corrigidos com a documentação da Microsoft.
 - "Sem Power Throttling" saiu do 1 clique: ele soltava os programas de trás para disputar o processador com o jogo. Os jogos continuam livres desse freio por "Jogos sem Power Throttling".
 - Em Intel com núcleos P e E e em Ryzen X3D de dois blocos, o app não prende mais o jogo em núcleos escolhidos: o Windows faz isso melhor.
-- "CS2: config competitiva" não passa mais por cima do que você já definiu no seu autoexec, e desligar devolve também o que o CS2 tinha guardado em cada conta (`rate`, `fps_max`, avatares...). Saiu a linha que fazia o corpo do inimigo cair mais tarde. Em processador de até 4 threads, som com a folga normal, para não estalar.
+- "CS2: config competitiva" não passa mais por cima do que você já definiu no seu autoexec, e desligar devolve também o que o CS2 tinha guardado em cada conta (`rate`, `fps_max`, avatares...). Saiu a linha que fazia o corpo do inimigo cair mais tarde. Em processador de até 4 threads, som com a folga normal, para não estalar. Cinco linhas que só repetiam o padrão do jogo saíram: elas desfaziam o que você escolhia no menu.
 - "Sem Fault Tolerant Heap" só entra no 1 clique quando o Windows marcou mesmo algum jogo seu, e diz qual.
 - Fortnite: o app não força mais o DirectX 11, que saiu do jogo em abril de 2026. O modo Desempenho continua ligado e o jogo escolhe o DirectX.
 - G-SYNC: com ele desligado, o limite e o V-Sync que você escolher no painel da NVIDIA ficam como estão.

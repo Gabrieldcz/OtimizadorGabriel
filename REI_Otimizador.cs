@@ -1215,6 +1215,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
                 Regex.IsMatch(An.GpuNome ?? "", @"(?i)\bArc\b.*\b[AB]\d{3}") ? null :
                 new[] { "SUB_PCIEXPRESS", "ASPM", "0", nb ? "2" : "0" },               // PCIe sem economia
                 new[] { "SUB_PROCESSOR", "CPMINCORES", x3dDuplo || nb ? "" : "100", "" }, // núcleos nunca "estacionam" (notebook: fica com o Windows)
+                new[] { "SUB_PROCESSOR", "0cc5b647-c1df-4637-891a-dec35c318584", x3dDuplo || nb ? "" : "100", "" }, // CPMINCORES1: idem nos núcleos P do Intel híbrido
                 new[] { "SUB_PROCESSOR", "PERFBOOSTMODE", "2", nb ? "4" : "2" },       // boost agressivo (bateria: agressivo eficiente)
                 new[] { "SUB_PROCESSOR", "IDLEDISABLE", "0", "0" },         // C-states LIGADOS (desligar custou -5,8% FPS no teste E4)
                 new[] { "2a737441-1930-4402-8d77-b2bebba308a3", "48e6b7a6-50f5-4782-a5d4-53bb8f07e226", "0", nb ? "1" : "0" }, // USB sem suspensão seletiva
@@ -1317,7 +1318,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
         internal static bool Win10 { get { int b = Catalogo.Build(); return b > 0 && b < 22000; } }
         public static void Servicos(string id)
         {
-            if (Win10) Core.Log("   telemetria (DiagTrack) mantida: no Windows 10 as atualizações de segurança estendidas dependem dela"); else Core.SetServico(id, "DiagTrack", 4);
+            // DiagTrack fica: o Windows 10 precisa dele para as atualizações estendidas, conquista do Xbox para de contar sem ele, e a vistoria de PC (telagem) de servidor de FiveM e Minecraft trata serviço desligado como tentativa de esconder algo
             foreach (var s in new[] { "dmwappushservice", "MapsBroker", "RetailDemo", "RemoteRegistry", "WerSvc" }) Core.SetServico(id, s, 4);
             // o Spooler fica: parado ele não devolve FPS, e sem ele o Windows não instala uma impressora comprada depois
             Core.Log("   XblAuthManager mantido (login Xbox: Forza e jogos da Microsoft precisam)");
@@ -1373,7 +1374,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             string sim = Core.Simular ? "$true" : "$false";
             string ps = @"
 $sim = " + sim + @"
-$alvo = [ordered]@{ " + (CpuPequena(An) ? "" : "'*InterruptModeration'='0'; '*LsoV2IPv4'='0'; '*LsoV2IPv6'='0';") + @" '*EEE'='0'; '*FlowControl'='0'; 'EnableGreenEthernet'='0'; 'PowerSavingMode'='0'; 'AdvancedEEE'='0'; 'GigaLite'='0'; '*ReceiveBuffers'='2048'; '*TransmitBuffers'='1024' }
+$alvo = [ordered]@{ " + (CpuPequena(An) ? "" : "'*InterruptModeration'='0';") + @" '*EEE'='0'; '*FlowControl'='0'; 'EnableGreenEthernet'='0'; 'PowerSavingMode'='0'; 'AdvancedEEE'='0'; 'GigaLite'='0'; '*ReceiveBuffers'='2048'; '*TransmitBuffers'='1024' }
 foreach ($a in Get-NetAdapter -Physical | Where-Object { $_.Status -eq 'Up' -and $_.PhysicalMediaType -notmatch '802\.11|Wireless' -and $_.InterfaceDescription -notmatch 'Wi-?Fi|Wireless|WLAN|802\.11' }) {
   $mudou = $false
   foreach ($kw in $alvo.Keys) {
@@ -1814,7 +1815,7 @@ $r -join ','", 70000).Trim();
         static string SemLinhasDoApp(string s, string conteudo)
         {
             var nossas = new HashSet<string>(conteudo.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0)) { CS2_INI, CS2_FIM,
-                "fps_max_ui 180", "cq_netgraph_problem_show_auto true", "snd_autodetect_latency false", "snd_mixahead 0.005", "snd_mixahead 0.001", "snd_mixahead 0.02", "cl_playerspray_auto_apply 0", "host_writeconfig", "cl_predict_kill_ragdolls 0", "cl_predict_kill_ragdolls 1" }; // linhas de versões anteriores
+                "fps_max_ui 180", "cq_netgraph_problem_show_auto true", "snd_autodetect_latency false", "snd_mixahead 0.005", "snd_mixahead 0.001", "snd_mixahead 0.02", "cl_playerspray_auto_apply 0", "host_writeconfig", "cl_net_buffer_ticks 0", "cl_predict_body_shot_fx 0", "cl_predict_head_shot_fx 0", "snd_spatialize_lerp 0.0", "r_drawtracers_firstperson 1", "cl_predict_kill_ragdolls 0", "cl_predict_kill_ragdolls 1" }; // linhas de versões anteriores
             string r = string.Join("\n", s.Split('\n').Where(x => !nossas.Contains(x.Trim())));
             return r.Trim().Length == 0 ? "" : r.TrimStart('\r', '\n');
         }
@@ -1887,6 +1888,7 @@ $r -join ','", 70000).Trim();
                     if (!File.Exists(m.Alvo)) continue;
                     Encoding enc; string s = ConfigJogos.Ler(m.Alvo, out enc); int i = s.IndexOf(CS2_INI, StringComparison.Ordinal); if (i < 0) continue;
                     string bloco = s.Substring(i).Replace("cl_predict_kill_ragdolls 0", "cl_predict_kill_ragdolls 1"); // com 0 o corpo só caía depois da resposta do servidor
+                    bloco = Regex.Replace(bloco, @"(?m)^(cl_net_buffer_ticks 0|cl_predict_body_shot_fx 0|cl_predict_head_shot_fx 0|snd_spatialize_lerp 0\.0|r_drawtracers_firstperson 1)[ \t]*\r?\n", ""); // são o padrão do jogo: aqui só desfaziam, a cada abertura, o que a pessoa escolheu no menu
                     if (CpuPequena(An)) bloco = bloco.Replace("snd_mixahead 0.001", "snd_mixahead 0.02").Replace("snd_autodetect_latency true", "snd_autodetect_latency false");
                     string novo = s.Substring(0, i) + bloco;
                     if (novo != s) { File.WriteAllText(m.Alvo, novo, enc); Core.Log("CS2: a parte do app no autoexec foi atualizada"); }
@@ -2285,13 +2287,14 @@ $r -join ','", 70000).Trim();
         // steamleve: a janela da Steam passava a ser desenhada pelo processador, que em PC fraco é o que falta.
         // Wallpaper Engine vem da Steam mas não é jogo: na placa dedicada, o papel de parede disputava com o jogo
         static readonly Regex Papel = new Regex(@"(?i)\\steamapps\\common\\wallpaper_engine\\");
-        internal static readonly string[] APOSENTADOS = { "desligarrapido", "steamleve", "indexacao", "focojogo", "throttling" }; // a indexação continua no app, mas quem quiser liga de novo: sem ela (e sem os apps em segundo plano) a busca do Iniciar não achava a Steam
+        internal static readonly string[] APOSENTADOS = { "desligarrapido", "steamleve", "indexacao", "focojogo", "throttling", "sysmain" }; // a indexação continua no app, mas quem quiser liga de novo: sem ela (e sem os apps em segundo plano) a busca do Iniciar não achava a Steam
         static bool Aposentado(Mudanca x)
         {
             if (x.Tipo != "reg") return false; string a = x.Alvo ?? "", n = x.Nome ?? "";
             return APOSENTADOS.Contains(x.Item) || n == "GlobalUserDisabled"
                 || (x.Item == "servicos" && a.EndsWith(@"\Spooler"))
-                || (x.Item == "servicos2" && (a.EndsWith(@"\lfsvc") || a.EndsWith(@"\WpcMonSvc")))
+                || (x.Item == "servicos2" && (a.EndsWith(@"\lfsvc") || a.EndsWith(@"\WpcMonSvc") || a.EndsWith(@"\PcaSvc")))
+                || (x.Item == "servicos" && a.EndsWith(@"\DiagTrack")) // telagem e conquistas do Xbox
                 || n == "ContentDeliveryAllowed" || n == "RotatingLockScreenOverlayEnabled" // paravam a foto do dia da tela de bloqueio
                 || (x.Item == "jogosgpu" && Papel.IsMatch(n))
                 || (x.Item == "semlaunchers" && Regex.IsMatch(n, @"(?i)^Steam(\.lnk)?$"))
@@ -2332,7 +2335,7 @@ $r -join ','", 70000).Trim();
                     }
                     catch (Exception e) { ruins.Add(chave(m)); Core.Log("ajustes antigos: " + m.Nome + ": " + e.Message); }
                 }
-                foreach (var m in Core.Backup.Where(x => (x.Tipo == "comando" && x.Item == "throttlingjogos" && Papel.IsMatch(x.Depois ?? "")) || BufferRebaixado(x) || TarefaDevolvida(x)).Where(vale).ToList())
+                foreach (var m in Core.Backup.Where(x => (x.Tipo == "comando" && x.Item == "throttlingjogos" && Papel.IsMatch(x.Depois ?? "")) || BufferRebaixado(x) || (x.Tipo == "nic" && (x.Nome ?? "").StartsWith("*LsoV2") && x.Depois == "0") /* a Microsoft manda deixar ligado */ || TarefaDevolvida(x)).Where(vale).ToList())
                     try { if (Desfazer(m)) { Core.Backup.Remove(m); n++; } else ruins.Add(chave(m)); } catch (Exception e) { ruins.Add(chave(m)); Core.Log("ajustes antigos: " + m.Nome + ": " + e.Message); }
                 nicsReiniciar.Clear(); // a placa de rede relê no próximo início do PC: não derruba a internet agora
                 if (n > 0 || mudou) Core.SalvarBackup();

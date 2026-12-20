@@ -81,7 +81,7 @@ namespace REIOtimizador
                         s = Lol(s, "EffectsQuality", v => Math.Min(v, 1)); s = Lol(s, "CharacterQuality", v => Math.Min(v, 2)); return Lol(s, "EnvironmentQuality", v => Math.Min(v, 2)); } },
                 new Jogo { Nome = "Rocket League", Processos = new[] { "RocketLeague" },
                     Arquivos = () => new[] { Path.Combine(Docs, @"My Games\Rocket League\TAGame\Config\TASystemSettings.ini") },
-                    Trocar = s => { foreach (var k in new[] { "MotionBlur", "DepthOfField", "Bloom", "LensFlares", "LightShafts", "Distortion", "AmbientOcclusion", "UseVsync" }) s = Ini(s, k, "False"); return s; } },
+                    Trocar = s => { foreach (var k in new[] { "MotionBlur", "DepthOfField", "Bloom", "LensFlares", "bAllowLightShafts", "Distortion", "AmbientOcclusion", "UseVsync" }) s = Ini(s, k, "False"); return s; } },
                 new Jogo { Nome = "Deadlock", Processos = new[] { "deadlock" },
                     Arquivos = () => Jogos.Pastas(an).Where(p => Path.GetFileName(p).Equals("Deadlock", StringComparison.OrdinalIgnoreCase)).Select(p => Path.Combine(p, @"game\citadel\cfg\video.txt")),
                     Trocar = s => { foreach (var k in new[] { "setting.r_citadel_motion_blur", "r_citadel_motion_blur", "setting.r_depth_of_field", "r_depth_of_field" }) s = Kv(s, k, "0"); return s; } },

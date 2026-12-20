@@ -15,6 +15,8 @@ Novidades da 6.0 (o app inteiro revisado):
   leve" saíram do app, e quem usava volta ao original ao abrir a 6.0.
 - O Iniciar volta a achar a Steam e os outros programas: o app desligava
   os apps em segundo plano e a indexação, que a busca do Windows usa.
+- FiveM com telagem: o app não desliga mais os serviços do Windows que os
+  servidores conferem, e eles voltam em quem já usou (reinicie o PC).
 - Driver da AMD: acha a placa pelo código dela (RX 580, 570, 480...),
   continua o download de onde parou e, se o instalador da AMD falhar,
   instala o driver pelo próprio Windows. Conferido com o pacote real, mas
