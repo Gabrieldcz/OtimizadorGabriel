@@ -128,7 +128,8 @@ namespace REIOtimizador
                     if (lido > antes) falhas = 0; // andou: a contagem recomeça
                     if (acabou || ++falhas >= 5) { try { File.Delete(tmp); } catch { } throw; }
                     Core.Log("   a conexão falhou (" + e.Message + "); tentando de novo…");
-                    System.Threading.Thread.Sleep(2000 * falhas);
+                    for (int t = 0; t < 2000 * falhas && !Core.PararDownload; t += 250) System.Threading.Thread.Sleep(250);
+                    if (Core.PararDownload) { try { File.Delete(tmp); } catch { } throw new Recusado("você cancelou o download; nada foi instalado"); }
                 }
             }
             }
@@ -212,7 +213,7 @@ namespace REIOtimizador
             string atual = VersaoInstalada(an);
             DriverNovo novo;
             try { novo = UltimoDriver(an); }
-            catch (Exception e) { throw new Exception("não deu para consultar o site da NVIDIA (" + e.Message + "). Confira a internet e tente de novo."); }
+            catch (Exception e) { throw new Otim.SemSite("não deu para consultar o site da NVIDIA (" + e.Message + "). Confira a internet e tente de novo."); }
             if (novo == null) throw new Exception("o site da NVIDIA não tem driver para " + an.GpuNome + " neste Windows");
             Core.Log("   driver instalado: " + (atual ?? "?") + " | mais novo da NVIDIA: " + novo.Versao + " (" + novo.Tamanho + ")");
             if (atual != null && Comparar(atual, novo.Versao) >= 0) { Core.Log("   = o driver já é o mais novo"); Otim.SemMudanca = true; MarcarFeito(id, "driver NVIDIA em dia (" + atual + ")"); return; }
@@ -220,7 +221,10 @@ namespace REIOtimizador
 
             string pasta = Path.Combine(Core.Base, "driver-nvidia");
             Directory.CreateDirectory(pasta);
-            foreach (var velho in Directory.GetFiles(pasta, "*.exe")) try { File.Delete(velho); } catch { }
+            foreach (var velho in Directory.GetFiles(pasta).Where(f => Regex.IsMatch(f, @"(?i)\.(exe|parcial)$"))) try { File.Delete(velho); } catch { }
+            try { if (Directory.Exists(Path.Combine(pasta, "extraido"))) Directory.Delete(Path.Combine(pasta, "extraido"), true); } catch { }
+            double livre = -1; try { livre = new DriveInfo(Path.GetPathRoot(pasta)).AvailableFreeSpace / 1073741824.0; } catch { }
+            if (livre >= 0 && livre < 8) throw new Exception("falta espaço no disco: o driver precisa de uns 8 GB livres para baixar, abrir e instalar, e só há " + livre.ToString("0.0") + " GB (nada foi baixado)");
             string exe = Path.Combine(pasta, novo.Versao + ".exe");
             BaixarArquivo(novo.Url, exe, "driver " + novo.Versao);
             if (!AssinadoPelaNvidia(exe)) { try { File.Delete(exe); } catch { } throw new Exception("o arquivo baixado não tem a assinatura da NVIDIA; nada foi instalado"); }
@@ -230,9 +234,10 @@ namespace REIOtimizador
             Directory.CreateDirectory(ext);
             Core.Log("   extraindo o driver…");
             bool extraiu = ExtrairPacote(exe, ext, "setup.exe", 600000);
+            Action limpar = () => { try { File.Delete(exe); } catch { } try { Directory.Delete(ext, true); } catch { } };
             string setup = Path.Combine(ext, "setup.exe");
-            if (!extraiu || !File.Exists(setup)) throw new Exception("não deu para extrair o driver; nada foi instalado (no Windows 10, instalar o 7-Zip resolve)");
-            if (!AssinadoPelaNvidia(setup)) throw new Exception("o instalador extraído não tem a assinatura da NVIDIA; nada foi instalado");
+            if (!extraiu || !File.Exists(setup)) { limpar(); throw new Exception("não deu para extrair o driver; nada foi instalado (no Windows 10, instalar o 7-Zip resolve)"); }
+            if (!AssinadoPelaNvidia(setup)) { limpar(); throw new Exception("o instalador extraído não tem a assinatura da NVIDIA; nada foi instalado"); }
 
             // só driver, áudio HDMI e PhysX (sem NVIDIA App/telemetria); sem -clean para não apagar as configurações do painel
             // pasta do pacote -> nome do componente no instalador da NVIDIA (o "name" do .nvi)
@@ -243,7 +248,7 @@ namespace REIOtimizador
             var telas = Tela.Listar();
             string o = Core.Run(setup, string.Join(" ", comps) + " -s -noreboot -noeula", 1800000);
             int cod = Core.Codigo;
-            try { Directory.Delete(ext, true); File.Delete(exe); } catch { }
+            limpar();
             if (cod != 0 && cod != 1) throw new Exception("o instalador da NVIDIA terminou com erro " + cod + " (" + Regex.Replace(o ?? "", @"\s+", " ").Trim() + ")");
             Core.Log("   driver " + novo.Versao + " instalado" + (cod == 1 ? " (pede reiniciar)" : ""));
             // a instalação às vezes volta o monitor para 60 Hz: devolve a taxa que estava

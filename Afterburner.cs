@@ -360,7 +360,8 @@ namespace REIOtimizador
             if (File.Exists(Path.Combine(pasta, @"Skins\MSIWin11Dark.usf"))) Ini(id, geral, "Settings", "Skin", "MSIWin11Dark.usf");
             // abre com o Windows com permissão de administrador (o próprio Afterburner usa uma tarefa com esse nome)
             // se a tarefa foi este app que criou (pelo outro cartão), registra de novo: assim ela só sai quando os dois cartões forem desligados
-            if (!Reverter.TarefaExiste("MSIAfterburner") || Core.Find("tarefa", "MSIAfterburner", "MSIAfterburner") != null)
+            // no overclock vale sempre a nossa, que espera 90 s: com a da pessoa ele entraria no logon, antes de o Guardião ver se o PC caiu. A dela volta ao desligar
+            if (id == "afterburneroc" || !Reverter.TarefaExiste("MSIAfterburner") || Core.Find("tarefa", "MSIAfterburner", "MSIAfterburner") != null)
                 Core.Tarefa(id, "MSIAfterburner", Path.Combine(pasta, "MSIAfterburner.exe"), "/s", 90, "Abre o MSI Afterburner minimizado ao entrar no Windows (Otimizador Gabriel)");
             else Core.Log("   = o Afterburner já abre com o Windows");
         }
@@ -583,6 +584,8 @@ namespace REIOtimizador
         {
             var p = Perfil(an);
             if (p == null) throw new Exception("sem perfil de overclock para " + an.GpuNome);
+            OcSeguro.Placa = OcSeguro.CodigoDaPlaca(an.GpuPnp);
+            if (!Core.Simular && OcSeguro.DegrauAprendido() == 0) throw new Exception("esta placa já caiu em todos os degraus de overclock no último mês: ficou nos valores de fábrica");
             Instalar(id);
             // velocidade de fábrica, para comparar depois (só quando a placa ainda está de fábrica)
             int n0, m0; OcSeguro.Teste fabrica = null;
@@ -663,7 +666,9 @@ namespace REIOtimizador
         {
             double bandaFabrica = fabrica == null ? 0 : fabrica.Banda; bool reaberto = false;
             if (Core.Simular) { Core.Log("   [simulação] conferiria o overclock na placa e testaria a estabilidade"); return; }
-            for (int degrau = 100; ; )
+            int degrau = OcSeguro.DegrauAprendido();
+            if (degrau < 100) { Core.Log("   esta placa já ficou firme em " + degrau + "% e caiu acima disso: começando daí"); MudarDegrau(100, degrau); }
+            for (; ; )
             {
                 int n = nucleo * degrau / 100, m = memoria * degrau / 100; bool recusou = false;
                 OcSeguro.AnotarTeste(degrau); Abrir();
@@ -679,7 +684,9 @@ namespace REIOtimizador
                 }
                 if (recusou || !Core.TemTool("REI_OcTeste.exe")) { OcSeguro.Anotar(degrau); return; } // sem o valor na placa, o teste só aprovaria a placa de fábrica
                 Core.Log("   testando a estabilidade da placa (30 s; a tela pode dar umas engasgadas)…");
-                var t = OcSeguro.Testar(30);
+                DateTime inicio = DateTime.Now; var t = OcSeguro.Testar(30);
+                // o teste morreu sem responder: se ele funciona nesta placa de fábrica, ou se o driver caiu, quem derrubou foi o overclock
+                if (t.Codigo != 0 && t.Codigo != 1 && t.Codigo != 2 && (fabrica != null || OcSeguro.Quedas(inicio) > 0)) t.Codigo = 2;
                 // GDDR6X e GDDR7 corrigem erro sozinhas: passou do ponto, não aparece erro, só fica mais lenta que de fábrica
                 // Radeon: não há leitura do valor, então a prova é a velocidade; se não subiu nada, abre o Afterburner mais uma vez
                 if (amd && t.Codigo == 0 && fabrica != null)

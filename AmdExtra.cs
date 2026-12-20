@@ -26,7 +26,17 @@ namespace REIOtimizador
         // versão do Adrenalin instalada: o INF do driver grava RadeonSoftwareVersion (ex.: 26.11.2) na chave da placa
         public static string VersaoInstalada(Analise an)
         {
-            string dev = DevId(an); if (dev == null) return null;
+            string dev = DevId(an); if (dev == null) return null; string maior = null;
+            // a chave que a placa usa de verdade: placa que mudou de slot deixa a antiga para trás, com a versão velha
+            try
+            {
+                using (var e = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Enum\" + an.GpuPnp))
+                {
+                    string d = e == null ? null : e.GetValue("Driver") as string;
+                    if (!string.IsNullOrEmpty(d)) using (var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\" + d)) { string v = k == null ? null : k.GetValue("RadeonSoftwareVersion") as string; if (!string.IsNullOrEmpty(v)) return v; }
+                }
+            }
+            catch { }
             using (var c = Registry.LocalMachine.OpenSubKey(Otim.CLASSE_VIDEO))
                 if (c != null)
                     foreach (var n in c.GetSubKeyNames().Where(x => Regex.IsMatch(x, @"^\d{4}$")))
@@ -36,11 +46,12 @@ namespace REIOtimizador
                             {
                                 string md = (k.GetValue("MatchingDeviceId") as string ?? "").ToUpperInvariant();
                                 if (!md.Contains(dev)) continue;
-                                return k.GetValue("RadeonSoftwareVersion") as string;
+                                string v = k.GetValue("RadeonSoftwareVersion") as string;
+                                if (!string.IsNullOrEmpty(v) && (maior == null || Comparar(v, maior) > 0)) maior = v;
                             }
                         }
                         catch { }
-            return null;
+            return maior;
         }
 
         public class Pacote { public string Versao, Url; }
@@ -84,7 +95,7 @@ namespace REIOtimizador
         static bool AssinadoPelaAmd(string arq)
         {
             string o = Core.PS("$s = Get-AuthenticodeSignature -LiteralPath '" + arq.Replace("'", "''") + "'; $s.Status.ToString() + '|' + $s.SignerCertificate.Subject", 120000).Trim();
-            bool ok = o.StartsWith("Valid|") && o.Contains("O=Advanced Micro Devices");
+            bool ok = o.StartsWith("Valid|") && Regex.IsMatch(o, "O=\"?Advanced Micro Devices");
             Core.Log("   assinatura do arquivo: " + (ok ? "válida, da AMD" : "NÃO confere (" + o + ")"));
             return ok;
         }
@@ -127,7 +138,7 @@ namespace REIOtimizador
             if (polaris && Catalogo.Build() > 0 && Catalogo.Build() < 19044) throw new Exception("o driver novo da AMD para esta placa pede o Windows 10 21H2 ou mais novo; atualize o Windows primeiro (nada foi instalado)");
             Pacote novo;
             try { novo = polaris ? UltimoPolaris() : Ultimo(); }
-            catch (Exception e) { throw new Exception("não deu para consultar o site da AMD (" + e.Message + "). Confira a internet e tente de novo."); }
+            catch (Exception e) { throw new Otim.SemSite("não deu para consultar o site da AMD (" + e.Message + "). Confira a internet e tente de novo."); }
             if (novo == null) throw new Exception("não deu para achar o driver mais novo no site da AMD");
             Core.Log("   Adrenalin instalado: " + (atual ?? "?") + " | mais novo da AMD: " + novo.Versao);
             if (atual != null && Comparar(atual, novo.Versao) >= 0) { Core.Log("   = o driver já é o mais novo"); Otim.SemMudanca = true; MarcarFeito(id, "driver AMD em dia (" + atual + ")"); return; }
@@ -135,20 +146,21 @@ namespace REIOtimizador
 
             string pasta = Path.Combine(Core.Base, "driver-amd");
             Directory.CreateDirectory(pasta);
+            // sobras de uma tentativa anterior saem antes de medir o espaço
+            string ext = Path.Combine(pasta, "extraido");
+            foreach (var velho in Directory.GetFiles(pasta).Where(f => Regex.IsMatch(f, @"(?i)\.(exe|parcial)$"))) try { File.Delete(velho); } catch { }
+            try { if (Directory.Exists(ext)) Directory.Delete(ext, true); } catch { }
             double livre = -1; try { livre = new DriveInfo(Path.GetPathRoot(pasta)).AvailableFreeSpace / 1073741824.0; } catch { }
             double precisa = polaris ? 6 : 12;
             if (livre >= 0 && livre < precisa) throw new Exception("falta espaço no disco: o driver precisa de uns " + precisa + " GB livres para baixar, abrir e instalar, e só há " + livre.ToString("0.0") + " GB (nada foi baixado)");
-            foreach (var velho in Directory.GetFiles(pasta, "*.exe")) try { File.Delete(velho); } catch { }
             string exe = Path.Combine(pasta, novo.Versao + ".exe");
             NvidiaExtra.BaixarArquivo(novo.Url, exe, "driver AMD " + novo.Versao, SITE);
             if (!AssinadoPelaAmd(exe)) { try { File.Delete(exe); } catch { } throw new Exception("o arquivo baixado não tem a assinatura da AMD; nada foi instalado"); }
 
-            string ext = Path.Combine(pasta, "extraido");
-            try { if (Directory.Exists(ext)) Directory.Delete(ext, true); } catch { }
             Directory.CreateDirectory(ext);
             Core.Log("   extraindo o driver…");
             bool extraiu = NvidiaExtra.ExtrairPacote(exe, ext, "Setup.exe", 900000);
-            Action limpar = () => { try { Directory.Delete(ext, true); File.Delete(exe); } catch { } };
+            Action limpar = () => { try { File.Delete(exe); } catch { } try { Directory.Delete(ext, true); } catch { } };
             string setup = Path.Combine(ext, "Setup.exe");
             if (!extraiu || !File.Exists(setup)) { limpar(); throw new Exception("não deu para extrair o driver; nada foi instalado (no Windows 10, instalar o 7-Zip resolve)"); }
             if (!AssinadoPelaAmd(setup)) { limpar(); throw new Exception("o instalador extraído não tem a assinatura da AMD; nada foi instalado"); }
@@ -215,7 +227,7 @@ namespace REIOtimizador
             limpar();
             Core.Log("   driver AMD " + novo.Versao + " instalado (reinicie para terminar)");
             // driver antigo não tinha a interface do perfil de FPS: depois de reiniciar ele aparece
-            if (!tinhaPerfil) Core.Log("   depois de reiniciar, abra o app de novo e ligue 'Radeon: perfil de FPS' (ou o Recomendado): ele só aparece com o driver novo");
+            if (!tinhaPerfil) Core.Log("   o cartão 'Radeon: perfil de FPS' só funciona depois de reiniciar com o driver novo");
             foreach (var t in Tela.Listar())
             {
                 var a = telas.FirstOrDefault(x => x.Device == t.Device);

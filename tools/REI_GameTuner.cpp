@@ -59,7 +59,9 @@ typedef LONG (NTAPI* NtQIP)(HANDLE, ULONG, PVOID, ULONG, PULONG);
 static const ULONG PROC_IO_PRIORITY = 33;
 static NtSIP g_ntset = nullptr; static NtQIP g_ntget = nullptr;
 
-static std::wstring lower(std::wstring s) { for (auto& c : s) c = towlower(c); return s; }
+// towlower sozinho so conhece A-Z: "D:\\JOGOS\\ACAO" com acento maiusculo nao batia com a lista que o app grava
+static wchar_t minuscula(wchar_t c) { return c < 128 ? (wchar_t)towlower((wint_t)c) : (wchar_t)(ULONG_PTR)CharLowerW((LPWSTR)(ULONG_PTR)c); }
+static std::wstring lower(std::wstring s) { for (auto& c : s) c = minuscula(c); return s; }
 static std::string narrow(const std::wstring& w) { std::string s; for (wchar_t c : w) s += (c < 128 ? (char)c : '?'); return s; }
 
 static ULONGLONG nascimento(HANDLE h) { FILETIME a, b, c, d; if (!GetProcessTimes(h, &a, &b, &c, &d)) return 0; return ((ULONGLONG)a.dwHighDateTime << 32) | a.dwLowDateTime; }
@@ -68,6 +70,7 @@ static ULONGLONG nascimento(HANDLE h) { FILETIME a, b, c, d; if (!GetProcessTime
 static const std::set<std::wstring> NAO_JOGO = { L"obs64.exe", L"obs32.exe", L"blender.exe", L"soundpad.exe", L"aseprite.exe", L"krita.exe", L"losslessscaling.exe", L"vtube studio.exe", L"voicemod.exe", L"sharex.exe", L"rainmeter.exe",
     L"displayfusion.exe", L"godot.windows.opt.tools.64.exe", L"rpgmv.exe", L"3dmark.exe", L"vrmonitor.exe", L"vrserver.exe", L"vrdashboard.exe", L"borderless gaming.exe", L"borderlessgaming.exe", L"crosshairx.exe", L"fpsmonitor.exe", L"icue.exe" };
 static std::vector<std::wstring> g_pastas; // pastas onde o app achou jogo instalado (outro disco, pasta escolhida pela pessoa)
+static bool cobre(HWND w, const MONITORINFOEXW& m);
 // a janela da frente e de um jogo?
 static DWORD g_frente_pid = 0; static std::wstring g_frente_exe; // quem esta na frente
 static bool jogo_na_frente() {
@@ -85,7 +88,12 @@ static bool jogo_na_frente() {
     g_frente_pid = pid; g_frente_exe = exe;
     if (g_freio.jogos.count(exe)) return true;
     if (NAO_JOGO.count(exe)) return false; // programa comum que a Steam tambem vende
-    if (cheia) return !g_freio.freio.count(exe); // jogo exclusivo num monitor e a pessoa no navegador do outro: quem esta na frente e o navegador
+    if (cheia) { // jogo exclusivo num monitor e a pessoa em outro programa no segundo: o navegador tira o freio; Discord e Explorador mantem, mas nao viram "o jogo"
+        if (g_freio.freio.count(exe)) return false;
+        MONITORINFOEXW mi{}; mi.cbSize = sizeof mi;
+        if (exe == L"explorer.exe" || !GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &mi) || !cobre(w, mi)) { g_frente_pid = 0; g_frente_exe.clear(); }
+        return true;
+    }
     // Minecraft Java em qualquer launcher (oficial, Modrinth, Prism, CurseForge): o processo e o Java, entao quem diz que e jogo e a janela (GLFW ou LWJGL)
     if (exe == L"javaw.exe" || exe == L"java.exe") { wchar_t c[64] = L""; GetClassNameW(w, c, 64); return !wcsncmp(c, L"GLFW", 4) || !wcscmp(c, L"LWJGL"); }
     if (g_freio.freio.count(exe) || f.find(L"wallpaper_engine") != std::wstring::npos || f.find(L"\\launcher\\") != std::wstring::npos || f.find(L"\\riot client\\") != std::wstring::npos
@@ -244,7 +252,7 @@ static void frear(const std::multimap<std::wstring, DWORD>& procs, NtSIP set, Nt
             Guardado g; g.exe = nome; g.classe = GetPriorityClass(h); g.nasc = nascimento(h); g.quando = agora();
             const Guardado* pai = pai_freado(it->second, g.nasc); if (pai) g.quando = g.nasc; /* ja nasceu freado: os filhos dele tambem */ if (pai && g.classe == g_freio_classe) g.classe = pai->classe;
             MEMORY_PRIORITY_INFORMATION m{ MEMORY_PRIORITY_NORMAL }; GetProcessInformation(h, ProcessMemoryPriority, &m, sizeof(m)); g.mem = m.MemoryPriority; if (pai && g.mem == MEMORY_PRIORITY_LOW) g.mem = pai->mem;
-            ULONG io = 2; if (get) get(h, PROC_IO_PRIORITY, &io, sizeof(io), nullptr); g.io = io;
+            ULONG io = 2; if (get) get(h, PROC_IO_PRIORITY, &io, sizeof(io), nullptr); g.io = pai && io == 1 ? pai->io : io; // filho herda o disco baixo do pai
             // sobra de um ajustador morto no meio do jogo: ninguem mais deixa as quatro marcas juntas. O original dele se perdeu; vale o padrao do Windows
             PROCESS_POWER_THROTTLING_STATE ec{ 1, 0, 0 }; GetProcessInformation(h, ProcessPowerThrottling, &ec, sizeof(ec));
             bool sobra = !pai && g_freio_eco && (ec.StateMask & 1) && g.mem == MEMORY_PRIORITY_LOW && io == 1 && (g.classe == g_freio_classe || g.classe == IDLE_PRIORITY_CLASS);
@@ -604,14 +612,14 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     NtSIP ntset = (NtSIP)(void*)GetProcAddress(nt, "NtSetInformationProcess"); NtQIP ntget = (NtQIP)(void*)GetProcAddress(nt, "NtQueryInformationProcess"); g_ntset = ntset; g_ntget = ntget;
     if (HMODULE g = LoadLibraryExW(L"gdi32.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) { g_kpor = (KmtPor)(void*)GetProcAddress(g, "D3DKMTSetProcessSchedulingPriorityClass"); g_kler = (KmtLer)(void*)GetProcAddress(g, "D3DKMTGetProcessSchedulingPriorityClass"); }
     logf("REI_GameTuner iniciado (%zu regra(s))", g_rules.size());
-    std::set<DWORD> tuned;
+    std::set<DWORD> tuned; std::map<DWORD, int> recusas; // anti-cheat que recusa a mudanca: tres vezes e nao pede mais
     bool primeira = true;
     for (;;) {
         std::multimap<std::wstring, DWORD> procs;
         g_pai.clear(); HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if (snap != INVALID_HANDLE_VALUE) {
             PROCESSENTRY32W pe{}; pe.dwSize = sizeof(pe);
-            if (Process32FirstW(snap, &pe)) do { std::wstring n = pe.szExeFile; for (auto& c : n) c = towlower(c); procs.insert({n, pe.th32ProcessID}); g_pai[pe.th32ProcessID] = pe.th32ParentProcessID; } while (Process32NextW(snap, &pe));
+            if (Process32FirstW(snap, &pe)) do { std::wstring n = pe.szExeFile; for (auto& c : n) c = minuscula(c); procs.insert({n, pe.th32ProcessID}); g_pai[pe.th32ProcessID] = pe.th32ParentProcessID; } while (Process32NextW(snap, &pe));
             CloseHandle(snap);
         }
         if (primeira && g_freio.on) recuperar(procs);
@@ -627,7 +635,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
         }
         std::set<DWORD> alive;
         for (auto& r : g_rules) {
-            std::wstring key = r.exe; for (auto& c : key) c = towlower(c);
+            std::wstring key = r.exe; for (auto& c : key) c = minuscula(c);
             auto range = procs.equal_range(key); bool running = range.first != range.second;
             // marca que sobrou de um tuner que saiu no meio do jogo: com o jogo fechado agora, ela não vale mais
             if (primeira && !running) DeleteFileW(marca(r).c_str());
@@ -635,18 +643,19 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
                 DWORD pid = it->second; alive.insert(pid); if (!r.prio && !r.aff) continue; // linha que so abre ferramenta ou pausa: nem pede acesso ao jogo
                 HANDLE hp = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid); if (!hp) continue;
                 { DWORD_PTR pm = 0, sm = 0; bool falta = (r.prio && GetPriorityClass(hp) != r.prio) || (r.aff && GetProcessAffinityMask(hp, &pm, &sm) && pm != (r.aff & sm)); CloseHandle(hp); if (!falta) { tuned.insert(pid); continue; } } // ja esta certo: nem pede acesso de mudanca
+                if (recusas[pid] >= 3) continue;
                 hp = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-                if (!hp) continue;
+                if (!hp) { recusas[pid]++; continue; }
                 bool first = tuned.insert(pid).second;
-                if (r.prio && GetPriorityClass(hp) != r.prio) { BOOL ok = SetPriorityClass(hp, r.prio); if (first || !ok) logf("%s pid=%lu prioridade -> %s", narrow(r.exe).c_str(), pid, ok ? "OK" : "FALHOU"); }
-                if (r.aff) { DWORD_PTR pm = 0, sm = 0; if (GetProcessAffinityMask(hp, &pm, &sm) && pm != (r.aff & sm)) { BOOL ok = SetProcessAffinityMask(hp, r.aff & sm); logf("%s pid=%lu afinidade 0x%llX -> 0x%llX %s", narrow(r.exe).c_str(), pid, (unsigned long long)pm, (unsigned long long)(r.aff & sm), ok ? "OK" : "FALHOU"); } }
+                if (r.prio && GetPriorityClass(hp) != r.prio) { BOOL ok = SetPriorityClass(hp, r.prio); if (!ok) recusas[pid]++; if (first || !ok) logf("%s pid=%lu prioridade -> %s", narrow(r.exe).c_str(), pid, ok ? "OK" : "FALHOU"); }
+                if (r.aff) { DWORD_PTR pm = 0, sm = 0; if (GetProcessAffinityMask(hp, &pm, &sm) && pm != (r.aff & sm)) { BOOL ok = SetProcessAffinityMask(hp, r.aff & sm); if (!ok) recusas[pid]++; logf("%s pid=%lu afinidade 0x%llX -> 0x%llX %s", narrow(r.exe).c_str(), pid, (unsigned long long)pm, (unsigned long long)(r.aff & sm), ok ? "OK" : "FALHOU"); } }
                 CloseHandle(hp);
             }
             if (running && !r.active) {
                 r.active = true; if (!r.abrir.empty()) { logf("%s aberto", narrow(r.exe).c_str()); abrir_ferramenta(r.abrir); }
                 if (!r.pause.empty()) logf("%s aberto -> pausando %zu programa(s)", narrow(r.exe).c_str(), r.pause.size());
                 for (auto& pn : r.pause) {
-                    std::wstring k = pn; for (auto& c : k) c = towlower(c);
+                    std::wstring k = pn; for (auto& c : k) c = minuscula(c);
                     auto pr = procs.equal_range(k);
                     for (auto it = pr.first; it != pr.second; ++it) {
                         HANDLE hk = OpenProcess(PROCESS_TERMINATE, FALSE, it->second);
@@ -658,13 +667,14 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
                 r.active = false; if (!r.pause.empty()) logf("%s fechado", narrow(r.exe).c_str());
                 // Reabre só o que o tuner fechou (nesta execução ou numa anterior, pela marca em disco): quem não usava o HWiNFO não ganha ele aberto
                 bool missing = false, fechei = r.paused || GetFileAttributesW(marca(r).c_str()) != INVALID_FILE_ATTRIBUTES;
-                for (auto& pn : r.pause) { std::wstring k = pn; for (auto& c : k) c = towlower(c); if (procs.find(k) == procs.end()) missing = true; }
+                for (auto& pn : r.pause) { std::wstring k = pn; for (auto& c : k) c = minuscula(c); if (procs.find(k) == procs.end()) missing = true; }
                 DeleteFileW(marca(r).c_str());
                 if (missing && fechei && !r.resumeTask.empty()) { Sleep(3000); run_task(r.resumeTask); logf("  reaberto via tarefa %s", narrow(r.resumeTask).c_str()); }
                 r.paused = false;
             }
         }
         for (auto it = tuned.begin(); it != tuned.end();) { if (!alive.count(*it)) it = tuned.erase(it); else ++it; }
+        for (auto it = recusas.begin(); it != recusas.end();) { if (!alive.count(it->first)) it = recusas.erase(it); else ++it; }
         primeira = false;
         // o app pede para sair por este evento: antes de fechar, devolve a prioridade de quem estava freado
         if (!sair) Sleep(2000);

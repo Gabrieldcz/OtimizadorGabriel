@@ -26,7 +26,7 @@ namespace REIOtimizador
         {
             string novo;
             try { novo = NvidiaExtra.Baixar("https://drivers.amd.com/drivers/installer/chipset/version.txt", 60000).Trim(); }
-            catch (Exception e) { throw new Exception("não deu para consultar o site da AMD (" + e.Message + ")"); }
+            catch (Exception e) { throw new Otim.SemSite("não deu para consultar o site da AMD (" + e.Message + ")"); }
             if (!Regex.IsMatch(novo, @"^\d+(\.\d+){3}$")) throw new Exception("o site da AMD respondeu uma versão estranha (" + novo + ")");
             string atual = Instalado();
             Version va, vn = new Version(novo);

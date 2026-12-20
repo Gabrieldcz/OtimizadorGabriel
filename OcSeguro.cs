@@ -105,9 +105,20 @@ namespace REIOtimizador
 
         // ---------------------------------------------------------------- vigia
         static string Arq { get { return Path.Combine(Core.Base, "overclock.txt"); } } // "degrau|data": 100, 75, 50, 25 ou 0 (% do valor do modelo)
-        public static void Anotar(int degrau) { try { if (!Core.Simular) File.WriteAllText(Arq, degrau + "|" + DateTime.Now.ToString("o"), Encoding.UTF8); } catch { } }
+        // a nota leva o código da placa: trocou de placa, o degrau da antiga não vale para a nova
+        public static string Placa;
+        static string PlacaDaNota() { try { var p = File.ReadAllText(Arq).Trim().Split('|'); return p.Length > 2 && p[2].StartsWith("VEN_") ? p[2] : null; } catch { return null; } }
+        static string Nota(int degrau) { string p = Placa ?? PlacaDaNota(); return degrau + "|" + DateTime.Now.ToString("o") + (p == null ? "" : "|" + p); }
+        public static string CodigoDaPlaca(string pnp) { var m = Regex.Match(pnp ?? "", @"(?i)VEN_[0-9A-F]{4}&DEV_[0-9A-F]{4}(&SUBSYS_[0-9A-F]{8})?"); return m.Success ? m.Value.ToUpperInvariant() : null; }
+        // desligar e ligar o overclock não apaga o que já se aprendeu: recomeça do degrau em que esta placa ficou firme (a nota vale 30 dias)
+        public static int DegrauAprendido()
+        {
+            int d; DateTime q; string p = PlacaDaNota();
+            return LerNota(out d, out q) && (p == null || Placa == null || p == Placa) && (DateTime.Now - q).TotalDays < 30 ? d : 100;
+        }
+        public static void Anotar(int degrau) { try { if (!Core.Simular) File.WriteAllText(Arq, Nota(degrau), Encoding.UTF8); } catch { } }
         // gravado antes de testar: se o PC travar ou apagar no meio do teste, o próximo logon fica sabendo e baixa o degrau
-        public static void AnotarTeste(int degrau) { try { if (!Core.Simular) File.WriteAllText(Arq, degrau + "|" + DateTime.Now.ToString("o") + "|testando", Encoding.UTF8); } catch { } }
+        public static void AnotarTeste(int degrau) { try { if (!Core.Simular) File.WriteAllText(Arq, Nota(degrau) + "|testando", Encoding.UTF8); } catch { } }
         static bool ParouNoTeste() { try { return File.Exists(Arq) && File.ReadAllText(Arq).Trim().EndsWith("|testando", StringComparison.Ordinal); } catch { return false; } }
         public static bool LerNota(out int degrau, out DateTime desde)
         {
@@ -192,9 +203,11 @@ namespace REIOtimizador
             if (!LerNota(out degrau, out desde) || !Core.Backup.Any(m => m.Tipo == "ini" && m.Item == "afterburneroc")) return 0;
             if (degrau > 0)
             {
+                // a tarefa dele espera 90 s depois do logon e o Guardião chega antes: só é defeito se ele não abrir nem depois disso
+                for (int t = 0; t < 75 && !Afterburner.Rodando && Reverter.TarefaExiste("MSIAfterburner"); t += 5) Thread.Sleep(5000);
                 // o Afterburner pode ter sido fechado antes de aplicar: abre de novo
                 int n, m, qn, qm;
-                if (Afterburner.ValoresGravados(out qn, out qm) && Ler(out n, out m) && (qn != 0 || qm != 0) && !(Bate(n, qn, 45) && Bate(m, qm, 60)))
+                if (Afterburner.ValoresGravados(out qn, out qm) && Ler(out n, out m) && (qn != 0 || qm != 0) && !(Bate(n, qn, 45) && Bate(m, qm, 60)) && Entrou(qn, qm, 20) == false)
                 {
                     Afterburner.Fechar(); Afterburner.Abrir(); fez++;
                     Core.Log("overclock: não estava valendo na placa; Afterburner reaberto" + (Entrou(qn, qm, 25) == true ? " e agora está" : ", mas ainda não entrou"));

@@ -485,6 +485,10 @@ namespace REIOtimizador
                 if (exe == null) return;
                 est.JogoExe = exe; txtJogo.Text = exe;
             }
+            if (!desfazer && ESPERA_DRIVER.Contains(it.Id) && DriverSemReiniciar() && !Core.Simular)
+            {
+                Pendurar(new List<string> { it.Id }, false); Avisar("O driver de vídeo acabou de ser trocado. Reinicie o PC: o app abre sozinho e liga \"" + it.Titulo + "\" com o driver novo."); return;
+            }
             c.Trabalhando = true; c.Invalidate();
             Rodar((desfazer ? "Desfazendo: " : it.Acao ? "Limpando: " : "Aplicando: ") + it.Titulo, () =>
             {
@@ -493,6 +497,7 @@ namespace REIOtimizador
                 if (desfazer) return Otim.Desativar(it) ? "Desfeito: " + it.Titulo + (it.Reboot ? ". Vale depois de reiniciar." : ".") : "Parte de \"" + it.Titulo + "\" não voltou. O original continua guardado. " + Porque();
                 if (!Otim.Ativar(it)) return "Não deu para aplicar \"" + it.Titulo + "\". " + Porque();
                 if (Otim.SemMudanca) return it.Titulo + ": já está em dia, nada foi instalado.";
+                if (Catalogo.DriverDeVideo(it.Id)) est.DriverBoot = BootAtual();
                 if (it.Reboot && !Core.Simular) MarcarReinicio();
                 if (Catalogo.EhDriver(it.Id)) Reanalisar();
                 return (it.Acao ? "Feito: " : "Ativado: ") + it.Titulo + (it.Reboot ? ". Vale depois de reiniciar." : ".");
@@ -526,14 +531,18 @@ namespace REIOtimizador
         // o arriscado (G-SYNC com teto de FPS, DLSS novo...) e o que piora neste PC não aparecem como "falta"
         bool Conta(Item i) { return Catalogo.UmClique(i) || est.Ativos.Contains(i.Id); }
 
+        // ficou pela metade, ou alguém mudou parte dela fora do app: pedir o 1 clique põe tudo de volta
+        bool Incompleta(string id) { return est.Falhas.ContainsKey(id) || Core.Backup.ToList().Any(m => m.DaPessoa && m.Item == id); }
+        bool DriverSemReiniciar() { return est.DriverBoot != null && MesmoBoot(est.DriverBoot); }
+
         void AtivarVarios(List<Item> lista, string nome)
         {
             if (ocupado || an == null) return;
-            var pend = lista.Where(i => i.Motivo == null && (i.Acao || !est.Ativos.Contains(i.Id) || Catalogo.PorJogo(i.Id))).ToList();
+            var pend = lista.Where(i => i.Motivo == null && (i.Acao || !est.Ativos.Contains(i.Id) || Catalogo.PorJogo(i.Id) || Incompleta(i.Id))).ToList();
             if (pend.Count == 0) { Avisar("Tudo de \"" + nome + "\" já está ativo."); return; }
             Rodar("Aplicando " + pend.Count + " otimização(ões)…", () =>
             {
-                bool reboot = false, releia = false, driver = false, radeon = SemPerfilRadeon(); var ruins = new List<string>(); var adiados = new List<string>(); int total = pend.Count;
+                bool reboot = false, releia = false, driver = DriverSemReiniciar(), radeon = SemPerfilRadeon(); var ruins = new List<string>(); var adiados = new List<string>(); int total = pend.Count;
                 for (int i = 0; i < pend.Count; i++)
                 {
                     // driver de vídeo recém-trocado e ainda sem reiniciar: overclock em cima dele seria testado no driver antigo
@@ -545,7 +554,7 @@ namespace REIOtimizador
                     {
                         if (pend[i].Reboot && !reboot) { reboot = true; if (!Core.Simular) MarcarReinicio(); } // na hora: se o app fechar no meio, o aviso de reinício não se perde
                         if (Catalogo.EhDriver(pend[i].Id)) releia = true;
-                        if (Catalogo.DriverDeVideo(pend[i].Id)) driver = true;
+                        if (Catalogo.DriverDeVideo(pend[i].Id)) { driver = true; est.DriverBoot = BootAtual(); }
                     }
                     UI(AtualizarTela);
                 }
@@ -567,6 +576,7 @@ namespace REIOtimizador
         {
             if (Core.Simular) return null;
             if (radeon && !l.Contains("radeonperfil") && an.Amd && !an.Notebook) l.Add("radeonperfil");
+            l = l.Union(est.Pendentes).ToList();
             if (l.Count == 0) return null;
             est.Pendentes = l; Core.SalvarEstado(est);
             try { Core.Tarefa("continuar", "OtimizadorGabriel_Continuar", Path.Combine(Core.Base, "OtimizadorGabriel.exe"), "--continuar", 20, "Termina de otimizar depois de reiniciar", false); }
@@ -1050,13 +1060,13 @@ namespace REIOtimizador
                 var lista = Catalogo.Recomendados(itens).Where(i => !est.Ativos.Contains(i.Id) || Catalogo.PorJogo(i.Id)).ToList(); // o que já está ativo não precisa entrar de novo
                 if (jogo != null) { var j = itens.FirstOrDefault(i => i.Id == "jogo"); if (j != null) lista.Add(j); }
                 est.Aplicados.Clear(); est.Pulados.Clear();
-                bool reboot = false, driver = false, radeon = SemPerfilRadeon(); var adiados = new List<string>();
+                bool reboot = false, driver = DriverSemReiniciar(), radeon = SemPerfilRadeon(); var adiados = new List<string>();
                 for (int i = 0; i < lista.Count; i++)
                 {
                     if (driver && ESPERA_DRIVER.Contains(lista[i].Id)) { adiados.Add(lista[i].Id); Core.Log("> " + lista[i].Titulo + ": fica para depois de reiniciar, por causa do driver novo"); continue; }
                     Status("Otimizando (" + (i + 1) + "/" + lista.Count + "): " + lista[i].Titulo, 100 * i / lista.Count);
                     Core.Log("> " + lista[i].Titulo);
-                    if (Otim.Ativar(lista[i])) { est.Aplicados.Add(lista[i].Titulo); driver |= Catalogo.DriverDeVideo(lista[i].Id) && !Otim.SemMudanca; if (lista[i].Reboot && !Otim.SemMudanca) { reboot = true; if (!Core.Simular) MarcarReinicio(); } } else est.Pulados.Add(lista[i].Titulo + " (" + Otim.UltimoMotivo + ")");
+                    if (Otim.Ativar(lista[i])) { est.Aplicados.Add(lista[i].Titulo); if (Catalogo.DriverDeVideo(lista[i].Id) && !Otim.SemMudanca) { driver = true; est.DriverBoot = BootAtual(); } if (lista[i].Reboot && !Otim.SemMudanca) { reboot = true; if (!Core.Simular) MarcarReinicio(); } } else est.Pulados.Add(lista[i].Titulo + " (" + Otim.UltimoMotivo + ")");
                     UI(AtualizarTela);
                 }
                 est.Pulados.AddRange(itens.Where(i => !lista.Contains(i) && !i.Acao && !est.Ativos.Contains(i.Id)).Select(i => i.Titulo));
@@ -1066,7 +1076,8 @@ namespace REIOtimizador
                 {
                     MarcarReinicio();
                     est.Fase = "aguardando_reboot"; Core.SalvarEstado(est);
-                    Core.Tarefa("continuar", "OtimizadorGabriel_Continuar", Path.Combine(Core.Base, "OtimizadorGabriel.exe"), "--continuar", 20, "Teste final após reiniciar", false);
+                    try { Core.Tarefa("continuar", "OtimizadorGabriel_Continuar", Path.Combine(Core.Base, "OtimizadorGabriel.exe"), "--continuar", 20, "Teste final após reiniciar", false); }
+                    catch (Exception e) { Core.Log("aviso: " + e.Message); } // sem a tarefa, o app avisa do teste quando a pessoa abrir
                     UI(() =>
                     {
                         var r = MessageBox.Show(this, "Tudo aplicado!\n\nAlgumas otimizações só valem depois de reiniciar.\nQuando o PC voltar, o teste DEPOIS abre sozinho e mostra o ganho.\n\nSalve o que estiver aberto antes. Reiniciar agora?", "Otimizador Gabriel", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
@@ -1220,7 +1231,7 @@ namespace REIOtimizador
 
         void DesfazerTudo()
         {
-            if (ocupado || Otim.Est == null) return; // ainda lendo o backup
+            if (ocupado || Otim.Est == null || !bRecomendado.Enabled) return; // ainda lendo o backup e o PC
             if (MessageBox.Show(this, "Desfazer TODAS as mudanças feitas pelo app e voltar o PC ao estado anterior?", "Otimizador Gabriel", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             Rodar("Desfazendo tudo…", () =>
             {
@@ -1244,7 +1255,10 @@ namespace REIOtimizador
                 Core.CarregarBackup();
                 Otim.Est = est;
                 if (!Core.Simular) { Reverter.Aposentar(); est = Otim.Est; Reverter.AnotarSistemaSeFalta(); }
-                est.Falhas.Clear(); // o motivo vale para a vez em que deu errado: reinício, internet e driver podem ter mudado
+                // com o app aberto o Guardião espera: se o PC caiu com o overclock, o degrau baixa já aqui, antes de o Afterburner abrir
+                if (!Core.Simular && captura == null) try { OcSeguro.BaixarSeCaiu(); } catch (Exception e) { Core.Log("aviso: conferência do overclock: " + e.Message); }
+                // o motivo vale para a vez em que deu errado: reinício, internet e driver podem ter mudado. O que ficou pela metade continua avisando
+                foreach (var f in est.Falhas.Keys.Where(x => !est.Ativos.Contains(x)).ToList()) est.Falhas.Remove(f);
                 // 5.0: o perfil NVIDIA não inclui mais "preferir desempenho máximo" (no CS2 piorou o 0,1% low em 9%).
                 // Quem ativou o perfil numa versão antiga ainda tinha esse valor no backup, e o guardião o reaplicava: volta ao original.
                 if (!Core.Simular && !est.Ativos.Contains("nvidiamax"))
@@ -1272,7 +1286,7 @@ namespace REIOtimizador
                 if (!Core.Simular)
                 {
                     var soltas = Core.Backup.SelectMany(m => new[] { m.Item }.Concat(m.Tambem ?? new List<string>())).Distinct().Where(i => !est.Ativos.Contains(i) && itens.Any(x => x.Id == i && !x.Acao)).ToList();
-                    if (soltas.Count > 0) { est.Ativos.AddRange(soltas); Core.SalvarEstado(est); itens = Catalogo.Montar(an); Core.Log("Ficaram pela metade na última vez e foram marcadas como ligadas, para dar para desligar: " + string.Join(", ", soltas)); }
+                    if (soltas.Count > 0) { est.Ativos.AddRange(soltas); foreach (var s in soltas) est.Falhas[s] = "o app fechou no meio dela: use o 1 clique para completar, ou desligue aqui para desfazer"; Core.SalvarEstado(est); itens = Catalogo.Montar(an); Core.Log("Ficaram pela metade na última vez e foram marcadas como ligadas, para dar para desligar: " + string.Join(", ", soltas)); }
                 }
                 LerNovidades();
                 bool faltaTerminar = !Core.Simular && captura == null && est.Pendentes.Count > 0;
@@ -1288,6 +1302,7 @@ namespace REIOtimizador
                         Ir("teste");
                         if (continuar && est.ReinicioPendente) Avisar("Ainda não deu para medir: o PC não reiniciou de verdade desde as mudanças. Reinicie pelo menu Iniciar e depois clique em Medir DEPOIS.");
                         else if (continuar) Rodar("Teste final depois do reinício…", () => { if (faltaTerminar) Terminar(); return TesteFinal(true); }, false, true);
+                        else if (faltaTerminar && !est.ReinicioPendente) Rodar("Terminando o que faltava…", () => Terminar() + " Falta o teste DEPOIS para medir o ganho: clique em Medir DEPOIS.", true);
                         else Status("Falta o teste DEPOIS para medir o ganho: clique em Medir DEPOIS.", -2);
                     }
                     else if (faltaTerminar && !est.ReinicioPendente) Rodar("Terminando o que faltava…", Terminar, true);
@@ -1297,7 +1312,7 @@ namespace REIOtimizador
                 });
             }
             catch (Exception e) { Core.Log("ERRO na preparação: " + e); Status("Erro ao preparar: " + e.Message, -2);
-                if (captura == null) UI(() => MessageBox.Show(this, "O app não conseguiu se preparar neste PC:\n\n" + e.Message + "\n\nFeche e abra de novo. Se repetir, o detalhe está em " + Core.Base + ", no arquivo otimizador.log.", "Otimizador Gabriel", MessageBoxButtons.OK, MessageBoxIcon.Error)); }
+                if (captura == null) UI(() => MessageBox.Show(this, "O app não conseguiu se preparar neste PC:\n\n" + e.Message + "\n\nFeche e abra de novo. Se repetir, o detalhe está em " + Core.Base + ", no arquivo log.txt.", "Otimizador Gabriel", MessageBoxButtons.OK, MessageBoxIcon.Error)); }
         }
 
         [System.Runtime.InteropServices.DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr h, uint acesso, out IntPtr token);
@@ -1408,12 +1423,12 @@ namespace REIOtimizador
         void AtualizarTela()
         {
             if (est == null) return;
-            bool altura = false;
+            bool altura = false; var mexidos = new HashSet<string>(); try { foreach (var m in Core.Backup.ToList()) if (m.DaPessoa && m.Item != null) mexidos.Add(m.Item); } catch { }
             foreach (var c in cartoes.Concat(cartoesBusca))
             {
                 string falha; est.Falhas.TryGetValue(c.It.Id, out falha); if (c.Falha != falha) { c.Falha = falha; altura = true; }
                 c.Ativo = est.Ativos.Contains(c.It.Id); c.Trabalhando = ocupado && c.Trabalhando; c.Enabled = !ocupado;
-                string info; c.Info = est.Resumo.TryGetValue(c.It.Id, out info) ? info : null;
+                string info; c.Info = est.Resumo.TryGetValue(c.It.Id, out info) ? info : c.Ativo && mexidos.Contains(c.It.Id) ? "parte mudada fora do app" : null;
                 if (c.It.Id == "jogo" && c.Ativo && !string.IsNullOrEmpty(est.JogoExe)) c.Info = Path.GetFileName(est.JogoExe);
                 c.Invalidate();
             }

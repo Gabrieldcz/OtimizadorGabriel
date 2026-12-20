@@ -32,6 +32,7 @@ namespace REIOtimizador
         public string Item, Tipo, Alvo, Nome, Kind, Antes, Depois;
         public bool Existia, Reboot;
         public bool DaPessoa; // a pessoa mudou depois, fora do app: o guardião não mexe mais
+        public bool Refazer;  // a atualização desfez e o guardião não conseguiu pôr de volta: tenta de novo no próximo logon
         public List<string> Tambem; // outros itens que mexem no mesmo valor (só volta ao original quando nenhum deles está ativo)
     }
 
@@ -49,6 +50,7 @@ namespace REIOtimizador
         public Dictionary<string, string> Falhas = new Dictionary<string, string>();  // por que a última tentativa não deu certo (some quando dá)
         public Dictionary<string, string> Resumo = new Dictionary<string, string>();  // última info por item (ex.: MB liberados)
         public List<string> Pendentes = new List<string>();                           // o que só dá para ligar depois de reiniciar com o driver de vídeo novo (overclock, perfil da Radeon)
+        public string DriverBoot;                                                      // boot em que o driver de vídeo foi trocado: até reiniciar, nada de testar overclock
         public bool ReinicioPendente; public string BootRef;                           // mudança que só vale após reiniciar (e em qual boot foi feita)
         public int GpuIrqCpu = -1;
     }
@@ -262,6 +264,7 @@ namespace REIOtimizador
         public static void Registrar(Mudanca m)
         {
             var ja = Find(m.Tipo, m.Alvo, m.Nome);
+            if (ja != null) ja.DaPessoa = ja.Refazer = false; // a pessoa mandou ligar de novo: volta a valer o ajuste do app
             if (ja == null) Backup.Add(m); // guarda só o valor ORIGINAL
             else if (ja.Item == m.Item && m.Depois != null) ja.Depois = m.Depois; // o app mudou o valor ideal: o Guardião passa a usar o novo
             if (ja != null && ja.Item != m.Item)
@@ -325,10 +328,13 @@ namespace REIOtimizador
             if (!File.Exists(arquivo)) return null; // apagado de propósito (ex.: Desfazer tudo): a .bak não volta
             foreach (var f in new[] { arquivo, arquivo + ".bak" })
             {
-                for (int vez = 0; vez < 5; vez++) // arquivo preso um instante (antivírus, OneDrive): tenta de novo antes de dar como perdido
+                bool preso = false;
+                for (int vez = 0; vez < 20; vez++) // arquivo preso um instante (antivírus, OneDrive): tenta de novo antes de dar como perdido
                 try { if (File.Exists(f)) { var v = Json.Deserialize<T>(File.ReadAllText(f)); if (v != null) { if (f != arquivo) Log("aviso: " + Path.GetFileName(arquivo) + " estava corrompido; usei a cópia de segurança."); return v; } } break; }
-                catch (IOException) { Thread.Sleep(300); }
+                catch (IOException) { preso = vez == 19; Thread.Sleep(500); }
                 catch { break; }
+                // preso não é estragado: seguir com a cópia velha (ou vazio) faria a próxima gravação perder os valores originais do PC
+                if (preso && f == arquivo) throw new IOException("o arquivo " + Path.GetFileName(arquivo) + " está preso por outro programa (antivírus ou nuvem)");
             }
             // ninguém conseguiu ler: guarda como está antes que a próxima gravação passe por cima (são os valores originais do PC)
             try { File.Copy(arquivo, arquivo + ".ilegivel_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"), true); Log("ERRO: não deu para ler " + Path.GetFileName(arquivo) + "; uma cópia ficou guardada ao lado"); } catch { }
@@ -398,12 +404,18 @@ namespace REIOtimizador
                 "<RunOnlyIfIdle>false</RunOnlyIfIdle><WakeToRun>false</WakeToRun><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>" + (nome == "OtimizadorGabriel_Continuar" ? 5 : 7) + "</Priority></Settings>" +
                 "<Actions Context=\"Author\"><Exec><Command>" + System.Security.SecurityElement.Escape(cmd) + "</Command>" +
                 (string.IsNullOrEmpty(args) ? "" : "<Arguments>" + System.Security.SecurityElement.Escape(args) + "</Arguments>") + "</Exec></Actions></Task>";
-            string xp = Path.Combine(Base, "tarefas", nome + ".xml");
+            string xp = Path.Combine(Base, "tarefas", nome + ".xml"), original = null;
             Directory.CreateDirectory(Path.GetDirectoryName(xp));
+            // tarefa com o mesmo nome que já era da pessoa: guarda para devolver
+            if (persistente && !Simular && Find("tarefa", nome, nome) == null && Reverter.TarefaExiste(nome))
+            {
+                string velha = Run("schtasks.exe", "/Query /TN \"" + nome + "\" /XML", 15000) ?? ""; int ini = velha.IndexOf("<Task");
+                if (Codigo == 0 && ini >= 0 && velha.Contains("</Task>")) { original = Path.Combine(Base, "tarefas", nome + "_original.xml"); File.WriteAllText(original, "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\n" + velha.Substring(ini, velha.LastIndexOf("</Task>") + 7 - ini), Encoding.Unicode); }
+            }
             File.WriteAllText(xp, xml, Encoding.Unicode);
             // tarefas transitórias (ex.: a de "continuar após reboot") NÃO entram no backup, senão o Guardião as recria eternamente
             bool primeira = Find("tarefa", nome, nome) == null;
-            if (persistente) Registrar(new Mudanca { Item = item, Tipo = "tarefa", Alvo = nome, Nome = nome, Antes = null, Existia = false, Depois = xp });
+            if (persistente) Registrar(new Mudanca { Item = item, Tipo = "tarefa", Alvo = nome, Nome = nome, Antes = original, Existia = original != null, Depois = xp });
             if (Simular) { Log("   [simulação] tarefa " + nome + " -> " + cmd + " " + args); return; }
             string o = Run("schtasks.exe", "/Create /F /TN \"" + nome + "\" /XML \"" + xp + "\"", 20000);
             if (Codigo != 0) { if (persistente) NaoEntrou("tarefa", nome, nome, primeira); throw new Exception("o Windows não criou a tarefa agendada " + nome + " (" + o.Trim() + ")"); }
@@ -996,11 +1008,15 @@ $v = T { [string]((Get-WindowsOptionalFeature -Online -FeatureName VirtualMachin
         }
 
         // grava o .ini com todas as regras e reinicia o GameTuner; a tarefa de logon fica com quem tem regra
-        public static void AtualizarTuner(string id)
+        static void GravarRegras()
         {
             Core.GravarSeguro(ArqRegras, Core.Json.Serialize(Regras));
+            if (!Core.Simular) try { File.WriteAllText(Core.Tool("REI_GameTuner.ini"), TextoIni(), new UTF8Encoding(false)); } catch (Exception e) { Core.Log("   ERRO ao gravar regras do GameTuner: " + e.Message); }
+        }
+        public static void AtualizarTuner(string id)
+        {
+            GravarRegras();
             if (Core.Simular) { Core.Log("   [simulação] GameTuner com " + TotalRegras + " regra(s)"); return; }
-            try { File.WriteAllText(Core.Tool("REI_GameTuner.ini"), TextoIni(), new UTF8Encoding(false)); } catch (Exception e) { Core.Log("   ERRO ao gravar regras do GameTuner: " + e.Message); }
             Core.FecharResidente("REI_GameTuner");
             if (TotalRegras == 0) return;
             if (id != null) TarefaTuner(id);
@@ -1051,6 +1067,7 @@ $v = T { [string]((Get-WindowsOptionalFeature -Online -FeatureName VirtualMachin
         // liga UMA otimização (usado pelos botões e pela otimização completa)
         public static string UltimoMotivo = ""; // por que o último Ativar falhou, para a tela
         public static bool SemMudanca;          // o item conferiu e não precisou mudar nada (driver já é o mais novo): não pede reinício
+        public class SemSite : Exception { public SemSite(string m) : base(m) { } } // não deu para perguntar a versão nova: não é defeito do que já está ligado
         static bool Falhou(Item it, string motivo) { UltimoMotivo = motivo; Est.Falhas[it.Id] = motivo; Core.SalvarEstado(Est); return false; }
         public static bool Ativar(Item it)
         {
@@ -1059,6 +1076,7 @@ $v = T { [string]((Get-WindowsOptionalFeature -Online -FeatureName VirtualMachin
             try { it.Aplicar(); }
             catch (Exception e)
             {
+                if (e is SemSite && Est.Ativos.Contains(it.Id)) { Core.Log("   aviso: " + e.Message + " O que já está instalado continua valendo."); SemMudanca = true; Est.Falhas.Remove(it.Id); return true; }
                 Core.Log("   ERRO: " + e.Message);
                 // parou no meio: o que já mudou está no backup; fica marcada como ativa para o interruptor conseguir desfazer
                 if (!it.Acao && Core.Backup.Any(m => m.Item == it.Id || (m.Tambem != null && m.Tambem.Contains(it.Id))) && !Est.Ativos.Contains(it.Id)) Est.Ativos.Add(it.Id);
@@ -1069,7 +1087,7 @@ $v = T { [string]((Get-WindowsOptionalFeature -Online -FeatureName VirtualMachin
                 if (tinhaRegra || Regras.ContainsKey(it.Id))
                     try { AtualizarTuner(Regras.ContainsKey(it.Id) ? it.Id : null); } catch (Exception e) { Core.Log("   ERRO: " + e.Message); semTuner = e.Message; }
             }
-            if (semTuner != null && !it.Acao) { Regras.Remove(it.Id); if (Core.Backup.Any(m => m.Item == it.Id || (m.Tambem != null && m.Tambem.Contains(it.Id))) && !Est.Ativos.Contains(it.Id)) Est.Ativos.Add(it.Id); return Falhou(it, semTuner); }
+            if (semTuner != null && !it.Acao) { Regras.Remove(it.Id); GravarRegras(); if (Core.Backup.Any(m => m.Item == it.Id || (m.Tambem != null && m.Tambem.Contains(it.Id))) && !Est.Ativos.Contains(it.Id)) Est.Ativos.Add(it.Id); return Falhou(it, semTuner); }
             // o Windows recusou tudo que ela mudaria: não diz que está ativada sem estar
             if (!it.Acao && Core.Negados > 0 && !Core.Backup.Any(m => m.Item == it.Id || (m.Tambem != null && m.Tambem.Contains(it.Id))))
             {
@@ -1088,7 +1106,7 @@ $v = T { [string]((Get-WindowsOptionalFeature -Online -FeatureName VirtualMachin
         public static bool Desativar(Item it)
         {
             int falhas = Reverter.Item(it.Id);
-            if (Regras.Remove(it.Id)) AtualizarTuner(null);
+            if (Regras.Remove(it.Id)) try { AtualizarTuner(null); } catch (Exception e) { Core.Log("   aviso: " + e.Message); } // o que o item mudou já voltou: falta da ferramenta não é motivo para ele continuar ligado
             if (it.Id == "gtasom" && !Core.Simular) PcFraco.GtaLimiteFora();
             Vivo.Empurrar(it.Id);
             if (falhas > 0) return Falhou(it, falhas + " ajuste(s) não voltaram ao original; tente de novo depois de reiniciar");
@@ -1326,11 +1344,12 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
                     string want = p[1] == "autotuninglevel" ? "normal" : "disabled";
                     if (p[2].Length == 0) { Core.Log("   tcp " + p[1] + ": o Windows não informou o valor atual; não mexi"); continue; }
                     if (p[1] == "rsc" && CpuPequena(An)) { Core.Log("   tcp rsc fica como está: juntar pacotes poupa o processador"); continue; }
+                    bool primeira = Core.Find("tcp", "global", p[1]) == null;
                     Core.Registrar(new Mudanca { Item = id, Tipo = "tcp", Alvo = "global", Nome = p[1], Antes = p[2].ToLowerInvariant(), Depois = want });
                     if (p[2].Equals(want, StringComparison.OrdinalIgnoreCase)) { Core.Log("   = tcp " + p[1] + " já estava " + want); continue; }
                     if (Core.Simular) { Core.Log("   [simulação] tcp " + p[1] + ": " + p[2] + " -> " + want); continue; }
                     Core.Run("netsh.exe", "int tcp set global " + p[1] + "=" + want, 15000);
-                    if (Core.Codigo != 0) { Core.Log("   tcp " + p[1] + ": o Windows não aceitou a mudança"); continue; }
+                    if (Core.Codigo != 0) { Core.Log("   tcp " + p[1] + ": o Windows não aceitou a mudança"); Core.NaoEntrou("tcp", "global", p[1], primeira); continue; }
                     Core.Log("   tcp " + p[1] + ": " + p[2] + " -> " + want);
                 }
             }
@@ -1843,6 +1862,7 @@ $r -join ','", 30000).Trim();
                     string h = m.Alvo.Substring(0, 4), p = m.Alvo.Substring(5), ka, va;
                     bool exA = Core.RegGet(h, p, m.Nome, out ka, out va);
                     if (exA == m.Existia && (!exA || (ka == m.Kind && va == m.Antes))) { if (!exA) SemChaveVazia(h, p); return true; } // já está como era antes (ex.: o Windows nem deixou mudar)
+                    if (m.DaPessoa && exA && !MesmoValor(ka, va, m.Depois)) { Core.Log("   " + m.Nome + " foi mudado fora do app: fica como está"); return true; }
                     if (p == ConfigJogos.VALHEIM)
                     {
                         if (!exA || !MesmoValor(ka, va, m.Depois)) return true; // mudado depois no menu do jogo: fica como a pessoa deixou
@@ -1852,22 +1872,25 @@ $r -join ','", 30000).Trim();
                     return true; // erro no registro vira exceção
                 case "power_ativo":
                     if (string.IsNullOrEmpty(m.Antes)) return true;
+                    if (m.DaPessoa && !Core.Run("powercfg.exe", "/getactivescheme", 10000).ToLowerInvariant().Contains((m.Depois ?? "?").ToLowerInvariant())) return true; // a pessoa escolheu outro plano depois
                     Core.Run("powercfg.exe", "-setactive " + m.Antes, 10000);
                     if (Core.Codigo != 0) { Core.Log("   o plano de energia antigo não existe mais: fica o Equilibrado do Windows"); Core.Run("powercfg.exe", "-setactive 381b4222-f694-41f0-9685-ff5bb260df2e", 10000); }
                     return Core.Codigo == 0;
                 case "power_criado":
                     // o Windows não exclui o plano ativo: reativa o plano original antes
                     var pa = Core.Backup.FirstOrDefault(x => x.Tipo == "power_ativo");
-                    if (pa != null && !string.IsNullOrEmpty(pa.Antes)) { Core.Run("powercfg.exe", "-setactive " + pa.Antes, 10000); if (Core.Codigo != 0) Core.Run("powercfg.exe", "-setactive 381b4222-f694-41f0-9685-ff5bb260df2e", 10000); }
+                    if (pa != null && !string.IsNullOrEmpty(pa.Antes) && Core.Run("powercfg.exe", "/getactivescheme", 10000).ToLowerInvariant().Contains(m.Alvo.ToLowerInvariant())) { Core.Run("powercfg.exe", "-setactive " + pa.Antes, 10000); if (Core.Codigo != 0) Core.Run("powercfg.exe", "-setactive 381b4222-f694-41f0-9685-ff5bb260df2e", 10000); }
                     Core.Run("powercfg.exe", "-delete " + m.Alvo, 10000);
                     if (Core.Codigo == 0) return true;
                     return !Core.Run("powercfg.exe", "/list", 10000).ToLowerInvariant().Contains(m.Alvo.ToLowerInvariant()); // já não existe = ok
                 case "bcd":
+                    if (m.DaPessoa && !string.Equals(Core.BcdGet(m.Nome), m.Depois, StringComparison.OrdinalIgnoreCase)) return true;
                     Core.Run("bcdedit.exe", m.Existia ? "/set {current} " + m.Nome + " " + m.Antes : "/deletevalue {current} " + m.Nome, 15000);
                     return Core.Codigo == 0 || !m.Existia; // apagar um valor que já não existe também é "voltou"
                 case "nic":
                     string nn = m.Alvo.Replace("'", "''");
                     string rn = Core.PS("if (-not (Get-NetAdapter -Name '" + nn + "' -ErrorAction SilentlyContinue)) { 'SEMPLACA'; exit }; Get-NetAdapterAdvancedProperty -Name '" + nn + "' -AllProperties -ErrorAction Stop | Where-Object { $_.RegistryKeyword -eq '" + m.Nome + "' } | Set-NetAdapterAdvancedProperty -RegistryValue '" + m.Antes + "' -NoRestart -ErrorAction Stop; '" + OK + "'", 60000);
+                    if (rn.Contains("SEMPLACA") && PlacaDesligada(m)) { Core.Log("   a placa de rede " + m.Alvo + " está desconectada: o original voltou direto no registro dela"); return true; }
                     if (rn.Contains("SEMPLACA")) { Core.Log("   a placa de rede " + m.Alvo + " não está mais neste PC"); return true; }
                     if (rn.Contains(OK)) nicsReiniciar.Add(nn);
                     return rn.Contains(OK);
@@ -1929,6 +1952,7 @@ $r -join ','", 30000).Trim();
                     return ok;
                 case "tarefa":
                     Core.Run("schtasks.exe", "/End /TN \"" + m.Alvo + "\"", 10000);
+                    if (m.Existia && m.Antes != null && File.Exists(m.Antes)) { Core.Run("schtasks.exe", "/Create /F /TN \"" + m.Alvo + "\" /XML \"" + m.Antes + "\"", 20000); return Core.Codigo == 0; }
                     Core.Run("schtasks.exe", "/Delete /F /TN \"" + m.Alvo + "\"", 10000);
                     return Core.Codigo == 0 || !TarefaExiste(m.Alvo);
             }
@@ -1996,12 +2020,37 @@ $r -join ','", 30000).Trim();
             // o que não voltou fica no backup, ligado ao item, para tentar de novo
             Core.Backup = falhas;
             if (falhas.Count > 0) Core.SalvarBackup();
-            var est = Core.CarregarEstado(); est.Fase = "inicio";
+            var est = Core.CarregarEstado(); est.Fase = "inicio"; est.Falhas.Clear();
             est.Ativos = falhas.Select(m => m.Item).Where(x => !string.IsNullOrEmpty(x)).Distinct().ToList();
             Core.SalvarEstado(est);
             if (Otim.Est != null) Otim.Est.Ativos = est.Ativos;
             Core.Log(falhas.Count == 0 ? "=== Tudo desfeito. Reinicie o PC para concluir. ===" : "=== Desfeito, menos " + falhas.Count + " mudança(s) que não voltaram (continuam no backup; tente de novo depois de reiniciar). ===");
             UltimasFalhas = falhas.Count;
+        }
+
+        // adaptador USB ou de dock fora do PC: o Windows guarda o nome e os ajustes dele no registro, e é de lá que ele lê quando volta
+        static bool PlacaDesligada(Mudanca m)
+        {
+            const string CLASSE = "{4D36E972-E325-11CE-BFC1-08002BE10318}";
+            try
+            {
+                string guid = null;
+                using (var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Network\" + CLASSE))
+                    if (k != null) foreach (var n in k.GetSubKeyNames().Where(x => x.StartsWith("{")))
+                        using (var c = k.OpenSubKey(n + @"\Connection")) if (c != null && string.Equals(c.GetValue("Name") as string, m.Alvo, StringComparison.OrdinalIgnoreCase)) { guid = n; break; }
+                if (guid == null) return false;
+                using (var k = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\" + CLASSE))
+                    foreach (var n in k.GetSubKeyNames().Where(x => Regex.IsMatch(x, @"^\d{4}$")))
+                        using (var c = k.OpenSubKey(n))
+                        {
+                            if (c == null || !guid.Equals(c.GetValue("NetCfgInstanceId") as string, StringComparison.OrdinalIgnoreCase)) continue;
+                            string agora = c.GetValue(m.Nome) as string;
+                            if (agora != null && agora == m.Depois && !string.IsNullOrEmpty(m.Antes)) using (var w = k.OpenSubKey(n, true)) w.SetValue(m.Nome, m.Antes, RegistryValueKind.String);
+                            return true;
+                        }
+            }
+            catch (Exception e) { Core.Log("   aviso: " + e.Message); }
+            return false;
         }
 
         // DWORD gravado como 4294967295 volta do registro como -1: compara pelo número, não pelo texto
@@ -2075,15 +2124,15 @@ $r -join ','", 30000).Trim();
             string feito = Path.Combine(Core.Base, "aposentados_60.txt"); if (Core.Simular || File.Exists(feito)) return;
             try
             {
-                int n = 0;
+                int n = 0; bool mudou = false;
                 foreach (var m in Core.Backup.Where(x => x.Tipo == "reg" && (APOSENTADOS.Contains(x.Item) || (x.Item == "semlaunchers" && Regex.IsMatch(x.Nome ?? "", @"(?i)^Steam(\.lnk)?$")))).ToList())
                 {
-                    if (m.Tambem != null && m.Tambem.Count > 0) { m.Item = m.Tambem[0]; m.Tambem.RemoveAt(0); continue; }
+                    if (m.Tambem != null && m.Tambem.Count > 0) { m.Item = m.Tambem[0]; m.Tambem.RemoveAt(0); mudou = true; continue; }
                     string k, v; bool ex = Core.RegGet(m.Alvo.Substring(0, 4), m.Alvo.Substring(5), m.Nome, out k, out v);
                     if (ex && MesmoValor(k, v, m.Depois)) Desfazer(m); // mudado depois pela pessoa: fica como ela deixou
                     Core.Backup.Remove(m); n++;
                 }
-                Core.SalvarBackup();
+                if (n > 0 || mudou) Core.SalvarBackup();
                 var est = Otim.Est ?? Core.CarregarEstado(); int antes = est.Ativos.Count;
                 est.Ativos.RemoveAll(APOSENTADOS.Contains); if (!Core.Backup.Any(m => m.Item == "semlaunchers")) est.Ativos.Remove("semlaunchers");
                 if (est.Ativos.Count != antes) Core.SalvarEstado(est);
@@ -2100,13 +2149,15 @@ $r -join ','", 30000).Trim();
             Aposentar();
             // O guardião existe porque atualização do Windows e do driver desfaz ajuste. Fora isso, quem mudou um valor foi a pessoa, nas Configurações: fica como ela deixou.
             string marca = MarcaDoSistema(), antes = null; try { if (File.Exists(MarcaArq)) antes = File.ReadAllText(MarcaArq); } catch { }
-            bool atualizou = antes != marca; AnotarSistema(marca);
-            if (atualizou) Core.Log("guardião: o Windows ou o driver de vídeo foi atualizado desde a última vez; conferindo tudo");
+            bool sistema = antes != marca;
+            if (sistema) Core.Log("guardião: o Windows ou o driver de vídeo foi atualizado desde a última vez; conferindo tudo");
             foreach (var m in Core.Backup)
             {
+                bool atualizou = sistema || m.Refazer;
                 try
                 {
                     if (m.DaPessoa) continue;
+                    if (m.Refazer) { m.Refazer = false; largou = true; }
                     // VBS/Integridade de Memória e o hipervisor: religar foi decisão da pessoa (Valorant/FACEIT exigem, WSL2 e Docker precisam)
                     if (m.Item == "vbs") continue;
                     if (m.Tipo == "reg" && m.Nome == "DirectXUserGlobalSettings")
@@ -2141,6 +2192,7 @@ $r -join ','", 30000).Trim();
                     else if (m.Tipo == "power_ativo")
                     {
                         string ativo = Regex.Match(Core.Run("powercfg.exe", "/getactivescheme", 10000), @"[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}").Value;
+                        if (ativo != "" && !atualizou && !ativo.Equals(m.Depois, StringComparison.OrdinalIgnoreCase)) { m.DaPessoa = largou = true; Core.Log("guardião: o plano de energia foi trocado fora do app; ficou como está"); continue; }
                         if (!ativo.Equals(m.Depois, StringComparison.OrdinalIgnoreCase)) 
                         {
                             Core.Run("powercfg.exe", "-setactive " + m.Depois, 10000);
@@ -2151,6 +2203,7 @@ $r -join ','", 30000).Trim();
                     else if (m.Tipo == "bcd")
                     {
                         string cur = Core.BcdGet(m.Nome);
+                        if (!atualizou && !string.Equals(cur, m.Depois, StringComparison.OrdinalIgnoreCase)) { m.DaPessoa = largou = true; Core.Log("guardião: bcd " + m.Nome + " foi mudado fora do app; ficou como está"); continue; }
                         if (cur == null || !cur.Equals(m.Depois, StringComparison.OrdinalIgnoreCase)) { Core.Run("bcdedit.exe", "/set {current} " + m.Nome + " " + m.Depois, 15000); if (Core.Codigo == 0) { fix++; Core.Log("guardião: bcd " + m.Nome + " corrigido"); } }
                     }
                     else if (m.Tipo == "tarefa")
@@ -2160,9 +2213,10 @@ $r -join ','", 30000).Trim();
                         if (Core.Codigo != 0) { Core.Run("schtasks.exe", "/Create /F /TN \"" + m.Alvo + "\" /XML \"" + m.Depois + "\"", 20000); if (Core.Codigo == 0) { fix++; Core.Log("guardião: tarefa " + m.Alvo + " recriada"); } }
                     }
                 }
-                catch (Exception e) { Core.Log("guardião: erro em " + m.Nome + ": " + e.Message); }
+                catch (Exception e) { Core.Log("guardião: erro em " + m.Nome + ": " + e.Message); if (atualizou) m.Refazer = largou = true; }
             }
             if (largou) Core.SalvarBackup();
+            AnotarSistema(marca); // só depois de passar por tudo: PC desligado no meio confere de novo no próximo logon
             // monitor: atualização de driver às vezes volta para 60 Hz
             foreach (var m in Core.Backup.Where(x => x.Tipo == "tela"))
                 try
