@@ -527,7 +527,7 @@ namespace REIOtimizador
         // fullscreen: troca o modo de tela de todos os jogos sem ganho medido; memoria: tira a compressão de memória sem ganho medido
         // Máximo e Só jogos: estes dependem do PC (disco, PC fraco) e só entram onde já vêm marcados
         static readonly HashSet<string> DEPENDE = new HashSet<string> { "fastboot", "hibernacao", "cs2leve", "unrealleve", "freiofundo", "semlaunchers", "discord", "nagle", "timer", "reabrirapps", "indexacao",
-            "dnsseguro", "localizacao", "sincronizacao", "recentes", "updatedrivers", "focojogo", "throttling", "ndu", "autoplay", "barralimpa", "explorador", "menuclassico", "alttab", "reservado", "fth" }; // estes não dão FPS e mudam o uso do PC: só quem escolher
+            "dnsseguro", "localizacao", "sincronizacao", "recentes", "updatedrivers", "focojogo", "throttling", "ndu", "sysmain", "autoplay", "barralimpa", "explorador", "menuclassico", "alttab", "reservado", "fth" }; // estes não dão FPS e mudam o uso do PC: só quem escolher
         public static bool UmClique(Item i) { return !i.Acao && i.Id != "jogo" && !Arriscado(i.Id) && (i.Marcado != false || !DEPENDE.Contains(i.Id)); }
         static readonly HashSet<string> ARRISCADOS = new HashSet<string> { "xbox", "timerestavel", "nvidiamax", "gsync", "nvidiadlss", "fullscreen", "memoria", "telaroblox", "cs2res", "cs2reflex", "fivemleve", "fivemvisao240", "fivemvisao180", "compactarjogos" };
         // valem para cada jogo instalado: aplicar de novo pega jogo instalado depois e jogo que o app passou a conhecer

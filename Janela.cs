@@ -343,7 +343,7 @@ namespace REIOtimizador
             lblUmClique = Rotulo("OTIMIZAR COM 1 CLIQUE", Tema.PequenaB, Tema.Suave);
             bRecomendado = new Bloco("Recomendado", "Liga tudo que é seguro e faz sentido para este PC, com o driver de vídeo mais novo e o overclock da placa.", "", true);
             bJogos = new Bloco("Só jogos", "Energia, GPU, rede e periféricos, mais o guardião que mantém tudo aplicado. Não mexe no resto do Windows.", "", false);
-            bMaximo = new Bloco("Máximo", "Liga tudo de 1 clique que se aplica a este PC, inclusive os opcionais de privacidade e rede. O que no teste deixou o jogo pior fica de fora.", "", false);
+            bMaximo = new Bloco("Máximo", "O Recomendado e mais o visual simples do Windows e os navegadores leves, que mudam a aparência. Em PC fraco, os dois são iguais.", "", false);
             bCompleta = new Bloco("Completa com teste", "Mede antes, aplica o recomendado e mede de novo.", "", false);
             bRecomendado.Click += (s, e) => AtivarVarios(Catalogo.Recomendados(itens), "recomendado");
             bJogos.Click += (s, e) =>
