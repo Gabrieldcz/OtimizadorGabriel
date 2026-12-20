@@ -1,5 +1,6 @@
 #include <windows.h>
 #include <d3d11.h>
+#include <dxgi1_2.h>
 #include <d3dcompiler.h>
 #include <cstdio>
 #include <cstdint>
@@ -166,7 +167,15 @@ static bool bench_gpu(double& out_bw_gbs, double& out_tflops) {
     out_bw_gbs = -1.0; out_tflops = -1.0;
     D3D_FEATURE_LEVEL fl;
     ID3D11Device* dev = nullptr; ID3D11DeviceContext* ctx = nullptr;
-    if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &dev, &fl, &ctx)))
+    // com duas placas, o adaptador padrao costuma ser o video integrado: mede a placa com mais memoria propria, a dos jogos
+    IDXGIFactory1* fac = nullptr; IDXGIAdapter1 *ad = nullptr, *melhor = nullptr; SIZE_T mem = 0;
+    if (SUCCEEDED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), (void**)&fac)))
+        for (UINT i = 0; fac->EnumAdapters1(i, &ad) == S_OK; i++) {
+            DXGI_ADAPTER_DESC1 d{}; ad->GetDesc1(&d);
+            if (!(d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) && (!melhor || d.DedicatedVideoMemory > mem)) { if (melhor) melhor->Release(); melhor = ad; mem = d.DedicatedVideoMemory; }
+            else ad->Release();
+        }
+    if (FAILED(D3D11CreateDevice(melhor, melhor ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &dev, &fl, &ctx)))
         return false;
 
     auto compileCS = [&](const char* code) -> ID3D11ComputeShader* {
@@ -186,11 +195,23 @@ static bool bench_gpu(double& out_bw_gbs, double& out_tflops) {
 
     D3D11_QUERY_DESC qd{}; qd.Query = D3D11_QUERY_EVENT;
     ID3D11Query* q = nullptr; dev->CreateQuery(&qd, &q);
+    if (!q) return false;
+    bool ok = true; // driver reiniciou ou demorou demais: para em vez de esperar para sempre
     auto gpuSync = [&]() {
+        if (!ok) return;
         ctx->End(q); ctx->Flush();
-        BOOL done = FALSE;
-        while (ctx->GetData(q, &done, sizeof(done), 0) != S_OK || !done) Sleep(0);
+        BOOL done = FALSE; int64_t ini = qpc_now();
+        for (;;) {
+            HRESULT h = ctx->GetData(q, &done, sizeof(done), 0);
+            if (h == S_OK && done) return;
+            if (FAILED(h) || dev->GetDeviceRemovedReason() != S_OK || (double)(qpc_now() - ini) / qpc_freq() > 15.0) { ok = false; return; }
+            Sleep(0);
+        }
     };
+    // video fraco: um bloco grande de trabalho passa dos 2 s que o Windows tolera e o driver reinicia; vai de um em um
+    bool lento = false;
+    auto manda = [&](int n, UINT g) { for (int i = 0; i < n && ok; ++i) { ctx->Dispatch(g, 1, 1); if (lento) gpuSync(); } gpuSync(); };
+    auto aquece = [&](int n, UINT g) { int64_t a = qpc_now(); lento = true; manda(1, g); lento = (double)(qpc_now() - a) / qpc_freq() > 0.04; manda(n - 1, g); };
 
     const UINT BUF_BYTES = 256u * 1024u * 1024u;
     D3D11_BUFFER_DESC bd{};
@@ -200,6 +221,7 @@ static bool bench_gpu(double& out_bw_gbs, double& out_tflops) {
     ID3D11Buffer *srcB = nullptr, *dstB = nullptr;
     dev->CreateBuffer(&bd, nullptr, &srcB);
     dev->CreateBuffer(&bd, nullptr, &dstB);
+    if (!srcB || !dstB) return false; // sem memoria de video livre
 
     D3D11_SHADER_RESOURCE_VIEW_DESC srvd{};
     srvd.ViewDimension = D3D11_SRV_DIMENSION_BUFFEREX; srvd.Format = DXGI_FORMAT_R32_TYPELESS;
@@ -215,14 +237,13 @@ static bool bench_gpu(double& out_bw_gbs, double& out_tflops) {
     ctx->CSSetShader(csBw, nullptr, 0);
     ctx->CSSetShaderResources(0, 1, &srv);
     ctx->CSSetUnorderedAccessViews(0, 1, &uav, nullptr);
-    for (int i = 0; i < 15; ++i) ctx->Dispatch(groups, 1, 1);
-    gpuSync();
+    aquece(15, groups);
 
-    const int PASSES = 60;
+    const int PASSES = lento ? 12 : 60;
     int64_t t0 = qpc_now();
-    for (int i = 0; i < PASSES; ++i) ctx->Dispatch(groups, 1, 1);
-    gpuSync();
+    manda(PASSES, groups);
     int64_t t1 = qpc_now();
+    if (!ok) return false;
     out_bw_gbs = ((double)BUF_BYTES * 2.0 * PASSES) / (((double)(t1 - t0) / qpc_freq()) * 1e9);
 
     const UINT N_THREADS = 256 * 1024;
@@ -230,7 +251,7 @@ static bool bench_gpu(double& out_bw_gbs, double& out_tflops) {
     abd.ByteWidth = N_THREADS * 16; abd.Usage = D3D11_USAGE_DEFAULT;
     abd.BindFlags = D3D11_BIND_UNORDERED_ACCESS; abd.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED;
     abd.StructureByteStride = 16;
-    ID3D11Buffer* aluB = nullptr; dev->CreateBuffer(&abd, nullptr, &aluB);
+    ID3D11Buffer* aluB = nullptr; dev->CreateBuffer(&abd, nullptr, &aluB); if (!aluB) return false;
     D3D11_UNORDERED_ACCESS_VIEW_DESC auavd{};
     auavd.ViewDimension = D3D11_UAV_DIMENSION_BUFFER; auavd.Format = DXGI_FORMAT_UNKNOWN;
     auavd.Buffer.NumElements = N_THREADS;
@@ -240,14 +261,13 @@ static bool bench_gpu(double& out_bw_gbs, double& out_tflops) {
     ctx->CSSetShaderResources(0, 1, &nullSrv);
     ctx->CSSetShader(csAlu, nullptr, 0);
     ctx->CSSetUnorderedAccessViews(0, 1, &auav, nullptr);
-    for (int i = 0; i < 4; ++i) ctx->Dispatch(N_THREADS / 256, 1, 1);
-    gpuSync();
+    aquece(4, N_THREADS / 256);
 
-    const int APASS = 20;
+    const int APASS = lento ? 4 : 20;
     t0 = qpc_now();
-    for (int i = 0; i < APASS; ++i) ctx->Dispatch(N_THREADS / 256, 1, 1);
-    gpuSync();
+    manda(APASS, N_THREADS / 256);
     t1 = qpc_now();
+    if (!ok) return false;
     out_tflops = ((double)N_THREADS * 131072.0 * APASS) / (((double)(t1 - t0) / qpc_freq()) * 1e12);
 
     q->Release(); auav->Release(); aluB->Release(); uav->Release(); srv->Release();

@@ -139,7 +139,7 @@ namespace REIOtimizador
                 json = NvidiaExtra.Baixar("https://meta.fabricmc.net/v2/versions/loader/" + mc + "/" + loader + "/profile/json");
                 versao = Txt(Dic(Core.Json.DeserializeObject(json)), "id");
                 if (!Regex.IsMatch(versao, @"^fabric-loader-[\w.+-]+$")) throw new Exception("o Fabric respondeu algo inesperado");
-                if (Directory.Exists(pasta)) Directory.Delete(pasta, true);
+                TirarPasta(pasta);
                 Directory.Move(nova, pasta);
             }
             catch { try { Directory.Delete(nova, true); } catch { } throw; }
@@ -184,17 +184,26 @@ namespace REIOtimizador
             return false;
         }
 
+        // sai inteira ou não sai: com o jogo aberto, apagar direto parava no meio e deixava a pasta pela metade
+        static void TirarPasta(string p)
+        {
+            if (!Directory.Exists(p)) return;
+            string velha = p + ".velha" + DateTime.Now.Ticks;
+            try { Directory.Move(p, velha); } catch (Exception) { throw new Exception("o Minecraft turbinado está aberto: feche o jogo e tente de novo (nada foi mudado)"); }
+            try { Directory.Delete(velha, true); } catch { }
+        }
+
         public static bool Desfazer(Mudanca m)
         {
             if (LauncherAberto()) { Core.Log("   o launcher do Minecraft está aberto: feche e tente de novo (ele regrava os perfis ao sair)"); return false; }
+            try { TirarPasta(PastaMods); } catch (Exception e) { Core.Log("   " + e.Message); return false; }
             if (File.Exists(m.Alvo))
             {
                 var d = Ler(m.Alvo); object o;
                 if (d.TryGetValue("profiles", out o) && Dic(o).Remove(m.Nome)) Gravar(m.Alvo, d);
             }
             // só apaga o que o app criou: a pasta do Fabric que ele baixou e a pasta de mods dele
-            if (!string.IsNullOrEmpty(m.Antes) && Path.GetFileName(m.Antes).StartsWith("fabric-loader-") && Directory.Exists(m.Antes) && !UsadoPorOutro(Path.GetFileName(m.Antes))) Directory.Delete(m.Antes, true);
-            if (Directory.Exists(PastaMods)) Directory.Delete(PastaMods, true);
+            if (!string.IsNullOrEmpty(m.Antes) && Path.GetFileName(m.Antes).StartsWith("fabric-loader-") && Directory.Exists(m.Antes) && !UsadoPorOutro(Path.GetFileName(m.Antes))) TirarPasta(m.Antes);
             return true;
         }
     }

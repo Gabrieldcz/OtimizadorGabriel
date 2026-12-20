@@ -65,7 +65,7 @@ namespace REIOtimizador
                 !System.Text.RegularExpressions.Regex.IsMatch(an.Cpu ?? "", @"(?i)Ryzen|Threadripper|Athlon (Silver|Gold|\d{3,4}G)") ? "só para processador AMD Ryzen (FX, A-series e Athlon antigos não usam este pacote)" : null, id => ChipsetAmd.Atualizar(id, an), null, ENE);
             Add("energia", "Plano de energia máximo", "Cria e ativa um plano próprio: processador no desempenho máximo, " +
                 (an.Notebook ? "USB e Wi-Fi sem economia na tomada (na bateria continua economizando; núcleos ficam com o Windows). " :
-                 System.Text.RegularExpressions.Regex.IsMatch(an.Cpu ?? "", @"(?i)(79|99)[05]0X3D") ? "PCIe e USB sem economia (no X3D de dois CCDs, os núcleos ficam com o driver da AMD). " :
+                 Otim.X3dDuplo(an.Cpu) ? "PCIe e USB sem economia (no X3D de dois CCDs, os núcleos ficam com o driver da AMD). " :
                  "núcleos sem estacionar, " + (System.Text.RegularExpressions.Regex.IsMatch(an.GpuNome ?? "", @"(?i)\bArc\b.*\b[AB]\d{3}") ? "USB sem economia (PCIe fica como a Intel pede para a Arc). " : "PCIe e USB sem economia. ")) +
                 "No CS2: +10% de FPS contra o Equilibrado; núcleos acordados deram +4%.", "Gemini+Claude", false, null, Otim.PlanoEnergia, null, ENE);
             Add("modoenergia", "Modo de energia: máximo", "Coloca o 'Modo de energia' do Windows em Melhor desempenho. No notebook é ele que libera o turbo do processador e da placa.", "Claude", false,
@@ -74,7 +74,7 @@ namespace REIOtimizador
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\PriorityControl", "Win32PrioritySeparation", "DWord", "38", false), null, ENE);
             Add("timer", "Timer do sistema em 0,5 ms", "Permite ao Windows usar o timer mais preciso, o que reduz atraso de quadro.", "Gemini", true,
                 build > 0 && build < 22000 ? "só tem efeito no Windows 11 (no 10 o timer é de cada programa)" : null,
-                id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Session Manager\kernel", "GlobalTimerResolutionRequests", "DWord", "1", true), Otim.CpuPequena(an) ? false : (bool?)null, ENE); // até 4 threads: 2000 interrupções por segundo fazem falta ao jogo
+                id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Session Manager\kernel", "GlobalTimerResolutionRequests", "DWord", "1", true), Otim.CpuPequena(an) || an.Notebook ? false : (bool?)null, ENE); // até 4 threads: 2000 interrupções por segundo fazem falta ao jogo; notebook: gasta bateria o dia todo
             Add("timerestavel", "Timer estável", "Desliga o tick dinâmico do kernel. Opcional: não há ganho de FPS medido, e acordar os núcleos parados o tempo todo pode tirar um pouco do turbo do processador.", "Claude", true, an.Notebook ? "em notebook gasta bateria sem ganho que compense" : null, Otim.TimerEstavel, false, ENE);
             Add("memoria", "Kernel fixo na RAM", "Mantém o núcleo do Windows na memória e desliga a compressão de páginas.", "Gemini", true, an.RamGB > 0 && an.RamGB < 16 ? "precisa de 16 GB de RAM" : null, Otim.Memoria, false, ENE);
             Add("throttling", "Sem Power Throttling", "Impede o Windows de reduzir a CPU de programas em segundo plano.", "Gemini", true, an.Notebook ? "não indicado em notebook" : IntelHibrido(an) ? "Intel com núcleos P e E: o Windows usa o Power Throttling para mandar o que está em segundo plano para os núcleos E (use 'Jogos sem Power Throttling')" : an.Incerto.Contains("notebook") ? "não deu para confirmar se é notebook" : null,
@@ -141,7 +141,7 @@ namespace REIOtimizador
                 !an.Nvidia ? "só para placas NVIDIA" : gs == null ? "não deu para confirmar se o G-SYNC está ligado" : gs == false ? "o G-SYNC não está ligado neste monitor (sem ele, o V-Sync forçado só atrasa)" : null,
                 NvidiaExtra.GSync, false, GPU);
             Add("gamebar", "Sem Game Bar", "Win+G e o botão Xbox do controle não abrem mais a Game Bar: menos coisa rodando no jogo.", "Claude", true,
-                System.Text.RegularExpressions.Regex.IsMatch(an.Cpu ?? "", @"(?i)(79|99)[05]0X3D") ? "Ryzen X3D de dois CCDs usa a Game Bar para mandar o jogo para os núcleos com cache" : null, id =>
+                Otim.X3dDuplo(an.Cpu) ? "Ryzen X3D de dois CCDs usa a Game Bar para mandar o jogo para os núcleos com cache" : null, id =>
             {
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\GameBar", "UseNexusForGameBarEnabled", "DWord", "0", false);
                 Core.SetReg(id, "HKCU", @"Software\Microsoft\GameBar", "ShowStartupPanel", "DWord", "0", false);
@@ -152,7 +152,7 @@ namespace REIOtimizador
             Add("nvtelemetria", "NVIDIA sem telemetria", "Desliga o serviço e as tarefas de telemetria do driver NVIDIA (o que o driver não tiver é pulado).", "Claude", false, an.Nvidia ? null : "só para placas NVIDIA", Otim.NvidiaTelemetria, null, GPU);
             Add("amdtelemetria", "AMD sem telemetria", "Desliga o AMD User Experience Program (serviço e tarefas que mandam dados de uso). FreeSync e o Adrenalin continuam iguais.", "Claude", false,
                 !an.Amd ? "só para placas AMD" : null, Otim.AmdTelemetria, null, GPU);
-            Add("radeonperfil", "Radeon: perfil de FPS", "Pelo próprio driver da AMD, desliga o que prende ou pesa no FPS: Radeon Chill, limite de FPS, V-Sync, Enhanced Sync e suavização forçados, e, fora de PC fraco, liga o Radeon Anti-Lag (menos atraso entre o mouse e a tela, como a baixa latência da NVIDIA; em PC fraco ele custaria FPS). Em PC fraco, segura a tesselação em 8x (menos detalhe de relevo que quase não se vê). Cada opção é relida do driver e volta ao que era quando você desliga.", "Claude", false,
+            Add("radeonperfil", "Radeon: perfil de FPS", "Pelo próprio driver da AMD, desliga o que prende ou pesa no FPS: Radeon Chill, limite de FPS, V-Sync, Enhanced Sync e suavização forçados, e, fora de PC fraco, liga o Radeon Anti-Lag (menos atraso entre o mouse e a tela, como a baixa latência da NVIDIA; em alguns jogos custa uns FPS, por isso em PC fraco ele fica desligado). Em PC fraco, segura a tesselação em 8x (menos detalhe de relevo que quase não se vê). Cada opção é relida do driver e volta ao que era quando você desliga.", "Claude", false,
                 Radeon.Motivo(an), id => Radeon.Perfil(id, an), null, GPU);
             Add("amdulps", "AMD sem ULPS", "Tira a economia profunda da placa AMD, que pode dar tela preta ou travadinha ao sair do descanso. Não é um ajuste de FPS.", "Claude", true,
                 !an.Amd ? "só para placas AMD" : an.Notebook ? "em notebook deixa a placa de vídeo sempre ligada" : Otim.ChavesUlps().Count == 0 ? "o driver AMD deste PC não usa ULPS" : null, Otim.AmdUlps, null, GPU);
@@ -283,9 +283,9 @@ namespace REIOtimizador
             Add("fastboot", "Sem Inicialização Rápida", "Cada boot começa limpo, sem reaproveitar o estado de drivers do desligamento.", "Gemini", false, null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled", "DWord", "0", false), an.DiscoSsd, SIS); // em HD ligar do zero demora bem mais
             Add("servicos", "Serviços inúteis desligados", "Telemetria, mapas, relatório de erros, registro remoto e, se não houver nenhuma impressora instalada, o Spooler.", "Gemini+Claude", true, null, Otim.Servicos, null, SIS);
-            Add("servicos2", "Mais serviços sem uso", "Fax, geolocalização, controle dos pais, Insider e assistente de compatibilidade.", "Claude", true, Insider() ? "este PC está no Windows Insider, que usa esses serviços" : null, id =>
+            Add("servicos2", "Mais serviços sem uso", "Fax, controle dos pais, Insider e assistente de compatibilidade.", "Claude", true, Insider() ? "este PC está no Windows Insider, que usa esses serviços" : null, id =>
             {
-                Core.SetServico(id, "Fax", 4); Core.SetServico(id, "lfsvc", 4); Core.SetServico(id, "WpcMonSvc", 4);
+                Core.SetServico(id, "Fax", 4); Core.SetServico(id, "WpcMonSvc", 4);
                 Core.SetServico(id, "wisvc", 4); Core.SetServico(id, "PcaSvc", 4);
             }, null, SIS);
             Add("telemetria2", "Sem apps de fundo", "Desliga sugestões, apps em segundo plano e a busca na web do Menu Iniciar.", "Claude", false, null, id =>
@@ -475,7 +475,7 @@ namespace REIOtimizador
                 if (chrome) Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Google\Chrome", "BackgroundModeEnabled", "DWord", "0", false);
                 if (brave) Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\BraveSoftware\Brave", "BackgroundModeEnabled", "DWord", "0", false);
             }, null, PRIV);
-            Add("navegadorleve", "Navegador devolve a memória", "As abas que você não está olhando dormem e devolvem a memória para o jogo. Quando você clica nelas, elas carregam de novo. Vale para Chrome, Brave e Edge; aba tocando som não dorme.", "Claude", false, null, id => PcFraco.NavegadorLeve(id, an), PcFraco.PrecisaSysMain(an), PRIV);
+            Add("navegadorleve", "Navegador devolve a memória", "As abas que você não está olhando dormem e devolvem a memória para o jogo. Quando você clica nelas, elas carregam de novo. Vale para Chrome, Brave e Edge; aba tocando som não dorme. O navegador passa a mostrar \"gerenciado pela organização\".", "Claude", false, null, id => PcFraco.NavegadorLeve(id, an), PcFraco.PrecisaSysMain(an), PRIV);
 
             // ---- Limpeza (apaga de verdade; não tem desfazer) ----
             Add("limptemp", "Arquivos temporários", "Apaga o conteúdo das pastas TEMP do usuário e do Windows.", "Claude", false, null, Otim.LimparTemp, null, LIMP);

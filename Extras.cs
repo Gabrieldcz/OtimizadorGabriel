@@ -122,6 +122,12 @@ namespace REIOtimizador
             Core.Log("   despejos de memória e relatórios de erro apagados: " + Core.MB(t) + " liberados"); Resumo(id, t);
         }
 
+        static bool InstaladorRodando(string pasta)
+        {
+            foreach (var p in System.Diagnostics.Process.GetProcesses()) using (p) try { if (p.MainModule.FileName.StartsWith(pasta + "\\", StringComparison.OrdinalIgnoreCase)) return true; } catch { }
+            return false;
+        }
+
         // instaladores de driver já usados: C:\NVIDIA e C:\AMD (os instaladores extraem ali) e o que o app baixou
         public static void LimparDrivers(string id)
         {
@@ -129,7 +135,8 @@ namespace REIOtimizador
             string raiz = Path.GetPathRoot(Win);
             long t = 0;
             foreach (var d in new[] { Path.Combine(raiz, "NVIDIA"), Path.Combine(raiz, "AMD") })
-                if (Directory.Exists(d)) { long s = Tamanho(d); try { Directory.Delete(d, true); t += s; } catch { t += s - Tamanho(d); } }
+                if (Directory.Exists(d) && InstaladorRodando(d)) Core.Log("   " + d + " fica: tem um instalador de driver rodando dali");
+                else if (Directory.Exists(d)) { long s = Tamanho(d); try { Directory.Delete(d, true); t += s; } catch { t += s - Tamanho(d); } }
             foreach (var d in new[] { "driver-nvidia", "driver-amd", "chipset-amd" }) t += Core.LimparConteudo(Path.Combine(Core.Base, d));
             Core.Log("   instaladores de driver apagados: " + Core.MB(t) + " liberados"); Resumo(id, t);
         }

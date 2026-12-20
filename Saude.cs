@@ -100,7 +100,7 @@ namespace REIOtimizador
                 if (livre < 15 || (pct < 8 && livre < 60)) r.Add("O disco do Windows (" + c.Name.Substring(0, 2) + ") está quase cheio: " + livre.ToString("0") + " GB livres. " + (an.DiscoSsd ? "SSD cheio fica bem mais lento para gravar" : "HD cheio espalha os arquivos e fica mais lento")
                     + ", e a memória virtual pode não ter para onde crescer (jogo fecha sozinho). Passe na página Limpeza e desinstale o que não usa, até sobrar uns 15%.");
             });
-            ver("Steam", () => { string d = DicaSteam(an.SteamPath, File.Exists, SteamNoDefender); if (d != null) r.Add(d); });
+            ver("Steam", () => { string d = SteamInstalada(an.SteamPath) ? DicaSteam(an.SteamPath, File.Exists, SteamNoDefender) : null; if (d != null) r.Add(d); });
             ver("gravação da Steam", () =>
             {
                 if (SteamGravando(an)) r.Add("A Steam está gravando seus jogos o tempo todo em segundo plano, e isso ocupa placa de vídeo e disco. Se não usa os clipes, desligue em Steam > Configurações > Gravação de jogo > Gravação desativada.");
@@ -125,6 +125,7 @@ namespace REIOtimizador
             {
                 int ubr = 0; using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion")) if (k != null) int.TryParse(Convert.ToString(k.GetValue("UBR")), out ubr);
                 string d = DicaWindows8GB(an.RamGB, Catalogo.Build(), ubr); if (d != null) r.Add(d);
+                d = DicaRyzen(an.Cpu, Catalogo.Build(), ubr); if (d != null) r.Add(d);
             });
             ver("memória presa", () =>
             {
@@ -170,6 +171,13 @@ namespace REIOtimizador
         }
 
         // O Windows ainda tem a Steam no registro, mas o programa sumiu do disco: alguém apagou (quase sempre o antivírus). O app nunca apaga a Steam.
+        internal static string DicaRyzen(string cpu, int build, int ubr)
+        {
+            // previsão de desvios do Ryzen: já vem no 24H2 (26100) e chegou ao 22H2/23H2 no KB5041587 (22621.4112 e 22631.4112)
+            if (build < 22000 || build >= 26100 || ((build == 22621 || build == 22631) && ubr >= 4112)) return null;
+            if (!System.Text.RegularExpressions.Regex.IsMatch(cpu ?? "", @"(?i)Ryzen\s+(AI\s+)?\d\s+(PRO\s+)?[5-9]\d{3}")) return null;
+            return "Este Windows 11 ainda não tem a atualização que deixa o processador Ryzen mais rápido em jogos (versão 24H2, ou a KB5041587 nas anteriores). É de graça: Configurações > Windows Update > Verificar atualizações.";
+        }
         internal static string DicaSteam(string pasta, Func<string, bool> existe, Func<string> culpado)
         {
             if (string.IsNullOrEmpty(pasta)) return null;
@@ -178,6 +186,13 @@ namespace REIOtimizador
             string quem = null; try { quem = culpado(); } catch { }
             return "A Steam está registrada em " + p + ", mas o steam.exe não está mais lá. " + (quem != null ? "O Defender mexeu num arquivo dela (" + quem + "). Veja em Segurança do Windows > Proteção contra vírus > Histórico de proteção: se o arquivo era mesmo o da Steam, restaure por ali."
                 : "Quem costuma apagar é o antivírus: olhe a quarentena dele.") + " Para voltar, baixe o instalador em store.steampowered.com e instale na MESMA pasta: os jogos em steamapps continuam valendo. Se ela sumir de novo a cada reinício, procure um programa do tipo Deep Freeze ou vírus no PC.";
+        }
+        // quem desinstalou de propósito pode continuar com o caminho no registro: só vale avisar com a entrada de desinstalação ou com jogos na pasta
+        static bool SteamInstalada(string pasta)
+        {
+            foreach (var x in new[] { @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Steam", @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Steam" })
+                using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(x)) if (k != null) return true;
+            try { return !string.IsNullOrEmpty(pasta) && Directory.GetFiles(Path.Combine(pasta.Replace('/', '\\'), "steamapps"), "appmanifest_*.acf").Length > 0; } catch { return false; }
         }
         // última ação do Defender (detecção, remoção) num caminho com Steam, nos últimos 60 dias
         static string SteamNoDefender()

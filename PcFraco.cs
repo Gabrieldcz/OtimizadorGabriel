@@ -194,7 +194,7 @@ namespace REIOtimizador
             {
                 var m = Regex.Match(bcd, "(?m)^" + x[0] + @"\s+(\S+)");
                 if (!m.Success) continue;
-                string nome = x[0], antes = m.Groups[1].Value;
+                string nome = x[0], antes = nome == "onecpu" ? Core.BcdGet(nome) : m.Groups[1].Value; if (antes == null || antes == "No") continue;
                 f(x[1], id => Core.Comando(id, "bcdedit.exe", "/deletevalue {current} " + nome, "/set {current} " + nome + " " + antes, "boot sem o limite '" + nome + "' (vale ao reiniciar)"));
             }
             if (Dw(MM, "LargeSystemCache", 0) == 1) f("a RAM está ajustada para servidor de arquivos (LargeSystemCache)", id => Core.SetReg(id, "HKLM", MM, "LargeSystemCache", "DWord", "0", true));

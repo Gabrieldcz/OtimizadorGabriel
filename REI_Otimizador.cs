@@ -39,7 +39,7 @@ namespace REIOtimizador
     public class Estado
     {
         public string Fase = "inicio";            // inicio | aguardando_reboot | concluido
-        public string JogoExe, Data;
+        public string JogoExe, JogoTeste, Data; // o do cartão "Jogo principal" e o que foi medido no teste
         public Dictionary<string, double> SistemaAntes = new Dictionary<string, double>();
         public Dictionary<string, double> SistemaDepois = new Dictionary<string, double>();
         public Dictionary<string, double> JogoAntes = new Dictionary<string, double>();
@@ -1119,6 +1119,8 @@ $v = T { [string]((Get-WindowsOptionalFeature -Online -FeatureName VirtualMachin
         const string HIGH_PERF = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c", BALANCED = "381b4222-f694-41f0-9685-ff5bb260df2e";
 
         static long MascaraTotal() { int t = Math.Min(An.Threads, 63); return t >= 63 ? long.MaxValue : (1L << t) - 1; }
+        // Ryzen X3D de dois CCDs, de mesa e de notebook (7945HX3D, 9955HX3D): só um dos lados tem o cache grande
+        internal static bool X3dDuplo(string cpu) { return Regex.IsMatch(cpu ?? "", @"(?i)(79|99)([05]0X|[45]5HX)3D"); }
         static bool UsaAfinidade() { return An.Threads >= 12 && Est.GpuIrqCpu >= 0 && Est.GpuIrqCpu < An.Threads; }
         static long MascaraNucleoGpu()
         {
@@ -1140,13 +1142,21 @@ $v = T { [string]((Get-WindowsOptionalFeature -Online -FeatureName VirtualMachin
             {
                 // notebook: copia do Equilibrado (Modern Standby só aceita ele, e o "Modo de energia" que libera o turbo do fabricante só existe nele)
                 // Ryzen X3D de dois CCDs: o driver 3D V-Cache só manda o jogo para o CCD com cache no plano Equilibrado
-                string o = An.Notebook || Regex.IsMatch(An.Cpu ?? "", @"(?i)(79|99)[05]0X3D") ? "" : Core.Run("powercfg.exe", "-duplicatescheme " + HIGH_PERF + " " + guid, 15000);
+                string o = An.Notebook || X3dDuplo(An.Cpu) ? "" : Core.Run("powercfg.exe", "-duplicatescheme " + HIGH_PERF + " " + guid, 15000);
                 if (!o.Contains(guid)) Core.Run("powercfg.exe", "-duplicatescheme " + BALANCED + " " + guid, 15000);
                 Core.Run("powercfg.exe", "-changename " + guid + " \"Otimizador Gabriel - Maximo\" \"Criado pelo Otimizador Gabriel\"", 10000);
                 Core.Registrar(new Mudanca { Item = id, Tipo = "power_criado", Alvo = guid, Nome = "plano" });
+                // dormir, apagar a tela e botões continuam como a pessoa usava: o plano de fábrica que serve de base nunca deixa o PC dormir
+                if (ativo != "") foreach (var s in new[] { "SUB_SLEEP STANDBYIDLE", "SUB_SLEEP HIBERNATEIDLE", "SUB_VIDEO VIDEOIDLE", "SUB_BUTTONS PBUTTONACTION", "SUB_BUTTONS SBUTTONACTION", "SUB_BUTTONS LIDACTION" })
+                {
+                    var v = Regex.Matches(Core.Run("powercfg.exe", "/qh " + ativo + " " + s, 10000) ?? "", @"0x([0-9a-fA-F]{8})\s*$", RegexOptions.Multiline);
+                    if (v.Count < 2) continue; // os dois últimos números são o valor na tomada e na bateria, em qualquer idioma
+                    Core.Run("powercfg.exe", "-setacvalueindex " + guid + " " + s + " 0x" + v[v.Count - 2].Groups[1].Value, 10000);
+                    Core.Run("powercfg.exe", "-setdcvalueindex " + guid + " " + s + " 0x" + v[v.Count - 1].Groups[1].Value, 10000);
+                }
             }
             // Ryzen X3D de dois CCDs (7900X3D, 7950X3D, 9900X3D, 9950X3D): o driver da AMD estaciona o CCD sem cache no jogo; não mexer
-            bool x3dDuplo = Regex.IsMatch(An.Cpu ?? "", @"(?i)(79|99)[05]0X3D");
+            bool x3dDuplo = X3dDuplo(An.Cpu);
             if (x3dDuplo) Core.Log("   Ryzen X3D de dois CCDs: estacionamento de núcleos fica com o driver da AMD");
             bool nb = An.Notebook;
             // { subgrupo, configuração, na tomada, na bateria }  ("" = não mexe). PC de mesa: bateria igual à tomada (no-break não vira economia)
@@ -1421,7 +1431,7 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
                 }
             }
             string regra = "Discord.exe;priority=belownormal";
-            if (UsaAfinidade()) regra += string.Format(";affinity=0x{0:X}", MascaraNucleoGpu());
+            if (UsaAfinidade()) regra += string.Format(";affinity=0x{0:X}", MascaraTotal() & ~MascaraNucleoGpu());
             Regra(id, regra);
             Core.Log("   regra do Discord: " + regra);
         }
@@ -1455,8 +1465,8 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
         }
         public static void UsbSempreAcordado(string id)
         {
+            if (An.Notebook) { Core.Log("   notebook: a economia dos aparelhos USB fica como o Windows usa (bateria)"); return; }
             Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Services\USB", "DisableSelectiveSuspend", "DWord", "1", true); // mouse/teclado/fone não "dormem"
-            if (An.Notebook) return; // no notebook a economia dos aparelhos fica (bateria)
             // "Permitir que o computador desligue este dispositivo para economizar energia" (Gerenciador de Dispositivos), só nos que estão ligados
             string lig = Core.PS("Get-CimInstance -Namespace root\\wmi -ClassName MSPower_DeviceEnable -ErrorAction SilentlyContinue | Where-Object { $_.Enable -and $_.InstanceName -match '^(USB\\\\ROOT_HUB|USB\\\\VID_|HID\\\\)' } | ForEach-Object { $_.InstanceName }", 30000);
             var nomes = lig.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0 && !x.Contains("'")).ToList();
@@ -1477,11 +1487,15 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
             // desliga o algoritmo de Nagle (junta pacotes) nas interfaces ativas -> menos atraso em jogo
             string guids = Core.PS(@"
 $r = @()
-foreach ($i in Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway }) {
-  $g = (Get-NetAdapter -InterfaceIndex $i.InterfaceIndex).InterfaceGuid
-  if ($g) { $r += $g }
+# a placa acabou de reiniciar pelo ajuste de rede: espera o roteador devolver o endereco
+for ($t = 0; $t -lt 12 -and $r.Count -eq 0; $t++) {
+  if ($t) { Start-Sleep -Seconds 2 }
+  foreach ($i in Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway }) {
+    $g = (Get-NetAdapter -InterfaceIndex $i.InterfaceIndex).InterfaceGuid
+    if ($g) { $r += $g }
+  }
 }
-$r -join ','", 30000).Trim();
+$r -join ','", 70000).Trim();
             int n = 0;
             foreach (var g in guids.Split(',').Where(x => x.Trim().Length > 10))
             {
@@ -2125,7 +2139,7 @@ $r -join ','", 30000).Trim();
             try
             {
                 int n = 0; bool mudou = false;
-                foreach (var m in Core.Backup.Where(x => x.Tipo == "reg" && (APOSENTADOS.Contains(x.Item) || (x.Item == "semlaunchers" && Regex.IsMatch(x.Nome ?? "", @"(?i)^Steam(\.lnk)?$")))).ToList())
+                foreach (var m in Core.Backup.Where(x => x.Tipo == "reg" && (APOSENTADOS.Contains(x.Item) || (x.Item == "servicos2" && (x.Alvo ?? "").EndsWith(@"\lfsvc")) || (x.Item == "semlaunchers" && Regex.IsMatch(x.Nome ?? "", @"(?i)^Steam(\.lnk)?$")))).ToList())
                 {
                     if (m.Tambem != null && m.Tambem.Count > 0) { m.Item = m.Tambem[0]; m.Tambem.RemoveAt(0); mudou = true; continue; }
                     string k, v; bool ex = Core.RegGet(m.Alvo.Substring(0, 4), m.Alvo.Substring(5), m.Nome, out k, out v);
@@ -2137,7 +2151,7 @@ $r -join ','", 30000).Trim();
                 est.Ativos.RemoveAll(APOSENTADOS.Contains); if (!Core.Backup.Any(m => m.Item == "semlaunchers")) est.Ativos.Remove("semlaunchers");
                 if (est.Ativos.Count != antes) Core.SalvarEstado(est);
                 File.WriteAllText(feito, DateTime.Now.ToString("s") + " " + n);
-                if (n > 0) Core.Log("a Steam volta a abrir com o Windows e a ter tempo para fechar direito: " + n + " ajuste(s) antigos voltaram ao original");
+                if (n > 0) Core.Log("ajustes que saíram do app (Steam fora da inicialização, fechar em 2 s, localização): " + n + " ajuste(s) antigos voltaram ao original");
             }
             catch (Exception e) { Core.Log("ajustes antigos: " + e.Message); }
         }
@@ -2146,6 +2160,7 @@ $r -join ','", 30000).Trim();
         {
             Core.CarregarBackup(); int fix = 0; bool largou = false;
             try { fix += OcSeguro.BaixarSeCaiu(); } catch (Exception e) { Core.Log("guardião: overclock: " + e.Message); }
+            Cs2Bench.DevolverPendente();
             Aposentar();
             // O guardião existe porque atualização do Windows e do driver desfaz ajuste. Fora isso, quem mudou um valor foi a pessoa, nas Configurações: fica como ela deixou.
             string marca = MarcaDoSistema(), antes = null; try { if (File.Exists(MarcaArq)) antes = File.ReadAllText(MarcaArq); } catch { }

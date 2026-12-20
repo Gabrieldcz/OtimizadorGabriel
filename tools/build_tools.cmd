@@ -5,7 +5,7 @@ rem o Windows mostra "libwinpthread-1.dll não foi encontrado" a cada teste.
 cd /d %~dp0
 set F=-O2 -std=c++17 -static -s
 set L=-ladvapi32 -luser32 -lpsapi -ltdh -lole32
-g++ %F% REI_Bench.cpp     -o REI_Bench.exe     -ld3d11 -ld3dcompiler %L% || goto erro
+g++ %F% REI_Bench.cpp     -o REI_Bench.exe     -ld3d11 -ldxgi -ld3dcompiler %L% || goto erro
 g++ %F% REI_DpcIsr.cpp    -o REI_DpcIsr.exe    %L% || goto erro
 g++ %F% REI_FrameCap.cpp  -o REI_FrameCap.exe  %L% || goto erro
 g++ %F% -D_WIN32_WINNT=0x0A00 REI_GameTuner.cpp -o REI_GameTuner.exe -mwindows -lshell32 %L% || goto erro
