@@ -158,8 +158,8 @@ namespace REIOtimizador
 
         // Launchers e programas que não precisam ficar abertos desde o boot (cada um abre sozinho quando a pessoa usa).
         // Fora de propósito: nuvem (pararia de sincronizar), antivírus, Discord, drivers, mouse/teclado e o Afterburner.
-        // Medido em 16/12/2026: só a Steam parada na bandeja ocupa uns 940 MB.
-        static readonly string[] SO_QUANDO_USAR = { "steam.exe", "epicgameslauncher.exe", "eadesktop.exe", "ealauncher.exe", "origin.exe", "ubisoftconnect.exe", "upc.exe", "battle.net.exe", "battle.net launcher.exe",
+        // A Steam também fica: sem abrir com o PC ela não atualiza os jogos e parece que foi desinstalada (aconteceu na 5.9). Quem quiser tira na página Inicialização.
+        static readonly string[] SO_QUANDO_USAR = { "epicgameslauncher.exe", "eadesktop.exe", "ealauncher.exe", "origin.exe", "ubisoftconnect.exe", "upc.exe", "battle.net.exe", "battle.net launcher.exe",
             "galaxyclient.exe", "riotclientservices.exe", "spotify.exe", "skype.exe", "ms-teams.exe", "teams.exe", "utorrent.exe", "bittorrent.exe", "qbittorrent.exe", "ccleaner.exe", "ccleaner64.exe", "itunes.exe", "ituneshelper.exe" };
         public static List<AppInicio> Launchers()
         {
@@ -175,7 +175,7 @@ namespace REIOtimizador
                 Core.Log("   " + a.Nome + ": só abre quando você abrir");
                 Core.SetReg(id, a.HiveAprov == RegistryHive.CurrentUser ? "HKCU" : "HKLM", a.ChaveAprov, a.ValorAprov, "Binary", Convert.ToBase64String(v), false);
             }
-            if (l.Count == 0) Core.Log("   nenhum launcher conhecido abre com o Windows");
+            if (l.Count == 0) Core.Log("   nenhum desses programas abre com o Windows");
         }
 
         // liga ou desliga (só muda o byte de aprovação; o item não é apagado)
