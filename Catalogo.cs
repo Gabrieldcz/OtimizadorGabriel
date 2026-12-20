@@ -516,6 +516,7 @@ namespace REIOtimizador
         // valem para cada jogo instalado: aplicar de novo pega jogo instalado depois e jogo que o app passou a conhecer
         static readonly HashSet<string> POR_JOGO = new HashSet<string> { "configjogos", "fpslivre", "gtafivem", "unrealleve", "jogosconhecidos", "jogosgpu", "throttlingjogos", "cs2cfg",
             "amddriver", "nvidiadriver", "chipsetamd" }; // e o driver: ligado não quer dizer que continua o mais novo
+        public static bool DriverDeVideo(string id) { return id == "amddriver" || id == "nvidiadriver"; }
         public static bool EhDriver(string id) { return id == "amddriver" || id == "nvidiadriver" || id == "chipsetamd"; }
         public static bool PorJogo(string id) { return POR_JOGO.Contains(id); }
         public static bool Arriscado(string id) { return ARRISCADOS.Contains(id); }

@@ -48,6 +48,7 @@ namespace REIOtimizador
         public List<string> Ativos = new List<string>();                              // ids das otimizações ligadas
         public Dictionary<string, string> Falhas = new Dictionary<string, string>();  // por que a última tentativa não deu certo (some quando dá)
         public Dictionary<string, string> Resumo = new Dictionary<string, string>();  // última info por item (ex.: MB liberados)
+        public List<string> Pendentes = new List<string>();                           // o que só dá para ligar depois de reiniciar com o driver de vídeo novo (overclock, perfil da Radeon)
         public bool ReinicioPendente; public string BootRef;                           // mudança que só vale após reiniciar (e em qual boot foi feita)
         public int GpuIrqCpu = -1;
     }
@@ -1987,6 +1988,7 @@ $r -join ','", 30000).Trim();
             }
             ReiniciarNics();
             foreach (var n in new[] { "REI_GameTuner", "REI_Timer05" }) Core.FecharResidente(n);
+            if (Otim.Est != null && Otim.Est.Pendentes.Count > 0) { Otim.Est.Pendentes.Clear(); Core.SalvarEstado(Otim.Est); }
             Core.Run("schtasks.exe", "/Delete /F /TN OtimizadorGabriel_Continuar", 10000); // não entra no backup: sem isto o app abriria sozinho no próximo logon
             string bf = Path.Combine(Core.Base, "backup.json");
             if (File.Exists(bf)) File.Move(bf, Path.Combine(Core.Base, "backup_desfeito_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".json"));

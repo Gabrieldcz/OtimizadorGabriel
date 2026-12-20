@@ -100,6 +100,7 @@ namespace REIOtimizador
                 if (livre < 15 || (pct < 8 && livre < 60)) r.Add("O disco do Windows (" + c.Name.Substring(0, 2) + ") está quase cheio: " + livre.ToString("0") + " GB livres. " + (an.DiscoSsd ? "SSD cheio fica bem mais lento para gravar" : "HD cheio espalha os arquivos e fica mais lento")
                     + ", e a memória virtual pode não ter para onde crescer (jogo fecha sozinho). Passe na página Limpeza e desinstale o que não usa, até sobrar uns 15%.");
             });
+            ver("Steam", () => { string d = DicaSteam(an.SteamPath, File.Exists, SteamNoDefender); if (d != null) r.Add(d); });
             ver("gravação da Steam", () =>
             {
                 if (SteamGravando(an)) r.Add("A Steam está gravando seus jogos o tempo todo em segundo plano, e isso ocupa placa de vídeo e disco. Se não usa os clipes, desligue em Steam > Configurações > Gravação de jogo > Gravação desativada.");
@@ -166,6 +167,31 @@ namespace REIOtimizador
             if (p.Length == 2 && int.TryParse(p[0], out agora) && int.TryParse(p[1], out max) && agora > 0 && agora <= 4 && max >= 8 && !System.Text.RegularExpressions.Regex.IsMatch(gpu ?? "", @"(?i)RX\s*(6[45]|7[34])00"))
                 r.Add("A placa de vídeo está conversando com o processador por só " + agora + " das " + max + " pistas. Com o PC desligado da tomada, confira se ela está no slot comprido mais perto do processador, tire e encaixe de novo até o clique. Em placa-mãe antiga isso custa FPS de verdade.");
             return r;
+        }
+
+        // O Windows ainda tem a Steam no registro, mas o programa sumiu do disco: alguém apagou (quase sempre o antivírus). O app nunca apaga a Steam.
+        internal static string DicaSteam(string pasta, Func<string, bool> existe, Func<string> culpado)
+        {
+            if (string.IsNullOrEmpty(pasta)) return null;
+            string p = pasta.Replace('/', '\\').TrimEnd('\\'), raiz = Path.GetPathRoot(p);
+            if (string.IsNullOrEmpty(raiz) || !Directory.Exists(raiz) || existe(Path.Combine(p, "steam.exe"))) return null; // disco externo desligado não é Steam apagada
+            string quem = null; try { quem = culpado(); } catch { }
+            return "A Steam está registrada em " + p + ", mas o steam.exe não está mais lá. " + (quem != null ? "O Defender mexeu num arquivo dela (" + quem + "). Veja em Segurança do Windows > Proteção contra vírus > Histórico de proteção: se o arquivo era mesmo o da Steam, restaure por ali."
+                : "Quem costuma apagar é o antivírus: olhe a quarentena dele.") + " Para voltar, baixe o instalador em store.steampowered.com e instale na MESMA pasta: os jogos em steamapps continuam valendo. Se ela sumir de novo a cada reinício, procure um programa do tipo Deep Freeze ou vírus no PC.";
+        }
+        // última ação do Defender (detecção, remoção) num caminho com Steam, nos últimos 60 dias
+        static string SteamNoDefender()
+        {
+            string xp = "*[System[(EventID=1116 or EventID=1117 or EventID=1007) and TimeCreated[timediff(@SystemTime) <= 5184000000]]]"; int lidos = 0;
+            using (var r = new EventLogReader(new EventLogQuery("Microsoft-Windows-Windows Defender/Operational", PathType.LogName, xp) { ReverseDirection = true }))
+                for (EventRecord e = r.ReadEvent(); e != null && lidos++ < 500; e = r.ReadEvent())
+                    using (e)
+                    {
+                        var v = e.Properties.Select(x => Convert.ToString(x.Value)).ToList();
+                        if (!v.Any(x => x.IndexOf(@"\Steam\", StringComparison.OrdinalIgnoreCase) >= 0 && x.IndexOf(@"\steamapps\", StringComparison.OrdinalIgnoreCase) < 0)) continue;
+                        return (v.FirstOrDefault(x => x.Contains(":") && x.Contains("/") && x.Length < 80 && !x.Contains("\\") && !x.StartsWith("http")) ?? "ameaça não informada") + (e.TimeCreated.HasValue ? ", em " + e.TimeCreated.Value.ToString("dd/MM") : "");
+                    }
+            return null;
         }
 
         // 0 = desligada, 1 = o tempo todo em segundo plano, 2 = só quando a pessoa manda. Vale a conta usada por último.

@@ -533,27 +533,59 @@ namespace REIOtimizador
             if (pend.Count == 0) { Avisar("Tudo de \"" + nome + "\" já está ativo."); return; }
             Rodar("Aplicando " + pend.Count + " otimização(ões)…", () =>
             {
-                bool reboot = false, driver = false, adiado = false; var ruins = new List<string>(); int total = pend.Count;
+                bool reboot = false, releia = false, driver = false, radeon = SemPerfilRadeon(); var ruins = new List<string>(); var adiados = new List<string>(); int total = pend.Count;
                 for (int i = 0; i < pend.Count; i++)
                 {
                     // driver de vídeo recém-trocado e ainda sem reiniciar: overclock em cima dele seria testado no driver antigo
-                    if (driver && pend[i].Id == "afterburneroc") { adiado = true; total--; Core.Log("> " + pend[i].Titulo + ": fica para depois de reiniciar, por causa do driver novo"); continue; }
+                    if (driver && ESPERA_DRIVER.Contains(pend[i].Id)) { adiados.Add(pend[i].Id); total--; Core.Log("> " + pend[i].Titulo + ": fica para depois de reiniciar, por causa do driver novo"); continue; }
                     Status("Aplicando (" + (i + 1) + "/" + pend.Count + "): " + pend[i].Titulo, 100 * i / pend.Count);
                     Core.Log("> " + pend[i].Titulo);
                     if (!Otim.Ativar(pend[i])) ruins.Add(pend[i].Titulo);
                     else if (!Otim.SemMudanca)
                     {
                         if (pend[i].Reboot && !reboot) { reboot = true; if (!Core.Simular) MarcarReinicio(); } // na hora: se o app fechar no meio, o aviso de reinício não se perde
-                        if (Catalogo.EhDriver(pend[i].Id)) { driver = true; }
+                        if (Catalogo.EhDriver(pend[i].Id)) releia = true;
+                        if (Catalogo.DriverDeVideo(pend[i].Id)) driver = true;
                     }
                     UI(AtualizarTela);
                 }
-                if (driver) Reanalisar();
-                string fim = (reboot ? " Algumas valem depois de reiniciar." : "") + (adiado ? " Depois de reiniciar, clique de novo para ligar o overclock." : "");
+                if (releia) Reanalisar();
+                string faltou = driver ? Pendurar(adiados, radeon) : null;
+                string fim = (reboot ? " Algumas valem depois de reiniciar." : "") + (faltou != null ? " Reinicie o PC: o app abre sozinho e termina " + faltou + "." : "");
                 if (ruins.Count > 0) return "Parte não aplicou (" + ruins.Count + " de " + total + "): " + string.Join(", ", ruins.Take(3)) + (ruins.Count > 3 ? " e mais " + (ruins.Count - 3) : "") + ". O motivo está no cartão de cada uma." + fim;
                 if (nome == Catalogo.LIMP) return "Limpeza feita: " + total + " de " + total + ". Cada cartão mostra quanto liberou.";
                 return total + " de " + total + " aplicada(s)." + fim;
             }, true);
+        }
+
+        // o perfil de FPS da Radeon só existe com um driver recente: era por falta dele que o cartão estava fechado?
+        bool SemPerfilRadeon() { return itens.Any(i => i.Id == "radeonperfil" && i.Motivo != null) && an != null && an.Amd; }
+
+        // o que precisa do driver novo já rodando fica anotado, e o app abre sozinho depois do reinício para terminar. Devolve o que ficou, em palavras.
+        static readonly string[] ESPERA_DRIVER = { "afterburneroc", "radeonperfil" };
+        string Pendurar(List<string> l, bool radeon)
+        {
+            if (Core.Simular) return null;
+            if (radeon && !l.Contains("radeonperfil") && an.Amd && !an.Notebook) l.Add("radeonperfil");
+            if (l.Count == 0) return null;
+            est.Pendentes = l; Core.SalvarEstado(est);
+            try { Core.Tarefa("continuar", "OtimizadorGabriel_Continuar", Path.Combine(Core.Base, "OtimizadorGabriel.exe"), "--continuar", 20, "Termina de otimizar depois de reiniciar", false); }
+            catch (Exception e) { Core.Log("aviso: " + e.Message); } // sem a tarefa, termina quando a pessoa abrir o app
+            return string.Join(" e ", l.Select(x => x == "afterburneroc" ? "o overclock" : "o perfil da Radeon"));
+        }
+
+        // depois do reinício. A lista sai do disco antes de começar: se o PC travar no meio, não vira um laço a cada boot
+        string Terminar()
+        {
+            var ids = est.Pendentes.ToList(); est.Pendentes.Clear(); Core.SalvarEstado(est);
+            var lista = ids.Select(x => itens.FirstOrDefault(i => i.Id == x)).Where(i => i != null && i.Motivo == null && !est.Ativos.Contains(i.Id)).ToList(); var ruins = new List<string>();
+            foreach (var it in lista)
+            {
+                Status("Terminando o que faltava: " + it.Titulo, -1); Core.Log("> " + it.Titulo + " (ficou para depois do reinício)");
+                if (!Otim.Ativar(it)) ruins.Add(it.Titulo);
+                UI(AtualizarTela);
+            }
+            return lista.Count == 0 ? "Pronto." : ruins.Count > 0 ? "Não deu para terminar: " + string.Join(", ", ruins) + ". O motivo está no cartão." : "Tudo terminado: " + string.Join(" e ", lista.Select(i => i.Titulo)) + ".";
         }
 
         // driver novo muda o que serve para o PC (ex.: o perfil de FPS da Radeon só existe com o driver novo)
@@ -1018,16 +1050,18 @@ namespace REIOtimizador
                 var lista = Catalogo.Recomendados(itens).Where(i => !est.Ativos.Contains(i.Id) || Catalogo.PorJogo(i.Id)).ToList(); // o que já está ativo não precisa entrar de novo
                 if (jogo != null) { var j = itens.FirstOrDefault(i => i.Id == "jogo"); if (j != null) lista.Add(j); }
                 est.Aplicados.Clear(); est.Pulados.Clear();
-                bool reboot = false;
+                bool reboot = false, driver = false, radeon = SemPerfilRadeon(); var adiados = new List<string>();
                 for (int i = 0; i < lista.Count; i++)
                 {
+                    if (driver && ESPERA_DRIVER.Contains(lista[i].Id)) { adiados.Add(lista[i].Id); Core.Log("> " + lista[i].Titulo + ": fica para depois de reiniciar, por causa do driver novo"); continue; }
                     Status("Otimizando (" + (i + 1) + "/" + lista.Count + "): " + lista[i].Titulo, 100 * i / lista.Count);
                     Core.Log("> " + lista[i].Titulo);
-                    if (Otim.Ativar(lista[i])) { est.Aplicados.Add(lista[i].Titulo); if (lista[i].Reboot && !Otim.SemMudanca) { reboot = true; if (!Core.Simular) MarcarReinicio(); } } else est.Pulados.Add(lista[i].Titulo + " (" + Otim.UltimoMotivo + ")");
+                    if (Otim.Ativar(lista[i])) { est.Aplicados.Add(lista[i].Titulo); driver |= Catalogo.DriverDeVideo(lista[i].Id) && !Otim.SemMudanca; if (lista[i].Reboot && !Otim.SemMudanca) { reboot = true; if (!Core.Simular) MarcarReinicio(); } } else est.Pulados.Add(lista[i].Titulo + " (" + Otim.UltimoMotivo + ")");
                     UI(AtualizarTela);
                 }
                 est.Pulados.AddRange(itens.Where(i => !lista.Contains(i) && !i.Acao && !est.Ativos.Contains(i.Id)).Select(i => i.Titulo));
                 Core.SalvarEstado(est);
+                if (driver) { Reanalisar(); Pendurar(adiados, radeon); }
                 if (reboot && !Core.Simular)
                 {
                     MarcarReinicio();
@@ -1241,7 +1275,8 @@ namespace REIOtimizador
                     if (soltas.Count > 0) { est.Ativos.AddRange(soltas); Core.SalvarEstado(est); itens = Catalogo.Montar(an); Core.Log("Ficaram pela metade na última vez e foram marcadas como ligadas, para dar para desligar: " + string.Join(", ", soltas)); }
                 }
                 LerNovidades();
-                if (continuar) Core.Run("schtasks.exe", "/Delete /F /TN OtimizadorGabriel_Continuar", 10000); // some com a tarefa transitória
+                bool faltaTerminar = !Core.Simular && captura == null && est.Pendentes.Count > 0;
+                if (continuar && !(faltaTerminar && est.ReinicioPendente)) Core.Run("schtasks.exe", "/Delete /F /TN OtimizadorGabriel_Continuar", 10000); // some com a tarefa transitória
                 UI(() =>
                 {
                     MostrarPc(); MontarCartoes(); MostrarResultados(); AtualizarTela(); CarregarApps(); CarregarDebloat();
@@ -1252,9 +1287,11 @@ namespace REIOtimizador
                     {
                         Ir("teste");
                         if (continuar && est.ReinicioPendente) Avisar("Ainda não deu para medir: o PC não reiniciou de verdade desde as mudanças. Reinicie pelo menu Iniciar e depois clique em Medir DEPOIS.");
-                        else if (continuar) Rodar("Teste final depois do reinício…", () => TesteFinal(true), false, true);
+                        else if (continuar) Rodar("Teste final depois do reinício…", () => { if (faltaTerminar) Terminar(); return TesteFinal(true); }, false, true);
                         else Status("Falta o teste DEPOIS para medir o ganho: clique em Medir DEPOIS.", -2);
                     }
+                    else if (faltaTerminar && !est.ReinicioPendente) Rodar("Terminando o que faltava…", Terminar, true);
+                    else if (faltaTerminar) Status("Reinicie o PC para o app terminar: " + string.Join(" e ", est.Pendentes.Select(x => x == "afterburneroc" ? "overclock" : "perfil da Radeon")) + ".", -2);
                     else Status("Pronto. Ligue cada otimização no interruptor dela (vale na hora) ou use a otimização com 1 clique no Início.", -2);
                     if (captura != null) new Thread(Capturar) { IsBackground = true }.Start();
                 });
