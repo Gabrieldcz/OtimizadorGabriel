@@ -1080,6 +1080,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             try
             {
                 var tinham = new HashSet<string>(Regras.Keys);
+                if (!Est.Ativos.Contains("discord") && Regras.Remove("discord")) AtualizarTuner(null); // desligado pela versão nova: a regra sai junto
                 string antes = Core.Json.Serialize(Regras), ini = Core.Tool("REI_GameTuner.ini");
                 foreach (var x in new[] { new KeyValuePair<string, Action<string>>("freiofundo", PcFraco.FreioFundo), new KeyValuePair<string, Action<string>>("wifijogo", PcFraco.WifiJogo), new KeyValuePair<string, Action<string>>("medirjogo", PcFraco.MedirJogo), new KeyValuePair<string, Action<string>>("telaroblox", PcFraco.TelaRoblox) })
                     if (Est.Ativos.Contains(x.Key)) { Regras.Remove(x.Key); x.Value(x.Key); } // mesmo sem a regra: o arquivo pode ter se perdido
@@ -1455,6 +1456,19 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
             if (An.Gpus >= 2 && Path.IsPathRooted(Est.JogoExe ?? "")) { Jogos.UmNaDedicada(id, Est.JogoExe); Core.Log("   " + exe + " na placa de vídeo dedicada"); }
         }
 
+        // o Windows anota quem está com o microfone aberto: fim = 0 enquanto usa. Chamada em andamento não é derrubada
+        internal static bool DiscordEmChamada()
+        {
+            if (Process.GetProcessesByName("Discord").Length == 0) return false;
+            try
+            {
+                using (var r = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone\NonPackaged"))
+                    if (r != null) foreach (var n in r.GetSubKeyNames().Where(x => x.EndsWith("#Discord.exe", StringComparison.OrdinalIgnoreCase)))
+                        using (var k = r.OpenSubKey(n)) if (k != null && Convert.ToInt64(k.GetValue("LastUsedTimeStart") ?? 0L) > 0 && Convert.ToInt64(k.GetValue("LastUsedTimeStop") ?? 1L) == 0) return true;
+            }
+            catch { }
+            return false;
+        }
         static void FecharDiscord() { foreach (var p in Process.GetProcessesByName("Discord")) try { p.Kill(); } catch { } Thread.Sleep(2500); }
         static void AbrirDiscord()
         {
@@ -2288,7 +2302,7 @@ $r -join ','", 70000).Trim();
         // steamleve: a janela da Steam passava a ser desenhada pelo processador, que em PC fraco é o que falta.
         // Wallpaper Engine vem da Steam mas não é jogo: na placa dedicada, o papel de parede disputava com o jogo
         static readonly Regex Papel = new Regex(@"(?i)\\steamapps\\common\\wallpaper_engine\\");
-        internal static readonly string[] APOSENTADOS = { "desligarrapido", "steamleve", "indexacao", "focojogo", "throttling", "sysmain" }; // a indexação continua no app, mas quem quiser liga de novo: sem ela (e sem os apps em segundo plano) a busca do Iniciar não achava a Steam
+        internal static readonly string[] APOSENTADOS = { "desligarrapido", "steamleve", "indexacao", "focojogo", "throttling", "sysmain", "ndu" }; // a indexação continua no app, mas quem quiser liga de novo: sem ela (e sem os apps em segundo plano) a busca do Iniciar não achava a Steam
         static bool Aposentado(Mudanca x)
         {
             if (x.Tipo != "reg") return false; string a = x.Alvo ?? "", n = x.Nome ?? "";
@@ -2305,10 +2319,11 @@ $r -join ','", 70000).Trim();
         static bool TarefaDevolvida(Mudanca x) { return x.Tipo == "schtask_off" && ((x.Nome ?? "").EndsWith("AMDInstallLauncher") || (Otim.Win10 && (x.Nome ?? "").EndsWith("Microsoft Compatibility Appraiser"))); }
         // até a 5.9.9 "Placa de rede sem economia" baixava o buffer de quem já tinha um maior
         internal static bool BufferRebaixado(Mudanca m) { int a, d; return m.Tipo == "nic" && (m.Nome ?? "").EndsWith("Buffers", StringComparison.OrdinalIgnoreCase) && int.TryParse(m.Antes, out a) && int.TryParse(m.Depois, out d) && a > d; }
+        internal static int Devolvidos; // quantos ajustes antigos voltaram ao original agora: só valem por inteiro depois de reiniciar
         public static void Aposentar()
         {
             // depois da primeira vez, só o que não voltou tenta de novo: quem religar uma dessas opções fica com ela ligada
-            string feito = Path.Combine(Core.Base, "aposentados_6.txt"); if (Core.Simular) return;
+            string feito = Path.Combine(Core.Base, "aposentados_61.txt"); if (Core.Simular) return;
             HashSet<string> faltam = null; var ruins = new List<string>();
             try { if (File.Exists(feito)) faltam = new HashSet<string>(File.ReadAllLines(feito).Where(l => l.StartsWith("F|"))); } catch { return; }
             if (faltam != null && faltam.Count == 0) return;
@@ -2339,7 +2354,7 @@ $r -join ','", 70000).Trim();
                 foreach (var m in Core.Backup.Where(x => (x.Tipo == "comando" && x.Item == "throttlingjogos" && Papel.IsMatch(x.Depois ?? "")) || BufferRebaixado(x) || (x.Tipo == "nic" && (x.Nome ?? "").StartsWith("*LsoV2") && x.Depois == "0") /* a Microsoft manda deixar ligado */ || TarefaDevolvida(x)).Where(vale).ToList())
                     try { if (Desfazer(m)) { Core.Backup.Remove(m); n++; } else ruins.Add(chave(m)); } catch (Exception e) { ruins.Add(chave(m)); Core.Log("ajustes antigos: " + m.Nome + ": " + e.Message); }
                 nicsReiniciar.Clear(); // a placa de rede relê no próximo início do PC: não derruba a internet agora
-                if (n > 0 || mudou) Core.SalvarBackup();
+                if (n > 0 || mudou) Core.SalvarBackup(); Devolvidos += n;
                 var est = Otim.Est ?? Core.CarregarEstado(); int antes = est.Ativos.Count;
                 est.Ativos.RemoveAll(a => APOSENTADOS.Contains(a) && !Core.Backup.Any(m => m.Item == a)); if (!Core.Backup.Any(m => m.Item == "semlaunchers")) est.Ativos.Remove("semlaunchers");
                 if (est.Ativos.Count != antes) Core.SalvarEstado(est);
@@ -2353,16 +2368,18 @@ $r -join ','", 70000).Trim();
         // Uma vez só, depois da análise: quem ligar de novo à mão fica com eles.
         public static void AposentarPeloPc(Analise an)
         {
-            string feito = Path.Combine(Core.Base, "aposentados_pc_6.txt"); if (Core.Simular || an == null || an.Threads <= 0 || File.Exists(feito)) return;
+            string feito = Path.Combine(Core.Base, "aposentados_pc_61.txt"); if (Core.Simular || an == null || an.Threads <= 0 || File.Exists(feito)) return;
             try
             {
                 bool cpu = Otim.CpuPequena(an); var est = Otim.Est ?? Core.CarregarEstado(); int n = 0; bool falhou = false;
+                // Discord sem a placa de vídeo: com até 4 threads o vídeo e a tela compartilhada caíam no processador que o jogo precisa
+                if (cpu && est.Ativos.Contains("discord")) { if (Otim.DiscordEmChamada()) falhou = true; else if (Item("discord") == 0) { est.Ativos.Remove("discord"); n++; } else falhou = true; }
                 foreach (var id in new[] { "timer", "nagle" })
                     if (est.Ativos.Contains(id) && (cpu || (id == "timer" && an.Notebook))) { if (Item(id) == 0) { est.Ativos.Remove(id); n++; } else falhou = true; }
                 foreach (var m in Core.Backup.Where(x => (x.Tipo == "tarefa" && x.Alvo == "OtimizadorGabriel_Timer" && (cpu || an.Notebook)) || (x.Tipo == "tcp" && x.Nome == "rsc" && cpu && x.Antes != x.Depois) || (x.Tipo == "nic" && x.Nome == "*InterruptModeration" && cpu && x.Depois == "0" && x.Antes != "0") || (x.Tipo == "reg" && x.Nome == "StartupDelayInMSec" && an.Fraco)).ToList())
                     try { if (Desfazer(m)) { Core.Backup.Remove(m); n++; } else falhou = true; } catch (Exception e) { falhou = true; Core.Log("ajustes antigos: " + m.Nome + ": " + e.Message); }
                 nicsReiniciar.Clear(); // não derruba a internet agora
-                if (n > 0) { Core.SalvarBackup(); Core.SalvarEstado(est); Core.Log("ajustes antigos que pesavam neste processador (timer de 0,5 ms, Nagle, pacotes um a um, programas todos juntos ao ligar): " + n + " voltaram ao original"); }
+                if (n > 0) { Core.SalvarBackup(); Core.SalvarEstado(est); Core.Log("ajustes antigos que pesavam neste processador (timer de 0,5 ms, Nagle, pacotes um a um, programas todos juntos ao ligar, Discord sem a placa de vídeo): " + n + " voltaram ao original"); Devolvidos += n; }
                 if (!falhou) File.WriteAllText(feito, DateTime.Now.ToString("s") + " " + n);
             }
             catch (Exception e) { Core.Log("ajustes antigos: " + e.Message); }

@@ -1340,7 +1340,7 @@ namespace REIOtimizador
                 if (!Core.Simular && an.Notebook && est.Ativos.Contains("usb") && Reverter.Item("usb") == 0) { est.Ativos.Remove("usb"); Core.SalvarEstado(est); Core.Log("USB sempre acordado voltou ao original: em notebook só gastava bateria."); }
                 // até a 5.9.9 "Kernel fixo na RAM" valia com 16 GB e desligava a compressão de memória
                 if (!Core.Simular && est.Ativos.Contains("memoria") && PcFraco.PrecisaSysMain(an) && Reverter.Item("memoria") == 0) { est.Ativos.Remove("memoria"); Core.SalvarEstado(est); Core.Log("Kernel fixo na RAM voltou ao original: com " + an.RamGB + " GB de RAM a compressão de memória ajuda mais."); }
-                Reverter.AposentarPeloPc(an);
+                Reverter.AposentarPeloPc(an); if (Reverter.Devolvidos > 0 && est.Pendentes.Count == 0 && est.Fase != "aguardando_reboot") MarcarReinicio();
                 Cs2Bench.DevolverPendente(); Otim.RenovarCs2();
                 Otim.RenovarRegras();
                 try { Afterburner.AtrasarAbertura(); } catch (Exception e) { Core.Log("aviso: tarefa do Afterburner: " + e.Message); }
@@ -1376,6 +1376,7 @@ namespace REIOtimizador
                     else if (faltaTerminar && !est.ReinicioPendente) Rodar("Terminando o que faltava…", Terminar, true);
                     else if (faltaTerminar) Status("Reinicie o PC para o app terminar: " + string.Join(" e ", est.Pendentes.Select(x => x == "afterburneroc" ? "overclock" : x == "amddriver" ? "painel da AMD" : "perfil da Radeon")) + ".", -2);
                     else Status("Pronto. Ligue cada otimização no interruptor dela (vale na hora) ou use a otimização com 1 clique no Início.", -2);
+                    if (Reverter.Devolvidos > 0 && !ocupado) Avisar("A versão nova devolveu " + Reverter.Devolvidos + " ajuste(s) antigos que atrapalhavam. Reinicie o PC para valer por inteiro.");
                     if (captura != null) new Thread(Capturar) { IsBackground = true }.Start();
                 });
             }
