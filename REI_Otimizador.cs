@@ -2345,6 +2345,24 @@ $r -join ','", 70000).Trim();
             catch (Exception e) { Core.Log("ajustes antigos: " + e.Message); }
         }
 
+        // Até a 5.9.9 estes ligavam em qualquer PC. Em processador de até 4 threads (e o timer, em notebook) eles tiram do jogo o processador que falta.
+        // Uma vez só, depois da análise: quem ligar de novo à mão fica com eles.
+        public static void AposentarPeloPc(Analise an)
+        {
+            string feito = Path.Combine(Core.Base, "aposentados_pc_6.txt"); if (Core.Simular || an == null || an.Threads <= 0 || File.Exists(feito)) return;
+            try
+            {
+                bool cpu = Otim.CpuPequena(an); var est = Otim.Est ?? Core.CarregarEstado(); int n = 0; bool falhou = false;
+                foreach (var id in new[] { "timer", "nagle" })
+                    if (est.Ativos.Contains(id) && (cpu || (id == "timer" && an.Notebook))) { if (Item(id) == 0) { est.Ativos.Remove(id); n++; } else falhou = true; }
+                foreach (var m in Core.Backup.Where(x => (x.Tipo == "tarefa" && x.Alvo == "OtimizadorGabriel_Timer" && (cpu || an.Notebook)) || (x.Tipo == "tcp" && x.Nome == "rsc" && cpu && x.Antes != x.Depois) || (x.Tipo == "reg" && x.Nome == "StartupDelayInMSec" && an.Fraco)).ToList())
+                    try { if (Desfazer(m)) { Core.Backup.Remove(m); n++; } else falhou = true; } catch (Exception e) { falhou = true; Core.Log("ajustes antigos: " + m.Nome + ": " + e.Message); }
+                if (n > 0) { Core.SalvarBackup(); Core.SalvarEstado(est); Core.Log("ajustes antigos que pesavam neste processador (timer de 0,5 ms, Nagle, pacotes um a um, programas todos juntos ao ligar): " + n + " voltaram ao original"); }
+                if (!falhou) File.WriteAllText(feito, DateTime.Now.ToString("s") + " " + n);
+            }
+            catch (Exception e) { Core.Log("ajustes antigos: " + e.Message); }
+        }
+
         // "0xFFFFFFFF", "174" ou "0x1" -> número; null se não é um valor
         static uint? Num(string s)
         {

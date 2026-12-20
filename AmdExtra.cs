@@ -272,7 +272,7 @@ namespace REIOtimizador
                 if (a != null && a.Atual > t.Atual && Tela.Mudar(t.Device, a.Atual, out erro)) Core.Log("   " + t.Nome + ": taxa devolvida para " + a.Atual + " Hz");
             }
             // reinstalar a mesma versão também pode zerar o perfil: sem isto o guardião acharia que foi a pessoa que mudou no painel
-            var rad = Core.Backup.Where(m => m.Tipo == "radeon" && !m.DaPessoa).ToList(); foreach (var m in rad) m.Refazer = true; if (rad.Count > 0) Core.SalvarBackup();
+            var rad = Core.Backup.Where(m => (m.Tipo == "radeon" || (m.Tipo == "reg" && (m.Alvo ?? "").IndexOf(Otim.CLASSE_VIDEO, StringComparison.OrdinalIgnoreCase) >= 0)) && !m.DaPessoa).ToList(); foreach (var m in rad) m.Refazer = true; if (rad.Count > 0) Core.SalvarBackup();
             MarcarFeito(id, "driver AMD " + novo.Versao);
             if (!emDia && !TemPainel()) Tentou(novo.Versao);
             DizerPainel(id, novo.Versao);

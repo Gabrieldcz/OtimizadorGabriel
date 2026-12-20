@@ -598,25 +598,9 @@ namespace REIOtimizador
         {
             var ids = est.Pendentes.ToList(); est.Pendentes.Clear(); Core.SalvarEstado(est);
             var lista = ids.Select(x => itens.FirstOrDefault(i => i.Id == x)).Where(i => i != null && i.Motivo == null && (!est.Ativos.Contains(i.Id) || Incompleta(i.Id) || i.Id == "amddriver")).ToList(); var ruins = new List<string>();
-            // o instalador da AMD vem sozinho: ele mexe no perfil da Radeon e no overclock, que ficam para o reinício seguinte
-            var amd = lista.FirstOrDefault(i => i.Id == "amddriver");
+            // o driver já está valendo: overclock e perfil da Radeon entram agora. O painel, que baixa centenas de MB e pede outro reinício, vem por último
+            var amd = lista.FirstOrDefault(i => i.Id == "amddriver"); if (amd != null) lista.Remove(amd);
             trocouDriver = false; bool semSite = false;
-            if (amd != null)
-            {
-                Status("Terminando o que faltava: " + amd.Titulo, -1); Core.Log("> " + amd.Titulo + " (faltava o painel)");
-                bool foi = Otim.Ativar(amd);
-                for (int t = 0; t < 3 && continuar && Otim.FaltouSite && !fechando; t++) { Thread.Sleep(20000); foi = Otim.Ativar(amd); } // acabou de ligar: a internet pode demorar um pouco
-                lista.Remove(amd); UI(AtualizarTela);
-                semSite = Otim.FaltouSite;
-                if (Otim.FaltouSite) { if (!est.Pendentes.Contains(amd.Id)) est.Pendentes.Add(amd.Id); Core.SalvarEstado(est); } // sem internet: fica para a próxima vez que abrir o app
-                else if (foi && !Otim.SemMudanca)
-                {
-                    trocouDriver = true; est.DriverBoot = BootAtual(); MarcarReinicio();
-                    string resto = Pendurar(lista.Select(i => i.Id).ToList(), false);
-                    return (AmdExtra.TemPainel() ? "O painel da AMD foi instalado." : "O driver foi instalado de novo, mas o painel da AMD não entrou (os jogos não precisam dele).") + " Reinicie o PC" + (resto != null ? ": o app abre sozinho e termina " + resto : " para valer") + ".";
-                }
-                else if (!foi) ruins.Add(amd.Titulo);
-            }
             foreach (var it in lista)
             {
                 if (fechando) { est.Pendentes.Add(it.Id); Core.SalvarEstado(est); continue; } // fica para a próxima vez que abrir
@@ -624,7 +608,29 @@ namespace REIOtimizador
                 if (!Otim.Ativar(it)) ruins.Add(it.Titulo);
                 UI(AtualizarTela);
             }
-            if (semSite && lista.Count == 0) return "O site da AMD não respondeu: o painel fica para a próxima vez que você abrir o app. Os jogos não precisam dele.";
+            string feitos = lista.Count - ruins.Count > 0 ? "Terminado: " + string.Join(" e ", lista.Select(i => i.Titulo).Where(x => !ruins.Contains(x))) + ". " : "";
+            if (amd != null && fechando) { est.Pendentes.Add(amd.Id); Core.SalvarEstado(est); amd = null; }
+            if (amd != null)
+            {
+                Status("Terminando o que faltava: " + amd.Titulo, -1); Core.Log("> " + amd.Titulo + " (faltava o painel)");
+                bool foi = Otim.Ativar(amd);
+                for (int t = 0; t < 3 && continuar && Otim.FaltouSite && !fechando; t++) { Thread.Sleep(20000); foi = Otim.Ativar(amd); } // acabou de ligar: a internet pode demorar um pouco
+                UI(AtualizarTela);
+                semSite = Otim.FaltouSite;
+                if (Otim.FaltouSite || (!foi && (fechando || Core.PararDownload))) // sem internet, ou a pessoa parou o download: fica para a próxima vez que abrir o app
+                {
+                    if (!est.Pendentes.Contains(amd.Id)) est.Pendentes.Add(amd.Id); est.Resumo[amd.Id] = "Driver instalado. Falta o painel da AMD: o app tenta de novo quando você abrir"; Core.SalvarEstado(est);
+                    if (!Otim.FaltouSite) return feitos + "O painel da AMD fica para a próxima vez que você abrir o app. Os jogos não precisam dele.";
+                }
+                else if (foi && !Otim.SemMudanca)
+                {
+                    trocouDriver = true; est.DriverBoot = BootAtual(); MarcarReinicio();
+                    string resto = Pendurar(new List<string>(), false);
+                    return feitos + (AmdExtra.TemPainel() ? "O painel da AMD foi instalado." : "O driver foi instalado de novo, mas o painel da AMD não entrou (os jogos não precisam dele).") + " Reinicie o PC" + (resto != null ? ": o app abre sozinho e termina " + resto : " para valer") + ".";
+                }
+                else if (!foi) ruins.Add(amd.Titulo);
+            }
+            if (semSite && ruins.Count == 0) return feitos + "O site da AMD não respondeu: o painel fica para a próxima vez que você abrir o app. Os jogos não precisam dele.";
             return lista.Count == 0 && ruins.Count == 0 ? "Pronto." : ruins.Count > 0 ? "Não deu para terminar: " + string.Join(", ", ruins) + ". O motivo está no cartão." : "Tudo terminado: " + string.Join(" e ", lista.Select(i => i.Titulo)) + ".";
         }
 
@@ -1324,6 +1330,7 @@ namespace REIOtimizador
                 if (!Core.Simular && an.Notebook && est.Ativos.Contains("usb") && Reverter.Item("usb") == 0) { est.Ativos.Remove("usb"); Core.SalvarEstado(est); Core.Log("USB sempre acordado voltou ao original: em notebook só gastava bateria."); }
                 // até a 5.9.9 "Kernel fixo na RAM" valia com 16 GB e desligava a compressão de memória
                 if (!Core.Simular && est.Ativos.Contains("memoria") && PcFraco.PrecisaSysMain(an) && Reverter.Item("memoria") == 0) { est.Ativos.Remove("memoria"); Core.SalvarEstado(est); Core.Log("Kernel fixo na RAM voltou ao original: com " + an.RamGB + " GB de RAM a compressão de memória ajuda mais."); }
+                Reverter.AposentarPeloPc(an);
                 Cs2Bench.DevolverPendente(); Otim.RenovarCs2();
                 Otim.RenovarRegras();
                 try { Afterburner.AtrasarAbertura(); } catch (Exception e) { Core.Log("aviso: tarefa do Afterburner: " + e.Message); }
@@ -1336,7 +1343,7 @@ namespace REIOtimizador
                 }
                 LerNovidades();
                 bool faltaTerminar = !Core.Simular && captura == null && est.Pendentes.Count > 0;
-                if (continuar && !(faltaTerminar && est.ReinicioPendente)) Core.Run("schtasks.exe", "/Delete /F /TN OtimizadorGabriel_Continuar", 10000); // some com a tarefa transitória
+                if (!Core.Simular && !(faltaTerminar && est.ReinicioPendente) && (continuar || Reverter.TarefaExiste("OtimizadorGabriel_Continuar"))) Core.Run("schtasks.exe", "/Delete /F /TN OtimizadorGabriel_Continuar", 10000); // some com a tarefa transitória
                 UI(() =>
                 {
                     MostrarPc(); MontarCartoes(); MostrarResultados(); AtualizarTela(); CarregarApps(); CarregarDebloat();
