@@ -503,6 +503,7 @@ namespace REIOtimizador
                 if (it.Reboot && !Core.Simular) MarcarReinicio();
                 if (Catalogo.EhDriver(it.Id)) Reanalisar();
                 if (it.Id == "amddriver" && est.Pendentes.Contains(it.Id)) { Pendurar(new List<string>(), false); return "Driver da AMD instalado, mas o painel (Adrenalin) não entrou. Reinicie o PC: o app abre sozinho e tenta de novo."; }
+                if (it.Id == "amddriver" && PrecisaRefazer("radeonperfil")) { Pendurar(new List<string>(), false); return "Ativado: " + it.Titulo + ". Reinicie o PC: o app abre sozinho e confere o perfil da Radeon."; }
                 return (it.Acao ? "Feito: " : "Ativado: ") + it.Titulo + (it.Reboot ? ". Vale depois de reiniciar." : ".");
             }, !desfazer && !it.Acao);
         }
@@ -607,7 +608,9 @@ namespace REIOtimizador
             {
                 if (fechando) { est.Pendentes.Add(it.Id); Core.SalvarEstado(est); continue; } // fica para a próxima vez que abrir
                 Status("Terminando o que faltava: " + it.Titulo, -1); Core.Log("> " + it.Titulo + " (ficou para depois do reinício)");
-                if (!Otim.Ativar(it)) ruins.Add(it.Titulo);
+                // perfil já ligado que o instalador do driver pode ter zerado: só repõe o que voltou; o que a pessoa mudou no Radeon Software fica
+                if (it.Id == "radeonperfil" && PrecisaRefazer(it.Id) && !est.Falhas.ContainsKey(it.Id)) { try { Core.Log("   " + Radeon.Vigiar() + " ajuste(s) do perfil repostos"); } catch (Exception e) { Core.Log("   aviso: " + e.Message); } }
+                else if (!Otim.Ativar(it)) ruins.Add(it.Titulo);
                 UI(AtualizarTela);
             }
             string feitos = lista.Count - ruins.Count > 0 ? "Terminado: " + string.Join(" e ", lista.Select(i => i.Titulo).Where(x => !ruins.Contains(x))) + ". " : "";
@@ -1350,7 +1353,7 @@ namespace REIOtimizador
                 }
                 LerNovidades();
                 bool faltaTerminar = !Core.Simular && captura == null && est.Pendentes.Count > 0;
-                if (!Core.Simular && !(est.ReinicioPendente && (faltaTerminar || est.Fase == "aguardando_reboot")) && (continuar || Reverter.TarefaExiste("OtimizadorGabriel_Continuar"))) Core.Run("schtasks.exe", "/Delete /F /TN OtimizadorGabriel_Continuar", 10000); // some com a tarefa transitória
+                if (!Core.Simular && !(est.ReinicioPendente && (faltaTerminar || (est.Fase == "aguardando_reboot" && !continuar))) && (continuar || Reverter.TarefaExiste("OtimizadorGabriel_Continuar"))) Core.Run("schtasks.exe", "/Delete /F /TN OtimizadorGabriel_Continuar", 10000); // some com a tarefa transitória
                 UI(() =>
                 {
                     MostrarPc(); MontarCartoes(); MostrarResultados(); AtualizarTela(); CarregarApps(); CarregarDebloat();
