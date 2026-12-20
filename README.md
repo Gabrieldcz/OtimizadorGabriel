@@ -8,7 +8,7 @@ Correções em cima da 6.0, com o que mudou nos jogos em 2026 conferido arquivo 
 
 **PC fraco que vem da 5.9.9 ou antes**
 - "Discord leve" ficava ligado em processador de até 4 threads, mesmo já tendo saído do Recomendado: vídeo e tela compartilhada do Discord caíam no processador que o jogo precisa. Agora ele volta a usar a placa de vídeo sozinho, e o app espera se você estiver em chamada.
-- O serviço de uso de dados (Ndu), que servidor de FiveM com telagem pode pedir ligado, também volta.
+- O serviço que conta o uso de dados (Ndu) também volta: desligá-lo não dava FPS e parava a tela de uso de dados do Windows.
 - O app avisa quando a versão nova devolve ajustes antigos e o PC precisa reiniciar.
 
 **FPS destravado**
