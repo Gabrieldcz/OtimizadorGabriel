@@ -1471,12 +1471,12 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
         }
         internal static void DiscordDesfazer(Mudanca m)
         {
-            if (!File.Exists(m.Antes ?? "")) { Core.Log("   aviso: a cópia do original do Discord não existe mais; ficou como está"); return; }
+            bool semCopia = !File.Exists(m.Antes ?? ""); if (semCopia && !File.Exists(m.Alvo)) return; // sem a cópia, a opção volta ao padrão do Discord (ligada)
             bool rodando = Process.GetProcessesByName("Discord").Length > 0; if (rodando) FecharDiscord();
             try
             {
-                string o = File.ReadAllText(m.Antes), s; try { s = DiscordVolta(File.ReadAllText(m.Alvo), o); } catch { s = o; } // arquivo de agora sumiu ou está quebrado
-                Core.Trocar(m.Alvo, new UTF8Encoding(false).GetBytes(s)); try { File.Delete(m.Antes); } catch { }
+                string o = semCopia ? "{}" : File.ReadAllText(m.Antes), s; try { s = DiscordVolta(File.ReadAllText(m.Alvo), o); } catch { if (semCopia) return; s = o; } // arquivo de agora sumiu ou está quebrado
+                Core.Trocar(m.Alvo, new UTF8Encoding(false).GetBytes(s)); if (!semCopia) try { File.Delete(m.Antes); } catch { }
             }
             finally { if (rodando) AbrirDiscord(); }
         }
@@ -1809,12 +1809,12 @@ $r -join ','", 70000).Trim();
 
         // a parte do app no autoexec fica entre estas marcas: o resto do arquivo é da pessoa
         const string CS2_INI = "// >>> Otimizador Gabriel", CS2_FIM = "// <<< Otimizador Gabriel", CS2_ANTIGO = "[Otimizador Gabriel] autoexec CS2 carregado";
-        static string ConteudoCs2() { using (var r = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("cs2_autoexec.cfg"))) { string c = r.ReadToEnd(); return An != null && CpuPequena(An) ? c.Replace("snd_mixahead 0.001", "snd_mixahead 0.02") : c; } } // até 4 threads: 1 ms de folga no som faz ele estalar quando a CPU está no limite
+        static string ConteudoCs2() { using (var r = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("cs2_autoexec.cfg"))) { string c = r.ReadToEnd(); return An != null && CpuPequena(An) ? c.Replace("snd_mixahead 0.001", "snd_mixahead 0.02").Replace("snd_autodetect_latency true", "snd_autodetect_latency false") : c; } } // até 4 threads: 1 ms de folga no som faz ele estalar quando a CPU está no limite
         // tira do texto as linhas idênticas às do app; o que sobrar foi a pessoa que escreveu
         static string SemLinhasDoApp(string s, string conteudo)
         {
             var nossas = new HashSet<string>(conteudo.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0)) { CS2_INI, CS2_FIM,
-                "fps_max_ui 180", "cq_netgraph_problem_show_auto true", "snd_autodetect_latency false", "snd_mixahead 0.005", "snd_mixahead 0.001", "snd_mixahead 0.02", "cl_playerspray_auto_apply 0", "host_writeconfig" }; // linhas de versões anteriores
+                "fps_max_ui 180", "cq_netgraph_problem_show_auto true", "snd_autodetect_latency false", "snd_mixahead 0.005", "snd_mixahead 0.001", "snd_mixahead 0.02", "cl_playerspray_auto_apply 0", "host_writeconfig", "cl_predict_kill_ragdolls 0", "cl_predict_kill_ragdolls 1" }; // linhas de versões anteriores
             string r = string.Join("\n", s.Split('\n').Where(x => !nossas.Contains(x.Trim())));
             return r.Trim().Length == 0 ? "" : r.TrimStart('\r', '\n');
         }
@@ -1829,17 +1829,67 @@ $r -join ','", 70000).Trim();
             string sobra = SemLinhasDoApp(s, c), dela = guardado == null ? "" : ParteDaPessoaCs2(guardado, null);
             return sobra.Length == 0 ? dela : dela.Length == 0 ? sobra : dela.TrimEnd('\r', '\n') + "\r\n" + sobra;
         }
+        // ---- o CS2 guarda quase tudo o que o autoexec muda na config de cada conta: sem devolver isso, desligar o cartão não mudava nada
+        static string ArqValoresCs2 { get { return Path.Combine(Core.Base, "cs2_valores.json"); } }
+        static List<string> ConfigsCs2()
+        {
+            string sp = An != null ? An.SteamPath : null; if (string.IsNullOrEmpty(sp)) try { using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam")) sp = k == null ? null : k.GetValue("SteamPath") as string; } catch { }
+            var r = new List<string>(); if (string.IsNullOrEmpty(sp)) return r;
+            try { foreach (var u in Directory.GetDirectories(Path.Combine(sp.Replace('/', '\\'), "userdata"))) { string f = Path.Combine(u, @"730\local\cfg\cs2_machine_convars.vcfg"); if (File.Exists(f)) r.Add(f); } } catch { }
+            return r;
+        }
+        internal static Dictionary<string, string> CvarsCs2(string s)
+        {
+            var r = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (Match m in Regex.Matches(s ?? "", @"(?m)^[ \t]*""?(\w+)""?[ \t]+""?([^""\s;/]+)""?")) if (!Regex.IsMatch(m.Groups[1].Value, "(?i)^(echo|exec|bind|alias|unbind)$")) r[m.Groups[1].Value] = m.Groups[2].Value;
+            return r;
+        }
+        static Regex LinhaCs2(string nome) { return new Regex("(?im)^([ \\t]*\"" + Regex.Escape(nome) + "\"[ \\t]+\")([^\"\\r\\n]*)(\")"); }
+        static bool MesmoCvar(string a, string b)
+        {
+            Func<string, string> n = x => { x = (x ?? "").Trim().ToLowerInvariant(); if (x == "true") return "1"; if (x == "false") return "0"; double v; return double.TryParse(x, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v) ? v.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture) : x; };
+            return n(a) == n(b);
+        }
+        internal static void GuardarValoresCs2(List<string> arquivos, Dictionary<string, string> nossos)
+        {
+            if (Core.Simular) return; var t = new Dictionary<string, Dictionary<string, string>>(); t["__app"] = nossos;
+            foreach (var f in arquivos) try { string s = File.ReadAllText(f); var d = new Dictionary<string, string>(); foreach (var n in nossos.Keys) { var m = LinhaCs2(n).Match(s); if (m.Success) d[n] = m.Groups[2].Value; } t[f] = d; } catch (Exception e) { Core.Log("   aviso: CS2: " + e.Message); }
+            Core.GravarSeguro(ArqValoresCs2, Core.Json.Serialize(t));
+        }
+        // só volta o que ainda está com o valor do app; o que a pessoa mudou depois, ou escreveu no autoexec dela, fica
+        internal static bool VoltarValoresCs2(Dictionary<string, string> dela)
+        {
+            if (!File.Exists(ArqValoresCs2)) return true;
+            if (Process.GetProcessesByName("cs2").Length > 0) { Core.Log("   o CS2 está aberto: feche o jogo e tente de novo (ele regrava a config ao sair)"); return false; }
+            var t = Core.LerJson<Dictionary<string, Dictionary<string, string>>>(ArqValoresCs2); Dictionary<string, string> app; int n = 0;
+            if (t != null && t.TryGetValue("__app", out app))
+                foreach (var par in t.Where(x => x.Key != "__app" && File.Exists(x.Key)))
+                {
+                    Encoding enc; string s = ConfigJogos.Ler(par.Key, out enc), o = s;
+                    foreach (var v in par.Value)
+                    {
+                        string a; if (v.Key == "fps_max" && Est != null && Est.Ativos.Contains("fpslivre")) continue; if (dela.ContainsKey(v.Key) || !app.TryGetValue(v.Key, out a) || MesmoCvar(a, v.Value)) continue; string volta = v.Value;
+                        s = LinhaCs2(v.Key).Replace(s, m => { if (!MesmoCvar(m.Groups[2].Value, a)) return m.Value; n++; return m.Groups[1].Value + volta + m.Groups[3].Value; });
+                    }
+                    if (s != o) ConfigJogos.Gravar(par.Key, s, enc);
+                }
+            if (n > 0) Core.Log("   CS2: " + n + " valor(es) que o jogo tinha guardado voltaram ao que eram");
+            File.Delete(ArqValoresCs2); return true;
+        }
+
         // até a 5.9.9 o autoexec ia com 1 ms de folga no som também em processador pequeno, e ele estalava
         internal static void RenovarCs2()
         {
-            if (Core.Simular || An == null || !CpuPequena(An)) return;
+            if (Core.Simular || An == null) return;
             foreach (var m in Core.Backup.Where(x => x.Tipo == "arquivo" && x.Nome == "cs2cfg").ToList())
                 try
                 {
                     if (!File.Exists(m.Alvo)) continue;
                     Encoding enc; string s = ConfigJogos.Ler(m.Alvo, out enc); int i = s.IndexOf(CS2_INI, StringComparison.Ordinal); if (i < 0) continue;
-                    string novo = s.Substring(0, i) + s.Substring(i).Replace("snd_mixahead 0.001", "snd_mixahead 0.02");
-                    if (novo != s) { File.WriteAllText(m.Alvo, novo, enc); Core.Log("CS2: folga do som ajustada para processador de até 4 threads"); }
+                    string bloco = s.Substring(i).Replace("cl_predict_kill_ragdolls 0", "cl_predict_kill_ragdolls 1"); // com 0 o corpo só caía depois da resposta do servidor
+                    if (CpuPequena(An)) bloco = bloco.Replace("snd_mixahead 0.001", "snd_mixahead 0.02").Replace("snd_autodetect_latency true", "snd_autodetect_latency false");
+                    string novo = s.Substring(0, i) + bloco;
+                    if (novo != s) { File.WriteAllText(m.Alvo, novo, enc); Core.Log("CS2: a parte do app no autoexec foi atualizada"); }
                 }
                 catch (Exception e) { Core.Log("aviso: CS2: " + e.Message); }
         }
@@ -1848,10 +1898,10 @@ $r -join ','", 70000).Trim();
             if (!File.Exists(m.Alvo))
             {
                 if (Core.DiscoAusente(m.Alvo)) throw new Exception("o disco do CS2 não está ligado");
-                return true; // a pessoa apagou: não recria
+                return VoltarValoresCs2(new Dictionary<string, string>()); // a pessoa apagou: não recria
             }
             Encoding enc, e2; string s = ConfigJogos.Ler(m.Alvo, out enc), g = !string.IsNullOrEmpty(m.Antes) && File.Exists(m.Antes) ? ConfigJogos.Ler(m.Antes, out e2) : null;
-            string r = ParteDaPessoaCs2(s, g);
+            string r = ParteDaPessoaCs2(s, g); if (!VoltarValoresCs2(CvarsCs2(r))) return false;
             if (!m.Existia && r.Trim().Length == 0) File.Delete(m.Alvo); else if (r != s) File.WriteAllText(m.Alvo, r, enc);
             // a cópia só sai quando o arquivo voltou igual a ela; senão fica guardada
             if (g != null && r == g) try { File.Delete(m.Antes); } catch { }
@@ -1863,6 +1913,8 @@ $r -join ','", 70000).Trim();
             string conteudo = "";
             try { conteudo = ConteudoCs2(); }
             catch (Exception e) { Core.Log("   ERRO ao ler autoexec embutido: " + e.Message); return; }
+            // primeira vez: guarda o que cada conta tinha. Quem já usava o cartão tem os valores do app lá, e eles não são o original
+            if (!Core.Simular && !Core.Backup.Any(m => m.Tipo == "arquivo" && m.Nome == "cs2cfg") && !File.Exists(ArqValoresCs2)) GuardarValoresCs2(ConfigsCs2(), CvarsCs2(conteudo));
             foreach (var cfg in CS2CfgDirs())
             {
                 string ae = Path.Combine(cfg, "autoexec.cfg");
@@ -1882,7 +1934,10 @@ $r -join ','", 70000).Trim();
                 {
                     Encoding enc = new UTF8Encoding(false), e2;
                     string dela = !existia ? "" : ParteDaPessoaCs2(ConfigJogos.Ler(ae, out enc), pendente && File.Exists(bk) ? ConfigJogos.Ler(bk, out e2) : null);
-                    File.WriteAllText(ae, dela + "\r\n" + CS2_INI + "\r\n" + conteudo.Trim() + "\r\n" + CS2_FIM + "\r\n", enc); Core.Log("   CS2 autoexec aplicado: " + ae + (existia ? " (o seu continua no arquivo)" : ""));
+                    // o que a pessoa já decidiu no autoexec dela vale: a parte do app vem depois e passaria por cima
+                    var meus = CvarsCs2(dela); string bloco = string.Join("\n", conteudo.Trim().Split('\n').Where(l => { var c = CvarsCs2(l); return c.Count == 0 || !meus.ContainsKey(c.Keys.First()); }));
+                    if (meus.Count > 0 && bloco.Length != conteudo.Trim().Length) Core.Log("   CS2: o que você já tinha definido no seu autoexec ficou como estava");
+                    File.WriteAllText(ae, dela + "\r\n" + CS2_INI + "\r\n" + bloco.Trim() + "\r\n" + CS2_FIM + "\r\n", enc); Core.Log("   CS2 autoexec aplicado: " + ae + (existia ? " (o seu continua no arquivo)" : ""));
                 }
                 catch (Exception e) { Core.Log("   ERRO ao escrever autoexec: " + e.Message); }
             }
@@ -2249,7 +2304,7 @@ $r -join ','", 70000).Trim();
         public static void Aposentar()
         {
             // depois da primeira vez, só o que não voltou tenta de novo: quem religar uma dessas opções fica com ela ligada
-            string feito = Path.Combine(Core.Base, "aposentados_60.txt"); if (Core.Simular) return;
+            string feito = Path.Combine(Core.Base, "aposentados_6.txt"); if (Core.Simular) return;
             HashSet<string> faltam = null; var ruins = new List<string>();
             try { if (File.Exists(feito)) faltam = new HashSet<string>(File.ReadAllLines(feito).Where(l => l.StartsWith("F|"))); } catch { return; }
             if (faltam != null && faltam.Count == 0) return;
@@ -2417,7 +2472,9 @@ $r -join ','", 70000).Trim();
                 try
                 {
                     int hz; var t = Tela.Listar().FirstOrDefault(x => x.Device == m.Alvo); string erro;
-                    if (t != null && int.TryParse(m.Depois, out hz) && t.Atual < hz && hz <= t.Maximo && Tela.Mudar(m.Alvo, hz, out erro)) { fix++; Core.Log("guardião: " + t.Nome + " de volta a " + hz + " Hz"); }
+                    if (m.DaPessoa || t == null || (!string.IsNullOrEmpty(m.Kind) && t.Id != m.Kind)) continue; // outro monitor no lugar: a taxa dele não foi confirmada por ninguém
+                    if (!sistema && int.TryParse(m.Depois, out hz) && t.Atual < hz && hz <= t.Maximo) { m.DaPessoa = true; Core.SalvarBackup(); Core.Log("guardião: " + t.Nome + " foi mudado para " + t.Atual + " Hz fora do app; ficou como está"); continue; }
+                    if (int.TryParse(m.Depois, out hz) && t.Atual < hz && hz <= t.Maximo && Tela.Mudar(m.Alvo, hz, out erro)) { fix++; Core.Log("guardião: " + t.Nome + " de volta a " + hz + " Hz"); }
                 }
                 catch { }
             // G-SYNC: o limite segue a taxa ATUAL do monitor (trocou de monitor ou subiu os Hz: não fica preso no teto velho);

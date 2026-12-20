@@ -41,7 +41,7 @@ namespace REIOtimizador
 
         const int ATTACHED = 1, ENUM_CURRENT = -1, DM_FREQ = 0x400000, CDS_UPDATEREGISTRY = 1, CDS_TEST = 2;
 
-        public class Monitor { public string Device, Nome; public int Atual, Maximo, Largura, Altura; }
+        public class Monitor { public string Device, Nome, Id; public int Atual, Maximo, Largura, Altura; }
 
         static DEVMODE Novo() { var d = new DEVMODE(); d.dmSize = (short)Marshal.SizeOf(typeof(DEVMODE)); return d; }
 
@@ -66,7 +66,8 @@ namespace REIOtimizador
                             && (m.dmDisplayFlags & 2) == 0 /* entrelaçado: 1080i, pior que 60 Hz */ && m.dmDisplayFrequency > max && m.dmDisplayFrequency <= 1000) max = m.dmDisplayFrequency;
                         m = Novo();
                     }
-                    r.Add(new Monitor { Device = dd.DeviceName, Nome = dd.DeviceString, Atual = cur.dmDisplayFrequency, Maximo = max, Largura = cur.dmPelsWidth, Altura = cur.dmPelsHeight });
+                    var mo = new DISPLAY_DEVICE(); mo.cb = Marshal.SizeOf(mo); string id = EnumDisplayDevices(dd.DeviceName, 0, ref mo, 1) ? mo.DeviceID : null; // qual monitor está nessa saída
+                    r.Add(new Monitor { Id = id, Device = dd.DeviceName, Nome = dd.DeviceString, Atual = cur.dmDisplayFrequency, Maximo = max, Largura = cur.dmPelsWidth, Altura = cur.dmPelsHeight });
                 }
             }
             catch (Exception e) { Core.Log("   aviso: não leu os monitores (" + e.Message + ")"); }
@@ -111,7 +112,7 @@ namespace REIOtimizador
                         Core.Log("   " + m.Nome + ": " + ficou); continue;
                     }
                 }
-                Core.Registrar(new Mudanca { Item = id, Tipo = "tela", Alvo = m.Device, Nome = m.Nome, Antes = m.Atual.ToString(), Depois = m.Maximo.ToString() });
+                Core.Registrar(new Mudanca { Item = id, Tipo = "tela", Alvo = m.Device, Nome = m.Nome, Kind = m.Id, Antes = m.Atual.ToString(), Depois = m.Maximo.ToString() });
                 if (Core.Simular) { Core.Log("   [simulação] " + m.Nome + " (" + m.Largura + "x" + m.Altura + "): " + m.Atual + " Hz -> " + m.Maximo + " Hz"); continue; }
                 if (Mudar(m.Device, m.Maximo, out erro)) Core.Log("   " + m.Nome + ": " + m.Atual + " Hz -> " + m.Maximo + " Hz");
                 else { Core.Log("   aviso: " + m.Nome + ": " + erro + "; ficou em " + m.Atual + " Hz"); Core.NaoEntrou("tela", m.Device, m.Nome, primeira); }
@@ -121,7 +122,8 @@ namespace REIOtimizador
 
         public static bool Desfazer(Mudanca m)
         {
-            int hz; if (!int.TryParse(m.Antes, out hz)) return true;
+            int hz; if (m.DaPessoa || !int.TryParse(m.Antes, out hz)) return true;
+            var t = Listar().Find(x => x.Device == m.Alvo); if (t != null && !string.IsNullOrEmpty(m.Kind) && t.Id != m.Kind) return true; // outro monitor no lugar
             string erro;
             if (Mudar(m.Alvo, hz, out erro)) return true;
             Core.Log("   aviso: " + (m.Nome ?? m.Alvo) + ": " + erro); return true; // monitor trocado ou desligado: nada a voltar
