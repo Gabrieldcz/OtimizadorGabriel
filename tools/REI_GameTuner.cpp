@@ -5,6 +5,7 @@
 // Linha especial "@fundo;freio=chrome.exe,steamwebhelper.exe;jogos=meujogo.exe": enquanto um JOGO esta na frente (pasta de jogo da
 //   Steam/Epic/Riot/Xbox/EA/Ubisoft ou exe da lista), os programas da lista ficam com prioridade baixa de CPU, placa de video, disco e memoria.
 //   placa=x.exe: so a parte da placa de video. Linha "@jogos=a.exe,b.exe": executaveis que contam como jogo em qualquer pasta.
+//   Programa da lista que esta usando o microfone (chamada no navegador, na Steam, no WhatsApp) nao e freado enquanto a chamada durar.
 //   Saiu do jogo (Alt+Tab ou fechou): cada um volta para a prioridade que tinha. O jogo em si nunca e tocado.
 // Linha especial "@wifi;jogos=meujogo.exe": enquanto um jogo esta na frente, o Wi-Fi para de procurar outras redes e entra no modo de
 //   baixa latencia do driver (API oficial wlanapi). Vale so enquanto este programa mantem a conexao aberta: fechou ou travou, o Windows volta sozinho.
@@ -23,6 +24,8 @@
 #include <shellapi.h>
 #include <wlanapi.h>
 #include <pdh.h>
+#include <mmdeviceapi.h>
+#include <audiopolicy.h>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -32,9 +35,12 @@
 #include <set>
 #include <map>
 
+#ifndef SUF
+#define SUF L"" // a copia de teste usa outro nome, para rodar ao lado da de verdade
+#endif
 struct Rule { std::wstring exe; DWORD prio = 0; DWORD_PTR aff = 0; std::vector<std::wstring> pause; std::wstring resumeTask, abrir; bool active = false; bool paused = false; };
 static std::vector<Rule> g_rules;
-static std::wstring g_log = L"C:\\PC_Opt_Run\\LOGS\\REI_GameTuner.log";
+static std::wstring g_log = L"C:\\PC_Opt_Run\\LOGS\\REI_GameTuner" SUF L".log";
 
 static void logf(const char* fmt, ...) {
     CreateDirectoryW(L"C:\\PC_Opt_Run\\LOGS", nullptr);
@@ -201,6 +207,8 @@ typedef LONG (WINAPI* KmtLer)(HANDLE, int*);
 static KmtPor g_kpor = nullptr; static KmtLer g_kler = nullptr;
 struct NaFila { ULONGLONG nasc; int antes; };
 static std::map<DWORD, NaFila> g_fila; static ULONGLONG g_fila_prox = 0;
+// navegador embutido que o proprio jogo abriu (loja, passe, mapa dentro do jogo): e parte dele, nao e fundo
+static bool do_jogo(DWORD pid) { for (int k = 0; k < 5 && pid && g_frente_pid; k++) { auto a = g_pai.find(pid); if (a == g_pai.end()) return false; pid = a->second; if (pid == g_frente_pid) return true; } return false; }
 // estes desenham a sobreposicao por cima do jogo (Shift+Tab da Steam): ociosos, ela travaria justo quando a pessoa abre. Ficam so com o freio de CPU, disco e memoria
 static const std::set<std::wstring> SOBREPOE = { L"steamwebhelper.exe", L"epicwebhelper.exe", L"epicgameslauncher.exe", L"eadesktop.exe", L"eabackgroundservice.exe", L"ubisoftconnect.exe", L"upc.exe", L"uplaywebcore.exe", L"battle.net.exe", L"galaxyclient.exe", L"galaxyclient helper.exe" };
 // devolve a classe de antes; se o Windows recusar a alta, fica pelo menos na normal
@@ -212,6 +220,7 @@ static void fila_ceder(const std::multimap<std::wstring, DWORD>& procs) {
         if (SOBREPOE.count(nome)) continue;
         auto r = procs.equal_range(nome);
         for (auto it = r.first; it != r.second; ++it) {
+            if (do_jogo(it->second)) continue;
             HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, it->second); if (!h) continue;
             ULONGLONG n = nascimento(h); auto ja = g_fila.find(it->second); int c = -1;
             if ((ja == g_fila.end() || ja->second.nasc != n) && g_kler(h, &c) == 0 && c >= 0 && g_kpor(h, 0) == 0) { g_fila[it->second] = NaFila{ n, c ? c : 2 }; novos++; } // ja ocioso: sobra de um ajustador morto no meio do jogo
@@ -242,12 +251,81 @@ static void fila_soltar() {
     g_fila.clear(); g_fila_prox = g_respiro = 0;
 }
 
+// ---------------- chamada de voz: quem esta com o microfone aberto nao pode ficar no ultimo nucleo com prioridade baixa, a voz picota.
+// So pergunta ao Windows quem tem sessao de gravacao ativa; nao abre o microfone. Em thread propria: o servico de audio pode demorar, e o freio nao espera
+static CRITICAL_SECTION g_mic_cs; static std::map<std::wstring, ULONGLONG> g_mic; static volatile LONG g_mic_jogo = 0; static HANDLE g_mic_acorda = nullptr, g_mic_pronto = nullptr;
+static std::wstring exe_do(DWORD pid) {
+    std::wstring r; HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid); if (!h) return r;
+    wchar_t p[MAX_PATH * 2]; DWORD n = MAX_PATH * 2; if (QueryFullProcessImageNameW(h, 0, p, &n)) { r = p; r = r.substr(r.find_last_of(L'\\') + 1); for (auto& c : r) c = minuscula(c); }
+    CloseHandle(h); return r;
+}
+static void ver_mic() {
+    static const GUID C_ENUM = { 0xBCDE0395, 0xE52F, 0x467C, { 0x8E, 0x3D, 0xC4, 0x57, 0x92, 0x91, 0x69, 0x2E } }, I_ENUM = { 0xA95664D2, 0x9614, 0x4F35, { 0xA7, 0x46, 0xDE, 0x8D, 0xB6, 0x36, 0x17, 0xE6 } },
+        I_MAN2 = { 0x77AA99A0, 0x1BD6, 0x484F, { 0x8B, 0xC7, 0x2C, 0x65, 0x4C, 0x9A, 0x9B, 0x6F } }, I_CTL2 = { 0xBFB7FF88, 0x7239, 0x4FC9, { 0x8F, 0xA2, 0x07, 0xC9, 0x50, 0xBE, 0x9C, 0x6D } };
+    std::set<DWORD> pids; IMMDeviceEnumerator* e = nullptr; IMMDeviceCollection* l = nullptr; UINT nd = 0;
+    if (FAILED(CoCreateInstance(C_ENUM, nullptr, CLSCTX_ALL, I_ENUM, (void**)&e))) return;
+    if (SUCCEEDED(e->EnumAudioEndpoints(eCapture, DEVICE_STATE_ACTIVE, &l))) { l->GetCount(&nd); for (UINT i = 0; i < nd; i++) {
+        IMMDevice* d = nullptr; IAudioSessionManager2* m = nullptr; IAudioSessionEnumerator* s = nullptr; int ns = 0;
+        if (SUCCEEDED(l->Item(i, &d)) && SUCCEEDED(d->Activate(I_MAN2, CLSCTX_ALL, nullptr, (void**)&m)) && SUCCEEDED(m->GetSessionEnumerator(&s)) && SUCCEEDED(s->GetCount(&ns)))
+            for (int k = 0; k < ns; k++) {
+                IAudioSessionControl* c = nullptr; IAudioSessionControl2* c2 = nullptr; AudioSessionState st = AudioSessionStateInactive; DWORD pid = 0;
+                if (SUCCEEDED(s->GetSession(k, &c)) && SUCCEEDED(c->GetState(&st)) && st == AudioSessionStateActive && SUCCEEDED(c->QueryInterface(I_CTL2, (void**)&c2)) && SUCCEEDED(c2->GetProcessId(&pid)) && pid) pids.insert(pid);
+                if (c2) c2->Release(); if (c) c->Release();
+            }
+        if (s) s->Release(); if (m) m->Release(); if (d) d->Release();
+    } l->Release(); }
+    e->Release(); std::set<std::wstring> nomes;
+    if (!pids.empty()) { // o navegador grava por um processo filho dele mesmo; o WhatsApp e o Teams, pelo WebView; a Steam, por ela ou pela janela dela
+        std::map<DWORD, DWORD> pai; HANDLE f = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0); PROCESSENTRY32W pe{}; pe.dwSize = sizeof pe;
+        if (f != INVALID_HANDLE_VALUE) { if (Process32FirstW(f, &pe)) do pai[pe.th32ProcessID] = pe.th32ParentProcessID; while (Process32NextW(f, &pe)); CloseHandle(f); }
+        for (DWORD p : pids) for (int k = 0; k < 4 && p; k++) { std::wstring x = exe_do(p); if (!x.empty()) nomes.insert(x); auto a = pai.find(p); p = a == pai.end() ? 0 : a->second; }
+        if (nomes.count(L"steam.exe")) nomes.insert(L"steamwebhelper.exe");
+        if (nomes.count(L"whatsapp.exe") || nomes.count(L"whatsapp.root.exe") || nomes.count(L"ms-teams.exe")) nomes.insert(L"msedgewebview2.exe");
+    }
+    EnterCriticalSection(&g_mic_cs); for (auto& x : nomes) g_mic[x] = GetTickCount64(); LeaveCriticalSection(&g_mic_cs);
+}
+static DWORD WINAPI vigia_mic(void*) {
+    if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) return 0;
+    for (;;) { WaitForSingleObject(g_mic_acorda, g_mic_jogo ? 3000 : INFINITE); if (g_mic_jogo) ver_mic(); SetEvent(g_mic_pronto); }
+}
+// 20 s de folga: programa que fecha e abre o microfone no meio da conversa nao fica indo e voltando
+static bool em_chamada(const std::wstring& exe) { EnterCriticalSection(&g_mic_cs); auto m = g_mic.find(exe); bool r = m != g_mic.end() && GetTickCount64() - m->second < 20000; LeaveCriticalSection(&g_mic_cs); return r; }
+static void mic(bool jogo) {
+    if (!g_mic_acorda) {
+        InitializeCriticalSection(&g_mic_cs); g_mic_acorda = CreateEventW(nullptr, FALSE, FALSE, nullptr); g_mic_pronto = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        if (HANDLE t = CreateThread(nullptr, 0, vigia_mic, nullptr, 0, nullptr)) CloseHandle(t);
+    }
+    if (jogo == (g_mic_jogo != 0)) return;
+    InterlockedExchange(&g_mic_jogo, jogo); if (!jogo) return;
+    ResetEvent(g_mic_pronto); SetEvent(g_mic_acorda); WaitForSingleObject(g_mic_pronto, 1000); // a conversa que ja estava aberta nao engasga nem no comeco
+}
+
+static bool soltar_um(DWORD pid, const Guardado& g, NtSIP set) {
+    HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, pid); if (!h) return false;
+    bool mesmo = nascimento(h) == g.nasc; // o numero pode ter sido reaproveitado pelo Windows
+    if (mesmo) {
+        if (g.classe && GetPriorityClass(h) == g_freio_classe) SetPriorityClass(h, g.classe);
+        mem_prio(h, g.mem); ULONG io = g.io; if (set) set(h, PROC_IO_PRIORITY, &io, sizeof(io));
+        DWORD_PTR pm = 0, sm = 0; // so devolve os nucleos se ninguem mexeu neles depois
+        if (g.aff && GetProcessAffinityMask(h, &pm, &sm) && pm == (g.aff & g_freio_nucleos)) SetProcessAffinityMask(h, g.aff);
+        if (g_freio_eco) { PROCESS_POWER_THROTTLING_STATE e = g.eco; SetProcessInformation(h, ProcessPowerThrottling, &e, sizeof e); }
+    }
+    CloseHandle(h); return mesmo;
+}
+static void soltar_chamada(const std::wstring& nome, NtSIP set) {
+    int n = 0; for (auto it = g_freados.begin(); it != g_freados.end();) if (it->second.exe == nome) { n += soltar_um(it->first, it->second, set); it = g_freados.erase(it); } else ++it;
+    if (n) logf("jogo na frente: %s esta com o microfone aberto, %d processo(s) sem freio", narrow(nome).c_str(), n);
+}
+
 static void frear(const std::multimap<std::wstring, DWORD>& procs, NtSIP set, NtQIP get) {
     int novos = 0;
+    bool chamada = false; for (auto& kv : g_freados) if (em_chamada(kv.second.exe)) { chamada = true; break; }
+    if (chamada) { soltar_filhos(); for (auto& nome : g_freio.freio) if (em_chamada(nome)) soltar_chamada(nome, set); }
     for (auto& nome : g_freio.freio) {
+        if (em_chamada(nome)) continue;
         auto r = procs.equal_range(nome);
         for (auto it = r.first; it != r.second; ++it) {
-            if (g_freados.count(it->second)) continue;
+            if (g_freados.count(it->second) || do_jogo(it->second)) continue;
             HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, it->second); if (!h) continue;
             Guardado g; g.exe = nome; g.classe = GetPriorityClass(h); g.nasc = nascimento(h); g.quando = agora();
             const Guardado* pai = pai_freado(it->second, g.nasc); if (pai) g.quando = g.nasc; /* ja nasceu freado: os filhos dele tambem */ if (pai && g.classe == g_freio_classe) g.classe = pai->classe;
@@ -306,17 +384,7 @@ static void recuperar(const std::multimap<std::wstring, DWORD>& procs) {
 
 static void soltar(NtSIP set) {
     int n = 0; soltar_filhos(); // quem nasceu entre a ultima volta e a saida do jogo
-    for (auto& kv : g_freados) {
-        HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_INFORMATION, FALSE, kv.first); if (!h) continue;
-        if (nascimento(h) == kv.second.nasc) { // mesmo processo (o numero pode ter sido reaproveitado pelo Windows)
-            if (kv.second.classe && GetPriorityClass(h) == g_freio_classe) SetPriorityClass(h, kv.second.classe);
-            mem_prio(h, kv.second.mem); ULONG io = kv.second.io; if (set) set(h, PROC_IO_PRIORITY, &io, sizeof(io)); n++;
-            DWORD_PTR pm = 0, sm = 0; // so devolve os nucleos se ninguem mexeu neles depois
-            if (kv.second.aff && GetProcessAffinityMask(h, &pm, &sm) && pm == (kv.second.aff & g_freio_nucleos)) SetProcessAffinityMask(h, kv.second.aff);
-            if (g_freio_eco) SetProcessInformation(h, ProcessPowerThrottling, &kv.second.eco, sizeof(kv.second.eco));
-        }
-        CloseHandle(h);
-    }
+    for (auto& kv : g_freados) n += soltar_um(kv.first, kv.second, set);
     if (n) logf("saiu do jogo: %d processo(s) de volta ao normal", n);
     g_freados.clear(); g_vistos.clear();
 }
@@ -600,11 +668,11 @@ static void privilegio() {
 }
 
 int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
-    HANDLE mtx = CreateMutexW(nullptr, TRUE, L"Global\\REI_GameTuner_Singleton");
+    HANDLE mtx = CreateMutexW(nullptr, TRUE, L"Global\\REI_GameTuner_Singleton" SUF);
     if (!mtx || GetLastError() == ERROR_ALREADY_EXISTS) return 0;
     // o freio precisa agir mesmo com a CPU toda ocupada pelo jogo (ele acorda a cada 2 s e trabalha menos de 1 ms)
     SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS);
-    HANDLE sair = CreateEventW(nullptr, TRUE, FALSE, L"Global\\REI_GameTuner_Sair");
+    HANDLE sair = CreateEventW(nullptr, TRUE, FALSE, L"Global\\REI_GameTuner_Sair" SUF);
     if (sair) ResetEvent(sair);
     privilegio();
     load_config(); if (g_rules.empty() && !g_freio.on && !g_wifi && !g_medir && !g_tela && g_pausa.quem.empty() && g_nvidia.empty()) return 1;
@@ -630,6 +698,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
         if (g_wifi) wifi(naFrente);
         if (g_medir) medir(naFrente, procs);
         if (g_freio.on) {
+            mic(naFrente);
             if (naFrente) { frear(procs, ntset, ntget); fila_ceder(procs); fila_respirar(); }
             else { if (!g_freados.empty()) soltar(ntset); if (!g_fila.empty()) fila_soltar(); }
         }

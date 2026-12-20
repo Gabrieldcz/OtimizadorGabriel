@@ -175,6 +175,7 @@ namespace REIOtimizador
                 Core.Log("   = o driver já é o mais novo"); Otim.SemMudanca = true; MarcarFeito(id, "driver AMD em dia (" + atual + ")"); DizerPainel(id, novo.Versao); return;
             }
             if (emDia) Core.Log("   o driver já é o mais novo, mas falta o painel da AMD (Adrenalin): rodando o instalador completo outra vez…");
+            if (emDia && !Core.Simular) Tentou(novo.Versao); // conta antes de baixar: se falhar no caminho, não baixa tudo de novo a cada clique
             if (Core.Simular) { Core.Log("   [simulação] baixaria " + novo.Url + " (" + (polaris ? "uns 650 MB" : "uns 1,8 GB") + ") e instalaria em modo silencioso, sem reiniciar sozinho"); MarcarFeito(id, "driver AMD " + novo.Versao); return; }
 
             string pasta = Path.Combine(Core.Base, "driver-amd");
@@ -271,7 +272,7 @@ namespace REIOtimizador
                 if (a != null && a.Atual > t.Atual && Tela.Mudar(t.Device, a.Atual, out erro)) Core.Log("   " + t.Nome + ": taxa devolvida para " + a.Atual + " Hz");
             }
             MarcarFeito(id, "driver AMD " + novo.Versao);
-            if (!TemPainel()) Tentou(novo.Versao);
+            if (!emDia && !TemPainel()) Tentou(novo.Versao);
             DizerPainel(id, novo.Versao);
             if (Afterburner.Instalado && Reverter.TarefaExiste("MSIAfterburner")) Afterburner.Abrir();
         }

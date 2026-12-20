@@ -23,7 +23,7 @@ namespace REIOtimizador
         }
 
         // Quem costuma gastar CPU, disco e memória por trás do jogo. Fora da lista de propósito: voz e gravação (Discord, OBS), música,
-        // antivírus e tudo da Riot (o Vanguard vigia quem mexe nos processos dela).
+        // antivírus, quem está com o microfone aberto (chamada no navegador, na Steam, no WhatsApp: o REI_GameTuner solta na hora) e tudo da Riot (o Vanguard vigia quem mexe nos processos dela).
         static readonly string[] FUNDO = { "chrome.exe", "brave.exe", "msedge.exe", "firefox.exe", "opera.exe", "vivaldi.exe", "msedgewebview2.exe",
             "steamwebhelper.exe", "epicgameslauncher.exe", "epicwebhelper.exe", "eadesktop.exe", "eabackgroundservice.exe", "ubisoftconnect.exe", "upc.exe", "uplaywebcore.exe",
             "battle.net.exe", "galaxyclient.exe", "galaxyclient helper.exe", "whatsapp.exe", "whatsapp.root.exe", "telegram.exe", "ms-teams.exe", "slack.exe",

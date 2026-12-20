@@ -344,6 +344,7 @@ namespace REIOtimizador
             {
                 string antes = Regex.Match(o, x[0] + @"=(\S+)").Groups[1].Value;
                 Core.Registrar(new Mudanca { Item = id, Tipo = "drs", Alvo = "global", Nome = x[0], Antes = antes, Depois = x[1] });
+                foreach (var b in Core.Backup.Where(b => b.Tipo == "drs" && b.Nome == x[0])) { b.Kind = null; b.DaPessoa = false; } // ligada de novo pela pessoa: volta a valer
                 Core.Log("   " + x[2] + (antes == x[1] ? " (já estava)" : ""));
             }
             if (Core.Simular) { Core.Log("   [simulação] gravaria " + itens.Count + " opções no perfil global do driver"); }

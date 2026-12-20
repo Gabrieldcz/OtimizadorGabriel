@@ -56,8 +56,8 @@ namespace REIOtimizador
                 new Jogo { Nome = "Fortnite", Processos = new[] { "FortniteClient-Win64-Shipping", "FortniteLauncher" },
                     Arquivos = () => new[] { Path.Combine(Local, @"FortniteGame\Saved\Config\WindowsClient\GameUserSettings.ini") },
                     Trocar = s => {
-                        // modo Desempenho (o que os profissionais usam): DX11 com nível de recursos móvel
-                        s = Ini(s, "PreferredRHI", "dx11"); s = Ini(s, "PreferredFeatureLevel", "es31");
+                        // modo Desempenho. O DX11 saiu do menu em 01/04/2026 (v40.10) e o jogo escolhe sozinho o DirectX desse modo: só o nível de recursos é do app
+                        s = Ini(s, "PreferredFeatureLevel", "es31");
                         s = Ini(s, "bUseVSync", "False"); s = Ini(s, "bMotionBlur", "False");
                         foreach (var k in new[] { "sg.ShadowQuality", "sg.PostProcessQuality", "sg.EffectsQuality", "sg.FoliageQuality", "sg.GlobalIlluminationQuality", "sg.ReflectionQuality" }) s = Ini(s, k, "0");
                         return s; } },
@@ -567,6 +567,14 @@ namespace REIOtimizador
             if (janela && !Core.Backup.Any(m => m.Item == id || (m.Tambem != null && m.Tambem.Contains(id)))) throw new Exception("nada foi mudado: o CS2 está em janela; passe para tela cheia e ligue de novo");
         }
 
+        // faltando luz no meio da gravação, o jogo fica com o arquivo de antes inteiro, e não com metade do novo
+        internal static void Gravar(string f, string texto, Encoding enc)
+        {
+            string tmp = f + ".otimizador"; File.WriteAllText(tmp, texto, enc);
+            try { File.Replace(tmp, f, null, true); }
+            catch (Exception e) { if (e is FileNotFoundException && !File.Exists(tmp)) throw; File.WriteAllText(f, texto, enc); } // FAT/exFAT e pasta na nuvem não trocam: grava direto
+            finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch { } }
+        }
         internal static string Ler(string f, out Encoding enc)
         {
             // sem marca de codificação e fora do UTF-8 (ANSI com acento): a 28591 guarda cada byte como está, e o arquivo volta idêntico
@@ -750,7 +758,7 @@ namespace REIOtimizador
             // quem trava a config do jogo como somente leitura também consegue desfazer; a trava volta depois
             var atr = File.GetAttributes(m.Alvo); bool travado = (atr & FileAttributes.ReadOnly) != 0;
             if (travado) File.SetAttributes(m.Alvo, atr & ~FileAttributes.ReadOnly);
-            try { File.WriteAllText(m.Alvo, s ?? para, enc); }
+            try { Gravar(m.Alvo, s ?? para, enc); }
             finally { if (travado) File.SetAttributes(m.Alvo, atr); }
             if (donas.Count > 0) { File.WriteAllText(marca, para, enc); var valem = donas.Where(x => DoArquivo(x, m.Alvo) != null).ToArray(); Core.Log("   " + m.Nome + (valem.Length > 0 ? ": voltou só a parte desta; continua valendo " + string.Join(" e ", valem) : ": voltou ao original")); return true; }
             foreach (var f in new[] { m.Antes, marca }) try { File.Delete(f); } catch { } // já usada: a próxima vez guarda uma nova
@@ -1276,7 +1284,7 @@ namespace REIOtimizador
                     string mudado = Ler(soma ? marca : bk, out e1);
                     if (!soma) foreach (var o in donas) { var d = DoArquivo(o, f); if (d != null) mudado = d.Trocar(mudado); }
                     File.WriteAllText(marca, j.Trocar(mudado), enc);
-                    File.WriteAllText(f, depois, enc);
+                    Gravar(f, depois, enc);
                     Core.Log("   " + j.Nome + ": config de desempenho aplicada (original guardado" + (trava ? "; o arquivo continua travado como somente leitura" : "") + ")"); feitos++; Ver(id, f);
                     } finally { if (trava) File.SetAttributes(f, atr); }
                 }

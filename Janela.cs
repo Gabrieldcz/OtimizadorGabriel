@@ -582,11 +582,17 @@ namespace REIOtimizador
             l = l.Union(est.Pendentes).ToList();
             if (l.Count == 0) return null;
             est.Pendentes = l; Core.SalvarEstado(est);
-            try { Core.Tarefa("continuar", "OtimizadorGabriel_Continuar", Path.Combine(Core.Base, "OtimizadorGabriel.exe"), "--continuar", 20, "Termina de otimizar depois de reiniciar", false); }
-            catch (Exception e) { Core.Log("aviso: " + e.Message); } // sem a tarefa, termina quando a pessoa abrir o app
+            AbrirDepoisDoReinicio();
             return string.Join(" e ", l.Select(x => x == "afterburneroc" ? "o overclock" : x == "amddriver" ? "o painel da AMD" : "o perfil da Radeon"));
         }
 
+        void AbrirDepoisDoReinicio()
+        {
+            try { Core.Tarefa("continuar", "OtimizadorGabriel_Continuar", Path.Combine(Core.Base, "OtimizadorGabriel.exe"), "--continuar", 20, "Termina de otimizar depois de reiniciar", false); }
+            catch (Exception e) { Core.Log("aviso: " + e.Message); } // sem a tarefa, termina quando a pessoa abrir o app
+        }
+
+        bool trocouDriver; // Terminar() instalou o driver de novo: medir ou fazer overclock só depois de mais um reinício
         // depois do reinício. A lista sai do disco antes de começar: se o PC travar no meio, não vira um laço a cada boot
         string Terminar()
         {
@@ -594,12 +600,21 @@ namespace REIOtimizador
             var lista = ids.Select(x => itens.FirstOrDefault(i => i.Id == x)).Where(i => i != null && i.Motivo == null && (!est.Ativos.Contains(i.Id) || Incompleta(i.Id) || i.Id == "amddriver")).ToList(); var ruins = new List<string>();
             // o instalador da AMD vem sozinho: ele mexe no perfil da Radeon e no overclock, que ficam para o reinício seguinte
             var amd = lista.FirstOrDefault(i => i.Id == "amddriver");
-            if (amd != null && lista.Count > 1)
+            trocouDriver = false;
+            if (amd != null)
             {
                 Status("Terminando o que faltava: " + amd.Titulo, -1); Core.Log("> " + amd.Titulo + " (faltava o painel)");
-                bool foi = Otim.Ativar(amd); lista.Remove(amd);
-                if (foi && !Otim.SemMudanca) { est.DriverBoot = BootAtual(); MarcarReinicio(); return "O painel da AMD foi instalado de novo. Reinicie o PC: o app abre sozinho e termina " + Pendurar(lista.Select(i => i.Id).ToList(), false) + "."; }
-                if (!foi) ruins.Add(amd.Titulo);
+                bool foi = Otim.Ativar(amd);
+                for (int t = 0; t < 3 && Otim.FaltouSite && !fechando; t++) { Thread.Sleep(20000); foi = Otim.Ativar(amd); } // acabou de ligar: a internet pode demorar um pouco
+                lista.Remove(amd); UI(AtualizarTela);
+                if (Otim.FaltouSite) { if (!est.Pendentes.Contains(amd.Id)) est.Pendentes.Add(amd.Id); Core.SalvarEstado(est); } // sem internet: fica para a próxima vez que abrir o app
+                else if (foi && !Otim.SemMudanca)
+                {
+                    trocouDriver = true; est.DriverBoot = BootAtual(); MarcarReinicio();
+                    string resto = Pendurar(lista.Select(i => i.Id).ToList(), false);
+                    return (AmdExtra.TemPainel() ? "O painel da AMD foi instalado." : "O driver foi instalado de novo, mas o painel da AMD não entrou (os jogos não precisam dele).") + " Reinicie o PC" + (resto != null ? ": o app abre sozinho e termina " + resto : " para valer") + ".";
+                }
+                else if (!foi) ruins.Add(amd.Titulo);
             }
             foreach (var it in lista)
             {
@@ -608,7 +623,7 @@ namespace REIOtimizador
                 if (!Otim.Ativar(it)) ruins.Add(it.Titulo);
                 UI(AtualizarTela);
             }
-            return lista.Count == 0 ? "Pronto." : ruins.Count > 0 ? "Não deu para terminar: " + string.Join(", ", ruins) + ". O motivo está no cartão." : "Tudo terminado: " + string.Join(" e ", lista.Select(i => i.Titulo)) + ".";
+            return lista.Count == 0 && ruins.Count == 0 ? "Pronto." : ruins.Count > 0 ? "Não deu para terminar: " + string.Join(", ", ruins) + ". O motivo está no cartão." : "Tudo terminado: " + string.Join(" e ", lista.Select(i => i.Titulo)) + ".";
         }
 
         // driver novo muda o que serve para o PC (ex.: o perfil de FPS da Radeon só existe com o driver novo)
@@ -1330,8 +1345,13 @@ namespace REIOtimizador
                     {
                         Ir("teste");
                         if (continuar && est.ReinicioPendente) Avisar("Ainda não deu para medir: o PC não reiniciou de verdade desde as mudanças. Reinicie pelo menu Iniciar e depois clique em Medir DEPOIS.");
-                        else if (continuar) Rodar("Teste final depois do reinício…", () => { if (faltaTerminar) Terminar(); return TesteFinal(true); }, false, true);
-                        else if (faltaTerminar && !est.ReinicioPendente) Rodar("Terminando o que faltava…", () => Terminar() + " Falta o teste DEPOIS para medir o ganho: clique em Medir DEPOIS.", true);
+                        else if (continuar) Rodar("Teste final depois do reinício…", () =>
+                        {
+                            if (!faltaTerminar) return TesteFinal(true);
+                            string t = Terminar(); if (!trocouDriver) return TesteFinal(true);
+                            AbrirDepoisDoReinicio(); return t + " O teste DEPOIS também fica para depois do reinício."; // medir com o driver pela metade daria número errado
+                        }, false, true);
+                        else if (faltaTerminar && !est.ReinicioPendente) Rodar("Terminando o que faltava…", () => Terminar() + (trocouDriver ? " Depois, clique em Medir DEPOIS para ver o ganho." : " Falta o teste DEPOIS para medir o ganho: clique em Medir DEPOIS."), true);
                         else Status("Falta o teste DEPOIS para medir o ganho: clique em Medir DEPOIS.", -2);
                     }
                     else if (faltaTerminar && !est.ReinicioPendente) Rodar("Terminando o que faltava…", Terminar, true);

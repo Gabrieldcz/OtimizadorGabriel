@@ -119,7 +119,7 @@ namespace REIOtimizador
             Add("jogosgpu", "Jogos na placa de vídeo dedicada", "Marca como 'Alto desempenho' nas configurações de gráficos do Windows os jogos da Steam, Epic, Riot, Rockstar, GOG, Ubisoft, EA, Battle.net e Xbox, o FiveM, o Roblox, o Java do Minecraft e os emuladores (RetroArch, PCSX2, RPCS3, Dolphin, Ryujinx, Yuzu, Citra, Cemu, PPSSPP, DuckStation, BlueStacks, LDPlayer, MuMu, Nox, MEmu, GameLoop e outros): rodam sempre na placa de vídeo, nunca no vídeo integrado do processador. Vale para PC de mesa e notebook. Com o 'Guardião' ligado, jogo ou emulador instalado depois (e o Roblox a cada atualização) entra sozinho no próximo logon.", "Claude", false,
                 an.Gpus < 2 ? "o PC tem uma placa de vídeo só: os jogos já rodam nela" : null, id => Jogos.PlacaDedicada(id, an), null, GPU);
             Add("throttlingjogos", "Jogos sem Power Throttling", "O Windows não reduz a CPU dos jogos da Steam, Epic, Riot, Rockstar, GOG, Ubisoft, EA, Battle.net e Xbox, do FiveM, do Roblox, do Minecraft e dos emuladores, mesmo minimizados ou em segundo plano. O resto do PC continua economizando energia.", "Claude", false,
-                !an.Notebook && !IntelHibrido(an) && !an.Incerto.Contains("notebook") ? "no PC de mesa o 'Sem Power Throttling' já vale para tudo" : null, id => Jogos.SemThrottlingNosJogos(id, an), null, GPU);
+                null, id => Jogos.SemThrottlingNosJogos(id, an), null, GPU);
             Add("shadercache", "Cache de shaders preservado", "A limpeza automática do Windows para de apagar o cache de shaders do DirectX: sem engasgos de recompilação depois da limpeza.", "Claude", false, null,
                 id => Core.SetReg(id, "HKLM", @"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VolumeCaches\D3D Shader Cache", "Autorun", "DWord", "0", false), null, GPU);
             Add("nvidiaperfil", "NVIDIA: painel e Profile Inspector", "Painel NVIDIA no máximo desempenho (baixa latência, cache ilimitado, filtragem de textura em desempenho, maior taxa de atualização, memória sem o estado P2) e o NVIDIA Profile Inspector instalado com esse perfil.", "Claude", false,
@@ -221,7 +221,7 @@ namespace REIOtimizador
             }, null, PER);
             Add("autoplay", "Sem janela ao ligar pen drive", "Ligar pen drive, celular ou cartão não abre mais a janela de Reprodução Automática por cima do jogo (e um pen drive não roda nada sozinho).", "Claude", false, null,
                 id => Core.SetReg(id, "HKCU", @"Software\Microsoft\Windows\CurrentVersion\Explorer\AutoplayHandlers", "DisableAutoplay", "DWord", "1", false), false, PER);
-            Add("freiofundo", "Jogo na frente, resto devagar", "Enquanto o jogo está na tela, navegador, nuvem e papel de parede animado cedem a vez na placa de vídeo, no processador, no disco e na memória; os launchers, no processador, no disco e na memória. Fechou, tudo volta. Discord e OBS ficam de fora. Com a placa no limite e um vídeo no navegador, o Minecraft foi de 506 para 541 FPS. Vídeo ao lado pode travar durante o jogo; se não voltar, recarregue a página.", "Claude", false, null, PcFraco.FreioFundo, an.Fraco, GPU);
+            Add("freiofundo", "Jogo na frente, resto devagar", "Enquanto o jogo está na tela, navegador, nuvem e papel de parede animado cedem a vez na placa de vídeo, no processador, no disco e na memória; os launchers, no processador, no disco e na memória. Fechou, tudo volta. Discord, OBS e quem estiver com o microfone aberto (chamada) ficam de fora. Com a placa no limite e um vídeo no navegador, o Minecraft foi de 506 para 541 FPS. Vídeo ao lado pode travar durante o jogo; se não voltar, recarregue a página.", "Claude", false, null, PcFraco.FreioFundo, an.Fraco, GPU);
             Add("telaroblox", "Roblox em resolução menor", "Com o Roblox em tela cheia, o monitor desce para perto de 720p e volta sozinho quando você sai do jogo. A placa de vídeo trabalha bem menos, mas a imagem fica menos nítida e janelas abertas podem mudar de lugar. O ganho ainda não foi medido dentro do Roblox.", "Claude", false, null, PcFraco.TelaRoblox, false, GPU);
             Add("monitorjogo", "HWiNFO fora do jogo", "O HWiNFO lê sensores sem parar, e cada leitura pode custar um quadro. Com ele aberto, o CS2 perdeu cerca de 7% no 0,1% low; no GTA V não fez diferença. Com um jogo na frente ele fecha, e quando o jogo fecha ele abre de novo.", "Claude", false,
                 string.IsNullOrEmpty(an.HwinfoExe) ? "só com o HWiNFO instalado em Arquivos de Programas" : null, PcFraco.MonitorJogo, null, GPU);
@@ -411,8 +411,11 @@ namespace REIOtimizador
             }, null, PRIV);
             Add("inventario", "Sem inventário de apps", "Para a coleta da lista de programas instalados e o Programa de Experiência do Usuário.", "Claude", false, null, id =>
             {
-                Core.SetReg(id, "HKLM", POL + @"\AppCompat", "AITEnable", "DWord", "0", false);
-                Core.SetReg(id, "HKLM", POL + @"\AppCompat", "DisableInventory", "DWord", "1", false);
+                if (!Otim.Win10) // no Windows 10 as atualizações estendidas conferem o PC por aqui
+                {
+                    Core.SetReg(id, "HKLM", POL + @"\AppCompat", "AITEnable", "DWord", "0", false);
+                    Core.SetReg(id, "HKLM", POL + @"\AppCompat", "DisableInventory", "DWord", "1", false);
+                }
                 Core.SetReg(id, "HKLM", POL + @"\AppCompat", "DisableUAR", "DWord", "1", false);
                 Core.SetReg(id, "HKLM", @"SOFTWARE\Policies\Microsoft\SQMClient\Windows", "CEIPEnable", "DWord", "0", false);
             }, null, PRIV);

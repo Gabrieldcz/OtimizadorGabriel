@@ -21,7 +21,19 @@ namespace REIOtimizador
         {
             return new[] { "launcher_profiles.json", "launcher_profiles_microsoft_store.json" }.Select(n => Path.Combine(Raiz, n)).Where(File.Exists).ToList();
         }
-        public static string Motivo() { return Perfis().Count == 0 ? "o launcher oficial do Minecraft Java não está neste PC" : null; }
+        public static string Motivo() { return Perfis().Count == 0 ? "o launcher oficial do Minecraft Java não está neste PC" : NaoServe(Usados("99.0")); }
+        // o launcher cria sozinho um perfil "última versão" com data de 1970: só conta o que foi mesmo aberto
+        // Um mundo aberto sem os mods dele perde os blocos e itens desses mods, e um mundo antigo aberto na versão nova não volta: nesses casos o perfil não é criado.
+        internal static string NaoServe(List<string[]> usados)
+        {
+            var abertos = usados.Where(x => string.CompareOrdinal(x[0], "1971") > 0).Select(x => x[1]).ToList();
+            if (abertos.Count == 0 || abertos.Any(Serve)) return null;
+            return abertos.Any(ComMods) ? "aqui se joga com mods próprios (Forge, Fabric...): no perfil novo eles não estariam, e o mundo perderia os blocos deles"
+                : abertos.All(x => { var v = VersaoDoPerfil(x); return v != null && Antiga(v); }) ? "estes mods são da 1.16 em diante, e aqui só se joga em versão mais antiga: um mundo antigo aberto na versão nova não volta"
+                : "não deu para saber a versão do Minecraft que se joga aqui";
+        }
+        internal static bool ComMods(string perfil) { return Regex.IsMatch(perfil ?? "", @"(?i)(fabric|quilt)-loader|forge|liteloader|-(fabric|quilt)"); }
+        static bool Serve(string perfil) { string v = VersaoDoPerfil(perfil); return v != null && !Antiga(v) && !ComMods(perfil); }
 
         static Dictionary<string, object> Ler(string f) { return Core.Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(f, Encoding.UTF8)); }
         static Dictionary<string, object> Dic(object o) { return o as Dictionary<string, object> ?? new Dictionary<string, object>(); }
@@ -57,9 +69,9 @@ namespace REIOtimizador
             if (m.Success && int.TryParse(m.Groups[1].Value, out a) && a >= 20 && a <= 21) return "1." + a + (m.Groups[2].Value == "0" ? "" : "." + m.Groups[2].Value);
             return null;
         }
-        static string VersaoUsada(string ultima)
+        static List<string[]> Usados(string ultima) // { data em que foi aberto, versão, pasta do jogo }
         {
-            var usados = new List<KeyValuePair<string, string>>();
+            var usados = new List<string[]>();
             foreach (var f in Perfis())
                 try
                 {
@@ -69,12 +81,21 @@ namespace REIOtimizador
                         if (kv.Key == PERFIL) continue;
                         if (tipo == "latest-release" || v == "latest-release") v = ultima;
                         if (v == "" || tipo == "latest-snapshot" || v == "latest-snapshot") continue; // o launcher cria este sozinho
-                        usados.Add(new KeyValuePair<string, string>(Txt(p, "lastUsed"), v));
+                        usados.Add(new[] { Txt(p, "lastUsed"), v, Txt(p, "gameDir") });
                     }
                 }
                 catch (Exception e) { Core.Log("   aviso: não deu para ler " + Path.GetFileName(f) + " (" + e.Message + ")"); }
-            var ordem = usados.OrderByDescending(x => x.Key, StringComparer.Ordinal).ToList();
-            foreach (var u in ordem) { string mc = VersaoDoPerfil(u.Value); if (mc != null && Antiga(mc)) { Core.Log("   aviso: o perfil \"" + u.Value + "\" é do Minecraft " + mc + ", que não tem estes mods; ficou fora"); continue; } if (mc != null) return mc; Core.Log("   aviso: não dá para saber a versão do jogo do perfil \"" + u.Value + "\"; se os seus mundos são dele, faça uma cópia antes de abrir no turbinado"); }
+            return usados;
+        }
+        static string VersaoUsada(string ultima, out string pasta)
+        {
+            pasta = "";
+            var usados = Usados(ultima); string nao = NaoServe(usados); if (nao != null) throw new Exception(nao + " (nada foi mudado)");
+            foreach (var u in usados.OrderByDescending(x => x[0], StringComparer.Ordinal))
+            {
+                if (Serve(u[1])) { pasta = u[2]; return VersaoDoPerfil(u[1]); }
+                Core.Log("   o perfil \"" + u[1] + "\" ficou de fora (" + (ComMods(u[1]) ? "tem mods próprios" : "versão antiga ou desconhecida") + "); não abra os mundos dele no turbinado");
+            }
             return ultima;
         }
 
@@ -140,7 +161,7 @@ namespace REIOtimizador
             if (LauncherAberto()) throw new Exception("feche o launcher do Minecraft e ligue de novo (ele regrava os perfis ao sair)");
             var manifesto = Dic(Core.Json.DeserializeObject(NvidiaExtra.Baixar("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")));
             string ultima = Txt(Dic(manifesto["latest"]), "release");
-            string mc = VersaoUsada(ultima);
+            string pastaJogo, mc = VersaoUsada(ultima, out pastaJogo);
             Core.Log("   versão do Minecraft: " + mc + (mc == ultima ? " (a mais nova)" : " (a do perfil que você usou por último)"));
 
             // tudo é baixado e conferido antes de mexer no launcher
@@ -187,6 +208,7 @@ namespace REIOtimizador
             {
                 var d = Ler(f); var ps = d.ContainsKey("profiles") ? Dic(d["profiles"]) : new Dictionary<string, object>();
                 ps[PERFIL] = new Dictionary<string, object> { { "name", "Minecraft turbinado (" + mc + ")" }, { "type", "custom" }, { "created", agora }, { "lastUsed", agora }, { "icon", "Redstone_Block" }, { "lastVersionId", versao }, { "javaArgs", java } };
+                if (pastaJogo != "") Dic(ps[PERFIL])["gameDir"] = pastaJogo; // quem guarda os mundos em outra pasta continua vendo os mesmos
                 d["profiles"] = ps; Gravar(f, d);
             }
             Core.Log("   perfil 'Minecraft turbinado (" + mc + ")' criado no launcher com " + mods + " mods conferidos; os mundos e as opções são os mesmos");
