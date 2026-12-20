@@ -73,10 +73,14 @@ namespace REIOtimizador
         // valor atual de uma variável do console ("fps_max" responde algo como  fps_max = 400)
         static string Valor(Console2 nc, string nome)
         {
-            int ini = nc.Texto().Length; nc.Enviar(nome); Thread.Sleep(700);
-            string t = nc.Texto(); t = t.Length > ini ? t.Substring(ini) : "";
-            var m = System.Text.RegularExpressions.Regex.Match(t, System.Text.RegularExpressions.Regex.Escape(nome) + @"\s*=\s*(-?[\d.]+)");
-            return m.Success ? m.Groups[1].Value : null;
+            for (int v = 0; v < 8 && !Testes.Cancelado; v++) // PC fraco: logo depois do mapa o console demora a responder
+            {
+                int ini = nc.Texto().Length; nc.Enviar(nome); Thread.Sleep(700 + 300 * v);
+                string t = nc.Texto(); t = t.Length > ini ? t.Substring(ini) : "";
+                var m = System.Text.RegularExpressions.Regex.Match(t, System.Text.RegularExpressions.Regex.Escape(nome) + @"\s*=\s*(-?[\d.]+)");
+                if (m.Success) return m.Groups[1].Value;
+            }
+            return null;
         }
 
         // limite de FPS e V-Sync forçados no driver NVIDIA (ex.: item G-SYNC) prendem o FPS do teste: saem durante a medição e voltam no fim
@@ -160,6 +164,7 @@ namespace REIOtimizador
                 Thread.Sleep(5000);
                 // fps_max e engine_no_focus_sleep ficam salvos na config do jogo: guarda o valor da pessoa e devolve no fim
                 fpsAntes = Valor(nc, "fps_max"); sonoAntes = Valor(nc, "engine_no_focus_sleep"); Core.Log("CS2: fps_max da pessoa = " + (fpsAntes ?? "?") + ", engine_no_focus_sleep = " + (sonoAntes ?? "?") + " (voltam no fim)");
+                if (fpsAntes == null || sonoAntes == null) { Core.Log("teste automático do CS2: o console não disse o limite de FPS da pessoa; sem isso não dá para devolver, então não mexi"); return null; }
                 foreach (var c in new[] { "fps_max 0", "engine_no_focus_sleep 0", "sv_cheats 1", "mp_warmup_end", "mp_ignore_round_win_conditions 1", "mp_roundtime 60", "mp_freezetime 0",
                                           "mp_autoteambalance 0", "mp_limitteams 0", "bot_quota_mode normal", "bot_quota 10", "bot_difficulty 2",
                                           "mp_respawn_on_death_ct 1", "mp_respawn_on_death_t 1", "mp_respawn_immunitytime 0", "jointeam 3 1" }) nc.Enviar(c);
@@ -176,7 +181,7 @@ namespace REIOtimizador
                     nc.Enviar(POS); nc.Enviar(ANG); Thread.Sleep(2000);
                     string jf = Path.Combine(Core.Base, string.Format("cs2_{0}_{1}.json", fase, rod));
                     try { if (File.Exists(jf)) File.Delete(jf); } catch { }
-                    Core.Run(Core.Tool("REI_FrameCap.exe"), "--process cs2.exe --duration 25 --warmup 0 --wait 10 --json \"" + jf + "\"", 120000);
+                    Testes.Gravador("REI_FrameCap.exe", "--process cs2.exe --duration 25 --warmup 0 --wait 10 --json \"" + jf + "\"", 120000);
                     if (!File.Exists(jf)) { Core.Log("trecho " + rod + " sem quadros"); continue; }
                     Dictionary<string, object> d;
                     try { d = Core.Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(jf)); } catch { continue; }

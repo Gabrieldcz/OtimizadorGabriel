@@ -15,6 +15,12 @@ namespace REIOtimizador
 
         // anti-cheats que pedem a Integridade de Memória. O Vanguard pode estar no modo que só carrega junto com o jogo: a pasta dele também conta
         internal static bool AnticheatVbs() { return ServicoExiste("vgk") || ServicoExiste("FACEIT") || ServicoExiste("FACEITService") || System.IO.File.Exists(System.IO.Path.Combine(Environment.GetEnvironmentVariable("ProgramW6432") ?? @"C:\Program Files", @"Riot Vanguard\vgc.exe")); }
+        static bool HelloProtegido()
+        {
+            foreach (var n in new[] { "SecureBiometrics", "WindowsHello" })
+                using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\" + n)) if (k != null && Convert.ToString(k.GetValue("Enabled")) == "1") return true;
+            return false;
+        }
         static bool ServicoExiste(string nome) { using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + nome)) return k != null; }
         static bool Insider() { try { using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\WindowsSelfHost\Applicability")) return k != null && !string.IsNullOrEmpty(k.GetValue("BranchName") as string); } catch { return false; } }
         // Intel 12ª geração em diante e Core Ultra (núcleos P e E)
@@ -54,7 +60,7 @@ namespace REIOtimizador
         public static List<Item> Montar(Analise an)
         {
             lista = new List<Item>();
-            bool precisaHyper = an.Wsl || an.Docker || an.HyperV || an.Vmp || an.Sandbox;
+            bool precisaHyper = an.Wsl || an.Docker || an.HyperV || an.Vmp || an.Sandbox || (an.Notebook && HelloProtegido()); // rosto e digital de notebook novo ficam dentro dessa virtualização
             int build = Build();
             string hpet = Core.BcdGet("useplatformclock");
             int aderencia; int.TryParse(Convert.ToString(Ler(Registry.CurrentUser, @"Control Panel\Accessibility\StickyKeys", "Flags")), out aderencia);
@@ -228,7 +234,7 @@ namespace REIOtimizador
             Add("monitorjogo", "HWiNFO fora do jogo", "O HWiNFO lê sensores sem parar, e cada leitura pode custar um quadro. Com ele aberto, o CS2 perdeu cerca de 7% no 0,1% low; no GTA V não fez diferença. Com um jogo na frente ele fecha, e quando o jogo fecha ele abre de novo.", "Claude", false,
                 string.IsNullOrEmpty(an.HwinfoExe) ? "só com o HWiNFO instalado em Arquivos de Programas" : null, PcFraco.MonitorJogo, null, GPU);
             Add("medirjogo", "O que segura o seu FPS", "Enquanto você joga, mede quanto da placa de vídeo foi do jogo e quanto foi de cada programa aberto, mais o processador e a memória. Depois, o Início diz o que limitou a partida e o que fazer. Só lê; nada sai do seu PC.", "Claude", false, null, PcFraco.MedirJogo, null, GPU);
-            Add("horadojogo", "Atalho 'Hora do jogo'", "Um atalho na Área de Trabalho: clique antes de jogar e navegador, nuvem e torrent se fecham com educação; quando terminar, ele reabre tudo com as abas (janela anônima não volta e download no meio para). Num teste de CS2 com 4 núcleos, programas pesados abertos custaram 22% do FPS.", "Claude", false, null, PcFraco.HoraDoJogo, null, PER);
+            Add("horadojogo", "Atalho 'Hora do jogo'", "Um atalho na Área de Trabalho: clique antes de jogar e navegador, nuvem e torrent se fecham com educação; quando terminar, ele reabre tudo com as abas (antes ele avisa: janela anônima, texto não enviado e download no meio não voltam). Num teste de CS2 com 4 núcleos, programas pesados abertos custaram 22% do FPS.", "Claude", false, null, PcFraco.HoraDoJogo, null, PER);
             var launchers = Inicializacao.Launchers();
             Add("semlaunchers", "Launchers só quando você abrir", "Epic, EA, Ubisoft, Battle.net, Riot, Spotify e Teams param de abrir junto com o Windows e abrem normal quando você clicar. Nada é desinstalado. A Steam continua abrindo, para atualizar os jogos; se não quiser, desligue na página Inicialização." + (launchers.Count > 0 ? " Neste PC: " + string.Join(", ", launchers.Select(a => a.Nome).Distinct()) + "." : ""), "Claude", false,
                 launchers.Count == 0 ? "nenhum launcher conhecido abre com o Windows neste PC" : null, Inicializacao.SemLaunchers, an.Fraco, PER);
@@ -285,7 +291,7 @@ namespace REIOtimizador
                 anticheatVbs ? "Valorant/LoL (Vanguard) e FACEIT podem recusar abrir com a Integridade de Memória desligada" : recusada && (tudoFora || (soHvci && an.Hvci == 0)) ? "já está desligado" : null, soHvci ? (Action<string>)Otim.SoHvci : Otim.Vbs, null, SIS);
             Add("fastboot", "Sem Inicialização Rápida", "Cada boot começa limpo, sem reaproveitar o estado de drivers do desligamento.", "Gemini", false, null,
                 id => Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled", "DWord", "0", false), an.DiscoSsd, SIS); // em HD ligar do zero demora bem mais
-            Add("servicos", "Serviços inúteis desligados", (Otim.Win10 ? "Mapas" : "Telemetria, mapas") + ", relatório de erros, registro remoto e, se não houver nenhuma impressora instalada, o Spooler.", "Gemini+Claude", true, null, Otim.Servicos, null, SIS);
+            Add("servicos", "Serviços inúteis desligados", (Otim.Win10 ? "Mapas" : "Telemetria, mapas") + ", relatório de erros e registro remoto.", "Gemini+Claude", true, null, Otim.Servicos, null, SIS);
             Add("servicos2", "Mais serviços sem uso", "Fax, Insider e assistente de compatibilidade.", "Claude", true, Insider() ? "este PC está no Windows Insider, que usa esses serviços" : null, id =>
             {
                 Core.SetServico(id, "Fax", 4);

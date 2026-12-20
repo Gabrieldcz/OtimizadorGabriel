@@ -45,10 +45,25 @@ namespace REIOtimizador
             int porNucleo = threads >= 2 * nucleos ? 2 : 1, n = Math.Min(threads - 1, porNucleo * (nucleos <= 4 ? 1 : 2));
             return ((1L << n) - 1) << (threads - n);
         }
+        // Em Intel recente os núcleos rápidos e os econômicos vêm intercalados: quem diz qual é qual é o Windows (classe de eficiência), não a posição.
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)] static extern bool GetLogicalProcessorInformationEx(int rel, byte[] b, ref int n);
+        internal static List<KeyValuePair<int, long>> Nucleos() // classe de eficiência, máscara de cada núcleo físico do grupo 0
+        {
+            var r = new List<KeyValuePair<int, long>>(); int n = 0; GetLogicalProcessorInformationEx(0, null, ref n); if (n <= 0) return r;
+            var b = new byte[n]; if (!GetLogicalProcessorInformationEx(0, b, ref n)) return r;
+            for (int i = 0; i + 48 <= n;) { int t = BitConverter.ToInt32(b, i + 4); if (t <= 0) break; if (BitConverter.ToUInt16(b, i + 40) == 0) r.Add(new KeyValuePair<int, long>(b[i + 9], BitConverter.ToInt64(b, i + 32))); i += t; }
+            return r;
+        }
+        internal static long FundoPelaClasse(List<KeyValuePair<int, long>> nuc, int threads)
+        {
+            if (threads < 2 || threads > 62 || nuc.Count < 3 || nuc.Min(x => x.Key) == nuc.Max(x => x.Key)) return 0; // todos iguais: vale a posição
+            int menor = nuc.Min(x => x.Key); long m = 0; foreach (var x in nuc.Where(x => x.Key == menor).OrderByDescending(x => (ulong)x.Value).Take(2)) m |= x.Value;
+            return m;
+        }
         public static void FreioFundo(string id)
         {
             string jogo = string.IsNullOrEmpty(Otim.Est.JogoExe) ? "" : ";jogos=" + System.IO.Path.GetFileName(Otim.Est.JogoExe).ToLowerInvariant();
-            long nucleos = NucleosDoFundo(Otim.An.Threads, Otim.An.Nucleos);
+            long nucleos = 0; try { nucleos = FundoPelaClasse(Nucleos(), Otim.An.Threads); } catch { } if (nucleos == 0) nucleos = NucleosDoFundo(Otim.An.Threads, Otim.An.Nucleos);
             Otim.Regra(id, "@fundo;freio=" + string.Join(",", FUNDO) + ";placa=" + string.Join(",", SO_PLACA) + jogo + ";classe=belownormal;eco=1" + (nucleos != 0 ? string.Format(";nucleos=0x{0:X}", nucleos) : ""));
             Core.Log("   com um jogo na frente, " + FUNDO.Length + " programas de fundo conhecidos cedem o processador, a placa de vídeo, o disco e a memória; saiu do jogo, tudo volta");
         }
@@ -73,6 +88,8 @@ namespace REIOtimizador
         // GTA V Legacy acima de uns 140 FPS: o motor de som faz o jogo esperar por ele e a tela trava por um instante. A correção é a mesma que o FiveM traz ligada.
         public static string SemGtaSom() { return ConfigJogos.TemGtaLegacy() ? null : "não achei o GTA V Legacy neste PC; abra o jogo uma vez e volte aqui"; }
         // sobra de luz que caiu com o GTA aberto: o limite só sai se ainda for o que a ferramenta pôs
+        // queda de luz com o GTA Online aberto: o limite ficaria no driver até a próxima partida
+        public static void GtaLimiteSobrou() { if (!Core.Simular && System.IO.File.Exists(System.IO.Path.Combine(Core.Bin, "gta_limite.txt")) && Process.GetProcessesByName("REI_GtaAudio").Length == 0 && Process.GetProcessesByName("GTA5").Length == 0) GtaLimiteFora(); }
         public static void GtaLimiteFora()
         {
             try

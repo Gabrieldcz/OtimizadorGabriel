@@ -21,21 +21,21 @@ static const Alvo ALVOS[] = {
     { L"ms-teams.exe", L"Teams", false }, { L"slack.exe", L"Slack", false }, { L"telegram.exe", L"Telegram", false }, { L"creative cloud.exe", L"Creative Cloud", false },
     { L"qbittorrent.exe", L"qBittorrent", false }, { L"utorrent.exe", L"uTorrent", false } };
 
-struct Proc { DWORD pid; const Alvo* alvo; std::wstring caminho; FILETIME ini; };
+struct Proc { DWORD pid; const Alvo* alvo; std::wstring caminho; FILETIME ini; bool visivel; };
 
-static std::set<DWORD> comJanela;
-static BOOL CALLBACK VerJanela(HWND h, LPARAM) { DWORD p = 0; GetWindowThreadProcessId(h, &p); comJanela.insert(p); return TRUE; }
+static std::set<DWORD> comJanela, naTela;
+static BOOL CALLBACK VerJanela(HWND h, LPARAM) { DWORD p = 0; GetWindowThreadProcessId(h, &p); comJanela.insert(p); if (IsWindowVisible(h)) naTela.insert(p); return TRUE; }
 
 static std::vector<Proc> Achar(DWORD so) {
     std::vector<Proc> r; DWORD minha = 0; ProcessIdToSessionId(GetCurrentProcessId(), &minha);
-    comJanela.clear(); EnumWindows(VerJanela, 0);
+    comJanela.clear(); naTela.clear(); EnumWindows(VerJanela, 0);
     HANDLE s = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0); PROCESSENTRY32W e{}; e.dwSize = sizeof e;
     if (s == INVALID_HANDLE_VALUE) return r;
     for (BOOL ok = Process32FirstW(s, &e); ok; ok = Process32NextW(s, &e)) {
         DWORD ses = 0; if (!ProcessIdToSessionId(e.th32ProcessID, &ses) || ses != minha || (so && e.th32ProcessID != so) || !comJanela.count(e.th32ProcessID)) continue;
         for (auto& a : ALVOS) if (!_wcsicmp(a.exe, e.szExeFile)) {
             HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, e.th32ProcessID); if (!h) break;
-            Proc p{ e.th32ProcessID, &a, L"", {} }; wchar_t c[1024]; DWORD n = 1024; FILETIME x, y, z;
+            Proc p{ e.th32ProcessID, &a, L"", {}, naTela.count(e.th32ProcessID) > 0 }; wchar_t c[1024]; DWORD n = 1024; FILETIME x, y, z;
             if (QueryFullProcessImageNameW(h, 0, c, &n)) p.caminho.assign(c, n);
             if (GetProcessTimes(h, &p.ini, &x, &y, &z)) r.push_back(p);
             CloseHandle(h); break;
@@ -63,6 +63,7 @@ static void Reabrir(DWORD sessao, const std::vector<Proc>& fechados, DWORD so) {
     // quem não se registrou para reabrir sozinho volta pelo caminho do programa; navegador volta com as abas
     auto agora = Achar(0); std::set<std::wstring> feito;
     for (auto& p : fechados) {
+        if (!p.visivel && (p.alvo->chromium || !_wcsicmp(p.alvo->exe, L"firefox.exe"))) continue; // navegador que so rodava escondido: a pessoa nao tinha ele aberto
         bool aberto = false; for (auto& a : agora) aberto |= a.alvo == p.alvo;
         if (aberto || p.caminho.empty() || !feito.insert(p.caminho).second) continue;
         ShellExecuteW(nullptr, L"open", p.caminho.c_str(), p.alvo->chromium ? L"--restore-last-session" : nullptr, nullptr, SW_SHOWMINNOACTIVE);
@@ -83,9 +84,13 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
         if (log) { fprintf(log, "nada para fechar\nFIM\n"); fclose(log); } else MessageBoxW(nullptr, adm.empty() ? L"Nada pesado aberto: o PC já está livre para o jogo." : (L"Não consigo fechar os programas abertos como administrador. Feche você: " + Nomes(adm) + L".").c_str(), L"Hora do jogo", MB_ICONINFORMATION | MB_SETFOREGROUND);
         return 0;
     }
+    // o navegador fecha como no desligar do Windows, sem perguntar "sair do site?": a pergunta fica aqui
+    bool nav = false; for (auto& p : alvos) nav |= p.visivel && (p.alvo->chromium || !_wcsicmp(p.alvo->exe, L"firefox.exe"));
+    if (!teste && nav && MessageBoxW(nullptr, (L"Vou fechar: " + Nomes(alvos) + L".\n\nSe estiver escrevendo algo numa página, salve antes. As abas voltam quando você terminar de jogar; texto não enviado, janela anônima e download no meio, não.\n\nFechar agora?").c_str(), L"Hora do jogo", MB_OKCANCEL | MB_ICONQUESTION | MB_SETFOREGROUND) != IDOK) return 0;
     DWORD sessao = 0; wchar_t chave[CCH_RM_SESSION_KEY + 1] = {}; DWORD r = RmStartSession(&sessao, 0, chave);
     std::vector<RM_UNIQUE_PROCESS> u; for (auto& p : alvos) u.push_back({ p.pid, p.ini });
     if (!r) r = RmRegisterResources(sessao, 0, nullptr, (UINT)u.size(), u.data(), 0, nullptr);
+    if (!r) for (size_t i = 0; i < alvos.size(); i++) if (!alvos[i].visivel && (alvos[i].alvo->chromium || !_wcsicmp(alvos[i].alvo->exe, L"firefox.exe"))) RmAddFilter(sessao, nullptr, &u[i], nullptr, RmNoRestart);
     // sem isto o Windows não deixa pedir o fechamento: ele precisa primeiro montar a lista
     UINT precisa = 0, tem = 64; DWORD motivo = 0; std::vector<RM_PROCESS_INFO> info(tem);
     if (!r) r = RmGetList(sessao, &precisa, &tem, info.data(), &motivo);

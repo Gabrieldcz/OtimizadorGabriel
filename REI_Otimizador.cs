@@ -720,7 +720,9 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             a.RamTexto = string.Format("{0} GB {1} a {2} MT/s ({3} pente(s))", a.RamGB, tipo, a.RamMHz, I("ramPentes"));
             string gab = "," + S("chassis") + ",";
             bool gabineteDesktop = Regex.IsMatch(gab, ",(3|4|5|6|7|13|15|16|17|23|24|35|36),") && !Regex.IsMatch(gab, ",(8|9|10|11|12|14|18|21|30|31|32),");
-            a.Windows = S("windows"); a.Notebook = B("notebook") && !gabineteDesktop; a.Vbs = I("vbs"); a.Hvci = I("hvci"); a.Hypervisor = B("hypervisor");
+            // notebook com a bateria morta ou tirada: o Windows diz "sem bateria", mas o gabinete continua dizendo o que ele é
+            bool gabineteNotebook = Regex.IsMatch(gab, ",(8|9|10|14|31|32),");
+            a.Windows = S("windows"); a.Notebook = !gabineteDesktop && (B("notebook") || gabineteNotebook); a.Vbs = I("vbs"); a.Hvci = I("hvci"); a.Hypervisor = B("hypervisor");
             a.DiscoSsd = B("discoSsd"); a.Discos = L("discos"); a.Wsl = B("wsl"); a.Docker = B("docker"); a.HyperV = B("hyperv");
             a.Vmp = B("vmp"); a.Sandbox = B("sandbox"); a.Impressoras = I("impressoras"); a.Plano = S("plano");
             foreach (var k in new[] { "notebook", "discoSsd", "vmp", "impressoras", "wifi" }) { object v; if (!d.TryGetValue(k, out v) || v == null) a.Incerto.Add(k); }
@@ -870,6 +872,13 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             catch { }
             Core.Log("Teste cancelado pelo usuário.");
         }
+        // gravador que passou do prazo e foi morto: fecha também a gravação de eventos dele
+        internal static string Gravador(string exe, string args, int prazo)
+        {
+            string r = Core.Run(Core.Tool(exe), args, prazo);
+            if (Core.Codigo == -1) { Core.Run("logman.exe", exe == "REI_FrameCap.exe" ? "stop REI_FRAMECAP_ETW -ets" : "stop \"NT Kernel Logger\" -ets", 10000); Core.Codigo = -1; }
+            return r;
+        }
 
         // 3 repetições: média + amplitude (chave "__r") para separar ganho real de ruído
         public static Dictionary<string, double> Sistema(Action<string> etapa, Estado est)
@@ -912,7 +921,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             // os JSON das medições anteriores não servem mais: apaga para a pasta não crescer a cada teste
             foreach (var velho in Directory.GetFiles(Core.Base, "dpc_*.json")) try { File.Delete(velho); } catch { }
             string jf = Path.Combine(Core.Base, "dpc_" + DateTime.Now.ToString("HHmmss") + ".json");
-            if (Core.TemTool("REI_DpcIsr.exe")) Core.Run(Core.Tool("REI_DpcIsr.exe"), "--duration 10 --json \"" + jf + "\"", 60000);
+            if (Core.TemTool("REI_DpcIsr.exe")) Gravador("REI_DpcIsr.exe", "--duration 10 --json \"" + jf + "\"", 60000);
             if (File.Exists(jf))
             {
                 // leitura tolerante: num PC com JSON de forma diferente, nada aqui pode derrubar o teste inteiro
@@ -966,7 +975,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
                 etapa(string.Format("Esperando F10 no jogo ({0}, rodada {1}/2)...", exe, rod));
                 string jf = Path.Combine(Core.Base, string.Format("jogo_{0}_{1}.json", fase, rod));
                 if (File.Exists(jf)) File.Delete(jf);
-                Core.Run(Core.Tool("REI_FrameCap.exe"), "--process \"" + exe + "\" --hotkey --duration 60 --wait 1800 --json \"" + jf + "\"", 2400000);
+                Gravador("REI_FrameCap.exe", "--process \"" + exe + "\" --hotkey --duration 60 --wait 1800 --json \"" + jf + "\"", 2400000);
                 if (!File.Exists(jf)) { Core.Log("rodada " + rod + " sem frames (jogo fechado?)"); continue; }
                 Dictionary<string, object> d;
                 try { d = Core.Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(jf)); }
@@ -1310,8 +1319,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
         {
             if (Win10) Core.Log("   telemetria (DiagTrack) mantida: no Windows 10 as atualizações de segurança estendidas dependem dela"); else Core.SetServico(id, "DiagTrack", 4);
             foreach (var s in new[] { "dmwappushservice", "MapsBroker", "RetailDemo", "RemoteRegistry", "WerSvc" }) Core.SetServico(id, s, 4);
-            if (An.Incerto.Contains("impressoras")) Core.Log("   Spooler mantido (não deu para conferir se há impressora)");
-            else if (An.Impressoras == 0) Core.SetServico(id, "Spooler", 4); else Core.Log("   Spooler mantido (" + An.Impressoras + " impressora(s), contando o Imprimir em PDF)");
+            // o Spooler fica: parado ele não devolve FPS, e sem ele o Windows não instala uma impressora comprada depois
             Core.Log("   XblAuthManager mantido (login Xbox: Forza e jogos da Microsoft precisam)");
         }
 
@@ -1440,10 +1448,37 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
             else { Regra(id, regra); Core.Log("   regra do jogo: " + regra); }
             Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Services\Tcpip\QoS", "Do not use NLA", "String", "1", true); // sem isso o Windows fora de domínio ignora a política
             string q = Core.PS("if (Get-NetQosPolicy -Name 'OtimizadorGabriel_Jogo_" + Regex.Replace(exe, "[^a-zA-Z0-9]", "") + "' -ErrorAction SilentlyContinue) { 'EXISTE' } elseif (-not $" + (Core.Simular ? "true" : "false") + ") { New-NetQosPolicy -Name 'OtimizadorGabriel_Jogo_" + Regex.Replace(exe, "[^a-zA-Z0-9]", "") + "' -AppPathNameMatchCondition '" + exe.Replace("'", "''") + "' -DSCPAction 46 -NetworkProfile All | Out-Null; 'CRIADA' } else { 'SIM' }", 30000).Trim();
-            if (q.Contains("CRIADA")) Core.Registrar(new Mudanca { Item = id, Tipo = "qos", Alvo = "OtimizadorGabriel_Jogo_" + Regex.Replace(exe, "[^a-zA-Z0-9]", ""), Nome = "qos" });
+            if (q.Contains("CRIADA") || (q.Contains("EXISTE") && !Core.Simular)) Core.Registrar(new Mudanca { Item = id, Tipo = "qos", Alvo = "OtimizadorGabriel_Jogo_" + Regex.Replace(exe, "[^a-zA-Z0-9]", ""), Nome = "qos" });
             Core.Log("   QoS de rede (DSCP 46) para " + exe + ": " + q);
             // PC ou notebook com duas placas: este jogo também roda sempre na dedicada
             if (An.Gpus >= 2 && Path.IsPathRooted(Est.JogoExe ?? "")) { Jogos.UmNaDedicada(id, Est.JogoExe); Core.Log("   " + exe + " na placa de vídeo dedicada"); }
+        }
+
+        static void FecharDiscord() { foreach (var p in Process.GetProcessesByName("Discord")) try { p.Kill(); } catch { } Thread.Sleep(2500); }
+        static void AbrirDiscord()
+        {
+            // reabre pelo Explorer: aberto direto daqui, o Discord herdaria o modo administrador do app
+            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Discord");
+            var app = Directory.Exists(dir) ? Directory.GetDirectories(dir, "app-*").OrderByDescending(x => Directory.GetLastWriteTimeUtc(x)).Select(x => Path.Combine(x, "Discord.exe")).FirstOrDefault(File.Exists) : null;
+            if (app != null) Process.Start("explorer.exe", "\"" + app + "\"");
+        }
+        // só a opção que o app mudou volta; o resto do arquivo é do Discord e da pessoa
+        internal static string DiscordVolta(string hoje, string original)
+        {
+            var h = Core.Json.Deserialize<Dictionary<string, object>>(hoje); var o = Core.Json.Deserialize<Dictionary<string, object>>(original) ?? new Dictionary<string, object>(); if (h == null) return original;
+            object v; if (o.TryGetValue("enableHardwareAcceleration", out v)) h["enableHardwareAcceleration"] = v; else h.Remove("enableHardwareAcceleration");
+            return Core.Json.Serialize(h);
+        }
+        internal static void DiscordDesfazer(Mudanca m)
+        {
+            if (!File.Exists(m.Antes ?? "")) { Core.Log("   aviso: a cópia do original do Discord não existe mais; ficou como está"); return; }
+            bool rodando = Process.GetProcessesByName("Discord").Length > 0; if (rodando) FecharDiscord();
+            try
+            {
+                string o = File.ReadAllText(m.Antes), s; try { s = DiscordVolta(File.ReadAllText(m.Alvo), o); } catch { s = o; } // arquivo de agora sumiu ou está quebrado
+                Core.Trocar(m.Alvo, new UTF8Encoding(false).GetBytes(s)); try { File.Delete(m.Antes); } catch { }
+            }
+            finally { if (rodando) AbrirDiscord(); }
         }
 
         public static void Discord(string id)
@@ -1456,23 +1491,15 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
             else
             {
                 bool rodando = Process.GetProcessesByName("Discord").Length > 0;
-                foreach (var p in Process.GetProcessesByName("Discord")) try { p.Kill(); } catch { }
-                Thread.Sleep(2500);
+                FecharDiscord();
                 string bk = Path.Combine(Core.Base, "discord_settings_original.json");
                 // cópia nova sempre que ainda não há desfazer pendente (uma cópia velha apagaria as mudanças feitas depois)
                 if (!Core.Backup.Any(m => m.Tipo == "arquivo" && m.Alvo == f) || !File.Exists(bk)) File.Copy(f, bk, true);
                 Core.Registrar(new Mudanca { Item = id, Tipo = "arquivo", Alvo = f, Nome = "discord", Antes = bk });
                 d["enableHardwareAcceleration"] = false;
-                File.WriteAllText(f, Core.Json.Serialize(d), new UTF8Encoding(false));
+                Core.Trocar(f, new UTF8Encoding(false).GetBytes(Core.Json.Serialize(d)));
                 Core.Log("   Discord: aceleração de hardware desligada");
-                if (rodando)
-                {
-                    string upd = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Discord\Update.exe");
-                    // reabre pelo Explorer: aberto direto daqui, o Discord herdaria o modo administrador do app
-                    string dir = Path.GetDirectoryName(upd);
-                    var app = Directory.Exists(dir) ? Directory.GetDirectories(dir, "app-*").OrderByDescending(x => x).Select(x => Path.Combine(x, "Discord.exe")).FirstOrDefault(File.Exists) : null;
-                    if (app != null) Process.Start("explorer.exe", "\"" + app + "\"");
-                }
+                if (rodando) AbrirDiscord();
             }
             string regra = RegraDiscord(); Regra(id, regra);
             Core.Log("   regra do Discord: " + regra);
@@ -1655,7 +1682,7 @@ $r -join ','", 70000).Trim();
             // um PowerShell só para todas: abrir um por jogo levava a maior parte do tempo. A linha sai antes do próximo, então o que foi criado fica anotado mesmo se parar no meio
             string feito = Core.PS("$tem=@(Get-NetQosPolicy -ErrorAction SilentlyContinue | ForEach-Object {$_.Name}); foreach($e in '" + string.Join("','", qos) + "'){ $n='OtimizadorGabriel_Jogo_'+($e -replace '[^a-zA-Z0-9]',''); if($tem -contains $n){\"EXISTE $n\"} elseif($" + (Core.Simular ? "true" : "false") + "){\"SIM $n\"} else { try { New-NetQosPolicy -Name $n -AppPathNameMatchCondition $e -DSCPAction 46 -NetworkProfile All -ErrorAction Stop | Out-Null; \"CRIADA $n\" } catch { \"ERRO $n $($_.Exception.Message)\" } } }; 'FIM'", 120000);
             foreach (Match m in Regex.Matches(feito, @"(?m)^(CRIADA|ERRO|EXISTE) (OtimizadorGabriel_Jogo_\w+)(.*)$"))
-                if (m.Groups[1].Value == "EXISTE") { if (!Core.Simular && !Core.Backup.Any(b => b.Tipo == "qos" && b.Alvo == m.Groups[2].Value)) Core.Registrar(new Mudanca { Item = id, Tipo = "qos", Alvo = m.Groups[2].Value, Nome = "qos" }); } // nossa, de uma vez que parou no meio: passa a sair no desfazer
+                if (m.Groups[1].Value == "EXISTE") { if (!Core.Simular) Core.Registrar(new Mudanca { Item = id, Tipo = "qos", Alvo = m.Groups[2].Value, Nome = "qos" }); } // nossa, de uma vez que parou no meio: passa a sair no desfazer
                 else if (m.Groups[1].Value == "CRIADA") Core.Registrar(new Mudanca { Item = id, Tipo = "qos", Alvo = m.Groups[2].Value, Nome = "qos" });
                 else Core.Log("   aviso: " + m.Groups[2].Value + m.Groups[3].Value.TrimEnd());
             if (!Regex.IsMatch(feito, @"(?m)^FIM\s*$")) Core.Log("   aviso: o Windows não terminou de criar as regras de rede dos jogos; a prioridade entrou, mas ligue de novo depois para completar a rede");
@@ -1967,13 +1994,13 @@ $r -join ','", 70000).Trim();
                     return Core.Codigo == 0 || !m.Existia; // apagar um valor que já não existe também é "voltou"
                 case "nic":
                     string nn = m.Alvo.Replace("'", "''");
-                    string rn = Core.PS("if (-not (Get-NetAdapter -Name '" + nn + "' -ErrorAction SilentlyContinue)) { 'SEMPLACA'; exit }; Get-NetAdapterAdvancedProperty -Name '" + nn + "' -AllProperties -ErrorAction Stop | Where-Object { $_.RegistryKeyword -eq '" + m.Nome + "' } | Set-NetAdapterAdvancedProperty -RegistryValue '" + m.Antes + "' -NoRestart -ErrorAction Stop; '" + OK + "'", 60000);
+                    string rn = Core.PS("if (-not (Get-NetAdapter -Name '" + nn + "' -ErrorAction SilentlyContinue)) { 'SEMPLACA'; exit }; Get-NetAdapterAdvancedProperty -Name '" + nn + "' -AllProperties -ErrorAction Stop | Where-Object { $_.RegistryKeyword -eq '" + m.Nome + "' } | " + (string.IsNullOrEmpty(m.Antes) ? "ForEach-Object { Reset-NetAdapterAdvancedProperty -Name '" + nn + "' -DisplayName $_.DisplayName -NoRestart -ErrorAction Stop }" : "Set-NetAdapterAdvancedProperty -RegistryValue '" + m.Antes + "' -NoRestart -ErrorAction Stop") + "; '" + OK + "'", 60000);
                     if (rn.Contains("SEMPLACA") && PlacaDesligada(m)) { Core.Log("   a placa de rede " + m.Alvo + " está desconectada: o original voltou direto no registro dela"); return true; }
                     if (rn.Contains("SEMPLACA")) { Core.Log("   a placa de rede " + m.Alvo + " não está mais neste PC"); return true; }
                     if (rn.Contains(OK)) nicsReiniciar.Add(nn);
                     return rn.Contains(OK);
                 case "tcp":
-                    Core.Run("netsh.exe", "int tcp set global " + m.Nome + "=" + (string.IsNullOrEmpty(m.Antes) ? (m.Nome == "autotuninglevel" ? "normal" : "default") : m.Antes), 15000); return Core.Codigo == 0;
+                    Core.Run("netsh.exe", "int tcp set global " + m.Nome + "=" + (string.IsNullOrEmpty(m.Antes) ? (m.Nome == "autotuninglevel" ? "normal" : "default") : m.Antes == "allowed" ? "default" : m.Antes), 15000); return Core.Codigo == 0;
                 case "mmagent":
                     if (m.Antes != "True") return true;
                     // o MMAgent só aceita mudança com o SysMain rodando: liga ele um instante se precisar
@@ -2006,7 +2033,7 @@ $r -join ','", 70000).Trim();
                     if ((m.Nome ?? "").StartsWith("jogo:")) return ConfigJogos.Voltar(m, new List<string>());
                     if (m.Nome == "cs2cfg") return Otim.DesfazerCs2(m);
                     if (m.Nome == "discord" && !Directory.Exists(Path.GetDirectoryName(m.Alvo)) && !Core.DiscoAusente(m.Alvo)) return true; // o Discord foi desinstalado
-                    if (m.Nome == "discord") { foreach (var pr in Process.GetProcessesByName("Discord")) try { pr.Kill(); } catch { } Thread.Sleep(2000); }
+                    if (m.Nome == "discord") { Otim.DiscordDesfazer(m); return true; }
                     if (!string.IsNullOrEmpty(m.Antes) && File.Exists(m.Antes))
                     {
                         File.Copy(m.Antes, m.Alvo, true);
@@ -2208,6 +2235,7 @@ $r -join ','", 70000).Trim();
         {
             if (x.Tipo != "reg") return false; string a = x.Alvo ?? "", n = x.Nome ?? "";
             return APOSENTADOS.Contains(x.Item) || n == "GlobalUserDisabled"
+                || (x.Item == "servicos" && a.EndsWith(@"\Spooler"))
                 || (x.Item == "servicos2" && (a.EndsWith(@"\lfsvc") || a.EndsWith(@"\WpcMonSvc")))
                 || n == "ContentDeliveryAllowed" || n == "RotatingLockScreenOverlayEnabled" // paravam a foto do dia da tela de bloqueio
                 || (x.Item == "jogosgpu" && Papel.IsMatch(n))
@@ -2244,6 +2272,7 @@ $r -join ','", 70000).Trim();
                             // o Windows só relê o tipo de início ao ligar: assim a busca volta já
                             if (m.Item == "indexacao" && m.Nome == "Start" && (m.Antes == "2" || m.Antes == "3")) { Core.Run("sc.exe", "config WSearch start= " + (m.Antes == "2" ? "delayed-auto" : "demand"), 15000); Core.Run("sc.exe", "start WSearch", 15000); }
                         }
+                        if (m.Item == "servicos" && m.Alvo.EndsWith(@"\Spooler") && m.Antes == "2") { Core.Run("sc.exe", "config Spooler start= auto", 15000); Core.Run("sc.exe", "start Spooler", 15000); }
                         Core.Backup.Remove(m); n++;
                     }
                     catch (Exception e) { ruins.Add(chave(m)); Core.Log("ajustes antigos: " + m.Nome + ": " + e.Message); }
@@ -2308,6 +2337,7 @@ $r -join ','", 70000).Trim();
             Core.CarregarBackup(); int fix = 0; bool largou = false;
             try { fix += OcSeguro.BaixarSeCaiu(); } catch (Exception e) { Core.Log("guardião: overclock: " + e.Message); }
             Cs2Bench.DevolverPendente();
+            try { PcFraco.GtaLimiteSobrou(); } catch (Exception e) { Core.Log("guardião: limite do GTA V: " + e.Message); }
             Aposentar();
             // O guardião existe porque atualização do Windows e do driver desfaz ajuste. Fora isso, quem mudou um valor foi a pessoa, nas Configurações: fica como ela deixou.
             string marca = MarcaDoSistema(), antes = null; try { if (File.Exists(MarcaArq)) antes = File.ReadAllText(MarcaArq); } catch { }
@@ -2349,7 +2379,7 @@ $r -join ','", 70000).Trim();
                         // serviço, placa ou Steam que não existe mais: gravar recriaria uma chave fantasma
                         if (!ex && Regex.IsMatch(p, @"(?i)^SYSTEM\\CurrentControlSet\\(Services\\[^\\]+$|Control\\Class\\|Enum\\)|^Software\\Valve\\Steam$"))
                             using (var pai = Core.Root(h).OpenSubKey(p)) if (pai == null) continue;
-                        if (!ex && !atualizou && p.EndsWith("UserGpuPreferences", StringComparison.OrdinalIgnoreCase)) { m.DaPessoa = largou = true; Core.Log("guardião: " + m.Nome + " foi tirado da lista de gráficos do Windows; ficou como está"); continue; }
+                        if (!ex && !atualizou && (p.EndsWith("UserGpuPreferences", StringComparison.OrdinalIgnoreCase) || Regex.IsMatch(p, @"(?i)(^|\\)Policies\\"))) { m.DaPessoa = largou = true; Core.Log("guardião: " + m.Nome + " foi apagado fora do app; ficou como está"); continue; }
                         if (ex && !atualizou && !MesmoValor(k, v, m.Depois)) { m.DaPessoa = largou = true; Core.Log("guardião: " + m.Alvo + "\\" + m.Nome + " foi mudado fora do app; ficou como está"); continue; }
                         if (!ex || !MesmoValor(k, v, m.Depois)) { Core.RegSetRaw(h, p, m.Nome, ex ? k : (m.Kind ?? "DWord"), m.Depois); fix++; Core.Log("guardião: corrigido " + m.Alvo + "\\" + m.Nome); }
                     }
