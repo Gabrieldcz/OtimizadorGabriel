@@ -2340,7 +2340,7 @@ $r -join ','", 70000).Trim();
                     }
                     if (m.Tipo == "reg")
                     {
-                        if (m.Alvo.Contains("\\StartupApproved\\")) continue; // quem religou um programa na Inicialização quis assim
+                        if (m.Alvo.Contains("\\StartupApproved\\") || m.Alvo.Contains("\\AppModel\\SystemAppData\\")) continue; // quem religou um programa na Inicialização quis assim
                         // memória virtual e modo de compatibilidade: se mudou depois, foi a pessoa, e com motivo
                         if (m.Nome == "PagingFiles" || m.Alvo.EndsWith("\\AppCompatFlags\\Layers")) continue;
                         if (m.Alvo == "HKCU\\" + ConfigJogos.VALHEIM) continue; // ajuste de jogo: quem manda é o menu do jogo
