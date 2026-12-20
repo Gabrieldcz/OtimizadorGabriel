@@ -229,6 +229,7 @@ namespace REIOtimizador
             if (Instalado)
             {
                 Core.Log("   = MSI Afterburner já instalado em " + Pasta);
+                Atualizar();
                 // se foi este app que instalou para o outro cartão, os dois passam a ser donos: só sai quando os dois forem desligados
                 foreach (var m in Core.Backup.Where(x => x.Tipo == "comando" && (x.Nome == "desinstalar o MSI Afterburner" || x.Nome == "desinstalar o RivaTuner")).ToList())
                     Core.Registrar(new Mudanca { Item = id, Tipo = m.Tipo, Alvo = m.Alvo, Nome = m.Nome });
@@ -237,12 +238,11 @@ namespace REIOtimizador
             string wg = Winget();
             bool tinhaRtss = PastaDe(CHAVE_RTSS, "RivaTuner Statistics Server") != null;
             if (Core.Simular) { Core.Log("   [simulação] instalaria o MSI Afterburner (Guru3D.Afterburner)"); return; }
-            string o = "";
             if (wg != null) Core.Log("   instalando o MSI Afterburner pelo winget (baixa uns 60 MB, pode levar alguns minutos)…");
-            if (wg != null) o = Core.Run(wg, "install --id Guru3D.Afterburner -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity", 900000);
+            if (wg != null) Core.Run(wg, "install --id Guru3D.Afterburner -e --silent --accept-package-agreements --accept-source-agreements --disable-interactivity", 900000);
             if (!Instalado)
             {
-                Core.Log(wg == null ? "   este Windows não tem o winget; baixando direto" : "   o winget não conseguiu; baixando direto");
+                Core.Log(wg == null ? "   este Windows não tem o winget; baixando direto" : "   o winget não conseguiu (código " + Core.Codigo + "); baixando direto");
                 try { InstalarDireto(); }
                 catch (Exception e) { throw new Exception("não deu para instalar o Afterburner (" + e.Message + "). Confira a internet e ligue de novo."); }
                 if (!Instalado) throw new Exception("o instalador do Afterburner rodou, mas ele não apareceu no PC");
@@ -253,6 +253,15 @@ namespace REIOtimizador
             string rtss = PastaDe(CHAVE_RTSS, "RivaTuner Statistics Server");
             if (!tinhaRtss && rtss != null)
                 Core.Registrar(new Mudanca { Item = id, Tipo = "comando", Alvo = Path.Combine(rtss, "uninstall.exe"), Nome = "desinstalar o RivaTuner", Antes = "/S", Depois = "instalado junto com o Afterburner" });
+        }
+
+        // RTX 50 e RX 9000 só entraram na 4.6.6: num Afterburner mais velho o perfil dessas placas fica sem efeito
+        static void Atualizar()
+        {
+            Version v; var i = FileVersionInfo.GetVersionInfo(Exe); v = new Version(i.FileMajorPart, i.FileMinorPart, i.FileBuildPart);
+            if (Core.Simular || Otim.An == null || v >= new Version(4, 6, 6) || !Regex.IsMatch(Otim.An.GpuNome ?? "", @"(?i)RTX\s*50\d0|RX\s*90\d0")) return;
+            Core.Log("   o Afterburner deste PC (" + v + ") é anterior a esta placa; atualizando…");
+            try { Fechar(); InstalarDireto(); Core.Log("   Afterburner atualizado"); } catch (Exception e) { Core.Log("   aviso: não deu para atualizar (" + e.Message + ")"); }
         }
 
         // Segunda via: o mesmo instalador que o winget usaria. Endereço e SHA-256 vêm do repositório oficial da Microsoft (winget-pkgs);
@@ -343,19 +352,29 @@ namespace REIOtimizador
             Ini(id, geral, "Settings", "StartWithWindows", "1");
             Ini(id, geral, "Settings", "StartMinimized", "1");
             Ini(id, geral, "Settings", "RestoreAfterSuspendedMode", "1"); // volta o overclock depois de suspender/hibernar
+            if (an.Amd) Ini(id, geral, "ATIADLHAL", "EraseStartupSettings", "1"); // o driver da AMD guarda o overclock e aplica no boot por conta própria: se travasse ali, baixar o degrau não adiantaria
             // leitura de sensores custa CPU a cada ciclo (Unwinder: custo = tempo de leitura / período); abaixo de 1 s só pesa no jogo
             int poll;
             if (int.TryParse(LerIni(geral, "Settings", "HwPollPeriod"), out poll) && poll < 1000) Ini(id, geral, "Settings", "HwPollPeriod", "1000");
-            // ReadMe do Afterburner: a checagem de acessibilidade usa uma API da AMD que dá engasgos periódicos nos jogos
-            int acc;
-            if (int.TryParse(LerIni(geral, "Settings", "AccessibilityCheckingPeriod"), out acc) && acc != 0) Ini(id, geral, "Settings", "AccessibilityCheckingPeriod", "0");
             if (CultureInfo.InstalledUICulture.TwoLetterISOLanguageName == "pt") Ini(id, geral, "Settings", "Language", "PTBR");
             if (File.Exists(Path.Combine(pasta, @"Skins\MSIWin11Dark.usf"))) Ini(id, geral, "Settings", "Skin", "MSIWin11Dark.usf");
             // abre com o Windows com permissão de administrador (o próprio Afterburner usa uma tarefa com esse nome)
             // se a tarefa foi este app que criou (pelo outro cartão), registra de novo: assim ela só sai quando os dois cartões forem desligados
             if (!Reverter.TarefaExiste("MSIAfterburner") || Core.Find("tarefa", "MSIAfterburner", "MSIAfterburner") != null)
-                Core.Tarefa(id, "MSIAfterburner", Path.Combine(pasta, "MSIAfterburner.exe"), "/s", 0, "Abre o MSI Afterburner minimizado ao entrar no Windows (Otimizador Gabriel)");
+                Core.Tarefa(id, "MSIAfterburner", Path.Combine(pasta, "MSIAfterburner.exe"), "/s", 90, "Abre o MSI Afterburner minimizado ao entrar no Windows (Otimizador Gabriel)");
             else Core.Log("   = o Afterburner já abre com o Windows");
+        }
+
+        // até a 5.9.9 o Afterburner abria junto com o Windows e punha o overclock de volta antes de o Guardião ver se o PC tinha caído
+        public static void AtrasarAbertura()
+        {
+            if (Core.Simular) return;
+            foreach (var m in Core.Backup.Where(x => x.Tipo == "tarefa" && x.Alvo == "MSIAfterburner" && File.Exists(x.Depois)).ToList())
+            {
+                string xml = File.ReadAllText(m.Depois); if (!xml.Contains("<Delay>PT0S</Delay>")) continue;
+                File.WriteAllText(m.Depois, xml.Replace("<Delay>PT0S</Delay>", "<Delay>PT90S</Delay>"), Encoding.Unicode);
+                if (Reverter.TarefaExiste("MSIAfterburner")) Core.Run("schtasks.exe", "/Create /F /TN \"MSIAfterburner\" /XML \"" + m.Depois + "\"", 20000);
+            }
         }
 
         // a seção [Startup] do perfil da placa é o "aplicar ao iniciar" do Afterburner: com ela, os valores entram sozinhos a cada boot
@@ -480,7 +499,7 @@ namespace REIOtimizador
             string n = an.GpuNome ?? "", pnp = (an.GpuPnp ?? "").ToUpperInvariant();
             if (an.Amd) return PerfilAmd(an);
             if (!an.Nvidia) return null;                                    // Intel Arc: o Afterburner só monitora
-            if (Regex.IsMatch(n, @"(?i)Laptop|Mobile|Max-Q|\bMX\s?\d|GTX?\s*\d{3}M")) return null; // notebook: sem folga de energia e temperatura
+            if (Regex.IsMatch(n, @"(?i)Laptop|Mobile|Max-Q|\bMX\s?\d|GTX?\s*\d{3,4}M\b")) return null; // notebook: sem folga de energia e temperatura
             if (pnp.Contains("DEV_2F04&SUBSYS_41A91458")) return new PerfilOc { Serie = "RTX 5070 (testado pelo Gabriel nesta placa)", Nucleo = 350, Memoria = 1500 };
             foreach (var m in MODELOS)
                 if (Regex.IsMatch(n, "(?i)" + m.Rx + @"(?![0-9])")) return new PerfilOc { Serie = m.Nome, Nucleo = m.Nuc, Memoria = m.Mem };
@@ -575,6 +594,13 @@ namespace REIOtimizador
             Fechar();
             var perfis = PerfisDaPlaca(PrefixoGpu(an.GpuPnp));
             if (perfis.Count == 0 && !Core.Simular) throw new Exception("o Afterburner não criou o perfil da placa; abra ele uma vez e tente de novo");
+            // sem o clock de fábrica no perfil não há sobre o que calcular os %: melhor dizer isso do que marcar ativo sem mudar nada
+            if (p.Porcento && !Core.Simular && !perfis.Any(f => { long x; return long.TryParse(LerIni(f, "Defaults", "MemClk"), out x) && x >= 100; }))
+            {
+                Abrir(); Thread.Sleep(8000); Fechar(); // acabou de instalar o driver ou o Afterburner: a leitura entra na segunda abertura
+                if (!perfis.Any(f => { long x; return long.TryParse(LerIni(f, "Defaults", "MemClk"), out x) && x >= 100; }))
+                    throw new Exception("o Afterburner não conseguiu ler o clock de fábrica desta placa (driver de vídeo recém-instalado ou faltando); reinicie o PC e ligue de novo");
+            }
             ComOWindows(id, an);
             // a cada logon o app confere se o overclock está valendo e se o driver de vídeo caiu desde a última vez
             Core.Tarefa(id, "OtimizadorGabriel_Guardiao", Path.Combine(Core.Base, "OtimizadorGabriel.exe"), "--guardiao", 60, "Reaplica as otimizações a cada logon");
@@ -639,18 +665,19 @@ namespace REIOtimizador
             if (Core.Simular) { Core.Log("   [simulação] conferiria o overclock na placa e testaria a estabilidade"); return; }
             for (int degrau = 100; ; )
             {
-                int n = nucleo * degrau / 100, m = memoria * degrau / 100;
-                Abrir();
+                int n = nucleo * degrau / 100, m = memoria * degrau / 100; bool recusou = false;
+                OcSeguro.AnotarTeste(degrau); Abrir();
                 if (amd) Thread.Sleep(9000);
                 else
                 {
                     bool? ok = OcSeguro.Entrou(n, m, 25);
                     if (ok == false) { Core.Log("   o valor ainda não entrou; abrindo o Afterburner de novo"); Fechar(); Abrir(); ok = OcSeguro.Entrou(n, m, 25); }
+                    recusou = ok == false;
                     Core.Log(ok == true ? "   conferido na placa: núcleo +" + n + " MHz e memória +" + m + " MHz valendo" :
                         ok == false ? "   ATENÇÃO: a placa não aceitou os valores agora; ficou gravado e o Guardião tenta de novo quando o Windows iniciar" :
                         "   esta placa não deixa ler o overclock; seguindo para o teste");
                 }
-                if (!Core.TemTool("REI_OcTeste.exe")) { OcSeguro.Anotar(degrau); return; }
+                if (recusou || !Core.TemTool("REI_OcTeste.exe")) { OcSeguro.Anotar(degrau); return; } // sem o valor na placa, o teste só aprovaria a placa de fábrica
                 Core.Log("   testando a estabilidade da placa (30 s; a tela pode dar umas engasgadas)…");
                 var t = OcSeguro.Testar(30);
                 // GDDR6X e GDDR7 corrigem erro sozinhas: passou do ponto, não aparece erro, só fica mais lenta que de fábrica

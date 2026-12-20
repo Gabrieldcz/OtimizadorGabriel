@@ -170,7 +170,7 @@ namespace REIOtimizador
             var prods = raiz["ProductNames"] as IDictionary;
             int os = Catalogo.Build() >= 22000 ? 135 : 57;
             string alvo = Normal(an.GpuNome), alvoSemMem = Normal(Regex.Replace(an.GpuNome ?? "", @"(?i)\b\d+\s*GB\b", ""));
-            bool note = Regex.IsMatch(an.GpuNome ?? "", @"(?i)Laptop|Mobile|Max-Q");
+            bool note = an.Notebook || Regex.IsMatch(an.GpuNome ?? "", @"(?i)Laptop|Mobile|Max-Q|\bMX\s?\d|GTX?\s*\d{3,4}M\b"); // GTX 1050/1060 de notebook têm o mesmo nome das de mesa
             int psid = 0, pfid = 0;
             for (int tentativa = 0; tentativa < 2 && pfid == 0; tentativa++) // exato; depois sem o "6GB" que o Windows põe no nome
             foreach (DictionaryEntry e in prods)

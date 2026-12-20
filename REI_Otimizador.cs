@@ -2093,8 +2093,9 @@ $r -join ','", 30000).Trim();
 
         static int Reaplicar()
         {
-            Core.CarregarBackup(); Aposentar();
-            int fix = 0; bool largou = false;
+            Core.CarregarBackup(); int fix = 0; bool largou = false;
+            try { fix += OcSeguro.BaixarSeCaiu(); } catch (Exception e) { Core.Log("guardião: overclock: " + e.Message); }
+            Aposentar();
             // O guardião existe porque atualização do Windows e do driver desfaz ajuste. Fora isso, quem mudou um valor foi a pessoa, nas Configurações: fica como ela deixou.
             string marca = MarcaDoSistema(), antes = null; try { if (File.Exists(MarcaArq)) antes = File.ReadAllText(MarcaArq); } catch { }
             bool atualizou = antes != marca; AnotarSistema(marca);

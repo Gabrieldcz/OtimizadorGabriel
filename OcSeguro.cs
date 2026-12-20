@@ -106,6 +106,9 @@ namespace REIOtimizador
         // ---------------------------------------------------------------- vigia
         static string Arq { get { return Path.Combine(Core.Base, "overclock.txt"); } } // "degrau|data": 100, 75, 50, 25 ou 0 (% do valor do modelo)
         public static void Anotar(int degrau) { try { if (!Core.Simular) File.WriteAllText(Arq, degrau + "|" + DateTime.Now.ToString("o"), Encoding.UTF8); } catch { } }
+        // gravado antes de testar: se o PC travar ou apagar no meio do teste, o próximo logon fica sabendo e baixa o degrau
+        public static void AnotarTeste(int degrau) { try { if (!Core.Simular) File.WriteAllText(Arq, degrau + "|" + DateTime.Now.ToString("o") + "|testando", Encoding.UTF8); } catch { } }
+        static bool ParouNoTeste() { try { return File.Exists(Arq) && File.ReadAllText(Arq).Trim().EndsWith("|testando", StringComparison.Ordinal); } catch { return false; } }
         public static bool LerNota(out int degrau, out DateTime desde)
         {
             degrau = 100; desde = DateTime.MinValue;
@@ -113,9 +116,28 @@ namespace REIOtimizador
             {
                 if (!File.Exists(Arq)) return false;
                 var p = File.ReadAllText(Arq).Trim().Split('|');
-                return p.Length == 2 && int.TryParse(p[0], out degrau) && DateTime.TryParse(p[1], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out desde);
+                return p.Length >= 2 && int.TryParse(p[0], out degrau) && DateTime.TryParse(p[1], CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out desde);
             }
             catch { return false; }
+        }
+
+        // Desligamentos errados (Kernel-Power 41). Nem toda tela azul vira evento 1001 (sem despejo de memória gravado, não vira): o código dela também fica aqui.
+        // segurados = a pessoa segurou o botão de energia, que é o que se faz quando a tela trava. Queda de luz não conta como overclock.
+        public static void Desligou(DateTime desde, out int total, out int video, out int segurados)
+        {
+            total = video = segurados = 0; string q = desde.ToUniversalTime().ToString("o");
+            try
+            {
+                using (var r = new EventLogReader(new EventLogQuery("System", PathType.LogName, "*[System[Provider[@Name='Microsoft-Windows-Kernel-Power'] and EventID=41 and TimeCreated[@SystemTime>'" + q + "']]]")))
+                    for (EventRecord e = r.ReadEvent(); e != null; e = r.ReadEvent())
+                        using (e) { total++; string x = e.ToXml(); if (TelaAzulDeVideo(x)) video++; else if (Regex.IsMatch(x, @"Name=['""]PowerButtonTimestamp['""]>(?!0<)\d+<")) segurados++; }
+            }
+            catch (Exception e) { Core.Log("overclock: não leu os desligamentos (" + e.Message + ")"); }
+        }
+        internal static bool TelaAzulDeVideo(string xml)
+        {
+            var m = Regex.Match(xml, @"Name=['""]BugcheckCode['""]>(\d+)<"); int c;
+            return m.Success && int.TryParse(m.Groups[1].Value, out c) && new[] { 0x113, 0x116, 0x117, 0x119, 0x141 }.Contains(c);
         }
 
         // quedas do driver de vídeo no registro do Windows: 4101 (parou e foi recuperado), 153 da NVIDIA quando é TDR, e tela azul de vídeo
@@ -141,21 +163,34 @@ namespace REIOtimizador
 
         public static int Abaixo(int degrau) { return degrau > 75 ? 75 : degrau > 50 ? 50 : degrau > 25 ? 25 : 0; }
 
-        // roda no logon, junto com o Guardião. Devolve quantas correções fez.
-        public static int Vigiar()
+        // Primeira coisa do Guardião, antes de o Afterburner abrir (ele espera 90 s): se o PC caiu, o degrau baixa antes de o overclock voltar para a placa.
+        public static int BaixarSeCaiu()
         {
             int degrau; DateTime desde;
             if (!LerNota(out degrau, out desde) || !Core.Backup.Any(m => m.Tipo == "ini" && m.Item == "afterburneroc")) return 0;
-            int quedas = Quedas(desde), fez = 0;
+            int quedas = Quedas(desde), fez = 0, total, video, segurados; Desligou(desde, out total, out video, out segurados);
+            string porque = "o driver de vídeo caiu " + Math.Max(quedas, video) + " vez(es)";
+            if (quedas == 0 && video == 0 && total > 0 && ParouNoTeste()) { quedas = 1; porque = "o PC desligou no meio do teste"; }
+            else if (quedas == 0 && video == 0 && segurados >= 2) { quedas = 1; porque = "o PC travou e foi desligado no botão " + segurados + " vezes"; }
+            else quedas = Math.Max(quedas, video);
             if (quedas > 0 && degrau > 0)
             {
                 int novo = Abaixo(degrau);
-                Core.Log("overclock: o driver de vídeo caiu " + quedas + " vez(es) desde " + desde.ToString("dd/MM HH:mm") + "; baixando de " + degrau + "% para " + novo + "%");
+                Core.Log("overclock: " + porque + " desde " + desde.ToString("dd/MM HH:mm") + "; baixando de " + degrau + "% para " + novo + "%");
                 Afterburner.Fechar();
                 Afterburner.MudarDegrau(degrau, novo);
                 Anotar(novo); Afterburner.Abrir(); fez++;
             }
-            else if (degrau > 0)
+            else if (ParouNoTeste()) Anotar(degrau); // o app foi fechado no meio do teste, sem queda nenhuma
+            return fez;
+        }
+
+        // no fim do Guardião. Devolve quantas correções fez.
+        public static int Vigiar()
+        {
+            int degrau, fez = 0; DateTime desde;
+            if (!LerNota(out degrau, out desde) || !Core.Backup.Any(m => m.Tipo == "ini" && m.Item == "afterburneroc")) return 0;
+            if (degrau > 0)
             {
                 // o Afterburner pode ter sido fechado antes de aplicar: abre de novo
                 int n, m, qn, qm;
@@ -164,6 +199,7 @@ namespace REIOtimizador
                     Afterburner.Fechar(); Afterburner.Abrir(); fez++;
                     Core.Log("overclock: não estava valendo na placa; Afterburner reaberto" + (Entrou(qn, qm, 25) == true ? " e agora está" : ", mas ainda não entrou"));
                 }
+                else if (!Afterburner.Rodando && Afterburner.Instalado) { Afterburner.Abrir(); fez++; Core.Log("overclock: o Afterburner não estava aberto; aberto de novo"); } // Radeon: não há leitura do valor na placa
             }
             return fez;
         }
