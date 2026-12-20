@@ -13,6 +13,7 @@ namespace REIOtimizador
     public class AppInicio
     {
         public string Nome, Comando, Exe, Empresa, Origem;
+        public bool Loja; // app da Microsoft Store: liga e desliga pelo State da tarefa dele, não pelo StartupApproved
         public RegistryHive HiveAprov; public string ChaveAprov, ValorAprov;
         public bool Ligado;
         public double Cpu = -1, MB; public DateTime Medido; // quanto pesou na última vez que o Windows mediu a inicialização (-1 = sem medição)
@@ -35,6 +36,7 @@ namespace REIOtimizador
             LerPasta(lista, Environment.GetFolderPath(Environment.SpecialFolder.Startup), RegistryHive.CurrentUser, "pasta Inicializar deste usuário");
             LerPasta(lista, Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), RegistryHive.LocalMachine, "pasta Inicializar de todos");
             foreach (var a in lista) Completar(a);
+            LerLoja(lista);
             try
             {
                 string sid = System.Security.Principal.WindowsIdentity.GetCurrent().User.Value, dir = Path.Combine(Environment.SystemDirectory, @"WDI\LogFiles\StartupInfo");
@@ -90,6 +92,64 @@ namespace REIOtimizador
                 }
             }
             catch (Exception e) { Core.Log("Inicialização: não leu " + hive + " Run (" + e.Message + ")"); }
+        }
+
+        // Apps da Store (WhatsApp, Teams, Spotify...) não ficam no Run nem na pasta Inicializar: cada um declara uma tarefa e o Windows guarda o estado aqui.
+        // 0 = nunca ligou, 1 = a pessoa desligou, 2 = liga com o Windows; 3 e 4 são da empresa (política) e não se mexe. Só aparecem 1 e 2
+        const string LOJA = @"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\";
+        static void LerLoja(List<AppInicio> lista)
+        {
+            try
+            {
+                using (var b = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
+                using (var dados = b.OpenSubKey(LOJA + "SystemAppData")) using (var pacotes = b.OpenSubKey(LOJA + @"Repository\Packages"))
+                {
+                    if (dados == null || pacotes == null) return;
+                    var cheios = pacotes.GetSubKeyNames();
+                    foreach (var fam in dados.GetSubKeyNames())
+                        try
+                        {
+                            using (var k = dados.OpenSubKey(fam))
+                                foreach (var t in k.GetSubKeyNames())
+                                    using (var kt = k.OpenSubKey(t))
+                                    {
+                                        object st = kt.GetValue("State"); if (!(st is int) || ((int)st != 1 && (int)st != 2)) continue;
+                                        var a = DaLoja(cheios, pacotes, fam, t); if (a == null) continue; // desinstalado: o estado fica para trás
+                                        a.Loja = true; a.Ligado = (int)st == 2; a.Origem = "app da Microsoft Store"; a.HiveAprov = RegistryHive.CurrentUser; a.ChaveAprov = LOJA + @"SystemAppData\" + fam + "\\" + t; a.ValorAprov = "State"; lista.Add(a);
+                                    }
+                        }
+                        catch (Exception e) { Core.Log("Inicialização: não leu " + fam + " (" + e.Message + ")"); }
+                }
+            }
+            catch (Exception e) { Core.Log("Inicialização: não leu os apps da Store (" + e.Message + ")"); }
+        }
+        static AppInicio DaLoja(string[] cheios, RegistryKey pacotes, string fam, string tarefa)
+        {
+            int u = fam.LastIndexOf('_'); if (u < 1) return null;
+            foreach (var c in cheios.Where(x => x.StartsWith(fam.Substring(0, u) + "_", StringComparison.OrdinalIgnoreCase) && x.EndsWith("_" + fam.Substring(u + 1), StringComparison.OrdinalIgnoreCase)))
+                using (var k = pacotes.OpenSubKey(c))
+                {
+                    string raiz = Convert.ToString(k.GetValue("PackageRootFolder")), man = Path.Combine(raiz ?? "", "AppxManifest.xml"); if (string.IsNullOrEmpty(raiz) || !File.Exists(man)) continue;
+                    var d = new System.Xml.XmlDocument { XmlResolver = null }; d.Load(man);
+                    var el = d.SelectNodes("//*[local-name()='StartupTask']").Cast<System.Xml.XmlElement>().FirstOrDefault(e => e.GetAttribute("TaskId").Equals(tarefa, StringComparison.OrdinalIgnoreCase)); if (el == null) continue;
+                    var pai = (System.Xml.XmlElement)el.ParentNode; var app = el.SelectSingleNode("ancestor::*[local-name()='Application']") as System.Xml.XmlElement; var pub = d.SelectSingleNode("//*[local-name()='PublisherDisplayName']"); var disp = d.SelectSingleNode("//*[local-name()='Properties']/*[local-name()='DisplayName']");
+                    string exe = pai.GetAttribute("Executable"); if (exe == "" && app != null) exe = app.GetAttribute("Executable");
+                    string nome = Recurso(el.GetAttribute("DisplayName"), c) ?? Recurso(disp == null ? "" : disp.InnerText, c) ?? fam.Substring(0, u), emp = Recurso(pub == null ? "" : pub.InnerText, c);
+                    var a = new AppInicio { Nome = nome, Comando = "loja:" + fam, Exe = Path.Combine(raiz, exe), Empresa = emp };
+                    try { a.Icone = Debloat.Logo(raiz); } catch { }
+                    return a;
+                }
+            return null;
+        }
+        [System.Runtime.InteropServices.DllImport("shlwapi.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int SHLoadIndirectString(string origem, System.Text.StringBuilder saida, int tam, IntPtr r);
+        // "ms-resource:NomeDoApp" é um texto que fica no pacote, no idioma do Windows
+        static string Recurso(string s, string pacote)
+        {
+            s = (s ?? "").Trim(); if (s == "") return null; if (!s.StartsWith("ms-resource:", StringComparison.OrdinalIgnoreCase)) return s;
+            string r = s.Substring(12), nome = pacote.Split('_')[0]; var sb = new System.Text.StringBuilder(512);
+            foreach (var x in r.StartsWith("//") ? new[] { r } : r.StartsWith("/") ? new[] { "//" + nome + r } : new[] { "//" + nome + "/Resources/" + r, "//" + nome + "/" + r })
+                if (SHLoadIndirectString("@{" + pacote + "?ms-resource:" + x + "}", sb, sb.Capacity, IntPtr.Zero) == 0 && sb.Length > 0) return sb.ToString();
+            return null;
         }
 
         static void LerPasta(List<AppInicio> lista, string pasta, RegistryHive hive, string origem)
@@ -163,7 +223,7 @@ namespace REIOtimizador
             "galaxyclient.exe", "riotclientservices.exe", "spotify.exe", "skype.exe", "ms-teams.exe", "teams.exe", "utorrent.exe", "bittorrent.exe", "qbittorrent.exe", "ccleaner.exe", "ccleaner64.exe", "itunes.exe", "ituneshelper.exe" };
         public static List<AppInicio> Launchers()
         {
-            return Listar().Where(a => a.Ligado && (SO_QUANDO_USAR.Contains((Path.GetFileName(a.Exe ?? "") ?? "").ToLowerInvariant())
+            return Listar().Where(a => a.Ligado && (a.Loja ? System.Text.RegularExpressions.Regex.IsMatch(a.Comando, @"(?i)^loja:(SpotifyAB\.SpotifyMusic|MSTeams|MicrosoftTeams|Microsoft\.SkypeApp|Microsoft\.GamingApp|ElectronicArts\.[^_]+|AppleInc\.iTunes)_") : SO_QUANDO_USAR.Contains((Path.GetFileName(a.Exe ?? "") ?? "").ToLowerInvariant())
                 || System.Text.RegularExpressions.Regex.IsMatch(a.Comando ?? "", @"(?i)Update\.exe""?\s+--processStart\s+""?(Teams|Spotify)\.exe"))).ToList();
         }
         public static void SemLaunchers(string id)
@@ -171,6 +231,7 @@ namespace REIOtimizador
             var l = Launchers();
             foreach (var a in l)
             {
+                if (a.Loja) { Core.Log("   " + a.Nome + ": só abre quando você abrir"); Core.SetReg(id, "HKCU", a.ChaveAprov, a.ValorAprov, "DWord", "1", false); continue; }
                 var v = new byte[12]; v[0] = 3; BitConverter.GetBytes(DateTime.Now.ToFileTimeUtc()).CopyTo(v, 4);
                 Core.Log("   " + a.Nome + ": só abre quando você abrir");
                 Core.SetReg(id, a.HiveAprov == RegistryHive.CurrentUser ? "HKCU" : "HKLM", a.ChaveAprov, a.ValorAprov, "Binary", Convert.ToBase64String(v), false);
@@ -189,7 +250,8 @@ namespace REIOtimizador
                 if (!ligar) { var ft = BitConverter.GetBytes(DateTime.Now.ToFileTimeUtc()); Array.Copy(ft, 0, v, 4, 8); } // quando foi desligado (o Gerenciador mostra)
                 using (var b = RegistryKey.OpenBaseKey(a.HiveAprov, RegistryView.Registry64))
                 using (var k = b.CreateSubKey(a.ChaveAprov))
-                    k.SetValue(a.ValorAprov, v, RegistryValueKind.Binary);
+                    if (a.Loja) { k.SetValue("State", ligar ? 2 : 1, RegistryValueKind.DWord); if (ligar) k.SetValue("UserEnabledStartupOnce", 1, RegistryValueKind.DWord); }
+                    else k.SetValue(a.ValorAprov, v, RegistryValueKind.Binary);
                 a.Ligado = ligar;
                 // a escolha feita aqui vale mais que a da otimização: o desfazer e o guardião não mexem mais nele
                 string alvo = (a.HiveAprov == RegistryHive.CurrentUser ? "HKCU" : "HKLM") + "\\" + a.ChaveAprov;

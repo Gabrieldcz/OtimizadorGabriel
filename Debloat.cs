@@ -370,7 +370,7 @@ namespace REIOtimizador
         }
 
         // logo do app pelo AppxManifest (o arquivo real tem sufixo de escala: StoreLogo.scale-100.png)
-        static Bitmap Logo(string pasta)
+        internal static Bitmap Logo(string pasta)
         {
             try
             {
