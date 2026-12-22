@@ -16,7 +16,7 @@ namespace REIOtimizador
         Botao btnAchar, btnQueda; Label lblQueda; System.Windows.Forms.Timer relQueda; Process gravador; string gravandoEm;
 
         // ------------------------------------------------------------ rede de segurança
-        bool Pior() { return est != null && (est.Caca != null || Rede.Julgar(est.JogoAntes, est.JogoDepois) == Veredito.Piorou && est.Ativos.Count > 0); }
+        bool Pior() { return est != null && (est.Caca != null || Rede.Julgar(est.JogoAntes, est.JogoDepois) == Veredito.Piorou && est.Ativos.Count > 0 && MesmoPc()); }
         // mede só o jogo, sem mexer no ANTES nem no DEPOIS guardados. null = cancelou; vazio = não rodou
         Dictionary<string, double> MedirJogo(string jogo, string etapa, bool f10)
         {

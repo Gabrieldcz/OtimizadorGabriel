@@ -344,7 +344,7 @@ namespace REIOtimizador
             {
                 Core.Log("overclock: nesta medição a placa não ficou mais rápida que de fábrica; repetindo antes de decidir"); Thread.Sleep(20000); if (largar()) return 0;
                 inicio = DateTime.Now; t = Testar(30); if (Quedas(inicio) > 0) t.Codigo = 2;
-                if ((Testes.Cancelado || (t.Codigo != 1 && t.Codigo != 2)) && largar()) return 0; n = Avaliar(amd, fabrica, t);
+                if ((Testes.Cancelado || (t.Codigo != 1 && t.Codigo != 2)) && largar()) return 0; if (t.Codigo > 2) { AnotarSemTeste(degrau); return 0; } n = Avaliar(amd, fabrica, t);
             }
             if (n == Juizo.Fica) { Anotar(degrau); Core.Log(t.Codigo == 0 ? "overclock: placa firme" : "overclock: não deu para testar nesta placa; o Guardião vigia as quedas do driver"); return 0; }
             int novo = n == Juizo.SemProva ? 0 : n == Juizo.Igual ? (degrau > 50 ? 50 : 0) : Abaixo(degrau); Core.Log("overclock: " + (n == Juizo.Errou ? "a placa não ficou firme em " + degrau + "%" : n == Juizo.Lenta ? "a placa ficou mais lenta que de fábrica" : n == Juizo.Igual ? "a placa não ficou mais rápida que de fábrica" : "não deu para comparar com a velocidade de fábrica") + "; baixando para " + novo + "%");

@@ -576,7 +576,7 @@ namespace REIOtimizador
             if (pior0)
             {
                 string frase; if (Rede.Julgar(est.JogoAntes, est.JogoDepois, out frase) != Veredito.Piorou) frase = "pior";
-                var q = MessageBox.Show(this, "No último teste, o jogo ficou " + frase + " depois das otimizações.\n\nSim: o app procura o que causou e desliga só isso (de 10 a 40 minutos). Depois, clique de novo aqui.\n\nNão: aplica assim mesmo. " + (AntesBom(null) ? "O teste ANTES guardado continua sendo a referência, para o app não esquecer que piorou." : "O app mede um ANTES novo, porque o guardado é antigo ou de antes de uma troca no PC.") + "\n\nCancelar: não muda nada.", "Achar primeiro o que piorou?", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning);
+                var q = MessageBox.Show(this, "No último teste, o jogo ficou " + frase + " depois das otimizações.\n\nSim: o app procura o que causou e desliga só isso (de 10 a 40 minutos). Depois, clique de novo aqui.\n\nNão: aplica assim mesmo. " + (AntesBom(null) ? "O teste ANTES guardado continua sendo a referência, para o app não esquecer que piorou." : "O app mede um ANTES novo, porque o guardado é antigo, é de antes de uma troca no PC ou de um jogo que não está mais aqui.") + "\n\nCancelar: não muda nada.", "Achar primeiro o que piorou?", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning);
                 if (q == DialogResult.Cancel) return;
                 if (q == DialogResult.Yes) { bool do0 = est.Caca == null; Rodar("Procurando o que piorou…", () => Procurar(do0), false, true); return; }
             }
@@ -1204,6 +1204,7 @@ namespace REIOtimizador
             if (pior) return true; // vale também se a pessoa escolheu outro jogo agora: a piora provada vem primeiro
             return e.Fase == "concluido" && e.JogoDepois.Count == 0 && (jogo == null || MesmoJogo(e, jogo));
         }
+        bool MesmoPc() { return est.AntesPc == null || an == null || est.AntesPc == PcAgora(); }
         string PcAgora() { try { var t = Screen.PrimaryScreen.Bounds; return (OcSeguro.CodigoDaPlaca(an.GpuPnp) ?? an.GpuNome ?? "") + ";" + (an.Cpu ?? "") + ";" + t.Width + "x" + t.Height; } catch { return ""; } }
         bool TesteAntes(string jogo, bool f10)
         {
@@ -1216,6 +1217,7 @@ namespace REIOtimizador
             if (AntesBom(jogo))
             {
                 if (jogo != null && !MesmoJogo(est, jogo)) semTeste = " O FPS de " + Path.GetFileNameWithoutExtension(jogo) + " não entra nesta comparação: ela continua com " + Path.GetFileNameWithoutExtension(est.JogoTeste ?? "o outro jogo") + ", que tinha ficado pior.";
+                if (est.AntesQuando == null) est.AntesQuando = est.Data ?? DateTime.Now.ToString("s"); // estado antigo sem data: passa a contar os 14 dias daqui
                 antesOk = true; Core.Log("o último DEPOIS saiu pior ou não terminou: o ANTES de " + DataCurta(est.AntesQuando ?? est.Data) + " continua sendo a referência, para a piora não sumir da comparação"); return !fechando;
             }
             string volta = atual, r; bool parou;
@@ -1317,6 +1319,7 @@ namespace REIOtimizador
         string TesteFinal()
         {
             est.TestesTentados++; Core.SalvarEstado(est); // se o PC cair no meio do teste, não vira um laço a cada boot
+            bool outroPc = !MesmoPc(); // lido antes do jogo, que pode trocar a resolução da tela
             string jogo = est.JogoAntes.Count > 0 ? est.JogoTeste ?? est.JogoExe : null; if (jogo != null && !File.Exists(jogo)) jogo = null;
             // atualização do Windows ou do driver neste reinício pode ter desfeito ajuste: o guardião espera o app fechar, então a conferência é feita aqui, antes de medir
             Status("Conferindo se algum ajuste se desfez no reinício…", -1);
@@ -1338,8 +1341,8 @@ namespace REIOtimizador
             bool pior = false; string fim = r == null ? Veredicto(out pior) : null;
             // no CS2 o app mede sozinho: confirmou que piorou, já procura o culpado. O ciclo só encerra no fim, para o app reabrir se o PC reiniciar no meio
             // placa, processador ou resolução diferente do ANTES: o número pode ter mudado por isso, e o app não procura culpado nem desfaz nada sozinho
-            bool outroPc = est.AntesPc != null && est.AntesPc != PcAgora(); if (outroPc && fim != null && est.JogoDepois.Count > 0) fim += " A placa, o processador ou a resolução da tela mudou desde o teste ANTES, então esta comparação pode não valer.";
-            if (pior && !outroPc && Num(est.JogoAntes, "auto_cs2") == 1 && Num(est.JogoDepois, "auto_cs2") == 1 && !Bateria2()) { fim = Procurar(true); if (fim == null) return null; pior = false; procurou = true; }
+            if (outroPc && fim != null && est.JogoDepois.Count > 0) { pior = false; fim += " A placa, o processador ou a resolução da tela mudou desde o teste ANTES, então esta comparação pode não valer."; }
+            if (pior && Num(est.JogoAntes, "auto_cs2") == 1 && Num(est.JogoDepois, "auto_cs2") == 1 && !Bateria2()) { fim = Procurar(true); if (fim == null) return null; pior = false; procurou = true; }
             if (r == null && !procurou) fim = Esfriar(Cs2Bench.Calor(est.JogoDepois)) + fim;
             if (!fechando && fim != null && !Core.Simular) { Status("Vendo quem gasta processador com o PC parado (20 s)…", -1); string quem = Parado.Medir(20, () => Testes.Cancelado || fechando, itens); if (quem != null) fim += " " + quem;
                 if (Travadas.Driver != null) fim += " " + Travadas.Driver; Status("Testando a rede até o roteador…", -1); string rede = Travadas.MedirRede(() => Testes.Cancelado || fechando); if (rede != null) fim += " " + rede; }
