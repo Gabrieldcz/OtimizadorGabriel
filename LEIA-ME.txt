@@ -12,15 +12,15 @@ Máximo e Completa com FPS. Todas medem o PC antes de aplicar e, depois de
 reiniciar, o app abre sozinho e mede de novo.
 
 Novidades da 6.3:
-- O PC não termina pior do que começou: se o jogo ficar pior no teste
-  DEPOIS, o app acha a opção que causou, desliga só ela e diz qual foi.
+- Se o jogo ficar pior no teste DEPOIS, o app procura o que causou,
+  desliga e diz o que foi. Se não achar, volta tudo ao que era.
 - Processador de até 4 threads: o CS2 sai da prioridade alta, que dava
   um pouco menos de FPS e mais quedas. É corrigido sozinho.
-- Overclock: só fica se a placa ficar mesmo mais rápida.
+- Overclock: sai se o teste mostrar que a placa não ficou mais rápida.
 - "Meu FPS cai do nada": você joga e o app diz o que derrubou o FPS.
 - "Testar neste PC" e "Ajuste fino": medem no CS2 se a opção ajuda aí.
-- "Sem Inicialização Rápida" e "Sem hibernação" saíram do 1 clique: não
-  dão FPS e o PC demora mais para ligar.
+- "Sem Inicialização Rápida" e "Sem hibernação" saíram do 1 clique: com
+  elas o PC demora mais para ligar.
 - A lista completa está no README, no GitHub.
 
 Novidades da 6.2:

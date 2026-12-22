@@ -1093,6 +1093,8 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
         static string RegraNucleos() { return string.Format("cs2.exe;priority=high;sets=0x{0:X}", MascaraNucleos(An.Threads, An.Nucleos, Est.GpuIrqCpu)); }
         public static void Cs2Nucleos(string id)
         {
+            // com o núcleo da placa junto, o ganho medido não aparece e as quedas podem piorar
+            if (Est.GpuIrqCpu < 0 && !Core.Simular) throw new Exception("nada foi mudado: o app ainda não sabe qual núcleo atende a placa de vídeo. Faça um teste na página Teste e ligue de novo");
             string r = RegraNucleos(); Regras.Remove(id); Regra(id, r); Core.Log("   regra do CS2: " + r);
         }
         public static string TextoIni()

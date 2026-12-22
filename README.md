@@ -4,18 +4,18 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 
 ## Versão 6.3
 
-**Nenhum PC pode terminar pior do que começou**
-- Se o teste DEPOIS mostrar o jogo pior, o app repete o teste. Confirmou, ele desliga um grupo de opções por vez até achar o que causou, liga de novo para ter certeza, deixa só isso desligado e diz o que foi. Não achou, volta tudo ao que era. Antes, ele terminava com "Concluído!" mesmo com perda.
+**Se o teste mostrar o jogo pior, o app desfaz**
+- Se o teste DEPOIS mostrar o jogo pior, o app repete o teste. Confirmou, ele desliga um grupo de opções por vez até achar o que causou, liga de novo para ter certeza, deixa só isso desligado e diz o que foi. Não achou, volta tudo ao que era. No CS2 a procura começa sozinha; em outro jogo, clique em "Achar o que piorou". Antes, ele terminava com "Concluído!" mesmo com perda.
 - FPS médio maior com quedas piores também conta como piora.
 - O que piorou fica marcado e não volta sozinho: nem no 1 clique, nem pelo Guardião. Só no cartão. Trocou placa, processador ou driver, pode testar de novo.
 - Quem já tem um DEPOIS pior guardado, de versão antiga, recebe a oferta de "Achar o que piorou" ao abrir.
 - O 1 clique oferece medir o FPS no CS2, para quem tem o jogo. Sem teste de jogo, o app não tem como saber se o FPS piorou.
-- **Overclock:** só fica ligado se a placa ficar mais rápida que de fábrica no teste do app. Igual ou mais lenta, sai. Na Radeon, sem como testar também sai. Antes ficava. Quem já tinha ligado numa Radeon é conferido de novo; numa NVIDIA, desligue e ligue o cartão para conferir.
+- **Overclock:** se o teste do app mostrar que a placa não ficou mais rápida que de fábrica, ele sai. Antes ficava. Sem como testar, sai na Radeon; na NVIDIA fica, e o app vigia se o driver cair. Quem já tinha ligado numa Radeon é conferido de novo; numa NVIDIA, desligue e ligue o cartão para conferir.
 - Clicar em otimizar de novo depois de um resultado ruim não apaga mais a prova: o app oferece achar o culpado primeiro e guarda o ANTES de quando o jogo estava melhor.
 - O teste DEPOIS começou 3 vezes e não terminou: o app pergunta se o PC travou e oferece desfazer tudo. Se o jogo não rodar no ANTES, ele avisa em vez de seguir calado.
 - O teste do CS2 mede o FPS médio também com os bots parados. Com eles lutando, o número mudava quase 6% de uma abertura do jogo para outra sem nada ter mudado no PC, e o app podia dizer que piorou à toa. Com eles parados, mudou 1,4%. As quedas continuam medidas com eles lutando.
 - O DEPOIS do CS2 dura mais, para ver a placa quente. Esquentou e a velocidade caiu: o overclock e o limite de energia voltam ao de fábrica naquele PC.
-- **Processador de até 4 threads: o CS2 passa a rodar em prioridade normal.** A prioridade alta, que o app punha, piorava o jogo ali. Num Ryzen 7 5700X limitado a 4 núcleos, com programas no fundo, a normal deu 2% mais FPS em duas sessões. As quedas também diminuíram, mas o tamanho varia muito. O pacote inteiro do app, que ali deixava as quedas piores, agora empata com o Windows de fábrica. Não foi testado num processador de 4 threads de verdade. Com 6 e 8 núcleos não fez diferença. Quem já usa o app é corrigido ao abrir. GTA V, FiveM e os outros continuam na alta.
+- **Processador de até 4 threads: o CS2 passa a rodar em prioridade normal.** A prioridade alta, que o app punha, piorava o jogo ali. Num Ryzen 7 5700X limitado a 4 núcleos, com programas no fundo e o ajustador do app desligado, a normal deu 2% mais FPS em duas sessões. No mesmo processador, com a placa também limitada, as opções que valem sem reiniciar tiravam 0,6% de FPS; agora o FPS e o 1% low empatam com o Windows de fábrica. O pior quadro ainda ficou meio milissegundo mais lento. Não foi testado num processador de 4 threads de verdade. Com 6 e 8 núcleos não fez diferença. Quem já usa o app é corrigido ao abrir. GTA V, FiveM e os outros continuam na alta.
 - O primeiro ANTES do PC fica guardado. Clicar em Máximo com tudo já ligado apagava essa comparação.
 
 **"Meu FPS cai do nada" (página Teste)**
@@ -23,14 +23,14 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 
 **O app testa no seu PC**
 - **"Testar neste PC"**, no cartão das opções de energia, prioridade, núcleos e programas de fundo, e **"Ajuste fino deste PC"**, na página Teste: ligam e desligam a opção com o CS2 aberto, alternando 8 vezes, e dizem se ela ajuda, atrapalha ou não faz diferença ali. Precisa do CS2 instalado.
-- Novo cartão **"CS2: uma thread por núcleo"**, para processador com 8 núcleos ou mais e duas threads em cada um. Num Ryzen 7 5700X deu quase 4% de FPS em três sessões, com o 1% low 3% maior. O jogo só prefere esses núcleos: se precisar, o Windows ainda usa os outros. Como pode não ajudar em outro processador, fica fora do 1 clique.
+- Novo cartão **"CS2: uma thread por núcleo"**, para processador com 8 núcleos ou mais e duas threads em cada um. Num Ryzen 7 5700X deu quase 4% de FPS em três sessões, com o 1% low 3% maior, contra a divisão de núcleos que o app usava antes. O jogo só prefere esses núcleos: se precisar, o Windows ainda usa os outros. Como pode não ajudar em outro processador, fica fora do 1 clique.
 - No 1 clique, depois de cada grupo o app confere se internet, som, tela e serviços continuam bons. Quebrou, ele desfaz só o que causou.
 - No fim, o app diz o que mais achou no PC, só quando há o que fazer: programa que gasta processador com o PC parado, driver que trava o processador por instantes e rede que perde pacote até o seu roteador.
 - O resultado mostra se o PC passou a ligar mais rápido ou mais devagar, com o tempo que o próprio Windows registra.
 - **"Conferir o que está valendo"** relê as opções ligadas. **"Copiar resultado"** monta um texto com peças, opções e números, sem nome, e-mail, pasta pessoal nem endereço de rede.
 
 **Saiu do 1 clique**
-- "Sem Inicialização Rápida" e "Sem hibernação": não mudam o FPS, e o PC demora mais para ligar. Quem já usa continua com elas; para voltar, desligue no cartão.
+- "Sem Inicialização Rápida" e "Sem hibernação": não há motivo para mudarem o FPS, e o PC demora mais para ligar. Quem já usa continua com elas; para voltar, desligue no cartão.
 
 **Corrigido**
 - O ajustador rodava com prioridade menor que a do jogo. Em processador de 4 threads, podia deixar programas soltos na placa de vídeo na hora da briga.
@@ -43,7 +43,7 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 - Em tela pequena, botões da página Teste ficavam fora da janela.
 - O zip leva o "Confiar no Otimizador Gabriel" corrigido, que avisa quando o Windows recusa o certificado.
 
-**Não foi testado:** PC com placa Radeon, notebook de verdade e o reinício no meio do ciclo (simulado).
+**Não foi testado:** PC com placa Radeon, notebook de verdade, processador de 4 threads de verdade, a regra nova do overclock numa placa real e o reinício no meio do ciclo (simulado).
 
 ## Versão 6.2
 
