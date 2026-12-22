@@ -87,7 +87,41 @@ namespace REIOtimizador
         }
 
         // ---------------------------------------------------------------- teste de estabilidade
-        public class Teste { public int Codigo; public double Banda, Calculo; public string Texto; }
+        // Calculo = ritmo do fim do teste, com a placa já quente; Pico = o melhor momento
+        public class Teste { public int Codigo; public double Banda, Calculo, Pico; public string Texto; }
+        public const int SEM_TESTE = -1, PAROU = -2; // Codigo de Teste: o valor não entrou ou falta a ferramenta; a pessoa fechou o app no meio
+
+        public enum Juizo { Fica, Errou, Lenta, Igual, SemProva }
+        // O overclock só fica se a placa provar que aguenta e, na Radeon (onde não dá para ler o valor), que ficou mais rápida que de fábrica.
+        // Duas medições seguidas variam 0,7% no máximo; abaixo de 1,5% já não é ruído.
+        public static Juizo Avaliar(bool amd, Teste fabrica, Teste t)
+        {
+            if (t.Codigo == 1 || t.Codigo == 2) return Juizo.Errou;
+            if (t.Codigo != 0) return amd ? Juizo.SemProva : Juizo.Fica;
+            if (fabrica == null || fabrica.Codigo != 0) return amd ? Juizo.SemProva : Juizo.Fica;
+            if ((fabrica.Calculo > 0 && t.Calculo > 0 && t.Calculo < fabrica.Calculo * 0.985) || (fabrica.Banda > 0 && t.Banda > 0 && t.Banda < fabrica.Banda * 0.985)) return Juizo.Lenta;
+            return !amd || Subiu(fabrica, t) ? Juizo.Fica : Juizo.Igual;
+        }
+        // Sobe, mede e desce até a placa ficar firme e mais rápida. Devolve o degrau em que ficou (0 = fábrica) e o motivo.
+        // medir(degrau, reabrir) põe o degrau na placa e testa; mudar(de, para) regrava o perfil. Codigo negativo encerra sem decidir.
+        public static int Escada(bool amd, int degrau, Teste fabrica, Func<int, bool, Teste> medir, Action<int, int> mudar, Action<string> log, out string motivo, out int parou)
+        {
+            bool reaberto = false, reabrir = false; motivo = null; parou = 0;
+            for (; ; )
+            {
+                var t = medir(degrau, reabrir); reabrir = false;
+                if (t.Codigo < 0) { parou = t.Codigo; return degrau; }
+                var n = Avaliar(amd, fabrica, t); bool compara = fabrica != null && fabrica.Codigo == 0 && t.Codigo == 0 && fabrica.Calculo > 0 && fabrica.Banda > 0;
+                string dif = compara ? string.Format(CultureInfo.GetCultureInfo("pt-BR"), "cálculo {0:+0.0;-0.0}%, memória {1:+0.0;-0.0}%", (t.Calculo / fabrica.Calculo - 1) * 100, (t.Banda / fabrica.Banda - 1) * 100) : null;
+                if (t.Codigo == 0 && t.Pico > 0 && t.Calculo < t.Pico * 0.95) log("a placa perdeu " + ((1 - t.Calculo / t.Pico) * 100).ToString("F0") + "% de velocidade ao esquentar durante o teste");
+                if (n == Juizo.Fica) { log(t.Codigo == 0 ? "placa firme: nenhum erro" + (dif != null ? " (" + dif + " contra a fábrica)" : "") : "não deu para testar nesta placa; o Guardião vigia as quedas do driver"); return degrau; }
+                if (n == Juizo.Igual && !reaberto) { reaberto = reabrir = true; log("a placa não ficou mais rápida (" + dif + "); abrindo o Afterburner de novo"); continue; }
+                motivo = n == Juizo.Errou ? (t.Codigo == 2 ? "o driver de vídeo caiu no teste" : "a placa errou contas no teste") : n == Juizo.Lenta ? "a placa ficou mais lenta que de fábrica (" + dif + ")" : n == Juizo.Igual ? "a placa não ficou mais rápida (" + dif + ")" : "não deu para comparar com a velocidade de fábrica";
+                int novo = n == Juizo.SemProva ? 0 : n == Juizo.Igual ? (degrau > 50 ? 50 : 0) : Abaixo(degrau); // sem ganho nenhum em 100%, um degrau só abaixo não muda nada
+                log(motivo + ": baixando o overclock para " + novo + "%");
+                mudar(degrau, novo); degrau = novo; if (degrau == 0) return 0;
+            }
+        }
         // a placa ficou mais rápida que de fábrica? serve para qualquer marca (duas medições seguidas variam 0,7% no máximo)
         public static bool Subiu(Teste antes, Teste depois)
         {
@@ -98,7 +132,8 @@ namespace REIOtimizador
             string o = Core.Run(Core.Tool("REI_OcTeste.exe"), segundos.ToString(), (segundos + 60) * 1000) ?? "";
             var t = new Teste { Codigo = Core.Codigo, Texto = o.Trim() };
             var m = Regex.Match(o, @"banda=([\d.]+)"); if (m.Success) double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out t.Banda);
-            m = Regex.Match(o, @"gcalc=([\d.]+)"); if (m.Success) double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out t.Calculo);
+            m = Regex.Match(o, @"gcalc=([\d.]+)"); if (m.Success) double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out t.Pico); t.Calculo = t.Pico;
+            m = Regex.Match(o, @"gfim=([\d.]+)"); double fim; if (m.Success && double.TryParse(m.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out fim) && fim > 0) t.Calculo = fim;
             if (!o.Contains("ok=")) t.Codigo = 3;
             return t;
         }
@@ -175,9 +210,10 @@ namespace REIOtimizador
         }
 
         // quedas do driver de vídeo no registro do Windows: 4101 (parou e foi recuperado), 153 da NVIDIA quando é TDR, e tela azul de vídeo
-        public static int Quedas(DateTime desde)
+        public static int Quedas(DateTime desde) { return HorasDasQuedas(desde).Count; }
+        public static List<DateTime> HorasDasQuedas(DateTime desde)
         {
-            int n = 0; string q = desde.ToUniversalTime().ToString("o");
+            var n = new List<DateTime>(); string q = desde.ToUniversalTime().ToString("o");
             string xp = "*[System[TimeCreated[@SystemTime>'" + q + "'] and (EventID=4101 or EventID=153 or EventID=1001)]]";
             try
             {
@@ -186,9 +222,9 @@ namespace REIOtimizador
                         using (e)
                         {
                             string texto = string.Join(" ", e.Properties.Select(p => Convert.ToString(p.Value)));
-                            if (e.Id == 4101 && e.ProviderName == "Display" && !Regex.IsMatch(texto, @"(?i)\b(igfx\w*|iigd\w*|igdkmd\w*|ki\d+\w*|BasicDisplay)\b")) n++; // queda do vídeo integrado da Intel não é culpa do overclock da dedicada
-                            else if (e.Id == 153 && e.ProviderName == "nvlddmkm" && texto.IndexOf("TDR", StringComparison.OrdinalIgnoreCase) >= 0) n++;
-                            else if (e.Id == 1001 && e.ProviderName == "Microsoft-Windows-WER-SystemErrorReporting" && Regex.IsMatch(texto, @"(?i)0x0*(113|116|117|119|141)\b")) n++;
+                            if (e.Id == 4101 && e.ProviderName == "Display" && !Regex.IsMatch(texto, @"(?i)\b(igfx\w*|iigd\w*|igdkmd\w*|ki\d+\w*|BasicDisplay)\b")) n.Add(e.TimeCreated ?? DateTime.Now); // queda do vídeo integrado da Intel não é culpa do overclock da dedicada
+                            else if (e.Id == 153 && e.ProviderName == "nvlddmkm" && texto.IndexOf("TDR", StringComparison.OrdinalIgnoreCase) >= 0) n.Add(e.TimeCreated ?? DateTime.Now);
+                            else if (e.Id == 1001 && e.ProviderName == "Microsoft-Windows-WER-SystemErrorReporting" && Regex.IsMatch(texto, @"(?i)0x0*(113|116|117|119|141)\b")) n.Add(e.TimeCreated ?? DateTime.Now);
                         }
             }
             catch (Exception e) { Core.Log("overclock: não leu o registro de eventos (" + e.Message + ")"); }
@@ -251,8 +287,12 @@ namespace REIOtimizador
             Core.Log("overclock: ficou sem teste da última vez; testando agora (30 s)");
             AnotarTeste(degrau); DateTime inicio = DateTime.Now; var t = Testar(30);
             if (Testes.Cancelado) { AnotarSemTeste(degrau); return 0; } // a pessoa parou: fica para o próximo logon
-            if (t.Codigo != 1 && t.Codigo != 2 && Quedas(inicio) == 0) { Anotar(degrau); Core.Log(t.Codigo == 0 ? "overclock: placa firme" : "overclock: não deu para testar nesta placa; o Guardião vigia as quedas do driver"); return 0; }
-            int novo = Abaixo(degrau); Core.Log("overclock: a placa não ficou firme em " + degrau + "%; baixando para " + novo + "%");
+            if (Quedas(inicio) > 0) t.Codigo = 2;
+            bool amd = qn == 0 && qm == 0; Teste fabrica = null;
+            if (amd && t.Codigo == 0) { fabrica = Afterburner.FabricaDaRadeon(); if (Testes.Cancelado) { AnotarSemTeste(degrau); return 0; } } // na hora: outro driver ou outra temperatura enganaria
+            var n = Avaliar(amd, fabrica, t);
+            if (n == Juizo.Fica) { Anotar(degrau); Core.Log(t.Codigo == 0 ? "overclock: placa firme" : "overclock: não deu para testar nesta placa; o Guardião vigia as quedas do driver"); return 0; }
+            int novo = n == Juizo.SemProva ? 0 : n == Juizo.Igual ? (degrau > 50 ? 50 : 0) : Abaixo(degrau); Core.Log("overclock: " + (n == Juizo.Errou ? "a placa não ficou firme em " + degrau + "%" : n == Juizo.Lenta ? "a placa ficou mais lenta que de fábrica" : n == Juizo.Igual ? "a placa não ficou mais rápida que de fábrica" : "não deu para comparar com a velocidade de fábrica") + "; baixando para " + novo + "%");
             Thread.Sleep(5000); Afterburner.Fechar(); Afterburner.MudarDegrau(degrau, novo);
             if (novo > 0) AnotarSemTeste(novo); else Anotar(0);
             Afterburner.Abrir(); return 1;

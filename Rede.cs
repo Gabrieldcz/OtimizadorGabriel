@@ -1,0 +1,229 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
+namespace REIOtimizador
+{
+    // Rede de segurança: o app não pode deixar nenhum PC pior do que encontrou.
+    // Julga o teste do jogo, repete quando sai pior, procura o culpado desligando um grupo por vez e deixa desligado só o que piorou.
+    // A decisão não toca no PC: recebe quem mede, liga e desliga. Por isso dá para provar todos os casos com medição de mentira.
+    public enum Veredito { SemJogo, NaoCompara, Melhorou, Empatou, Piorou }
+
+    public class Caca // procura em andamento, gravada antes de cada passo: se o app fechar no meio, a próxima abertura continua daqui
+    {
+        public string Etapa = "repetir"; // repetir | grupo | confirmar | devolver | apertar | marcar | tudo
+        public int Grupo, Volta, Medidas, Retomadas;
+        public List<string> Desligadas = new List<string>(), Soltas = new List<string>(); // Soltas: religadas neste passo, para voltar a desligar se piorar
+        public Dictionary<string, double> Ruim = new Dictionary<string, double>(), Boa = new Dictionary<string, double>();
+        public string Data; // do ANTES em que a procura começou: teste novo, procura nova
+    }
+
+    // o que não ajudou neste PC: fica fora do 1 clique e do Guardião até a pessoa religar no cartão, ou até trocar placa, processador ou driver
+    public static class Piora
+    {
+        public const string PACOTE = "*"; // o conjunto piorou e o culpado não apareceu
+        public static string Assinatura(Analise an) { return an == null ? "" : (OcSeguro.CodigoDaPlaca(an.GpuPnp) ?? an.GpuNome ?? "") + ";" + (an.GpuDriver ?? "") + ";" + (an.Cpu ?? ""); }
+        public static void Marcar(string id, string motivo) { Marcar(Otim.Est, id, motivo, Assinatura(Otim.An), DateTime.Now); if (Otim.Est != null) Core.SalvarEstado(Otim.Est); }
+        internal static void Marcar(Estado e, string id, string motivo, string pc, DateTime agora) { if (e == null) return; if (e.Piorou == null) e.Piorou = new Dictionary<string, string>(); e.Piorou[id] = agora.ToString("yyyy-MM-dd") + "|" + (pc ?? "").Replace("|", " ") + "|" + motivo; }
+        public static bool Tem(string id) { return Otim.Est != null && Otim.Est.Piorou != null && Otim.Est.Piorou.ContainsKey(id); }
+        static string[] Partes(string v) { var p = (v ?? "").Split(new[] { '|' }, 3); return p.Length == 3 ? p : new[] { "", "", v ?? "" }; }
+        public static string Motivo(string id) { return Tem(id) ? Partes(Otim.Est.Piorou[id])[2] : null; }
+        public static string Quando(string id) { DateTime d; return Tem(id) && DateTime.TryParseExact(Partes(Otim.Est.Piorou[id])[0], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out d) ? d.ToString("dd/MM/yyyy") : ""; }
+        // peça ou driver trocado: o resultado antigo não vale mais. Marca feita sem saber as peças (Guardião) recebe as de agora
+        internal static List<string> Soltar(Estado e, string pc)
+        {
+            var fora = new List<string>(); if (e == null || e.Piorou == null || string.IsNullOrEmpty(pc)) return fora;
+            foreach (var k in e.Piorou.Keys.ToList())
+            {
+                var p = Partes(e.Piorou[k]);
+                if (p[1] == "") e.Piorou[k] = p[0] + "|" + pc.Replace("|", " ") + "|" + p[2];
+                else if (p[1] != pc.Replace("|", " ")) { e.Piorou.Remove(k); fora.Add(k); }
+            }
+            return fora;
+        }
+    }
+
+    public static class Rede
+    {
+        // chave, maior é melhor, piora mínima em % que conta (o ruído do próprio teste vale quando for maior), nome na frase
+        class Metrica { public string K, Nome; public bool Maior; public double Min; public Metrica(string k, bool maior, double min, string nome) { K = k; Maior = maior; Min = min; Nome = nome; } }
+        static readonly Metrica[] METRICAS = {
+            new Metrica("avg_fps", true, 4, "FPS médio"), new Metrica("one_pct_low_fps", true, 5, "1% low"),
+            new Metrica("point_one_pct_low_fps", true, 10, "0,1% low"), new Metrica("p99_frametime_ms", false, 8, "tempo dos quadros lentos") };
+        static double N(Dictionary<string, double> d, string k) { double v; return d != null && d.TryGetValue(k, out v) ? v : double.NaN; }
+        static bool Bom(double v) { return !double.IsNaN(v) && !double.IsInfinity(v) && v > 0; }
+
+        // ganho em %, positivo = melhorou; NaN = não dá para saber
+        static double Ganho(Dictionary<string, double> a, Dictionary<string, double> d, Metrica m) { double x = N(a, m.K), y = N(d, m.K); return !Bom(x) || !Bom(y) ? double.NaN : (m.Maior ? y - x : x - y) / x * 100; }
+        static double Limite(Dictionary<string, double> a, Dictionary<string, double> d, Metrica m, double min)
+        {
+            double r = Math.Max(Bom(N(a, m.K + "__r")) ? N(a, m.K + "__r") : 0, Bom(N(d, m.K + "__r")) ? N(d, m.K + "__r") : 0);
+            return Math.Max(min, r / N(a, m.K) * 100);
+        }
+
+        public static Veredito Julgar(Dictionary<string, double> antes, Dictionary<string, double> depois) { string f; return Julgar(antes, depois, out f); }
+        // Média maior com queda pior conta como piora. frase = o que piorou (ou melhorou) mais
+        public static Veredito Julgar(Dictionary<string, double> antes, Dictionary<string, double> depois, out string frase)
+        {
+            frase = null;
+            if (!Bom(N(antes, "avg_fps")) || !Bom(N(depois, "avg_fps"))) return Veredito.SemJogo;
+            if ((N(antes, "auto_cs2") == 1) != (N(depois, "auto_cs2") == 1)) return Veredito.NaoCompara;
+            double pior = 0, quanto = 0; Metrica qual = null;
+            foreach (var m in METRICAS)
+            {
+                double g = Ganho(antes, depois, m); if (double.IsNaN(g)) continue;
+                double passou = -g / Limite(antes, depois, m, m.Min);
+                if (passou > 1 && passou > pior) { pior = passou; quanto = -g; qual = m; }
+            }
+            if (qual != null) { frase = Pct(quanto) + " pior em " + qual.Nome; return Veredito.Piorou; }
+            // um quadro só engasgado é sorte ou azar: precisa ser bem maior que o de antes e que a variação do teste
+            double qa = N(antes, "max_frametime_ms"), qd = N(depois, "max_frametime_ms"), rr = Math.Max(Bom(N(antes, "max_frametime_ms__r")) ? N(antes, "max_frametime_ms__r") : 0, Bom(N(depois, "max_frametime_ms__r")) ? N(depois, "max_frametime_ms__r") : 0);
+            if (Bom(qa) && Bom(qd) && qd > qa * 1.5 && qd - qa > 10 + rr) { frase = "travadas maiores: o pior quadro foi de " + qa.ToString("F0") + " para " + qd.ToString("F0") + " ms"; return Veredito.Piorou; }
+            foreach (var m in METRICAS.Take(2))
+            {
+                double g = Ganho(antes, depois, m);
+                if (!double.IsNaN(g) && g > Limite(antes, depois, m, m.Min / 2)) { frase = Pct(g) + " melhor em " + m.Nome; return Veredito.Melhorou; }
+            }
+            return Veredito.Empatou;
+        }
+        // quantas vezes a pior queda passou do limite (1 = bem no limite)
+        internal static double Passou(Dictionary<string, double> antes, Dictionary<string, double> d)
+        {
+            double p = 0; foreach (var m in METRICAS) { double g = Ganho(antes, d, m); if (!double.IsNaN(g)) p = Math.Max(p, -g / Limite(antes, d, m, m.Min)); }
+            return p;
+        }
+        static Dictionary<string, double> Media(Dictionary<string, double> x, Dictionary<string, double> y) { return x.Where(k => y.ContainsKey(k.Key)).ToDictionary(k => k.Key, k => (k.Value + y[k.Key]) / 2); }
+        static string Pct(double v) { return v.ToString(v < 10 ? "0.#" : "0", CultureInfo.GetCultureInfo("pt-BR")) + "%"; }
+
+        // deixou de estar pior E recuperou pelo menos metade do que tinha perdido: só sair da linha por pouco não aponta culpado
+        internal static bool Resolveu(Dictionary<string, double> antes, Dictionary<string, double> ruim, Dictionary<string, double> agora)
+        {
+            var v = Julgar(antes, agora); if (v != Veredito.Melhorou && v != Veredito.Empatou) return false;
+            foreach (var m in METRICAS)
+            {
+                double g = Ganho(antes, ruim, m), n = Ganho(antes, agora, m);
+                if (!double.IsNaN(g) && -g > Limite(antes, ruim, m, m.Min) && !(n >= g / 2)) return false;
+            }
+            double qa = N(antes, "max_frametime_ms"), qr = N(ruim, "max_frametime_ms"), qn = N(agora, "max_frametime_ms");
+            return !(Bom(qa) && Bom(qr) && Bom(qn) && qr > qa * 1.5 && qr - qa > 10 && qn > (qa + qr) / 2);
+        }
+
+        // Suspeitos que valem sem reiniciar, do mais provável para o menos. Em cada grupo, o primeiro é o suspeito principal.
+        // Ficam juntos os que gravam o mesmo valor: separados, desligar um só não mudaria nada.
+        public static readonly string[][] GRUPOS = {
+            new[] { "afterburneroc", "afterburner" },
+            new[] { "jogosconhecidos", "jogo" },
+            new[] { "freiofundo", "medirjogo" },
+            new[] { "radeonperfil", "nvidia", "nvidiaperfil" },
+            new[] { "cs2leve", "cs2cfg", "fpslivre", "configjogos" },
+            new[] { "energia", "modoenergia", "mmcss", "prioridade" } };
+
+        // quem mexe no PC. Medir: null = a pessoa cancelou ou o app está fechando; vazio = o teste não rodou
+        public class Meios
+        {
+            public Func<string, Dictionary<string, double>> Medir;
+            public Func<string, bool> Ativa, Ligar, Desligar;
+            public Func<string, string> Nome;
+            public Func<bool> Fechando, DesfazerTudo;
+            public Action Salvar;
+        }
+        public class Fim { public string Texto; public bool Terminou; public List<string> Culpados = new List<string>(); } // Terminou = false: continua na próxima abertura
+
+        static List<string> DoGrupo(Caca c, Meios m, int g) { return GRUPOS[g].Where(x => c.Desligadas.Contains(x) || m.Ativa(x)).ToList(); }
+        static bool Desliga(Caca c, Meios m, IEnumerable<string> ids)
+        {
+            var l = ids.ToList(); bool fez = false;
+            foreach (var x in l) if (!c.Desligadas.Contains(x)) c.Desligadas.Add(x);
+            m.Salvar(); // anota antes de mexer
+            foreach (var x in l) { if (m.Ativa(x) && !m.Desligar(x)) c.Desligadas.Remove(x); else fez = true; }
+            m.Salvar(); return fez;
+        }
+        static void Liga(Caca c, Meios m, IEnumerable<string> ids)
+        {
+            foreach (var x in ids.ToList()) { if (!m.Ativa(x)) m.Ligar(x); c.Desligadas.Remove(x); m.Salvar(); }
+        }
+
+        // Continua a procura de onde parou. e.JogoAntes = referência; o DEPOIS só muda para uma medição do estado em que o PC ficou.
+        public static Fim Seguir(Estado e, Meios m, string pc)
+        {
+            var c = e.Caca; var fim = new Fim(); if (c == null) { fim.Terminou = true; return fim; }
+            string ruim; Julgar(e.JogoAntes, c.Ruim, out ruim);
+            if (c.Retomadas > 3) return Desistir(e, m, "o teste não terminou em 3 tentativas", ruim);
+            for (; ; )
+            {
+                if (m.Fechando()) { m.Salvar(); return fim; }
+                m.Salvar();
+                if (c.Etapa == "marcar")
+                {
+                    foreach (var x in c.Desligadas) { Piora.Marcar(e, x, "o teste do jogo ficou " + (ruim ?? "pior") + " com ela ligada", pc, DateTime.Now); fim.Culpados.Add(x); }
+                    e.JogoDepois = c.Boa; e.Caca = null; m.Salvar(); fim.Terminou = true;
+                    string agora; var v = Julgar(e.JogoAntes, e.JogoDepois, out agora);
+                    fim.Texto = "Ficou " + (ruim ?? "pior") + " por causa de " + Juntar(c.Desligadas.Select(m.Nome)) + ". Já desliguei, e " + (c.Desligadas.Count == 1 ? "ela não volta" : "elas não voltam") + " no 1 clique deste PC. " + (v == Veredito.Melhorou ? "O resto ficou ligado: " + agora + " que antes." : "O resto ficou ligado e o jogo voltou ao normal.");
+                    return fim;
+                }
+                if (c.Etapa == "tudo")
+                {
+                    Piora.Marcar(e, Piora.PACOTE, "o jogo ficou " + (ruim ?? "pior") + " e o culpado não apareceu", pc, DateTime.Now); e.Caca = null; m.Salvar();
+                    bool ok = m.DesfazerTudo(); fim.Terminou = true;
+                    fim.Texto = "O jogo ficou " + (ruim ?? "pior") + " e não achei qual opção causou. " + (ok ? "Voltei tudo ao original. Reinicie o PC para valer." : "Voltei quase tudo ao original; o que faltou está em Backup e registro. Reinicie o PC.");
+                    return fim;
+                }
+                if (c.Etapa == "grupo")
+                {
+                    if (c.Grupo >= GRUPOS.Length) { c.Etapa = "tudo"; continue; }
+                    var ids = DoGrupo(c, m, c.Grupo); if (ids.Count == 0 || !Desliga(c, m, ids)) { c.Grupo++; continue; }
+                }
+                else if (c.Etapa == "devolver")
+                {
+                    // mais de um culpado: os grupos de antes voltam um por vez, e só fica fora o que piora
+                    if (c.Volta >= c.Grupo) { c.Soltas.Clear(); c.Etapa = "marcar"; continue; }
+                    var voltam = GRUPOS[c.Volta].Where(x => c.Desligadas.Contains(x) || c.Soltas.Contains(x)).ToList(); if (voltam.Count == 0) { c.Volta++; continue; }
+                    c.Soltas = voltam; Liga(c, m, voltam);
+                }
+                else if (c.Etapa == "confirmar" || c.Etapa == "apertar") Liga(c, m, c.Soltas);
+                var antes = c.Desligadas.ToList(); string oque = c.Etapa == "repetir" ? "repetindo o teste para ter certeza" : c.Etapa == "grupo" ? "testando sem " + Juntar(antes.Select(m.Nome)) : c.Etapa == "confirmar" || c.Etapa == "devolver" ? "confirmando" : "vendo se é só \"" + m.Nome(antes[0]) + "\"";
+                var d = m.Medir(oque); c.Medidas++;
+                // resultado em cima do muro: mede de novo, no mesmo estado, e vale a média das duas
+                if (d != null && Bom(N(d, "avg_fps")) && !m.Fechando() && Duvida(e.JogoAntes, c, d)) { var d2 = m.Medir(oque + " (de novo, ficou em dúvida)"); c.Medidas++; d = d2 == null || !Bom(N(d2, "avg_fps")) ? d2 : Media(d, d2); }
+                if (d == null) { m.Salvar(); if (m.Fechando()) return fim; return Desistir(e, m, "você cancelou a procura", ruim); }
+                var ver = Julgar(e.JogoAntes, d);
+                if (ver == Veredito.SemJogo || ver == Veredito.NaoCompara) return Desistir(e, m, "o teste do jogo não rodou", ruim);
+                if (c.Etapa == "repetir")
+                {
+                    if (ver != Veredito.Piorou) { e.JogoDepois = d; e.Caca = null; m.Salvar(); fim.Terminou = true; fim.Texto = "O primeiro teste saiu pior, mas não se repetiu: era variação do momento. " + (ver == Veredito.Melhorou ? "O jogo ficou melhor que antes." : "O jogo ficou igual a antes."); return fim; }
+                    c.Ruim = d; Julgar(e.JogoAntes, d, out ruim); c.Etapa = "grupo"; c.Grupo = 0; continue;
+                }
+                bool bom = Resolveu(e.JogoAntes, c.Ruim, d);
+                if (c.Etapa == "grupo") { if (bom) { c.Boa = d; c.Soltas = c.Desligadas.Where(x => !GRUPOS[c.Grupo].Contains(x)).ToList(); c.Etapa = "confirmar"; } else c.Grupo++; }
+                else if (c.Etapa == "confirmar")
+                {
+                    if (bom) { c.Boa = d; c.Soltas = c.Desligadas.Skip(1).ToList(); c.Etapa = c.Soltas.Count == 0 ? "marcar" : "apertar"; }
+                    else if (c.Soltas.Count == 0) { c.Etapa = "grupo"; c.Grupo++; } // só o mesmo grupo, medido de novo, e desta vez ruim: não era ele
+                    else { Desliga(c, m, c.Soltas); c.Soltas.Clear(); c.Etapa = "devolver"; c.Volta = 0; }
+                }
+                else if (c.Etapa == "devolver") { if (bom) c.Boa = d; else Desliga(c, m, c.Soltas); c.Soltas.Clear(); c.Volta++; }
+                else if (c.Etapa == "apertar") { if (bom) c.Boa = d; else Desliga(c, m, c.Soltas); c.Etapa = "marcar"; }
+            }
+        }
+        static string Juntar(IEnumerable<string> l) { var x = l.Select(s => "\"" + s + "\"").ToList(); return x.Count == 0 ? "nada" : x.Count == 1 ? x[0] : string.Join(", ", x.Take(x.Count - 1)) + " e " + x.Last(); }
+
+        static bool Duvida(Dictionary<string, double> antes, Caca c, Dictionary<string, double> d)
+        {
+            double p = Passou(antes, d);
+            return c.Etapa == "repetir" ? p <= 1 : // saiu pior uma vez e agora não: desempata com mais uma
+                !Resolveu(antes, c.Ruim, d) && p < Passou(antes, c.Ruim) * 0.6;
+        }
+
+        // Sem prova de quem foi, o PC não fica como estava: sai tudo que pode ter piorado, sem culpar ninguém
+        static Fim Desistir(Estado e, Meios m, string porque, string ruim)
+        {
+            var c = e.Caca; if (c.Etapa == "repetir") { e.Caca = null; m.Salvar(); return new Fim { Terminou = true, Texto = "O jogo ficou " + (ruim ?? "pior") + " no teste, mas " + porque + " antes de confirmar. Para procurar o que causou, use \"Achar o que piorou\" na página do teste." }; }
+            // já tinha achado um estado bom: volta para ele. Senão, sai tudo que é suspeito
+            if (c.Boa.Count > 0 && (c.Etapa == "confirmar" || c.Etapa == "devolver" || c.Etapa == "apertar")) { Desliga(c, m, c.Soltas); e.JogoDepois = c.Boa; }
+            else foreach (var g in GRUPOS) Desliga(c, m, g.Where(m.Ativa));
+            var l = c.Desligadas.ToList(); e.Caca = null; m.Salvar();
+            return new Fim { Terminou = true, Texto = "O jogo ficou " + (ruim ?? "pior") + " e " + porque + " antes de achar o culpado. Por segurança, desliguei " + (l.Count == 1 ? "a opção que pode" : "as " + l.Count + " opções que podem") + " ter causado isso." };
+        }
+    }
+}

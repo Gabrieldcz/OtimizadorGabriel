@@ -34,7 +34,7 @@ namespace REIOtimizador
         static readonly Dictionary<string, string> NOMES = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) {
             { "chrome.exe", "Chrome" }, { "brave.exe", "Brave" }, { "msedge.exe", "Edge" }, { "firefox.exe", "Firefox" }, { "opera.exe", "Opera" }, { "discord.exe", "Discord" }, { "obs64.exe", "OBS" }, { "steamwebhelper.exe", "a janela da Steam" },
             { "wallpaper64.exe", "Wallpaper Engine" }, { "wallpaper32.exe", "Wallpaper Engine" }, { "spotify.exe", "Spotify" }, { "explorer.exe", "o Explorador do Windows" }, { "msedgewebview2.exe", "um programa que usa o Edge por dentro" }, { "nvidia overlay.exe", "a sobreposição da NVIDIA" } };
-        static string Nome(string exe) { string n; return NOMES.TryGetValue(exe, out n) ? n : Path.GetFileNameWithoutExtension(exe); }
+        internal static string Nome(string exe) { string n; return NOMES.TryGetValue(exe, out n) ? n : Path.GetFileNameWithoutExtension(exe); }
 
         // os três jogos mais recentes, até 30 dias: partida velha pode ser de antes de trocar a peça ou a configuração
         public static List<string> Dicas(List<Partida> partidas, Analise an, DateTime agora)

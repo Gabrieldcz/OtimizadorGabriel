@@ -83,21 +83,23 @@ int main(int argc, char** argv) {
     D3D11_BUFFER_DESC td{}; td.ByteWidth = 2048; td.BindFlags = D3D11_BIND_SHADER_RESOURCE; td.MiscFlags = D3D11_RESOURCE_MISC_BUFFER_STRUCTURED; td.StructureByteStride = 8; D3D11_SUBRESOURCE_DATA ini{ certo.data(), 0, 0 };
     ID3D11Buffer* tb = nullptr; dev->CreateBuffer(&td, &ini, &tb); ID3D11ShaderResourceView* ts = nullptr; if (!tb || FAILED(dev->CreateShaderResourceView(tb, nullptr, &ts))) { puts("ok=0 erro=tabela"); return 3; }
 
-    UINT grupos = 64; double gc = 0; std::vector<double> bandas; bool perdida = false; long long ec = 0, em = 0; double t0 = agora(); u32 semente = 1;
+    UINT grupos = 64; double gc = 0, gv = 0; std::vector<double> voltas; // gc = melhor de todas; voltas = melhor de cada volta, para ver se a placa perde ritmo ao esquentar
+    std::vector<double> bandas; bool perdida = false; long long ec = 0, em = 0; double t0 = agora(); u32 semente = 1;
     ID3D11UnorderedAccessView* nu[2] = { nullptr, nullptr };
     auto mem = [&](ID3D11UnorderedAccessView* u, u32 modo) { ID3D11UnorderedAccessView* v[2] = { u, ue[1] }; ctx->CSSetShader(sm, nullptr, 0); ctx->CSSetConstantBuffers(0, 1, &c); ctx->CSSetUnorderedAccessViews(0, 2, v, nullptr); cb(c, semente, modo, 0); ctx->Dispatch(BLOCO / 16 / 256 / 8, 1, 1);
         for (u32 k = 1; k < 8; k++) { cb(c, semente, modo, k * (BLOCO / 16 / 8)); ctx->Dispatch(BLOCO / 16 / 256 / 8, 1, 1); } ctx->CSSetUnorderedAccessViews(0, 2, nu, nullptr); };
     while (agora() - t0 < seg && !perdida) {
         // contas: ~1,2 s por rodada, cada pacote com uns 30 ms para nao travar a area de trabalho
-        double t1 = agora();
+        double t1 = agora(); gv = 0;
         while (agora() - t1 < 1.2 && !perdida) {
             ctx->CSSetShader(sc, nullptr, 0); cb(c, VOLTAS, 0, 0); ctx->CSSetConstantBuffers(0, 1, &c); ctx->CSSetShaderResources(0, 1, &ts); ctx->CSSetUnorderedAccessViews(0, 1, &ue[0], nullptr);
             double a0 = agora(); ctx->Dispatch(grupos, 1, 1); if (!espera()) { perdida = true; break; } double dt = agora() - a0;
-            gc = std::max(gc, grupos * 64.0 * VOLTAS * 29 / dt / 1e9);
+            gv = std::max(gv, grupos * 64.0 * VOLTAS * 29 / dt / 1e9); gc = std::max(gc, gv);
             if (dt < 0.02 && grupos < 60000) grupos = std::min(60000u, grupos * 2); else if (dt > 0.06 && grupos > 64) grupos /= 2;
             ctx->CSSetUnorderedAccessViews(0, 2, nu, nullptr);
         }
         if (perdida) break;
+        voltas.push_back(gv);
         for (size_t i = 0; i < A.size() && !perdida; i++) {
             semente = semente * 1103515245u + 12345u; mem(UA[i], 0); if (!espera()) { perdida = true; break; }
             double a0 = agora(); for (int k = 0; k < 6; k++) { ctx->CopyResource(B[i], A[i]); if (k < 5) ctx->CopyResource(A[i], B[i]); } if (!espera()) { perdida = true; break; }
@@ -107,7 +109,8 @@ int main(int argc, char** argv) {
     }
     perdida = perdida || caiu(); if (!perdida) { ec = leia(0); em = leia(1); if (ec < 0 || em < 0) perdida = true; }
     std::sort(bandas.begin(), bandas.end()); double bw = bandas.empty() ? 0 : bandas[bandas.size() / 2]; bool ok = !perdida && ec == 0 && em == 0;
+    size_t nf = std::max<size_t>(1, voltas.size() / 3); std::vector<double> fim(voltas.end() - std::min(nf, voltas.size()), voltas.end()); std::sort(fim.begin(), fim.end()); double gf = fim.empty() ? 0 : fim[fim.size() / 2];
     char nome[256]; WideCharToMultiByte(CP_UTF8, 0, dm.Description, -1, nome, 256, nullptr, nullptr);
-    printf("ok=%d calc=%lld mem=%lld perdida=%d banda=%.1f gcalc=%.1f seg=%.0f placa=%s\n", ok, ec, em, perdida, bw, gc, agora() - t0, nome);
+    printf("ok=%d calc=%lld mem=%lld perdida=%d banda=%.1f gcalc=%.1f gfim=%.1f seg=%.0f placa=%s\n", ok, ec, em, perdida, bw, gc, gf, agora() - t0, nome);
     return perdida ? 2 : ok ? 0 : 1;
 }

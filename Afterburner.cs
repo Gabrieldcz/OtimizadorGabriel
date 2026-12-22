@@ -588,14 +588,14 @@ namespace REIOtimizador
             var p = Perfil(an);
             if (p == null) throw new Exception("sem perfil de overclock para " + an.GpuNome);
             OcSeguro.Placa = OcSeguro.CodigoDaPlaca(an.GpuPnp);
-            if (!Core.Simular && OcSeguro.DegrauAprendido() == 0) throw new Exception("esta placa já caiu em todos os degraus de overclock no último mês: ficou nos valores de fábrica");
+            if (!Core.Simular && OcSeguro.DegrauAprendido() == 0) throw new Otim.NaoServe("no último mês, esta placa não aguentou o overclock ou não ficou mais rápida com ele; ela ficou nos valores de fábrica");
             Instalar(id);
             // velocidade de fábrica, para comparar depois (só quando a placa ainda está de fábrica)
             int n0, m0; OcSeguro.Teste fabrica = null;
             if (!Core.Simular && Core.TemTool("REI_OcTeste.exe") && (p.Porcento ? AmdDeFabrica(an) : OcSeguro.Ler(out n0, out m0) && Math.Abs(m0) < 30 && Math.Abs(n0) < 45))
             {
-                Core.Log("   medindo a placa como veio de fábrica (8 s)…");
-                fabrica = OcSeguro.Testar(8); if (fabrica.Codigo != 0) fabrica = null;
+                Core.Log("   medindo a placa como veio de fábrica (" + MEDE_FABRICA + " s)…");
+                fabrica = OcSeguro.Testar(MEDE_FABRICA); if (fabrica.Codigo != 0) fabrica = null;
             }
             Fechar();
             var perfis = PerfisDaPlaca(PrefixoGpu(an.GpuPnp));
@@ -667,17 +667,35 @@ namespace REIOtimizador
             Core.SalvarBackup();
         }
 
-        // abre o Afterburner, confere na placa se o valor entrou e testa; se a placa errar, desce de degrau até ficar firme
+        // Radeon com o overclock já gravado: põe os clocks de fábrica por uns segundos, mede e devolve o perfil. null = não deu para medir
+        public static OcSeguro.Teste FabricaDaRadeon()
+        {
+            var v = Core.Backup.Where(x => x.Tipo == "ini" && x.Item == "afterburneroc" && Regex.IsMatch(x.Nome, @"^Startup\|(Core|Mem)Clk$") && File.Exists(x.Alvo)).Select(x => new[] { x.Alvo, x.Nome.Substring(8), LerIni(x.Alvo, "Startup", x.Nome.Substring(8)), LerIni(x.Alvo, "Defaults", x.Nome.Substring(8)) }).Where(x => !string.IsNullOrEmpty(x[2]) && !string.IsNullOrEmpty(x[3])).ToList();
+            if (v.Count == 0) return null;
+            Core.Log("   medindo a placa como veio de fábrica (" + MEDE_FABRICA + " s)…");
+            try
+            {
+                Fechar(); foreach (var x in v) GravarIni(x[0], "Startup", x[1], x[3]);
+                Abrir(); Thread.Sleep(9000);
+                var t = OcSeguro.Testar(MEDE_FABRICA); return t.Codigo == 0 ? t : null;
+            }
+            finally { Fechar(); foreach (var x in v) GravarIni(x[0], "Startup", x[1], x[2]); Abrir(); }
+        }
+        const int MEDE_FABRICA = 25; // quase o mesmo tempo do teste com overclock: 8 s de placa fria contra 30 s de placa quente faria o overclock parecer pior do que é
+
+        // abre o Afterburner, confere na placa se o valor entrou e testa; se a placa errar ou não ficar mais rápida, desce de degrau
         static void Garantir(int nucleo, int memoria, bool amd, OcSeguro.Teste fabrica)
         {
-            double bandaFabrica = fabrica == null ? 0 : fabrica.Banda; bool reaberto = false;
             if (Core.Simular) { Core.Log("   [simulação] conferiria o overclock na placa e testaria a estabilidade"); return; }
             int degrau = OcSeguro.DegrauAprendido();
-            if (degrau < 100) { Core.Log("   esta placa já ficou firme em " + degrau + "% e caiu acima disso: começando daí"); MudarDegrau(100, degrau); }
-            for (; ; )
+            if (degrau < 100) { Core.Log("   esta placa já ficou firme em " + degrau + "% e não passou acima disso: começando daí"); MudarDegrau(100, degrau); }
+            string motivo; int parou; DateTime inicio = DateTime.Now;
+            if (amd && fabrica == null) fabrica = FabricaDaRadeon(); // o overclock já estava ligado: sem isto não haveria com o que comparar
+            degrau = OcSeguro.Escada(amd, degrau, fabrica, (d, reabrir) =>
             {
-                int n = nucleo * degrau / 100, m = memoria * degrau / 100; bool recusou = false;
-                OcSeguro.AnotarTeste(degrau); Abrir();
+                int n = nucleo * d / 100, m = memoria * d / 100; bool recusou = false;
+                if (reabrir) Fechar();
+                OcSeguro.AnotarTeste(d); Abrir();
                 if (amd) Thread.Sleep(9000);
                 else
                 {
@@ -688,30 +706,17 @@ namespace REIOtimizador
                         ok == false ? "   ATENÇÃO: a placa não aceitou os valores agora; ficou gravado e o Guardião tenta de novo quando o Windows iniciar" :
                         "   esta placa não deixa ler o overclock; seguindo para o teste");
                 }
-                if (recusou || !Core.TemTool("REI_OcTeste.exe")) { OcSeguro.AnotarSemTeste(degrau); Core.Log("   falta o teste de estabilidade: o Guardião faz quando o Windows iniciar e o valor estiver na placa"); return; } // sem o valor na placa, o teste só aprovaria a placa de fábrica
+                if (recusou || !Core.TemTool("REI_OcTeste.exe")) return new OcSeguro.Teste { Codigo = OcSeguro.SEM_TESTE }; // sem o valor na placa, o teste só aprovaria a placa de fábrica
                 Core.Log("   testando a estabilidade da placa (30 s; a tela pode dar umas engasgadas)…");
-                DateTime inicio = DateTime.Now; var t = OcSeguro.Testar(30);
-                if (Testes.Cancelado && t.Codigo != 0 && t.Codigo != 1 && t.Codigo != 2) { OcSeguro.AnotarSemTeste(degrau); Core.Log("   teste interrompido: o Guardião termina quando o Windows iniciar"); return; } // o app foi fechado: não é queda da placa
+                inicio = DateTime.Now; var t = OcSeguro.Testar(30);
+                if (Testes.Cancelado && t.Codigo != 0 && t.Codigo != 1 && t.Codigo != 2) return new OcSeguro.Teste { Codigo = OcSeguro.PAROU }; // o app foi fechado: não é queda da placa
                 // o teste morreu sem responder: se ele funciona nesta placa de fábrica, ou se o driver caiu, quem derrubou foi o overclock
                 if (t.Codigo != 0 && t.Codigo != 1 && t.Codigo != 2 && (fabrica != null || OcSeguro.Quedas(inicio) > 0)) t.Codigo = 2;
-                // GDDR6X e GDDR7 corrigem erro sozinhas: passou do ponto, não aparece erro, só fica mais lenta que de fábrica
-                // Radeon: não há leitura do valor, então a prova é a velocidade; se não subiu nada, abre o Afterburner mais uma vez
-                if (amd && t.Codigo == 0 && fabrica != null)
-                {
-                    bool subiu = OcSeguro.Subiu(fabrica, t);
-                    if (!subiu && !reaberto) { reaberto = true; Core.Log("   a placa não ficou mais rápida; abrindo o Afterburner de novo"); Fechar(); continue; }
-                    Core.Log(subiu ? string.Format(CultureInfo.GetCultureInfo("pt-BR"), "   conferido pela velocidade: cálculo {0:+0.0;-0.0}%, memória {1:+0.0;-0.0}%", (t.Calculo / fabrica.Calculo - 1) * 100, (t.Banda / fabrica.Banda - 1) * 100)
-                        : "   ATENÇÃO: o overclock ficou gravado, mas a placa não ficou mais rápida no teste; pode ser o limite de energia ou o driver segurando");
-                }
-                bool lenta = t.Codigo == 0 && bandaFabrica > 0 && t.Banda > 0 && t.Banda < bandaFabrica * 0.97;
-                if (t.Codigo == 0 && !lenta) { Core.Log("   placa firme: nenhum erro" + (bandaFabrica > 0 && t.Banda > 0 ? string.Format(CultureInfo.GetCultureInfo("pt-BR"), ", memória {0:0} -> {1:0} GB/s", bandaFabrica, t.Banda) : "")); OcSeguro.Anotar(degrau); return; }
-                if (t.Codigo != 1 && t.Codigo != 2 && !lenta) { Core.Log("   não deu para testar nesta placa; o Guardião vigia as quedas do driver"); OcSeguro.Anotar(degrau); return; }
-                int novo = OcSeguro.Abaixo(degrau);
-                Core.Log("   " + (lenta ? "a memória ficou mais lenta que de fábrica" : t.Codigo == 2 ? "o driver de vídeo caiu no teste" : "a placa errou contas no teste") + ": baixando o overclock para " + novo + "%");
-                Thread.Sleep(t.Codigo == 2 ? 8000 : 1000);
-                Fechar(); MudarDegrau(degrau, novo); degrau = novo;
-                if (degrau == 0) { Abrir(); OcSeguro.Anotar(0); throw new Exception("esta placa não aguenta overclock: ficou nos valores de fábrica"); }
-            }
+                return t;
+            }, (de, para) => { Thread.Sleep(OcSeguro.Quedas(inicio) > 0 ? 8000 : 1000); Fechar(); MudarDegrau(de, para); }, s => Core.Log("   " + s), out motivo, out parou);
+            if (parou != 0) { OcSeguro.AnotarSemTeste(degrau); Core.Log(parou == OcSeguro.PAROU ? "   teste interrompido: o Guardião termina quando o Windows iniciar" : "   falta o teste de estabilidade: o Guardião faz quando o Windows iniciar e o valor estiver na placa"); return; }
+            OcSeguro.Anotar(degrau);
+            if (degrau == 0) { Abrir(); throw new Otim.NaoServe(motivo + "; ela ficou nos valores de fábrica"); }
         }
     }
 }

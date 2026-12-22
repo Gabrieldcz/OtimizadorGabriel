@@ -53,6 +53,10 @@ namespace REIOtimizador
         public bool ReinicioPendente; public string BootRef;                           // mudança que só vale após reiniciar (e em qual boot foi feita)
         public string TesteBoot; public int TestesTentados, SemReinicio; public bool TesteRemovido;                             // boot em que as mudanças do teste foram feitas (o DEPOIS só vale em outro) e quantas vezes o DEPOIS já começou
         public int GpuIrqCpu = -1;
+        public Dictionary<string, string> Piorou = new Dictionary<string, string>();  // o que deixou ESTE PC pior: "data|peças|motivo". Não volta no 1 clique nem pelo Guardião; só a pessoa religa, no cartão
+        // o ANTES de quando o PC ainda não tinha nada do app: um teste novo não apaga este, só o Desfazer tudo
+        public Dictionary<string, double> SistemaPrimeiro = new Dictionary<string, double>(), JogoPrimeiro = new Dictionary<string, double>(); public string PrimeiroJogo, PrimeiroData;
+        public Caca Caca;                                                              // procura do culpado em andamento: se o app fechar no meio, continua daqui
     }
 
     public class Analise
@@ -1162,17 +1166,28 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
         internal static Func<bool> VaiMudar;
         internal static void AntesDeInstalar() { var f = VaiMudar; if (f != null && !f()) throw new SemSite("o teste ANTES foi cancelado: nada foi instalado."); }
         public class SemSite : Exception { public SemSite(string m) : base(m) { } } // não deu para perguntar a versão nova: não é defeito do que já está ligado
+        // testado aqui e não ajudou: não é defeito. O que ela mudou volta, e ela sai do 1 clique neste PC
+        public class NaoServe : Exception { public NaoServe(string m) : base(m) { } }
+        public static bool Descartada; // o último Ativar terminou assim
         static bool Falhou(Item it, string motivo) { UltimoMotivo = motivo; Est.Falhas[it.Id] = motivo; Core.SalvarEstado(Est); return false; }
         public static bool Ativar(Item it)
         {
             List<string> velhas; Regras.TryGetValue(it.Id, out velhas); bool tinhaRegra = Regras.Remove(it.Id); string semTuner = null;
-            Core.Negados = 0; UltimoMotivo = ""; Parcial = null; SemMudanca = FaltouSite = false;
+            Core.Negados = 0; UltimoMotivo = ""; Parcial = null; SemMudanca = FaltouSite = Descartada = false;
             try { it.Aplicar(); }
             catch (Exception e)
             {
                 FaltouSite = e is SemSite;
                 if (velhas != null && !Regras.ContainsKey(it.Id) && Est.Ativos.Contains(it.Id)) Regras[it.Id] = velhas; // já estava ligada: a nova tentativa falhou, o que valia continua valendo
                 if (FaltouSite && Est.Ativos.Contains(it.Id)) { Core.Log("   aviso: " + e.Message + " O que já está instalado continua valendo."); SemMudanca = true; Est.Falhas.Remove(it.Id); return true; }
+                if (e is NaoServe && !Core.Simular)
+                {
+                    Core.Log("   não serve para este PC: " + e.Message);
+                    if (!Est.Ativos.Contains(it.Id)) Est.Ativos.Add(it.Id);
+                    Piora.Marcar(it.Id, e.Message);
+                    if (Desativar(it)) { Descartada = true; UltimoMotivo = e.Message; }
+                    return false;
+                }
                 Core.Log("   ERRO: " + e.Message);
                 // parou no meio: o que já mudou está no backup; fica marcada como ativa para o interruptor conseguir desfazer
                 if (!it.Acao && Core.Backup.Any(m => m.Item == it.Id || (m.Tambem != null && m.Tambem.Contains(it.Id))) && !Est.Ativos.Contains(it.Id)) Est.Ativos.Add(it.Id);
@@ -1195,6 +1210,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             if (!it.Acao && Parcial != null) Est.Falhas[it.Id] = Parcial; else Est.Falhas.Remove(it.Id);
             Vivo.Empurrar(it.Id);
             if (!it.Acao && !Est.Ativos.Contains(it.Id)) Est.Ativos.Add(it.Id);
+            Est.Piorou.Remove(it.Id); // só chega aqui marcada se a pessoa religou no cartão: vale a escolha dela
             Core.SalvarEstado(Est);
             return true;
         }
