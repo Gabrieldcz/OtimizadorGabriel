@@ -10,7 +10,7 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 - O que piorou fica marcado e não volta sozinho: nem no 1 clique, nem pelo Guardião. Só no cartão. Trocou placa, processador ou driver, pode testar de novo.
 - Quem já tem um DEPOIS pior guardado, de versão antiga, recebe a oferta de "Achar o que piorou" ao abrir.
 - O 1 clique oferece medir o FPS no CS2, para quem tem o jogo. Sem teste de jogo, o app não tem como saber se o FPS piorou.
-- **Overclock:** só fica ligado se a placa ficar mais rápida que de fábrica no teste do app. Igual ou mais lenta, sai. Na Radeon, sem como testar também sai. Antes ficava.
+- **Overclock:** só fica ligado se a placa ficar mais rápida que de fábrica no teste do app. Igual ou mais lenta, sai. Na Radeon, sem como testar também sai. Antes ficava. Quem já tinha ligado numa Radeon é conferido de novo; numa NVIDIA, desligue e ligue o cartão para conferir.
 - Clicar em otimizar de novo depois de um resultado ruim não apaga mais a prova: o app oferece achar o culpado primeiro e guarda o ANTES de quando o jogo estava melhor.
 - O teste DEPOIS começou 3 vezes e não terminou: o app pergunta se o PC travou e oferece desfazer tudo. Se o jogo não rodar no ANTES, ele avisa em vez de seguir calado.
 - O teste do CS2 mede o FPS médio também com os bots parados. Com eles lutando, o número mudava quase 6% de uma abertura do jogo para outra sem nada ter mudado no PC, e o app podia dizer que piorou à toa. Com eles parados, mudou 1,4%. As quedas continuam medidas com eles lutando.

@@ -597,6 +597,7 @@ namespace REIOtimizador
             {
                 Core.Log("   medindo a placa como veio de fábrica (" + MEDE_FABRICA + " s)…");
                 fabrica = OcSeguro.Testar(MEDE_FABRICA); if (fabrica.Codigo != 0) fabrica = null;
+                if (fabrica != null && !p.Porcento) OcSeguro.GuardarFabrica(fabrica);
             }
             Fechar();
             var perfis = PerfisDaPlaca(PrefixoGpu(an.GpuPnp));
@@ -672,13 +673,15 @@ namespace REIOtimizador
         // o app deixou o limite de energia acima do de fábrica?
         public static bool EnergiaAcima()
         {
-            return Core.Backup.Where(x => x.Tipo == "ini" && x.Item == "afterburner" && x.Nome == "Startup|PowerLimit" && File.Exists(x.Alvo)).ToList().Any(m => { string p = LerIni(m.Alvo, "Defaults", "PowerLimit"), a = LerIni(m.Alvo, "Startup", "PowerLimit"); return !string.IsNullOrEmpty(p) && p != a; });
+            return Core.Backup.Where(x => x.Tipo == "ini" && x.Item == "afterburner" && x.Nome == "Startup|PowerLimit" && File.Exists(x.Alvo)).ToList().Any(m => { string p = LerIni(m.Alvo, "Defaults", "PowerLimit"), a = LerIni(m.Alvo, "Startup", "PowerLimit"); return Acima(a, p); });
         }
+        // só para baixo: quem diminuiu o limite à mão, por causa do calor, fica com o dele
+        static bool Acima(string a, string p) { long x, y; return long.TryParse(a, out x) && long.TryParse(p, out y) && x > y; }
         public static void EnergiaDeFabrica()
         {
             foreach (var m in Core.Backup.Where(x => x.Tipo == "ini" && x.Item == "afterburner" && x.Nome == "Startup|PowerLimit" && File.Exists(x.Alvo)).ToList())
             {
-                string p = LerIni(m.Alvo, "Defaults", "PowerLimit"), a = LerIni(m.Alvo, "Startup", "PowerLimit"); if (string.IsNullOrEmpty(p) || p == a) continue;
+                string p = LerIni(m.Alvo, "Defaults", "PowerLimit"), a = LerIni(m.Alvo, "Startup", "PowerLimit"); if (!Acima(a, p)) continue;
                 GravarIni(m.Alvo, "Startup", "PowerLimit", p); m.Depois = p; Core.Log("   limite de energia da placa: " + a + " -> " + p + " (de fábrica)");
             }
             Core.SalvarBackup();

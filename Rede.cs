@@ -90,10 +90,11 @@ namespace REIOtimizador
             // um quadro só engasgado é sorte ou azar: precisa ser bem maior que o de antes e que a variação do teste
             double qa = N(antes, "max_frametime_ms"), qd = N(depois, "max_frametime_ms"), rr = Math.Max(Bom(N(antes, "max_frametime_ms__r")) ? N(antes, "max_frametime_ms__r") : 0, Bom(N(depois, "max_frametime_ms__r")) ? N(depois, "max_frametime_ms__r") : 0);
             if (Bom(qa) && Bom(qd) && qd > qa * 1.5 && qd - qa > 10 + rr) { frase = "travadas maiores: o pior quadro foi de " + qa.ToString("F0") + " para " + qd.ToString("F0") + " ms"; return Veredito.Piorou; }
+            double medio = Ganho(antes, depois, METRICAS[0]);
             foreach (var m in METRICAS.Take(2))
             {
-                double g = Ganho(antes, depois, m);
-                if (!double.IsNaN(g) && g > Limite(antes, depois, m, Math.Max(2, Minimo(antes, depois, m) / 2))) { frase = Pct(g) + " melhor em " + m.Nome; return Veredito.Melhorou; }
+                double g = Ganho(antes, depois, m), min = Minimo(antes, depois, m); if (m.K != "avg_fps" && medio < -1) continue; // quedas melhores com o FPS médio caindo não é "melhorou"
+                if (!double.IsNaN(g) && g > Limite(antes, depois, m, m.K != "avg_fps" && min > m.Min ? min : Math.Max(2, min / 2))) { frase = Pct(g) + " melhor em " + m.Nome; return Veredito.Melhorou; }
             }
             return Veredito.Empatou;
         }

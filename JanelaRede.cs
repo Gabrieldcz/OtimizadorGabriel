@@ -63,7 +63,7 @@ namespace REIOtimizador
             Core.SalvarEstado(est); bool driver = est.Ativos.Any(Catalogo.DriverDeVideo); int conta = est.Ativos.Count;
             Core.Log("=== O jogo ficou pior depois das otimizações: procurando o que causou" + (nova ? "" : " (continuação)") + " ===");
             var f = Rede.Seguir(est, MeiosDaRede(jogo, Num(est.JogoAntes, "auto_cs2") != 1), Piora.Assinatura(an));
-            if (!f.Terminou) { if (f.Texto != null) { Core.Log("procura: " + f.Texto); UI(AtualizarTela); } return f.Texto; }
+            if (!f.Terminou) { if (f.Texto != null) { abrirFim = true; Core.Log("procura: " + f.Texto); UI(AtualizarTela); } return f.Texto; }
             abrirFim = true; Core.SalvarEstado(est); Core.Log("procura: " + f.Texto); UI(() => { MostrarResultados(); AtualizarTela(); });
             return Esfriar(calor) + f.Texto + (Piora.Tem(Piora.PACOTE) && driver ? " O driver de vídeo novo continua instalado, e ele também pode ser a causa." : "");
         }
@@ -73,8 +73,10 @@ namespace REIOtimizador
         {
             abrirFim = true; string frase; var v = Rede.Julgar(est.JogoAntes, est.JogoDepois, out frase); pior = v == Veredito.Piorou;
             string rel = GerarRelatorio() ? " O relatório está na área de trabalho." : "";
-            if (v == Veredito.Melhorou) return "Concluído! O jogo ficou " + frase + ". Os números estão na tabela." + rel;
-            if (v == Veredito.Empatou) return "Concluído. No jogo não deu diferença que dê para medir: ficou igual a antes." + rel;
+            // perdas pequenas, uma por vez, passariam sempre como variação: a soma aparece contra o primeiro teste deste PC
+            string p, desde = !pior && est.PrimeiroPc != null && est.PrimeiroPc == est.AntesPc && est.PrimeiroData != est.Data && string.Equals(est.PrimeiroJogo, est.JogoTeste, StringComparison.OrdinalIgnoreCase) && Rede.Julgar(est.JogoPrimeiro, est.JogoDepois, out p) == Veredito.Piorou ? " Atenção: contra o primeiro teste deste PC, de " + DataCurta(est.PrimeiroData) + ", está " + p + ". Se o jogo não mudou muito de lá para cá, clique em Desfazer tudo e meça de novo." : "";
+            if (v == Veredito.Melhorou) return "Concluído! O jogo ficou " + frase + ". Os números estão na tabela." + desde + rel;
+            if (v == Veredito.Empatou) return "Concluído. No jogo não deu diferença que dê para medir: o que mudou está dentro da variação do próprio teste." + desde + rel;
             if (v == Veredito.Piorou) return "O jogo ficou " + frase + "." + rel;
             if (v == Veredito.NaoCompara) return "Concluído, mas o jogo foi medido de um jeito antes e de outro depois: o FPS não dá para comparar." + rel;
             if (est.JogoAntes.Count > 0) return "Concluído, mas " + Path.GetFileNameWithoutExtension(est.JogoTeste ?? "o jogo") + " não rodou no teste DEPOIS: não dá para dizer se o FPS melhorou ou piorou. Clique em Medir DEPOIS na página do teste." + rel;
@@ -214,8 +216,8 @@ namespace REIOtimizador
         void Queda1()
         {
             if (gravador != null) { PararGravador(); return; }
-            if (adiada != null) { string a = adiada; Pronta(); LerQuedas(a, true); return; }
             if (an == null) return; if (ocupado) { Avisar("Espere o app terminar o que está fazendo e clique de novo."); return; }
+            if (adiada != null) { string a = adiada; Pronta(); LerQuedas(a, true); return; }
             if (!Core.TemTool("REI_Queda.exe")) { Avisar("A ferramenta de gravação não está no lugar: quase sempre é o antivírus que apagou. Abra o app de novo."); return; }
             if (Core.Simular) { Avisar("[simulação] gravaria uma partida."); return; }
             if (MessageBox.Show(this, "Clique em OK, abra o jogo e jogue normalmente, uma ou duas partidas. O app grava uma vez por segundo o FPS, a placa de vídeo, a memória e os outros programas.\n\nFechou o jogo, ele para sozinho e mostra o que derrubou o FPS. Pode minimizar ou fechar o app: o resultado aparece quando você abrir de novo.\n\nNada é enviado para a internet.", "Meu FPS cai do nada", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return;

@@ -279,10 +279,9 @@ namespace REIOtimizador
         }
 
         // aviso no canto com o resultado de cada ação (cor e ícone conforme deu certo ou não)
-        bool abrirFim; // o teste demorou minutos e a pessoa pode ter saído de perto: o resultado espera por ela em vez de sumir
-        void Notificar(string msg)
+        volatile bool abrirFim; // o teste demorou minutos e a pessoa pode ter saído de perto: o resultado espera por ela em vez de sumir
+        void Notificar(string msg, bool abrir = false)
         {
-            bool abrir = abrirFim; abrirFim = false;
             if (string.IsNullOrEmpty(msg)) return;
             if (abrir && captura == null && !Core.Simular) { MessageBox.Show(this, msg, "Resultado do teste", MessageBoxButtons.OK, msg.StartsWith("O jogo ficou") || msg.StartsWith("Ficou") ? MessageBoxIcon.Warning : MessageBoxIcon.Information); return; }
             bool erro = msg.StartsWith("Erro") || msg.StartsWith("Não deu") || msg.StartsWith("Parte") || msg.StartsWith("O jogo escolhido não") || msg.StartsWith("O jogo ficou") || msg.StartsWith("Ficou") || msg.Contains("não voltaram");
@@ -573,10 +572,11 @@ namespace REIOtimizador
             var pend = lista.Where(i => i.Motivo == null && (i.Acao || !est.Ativos.Contains(i.Id) || Catalogo.PorJogo(i.Id) || Incompleta(i.Id))).ToList();
             if (pend.Count == 0) { Avisar("Tudo de \"" + nome + "\" já está ativo."); return; }
             string jt = jogoF10 ?? JogoSozinho(); bool mede = pend.Any(x => !x.Acao && (novidades != null || (!Catalogo.EhDriver(x.Id) && VaiMexer(x.Id)))), umClique = !Catalogo.Ordem.Contains(nome); // tudo já ligado e nenhum jogo novo: não há o que medir
-            if (umClique && mede && !Core.Simular && captura == null && Pior())
+            bool pior0 = umClique && mede && !Core.Simular && captura == null && Pior();
+            if (pior0)
             {
                 string frase; if (Rede.Julgar(est.JogoAntes, est.JogoDepois, out frase) != Veredito.Piorou) frase = "pior";
-                var q = MessageBox.Show(this, "No último teste, o jogo ficou " + frase + " depois das otimizações.\n\nSim: o app procura o que causou e desliga só isso (de 10 a 40 minutos). Depois, clique de novo aqui.\n\nNão: aplica assim mesmo. O teste ANTES guardado continua sendo a referência, para o app não esquecer que piorou.\n\nCancelar: não muda nada.", "Achar primeiro o que piorou?", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning);
+                var q = MessageBox.Show(this, "No último teste, o jogo ficou " + frase + " depois das otimizações.\n\nSim: o app procura o que causou e desliga só isso (de 10 a 40 minutos). Depois, clique de novo aqui.\n\nNão: aplica assim mesmo. " + (AntesBom(null) ? "O teste ANTES guardado continua sendo a referência, para o app não esquecer que piorou." : "O app mede um ANTES novo, porque o guardado é antigo ou de antes de uma troca no PC.") + "\n\nCancelar: não muda nada.", "Achar primeiro o que piorou?", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning);
                 if (q == DialogResult.Cancel) return;
                 if (q == DialogResult.Yes) { bool do0 = est.Caca == null; Rodar("Procurando o que piorou…", () => Procurar(do0), false, true); return; }
             }
@@ -1161,7 +1161,7 @@ namespace REIOtimizador
         // espera o PC ficar quieto, mede e guarda. null = deu certo; "" = a pessoa cancelou; texto = por que não deu
         string Medicao(bool antes, string jogo, bool f10)
         {
-            string fase = antes ? "ANTES" : "DEPOIS"; Queda.Soltar(); Travadas.Driver = null;
+            string fase = antes ? "ANTES" : "DEPOIS"; Queda.Soltar(); Travadas.Driver = null; string pc = PcAgora(); // antes do jogo, que pode trocar a resolução da tela
             if (!Core.TemTool("REI_Bench.exe") && !Core.TemTool("REI_DpcIsr.exe")) { Core.Log("aviso: as ferramentas de teste não estão em " + Core.Bin); return SEM_MEDIDA; } // sem fazer ninguém esperar à toa
             UI(() => { btnCancelar.Enabled = true; btnCancelar.Visible = true; });
             Aviso("TESTE " + fase + ": não use o PC até ele terminar (de 1 a 3 minutos; com muita coisa abrindo, até " + (antes ? "6" : "13") + "). O app espera o PC ficar quieto e mede 3 vezes." + (jogo != null ? " Depois vem o teste do jogo." : ""));
@@ -1181,9 +1181,9 @@ namespace REIOtimizador
             sis["ocupado"] = c.Assentou ? 0 : 1; sis["bateria"] = Jogos.NaBateria() ? 1 : 0; if (!double.IsNaN(c.Cpu)) sis["cpu_fundo"] = c.Cpu;
             if (antes && est.ReinicioPendente && MesmoBoot(est.BootRef)) sis["reinicio"] = 1;
             // o ANTES de quando nada do app estava ligado fica guardado à parte: medir de novo depois de otimizado não apaga o começo verdadeiro
-            if (antes && est.Ativos.Count == 0 && (est.SistemaPrimeiro.Count == 0 || (est.JogoPrimeiro.Count == 0 && jg.Count > 0))) { est.SistemaPrimeiro = sis; est.JogoPrimeiro = jg; est.PrimeiroJogo = jogo; est.PrimeiroData = DateTime.Now.ToString("s"); }
-            if (antes) { est.SistemaAntes = sis; est.JogoAntes = jg; est.SistemaDepois = new Dictionary<string, double>(); est.JogoDepois = new Dictionary<string, double>(); est.Data = DateTime.Now.ToString("s"); est.Fase = "inicio"; est.JogoTeste = jogo; }
-            else { est.SistemaDepois = sis; est.JogoDepois = jg; ligar = null; }
+            if (antes && est.Ativos.Count == 0 && (est.SistemaPrimeiro.Count == 0 || (est.JogoPrimeiro.Count == 0 && jg.Count > 0))) { est.SistemaPrimeiro = sis; est.JogoPrimeiro = jg; est.PrimeiroJogo = jogo; est.PrimeiroData = DateTime.Now.ToString("s"); est.PrimeiroPc = pc; }
+            if (antes) { est.SistemaAntes = sis; est.JogoAntes = jg; est.SistemaDepois = new Dictionary<string, double>(); est.JogoDepois = new Dictionary<string, double>(); est.Data = DateTime.Now.ToString("s"); est.Fase = "inicio"; est.JogoTeste = jogo; est.AntesPc = pc; est.AntesQuando = est.Data; }
+            else { est.SistemaDepois = sis; est.JogoDepois = jg; est.Travou = false; ligar = null; }
             Core.SalvarEstado(est);
             UI(MostrarResultados);
             return null;
@@ -1192,8 +1192,16 @@ namespace REIOtimizador
         // nenhuma otimização entra sem o teste ANTES. false = a pessoa cancelou (nada é aplicado)
         string semTeste; // por que o ANTES não rodou, para a mensagem final
         bool antesOk;    // há um ANTES que vale para o que está sendo ligado agora
-        // o último DEPOIS saiu pior: medir um ANTES novo agora, com o culpado ligado, faria a piora sumir ("ficou igual a antes")
-        bool AntesBom(string jogo) { return !Core.Simular && est.Ativos.Count > 0 && est.JogoAntes.Count > 0 && (jogo == null || MesmoJogo(est, jogo)) && Rede.Julgar(est.JogoAntes, est.JogoDepois) == Veredito.Piorou; }
+        // o último DEPOIS saiu pior, ou nunca terminou: medir um ANTES novo agora, com o culpado ligado, faria a piora sumir ("ficou igual a antes").
+        // Só vale no mesmo PC e por 14 dias: placa, tela ou jogo que mudou no meio pareceria culpa do app
+        bool AntesBom(string jogo) { return !Core.Simular && Mantem(est, DateTime.Now, PcAgora(), jogo); }
+        internal static bool Mantem(Estado e, DateTime agora, string pc, string jogo)
+        {
+            DateTime q; if (e.Ativos.Count == 0 || e.JogoAntes.Count == 0 || !DateTime.TryParse(e.AntesQuando ?? e.Data, out q) || (agora - q).TotalDays > 14 || q > agora.AddDays(1) || (e.AntesPc != null && e.AntesPc != pc)) return false;
+            if (Rede.Julgar(e.JogoAntes, e.JogoDepois) == Veredito.Piorou) return true; // vale também se a pessoa escolheu outro jogo agora: a piora provada vem primeiro
+            return e.Fase == "concluido" && e.JogoDepois.Count == 0 && (jogo == null || MesmoJogo(e, jogo));
+        }
+        string PcAgora() { try { var t = Screen.PrimaryScreen.Bounds; return (OcSeguro.CodigoDaPlaca(an.GpuPnp) ?? an.GpuNome ?? "") + ";" + (an.Cpu ?? "") + ";" + t.Width + "x" + t.Height; } catch { return ""; } }
         bool TesteAntes(string jogo, bool f10)
         {
             semTeste = null; antesOk = false;
@@ -1202,8 +1210,15 @@ namespace REIOtimizador
                 if (f10 && jogo != null && !MesmoJogo(est, jogo)) semTeste = " O FPS de " + Path.GetFileName(jogo) + " não entra nesta comparação: o teste ANTES já tinha sido feito " + (est.JogoAntes.Count == 0 ? "sem jogo." : "com " + Path.GetFileName(est.JogoTeste ?? "outro jogo") + ".");
                 antesOk = true; return !fechando;
             }
-            if (AntesBom(jogo)) { antesOk = true; Core.Log("o último teste ficou pior que o ANTES guardado: ele continua sendo a referência, para a piora não sumir da comparação"); return !fechando; }
+            if (AntesBom(jogo))
+            {
+                if (jogo != null && !MesmoJogo(est, jogo)) semTeste = " O FPS de " + Path.GetFileNameWithoutExtension(jogo) + " não entra nesta comparação: ela continua com " + Path.GetFileNameWithoutExtension(est.JogoTeste ?? "o outro jogo") + ", que tinha ficado pior.";
+                antesOk = true; Core.Log("o último DEPOIS saiu pior ou não terminou: o ANTES de " + DataCurta(est.AntesQuando ?? est.Data) + " continua sendo a referência, para a piora não sumir da comparação"); return !fechando;
+            }
             string volta = atual, r; bool parou;
+            // cancelou a pergunta: a comparação que estava guardada volta para o lugar
+            var g = new { est.SistemaAntes, est.JogoAntes, est.SistemaDepois, est.JogoDepois, est.Data, est.Fase, est.JogoTeste, est.AntesPc, est.AntesQuando };
+            Action devolve = () => { est.SistemaAntes = g.SistemaAntes; est.JogoAntes = g.JogoAntes; est.SistemaDepois = g.SistemaDepois; est.JogoDepois = g.JogoDepois; est.Data = g.Data; est.Fase = g.Fase; est.JogoTeste = g.JogoTeste; est.AntesPc = g.AntesPc; est.AntesQuando = g.AntesQuando; Core.SalvarEstado(est); UI(MostrarResultados); };
             for (; ; )
             {
                 r = Medicao(true, jogo, f10);
@@ -1212,10 +1227,10 @@ namespace REIOtimizador
                 // a pessoa pediu para medir o jogo e ele não rodou: sem esse número, o app não teria como saber que o FPS piorou
                 var q = DialogResult.Cancel; string qual = Path.GetFileNameWithoutExtension(jogo);
                 try { Invoke(new Action(() => q = MessageBox.Show(this, "O teste ANTES de " + qual + " não rodou, então o FPS não foi medido. O motivo está em Backup e registro (Steam fechada, jogo atualizando ou já aberto são os mais comuns).\n\nSim: tentar de novo.\n\nNão: otimizar sem medir o FPS. O app não vai saber se o jogo ficou melhor ou pior.\n\nCancelar: não muda nada.", "O jogo não foi medido", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning))); } catch { }
-                if (q == DialogResult.Cancel) return false;
+                if (q == DialogResult.Cancel) { devolve(); return false; }
                 if (q == DialogResult.No) { semTeste = " O FPS não entra nesta comparação: " + qual + " não rodou no teste ANTES."; break; }
             }
-            if (r == "" || parou || fechando) return false;
+            if (r == "" || parou || fechando) { if (!ReferenceEquals(est.JogoAntes, g.JogoAntes) && est.JogoAntes.Count == 0) devolve(); return false; }
             if (r != null) { semTeste = " O teste não rodou: quase sempre é o antivírus que apagou as ferramentas."; Core.Log("aviso: " + SEM_MEDIDA); est.Data = null; Core.SalvarEstado(est); } // a comparação anterior continua na tabela, mas não serve para o que vai ser ligado agora
             else antesOk = true;
             UI(() => { if (atual == "teste" && volta != "teste") Ir(volta); });
@@ -1552,7 +1567,7 @@ namespace REIOtimizador
                 bool faltaTerminar = !Core.Simular && captura == null && est.Pendentes.Count > 0;
                 // com o teste DEPOIS por fazer, a tarefa fica até ele terminar: nem desligar no meio nem a Inicialização rápida (que não reinicia de verdade) fazem o teste se perder
                 bool esperando = est.Fase == "aguardando_reboot"; if (esperando && !TemAntes) { EncerrarCiclo(); esperando = false; }
-                bool travou = false; if (esperando && captura == null && est.TestesTentados >= 3 && est.Caca == null) { travou = !Core.Simular && est.Ativos.Count > 0; EncerrarCiclo(); esperando = false; Core.Log("aviso: o teste DEPOIS não terminou em 3 tentativas; dá para medir em Medir DEPOIS"); }
+                if (esperando && captura == null && est.TestesTentados >= 3 && est.Caca == null) { est.Travou = !Core.Simular && est.Ativos.Count > 0; EncerrarCiclo(); esperando = false; Core.Log("aviso: o teste DEPOIS não terminou em 3 tentativas; dá para medir em Medir DEPOIS"); }
                 bool temTarefa = !Core.Simular && Reverter.TarefaExiste("OtimizadorGabriel_Continuar");
                 // Inicialização rápida: o PC "liga" sem reiniciar. O app avisa até 3 vezes; depois para de abrir sozinho, e o teste sai na próxima vez que for aberto com o PC reiniciado
                 bool cansou = false; if (esperando && continuar && !Core.Simular && captura == null && FaltaReiniciar()) { est.SemReinicio++; Core.SalvarEstado(est); cansou = est.SemReinicio >= 3; }
@@ -1584,7 +1599,11 @@ namespace REIOtimizador
                     else if (faltaTerminar && !est.ReinicioPendente) Rodar("Terminando o que faltava…", Terminar, true);
                     else if (faltaTerminar) Status("Reinicie o PC para o app terminar: " + string.Join(" e ", est.Pendentes.Select(x => x == "afterburneroc" ? "overclock" : x == "amddriver" ? "painel da AMD" : "perfil da Radeon")) + ".", -2);
                     else Status("Pronto. Use a otimização com 1 clique no Início ou o interruptor de cada uma. A primeira faz o teste ANTES sozinha.", -2);
-                    if (travou && !ocupado && MessageBox.Show(this, "O teste DEPOIS começou 3 vezes e não terminou nenhuma.\n\nSe o PC travou, reiniciou ou desligou sozinho no meio dele, alguma otimização pode ser a causa.\n\nSim: desfaz tudo o que o app mudou.\n\nNão (você fechou o app ou desligou o PC): tudo continua ligado, e dá para medir em Medir DEPOIS.", "O PC travou durante o teste?", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes) DesfazerTudo(false);
+                    if (est.Travou && !ocupado && captura == null && !Core.Simular && est.Ativos.Count > 0)
+                    {
+                        bool sim = MessageBox.Show(this, "O teste DEPOIS começou 3 vezes e não terminou nenhuma.\n\nSe o PC travou, reiniciou ou desligou sozinho no meio dele, alguma otimização pode ser a causa.\n\nSim: desfaz tudo o que o app mudou.\n\nNão (você fechou o app ou desligou o PC): tudo continua ligado, e dá para medir em Medir DEPOIS.", "O PC travou durante o teste?", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+                        est.Travou = false; Core.SalvarEstado(est); if (sim) DesfazerTudo(false); // a pergunta só some depois de respondida: se o PC travar de novo com ela na tela, volta
+                    }
                     if (Reverter.Devolvidos > 0 && !ocupado) Avisar("A versão nova devolveu " + Reverter.Devolvidos + " ajuste(s) antigos que atrapalhavam. Reinicie o PC para valer por inteiro.");
                     RetomarQuedas(); OferecerProcura();
                     if (captura != null) new Thread(Capturar) { IsBackground = true }.Start();
@@ -1754,7 +1773,7 @@ namespace REIOtimizador
         {
             if (ocupado) return;
             ocupado = true; Status(status, -1); AtualizarTela();
-            Testes.Cancelado = false;
+            Testes.Cancelado = false; abrirFim = false;
             if (cancelavel) { btnCancelar.Enabled = true; btnCancelar.Visible = true; }
             new Thread(() =>
             {
@@ -1766,7 +1785,7 @@ namespace REIOtimizador
                     LerNovidades();
                     if (fechando) UI(() => { ocupado = false; Close(); });
                     if (Testes.Cancelado) fim = fim ?? "Teste cancelado. Nada do que foi medido nesta rodada foi salvo.";
-                    UI(() => { ocupado = false; btnCancelar.Visible = false; AtualizarTela(); if (atual == "apps") AtualizarDebloat(); CarregarApps(); Status(fim ?? "Pronto.", -2); Notificar(fim); });
+                    UI(() => { ocupado = false; btnCancelar.Visible = false; AtualizarTela(); if (atual == "apps") AtualizarDebloat(); CarregarApps(); Status(fim ?? "Pronto.", -2); bool abrir = abrirFim; abrirFim = false; Notificar(fim, abrir); });
                 }
             }) { IsBackground = true }.Start();
         }

@@ -55,7 +55,8 @@ namespace REIOtimizador
         public int GpuIrqCpu = -1;
         public Dictionary<string, string> Piorou = new Dictionary<string, string>();  // o que deixou ESTE PC pior: "data|peças|motivo". Não volta no 1 clique nem pelo Guardião; só a pessoa religa, no cartão
         // o ANTES de quando o PC ainda não tinha nada do app: um teste novo não apaga este, só o Desfazer tudo
-        public Dictionary<string, double> SistemaPrimeiro = new Dictionary<string, double>(), JogoPrimeiro = new Dictionary<string, double>(); public string PrimeiroJogo, PrimeiroData;
+        public Dictionary<string, double> SistemaPrimeiro = new Dictionary<string, double>(), JogoPrimeiro = new Dictionary<string, double>(); public string PrimeiroJogo, PrimeiroData, PrimeiroPc;
+        public string AntesPc, AntesQuando; public bool Travou;                          // em que peças e quando o ANTES foi medido; DEPOIS que começou 3 vezes e não terminou (a pergunta fica até ser respondida)
         public Caca Caca;                                                              // procura do culpado em andamento: se o app fechar no meio, continua daqui
     }
 

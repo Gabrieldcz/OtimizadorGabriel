@@ -106,8 +106,8 @@ namespace REIOtimizador
             DateTime ini = g.Inicio.AddSeconds(e.De - 5), fim = g.Inicio.AddSeconds(e.Ate + 15);
             if (driver != null && driver.Any(d => d >= ini && d <= fim)) { e.Por = Causa.Driver; return e; }
 
-            double usoA = A(x => x.UsoJogo), usoN = N(x => x.UsoJogo), clkA = A(x => x.Clock), clkN = N(x => x.Clock), perfA = A(x => x.Perf), perfN = N(x => x.Perf), cpuA = A(x => x.Cpu), cpuN = N(x => x.Cpu), jgA = A(x => x.CpuJogo), jgN = N(x => x.CpuJogo);
-            double pagA = Math.Max(0, A(x => x.Paginas)), pagN = Maior(na.Select(x => x.Paginas)), discoN = N(x => x.Disco), dpcA = Math.Max(0, A(x => x.Dpc)), dpcN = N(x => x.Dpc);
+            bool quente = N(x => x.Temp) >= 85; double usoA = A(x => x.UsoJogo), usoN = N(x => x.UsoJogo), clkA = A(x => x.Clock), clkN = N(x => x.Clock), perfA = A(x => x.Perf), perfN = N(x => x.Perf), cpuA = A(x => x.Cpu), cpuN = N(x => x.Cpu), jgA = A(x => x.CpuJogo), jgN = N(x => x.CpuJogo);
+            double pagA = Math.Max(0, A(x => x.Paginas)), pagN = Maior(na.Select(x => x.Paginas)), discoN = N(x => x.Disco), discoA = Math.Max(0, A(x => x.Disco)), dpcA = Math.Max(0, A(x => x.Dpc)), dpcN = N(x => x.Dpc);
             // o programa que mais gastou processador e disco durante a queda. A comparação é com o gasto de quem era o primeiro antes: o mesmo programa pode só ter trocado de lugar na lista
             var qc = na.Where(x => x.QuemCpu != "").OrderByDescending(x => x.QuemCpuPct).FirstOrDefault(); var qd = na.Where(x => x.QuemDisco != "").OrderByDescending(x => x.QuemDiscoMB).FirstOrDefault();
             double qcA = qc == null ? 0 : Math.Max(0, Mediana(de.Select(x => x.QuemCpuPct))), qdA = qd == null ? 0 : Math.Max(0, Mediana(de.Select(x => x.QuemDiscoMB)));
@@ -115,7 +115,7 @@ namespace REIOtimizador
             // memória no fim: o Windows busca no disco o que não coube
             if (e.Livre >= 0 && e.Livre < 700 && pagN >= Math.Max(200, pagA * 4)) { e.Por = Causa.Memoria; return e; }
             // a placa trabalhando e mesmo assim mais devagar. Placa folgada também baixa o clock, e isso é normal
-            if (clkA > 0 && clkN > 0 && clkN < clkA * 0.88 && usoN >= Math.Max(70, usoA * 0.95))
+            if (clkA > 0 && clkN > 0 && clkN < clkA * 0.88 && (usoN >= (quente ? 70 : Math.Max(70, usoA * 0.95)) || (usoN < 0 && quente))) // a 85 graus ou mais, o clock baixo tem dono mesmo com a placa um pouco folgada
             {
                 e.Por = e.Temp >= 80 ? Causa.PlacaQuente : Maior(na.Select(x => x.Energia)) >= 97 ? Causa.PlacaEnergia : Causa.PlacaClock; return e;
             }
@@ -123,8 +123,9 @@ namespace REIOtimizador
             if (qc != null && qc.QuemCpuPct >= 50 && qc.QuemCpuPct >= qcA + 35 && (cpuN >= 80 || g.Cpus <= 4)) { e.Por = Causa.Programa; e.Quem = qc.QuemCpu; return e; }
             if (perfA > 0 && perfN > 0 && perfN < perfA * 0.85 && cpuN >= 60 && cpuN >= cpuA * 0.9) { e.Por = Causa.ProcessadorClock; return e; } // com todos os núcleos ocupados o turbo baixa sozinho: só é calor se ninguém acordou
             if (dpcN >= 12 && dpcN >= dpcA * 3) { e.Por = Causa.Interrupcoes; return e; }
-            if (discoN >= 80 && qd != null && qd.QuemDiscoMB >= 15 && qd.QuemDiscoMB >= qdA * 3) { e.Por = Causa.Programa; e.Quem = qd.QuemDisco; return e; }
-            if (discoN >= 80 || pagN >= Math.Max(1500, pagA * 8)) { if (e.Na < 8 && e.Dura > 4) return null; e.Por = Causa.Disco; return e; } // parado e lendo o disco por vários segundos: é tela de carregamento
+            bool discoSubiu = discoN >= 80 && discoN >= discoA + 25; // um segundo disco ocupado a partida toda (gravando, baixando) não derrubou nada agora
+            if (discoSubiu && qd != null && qd.QuemDiscoMB >= 15 && qd.QuemDiscoMB >= qdA * 3) { e.Por = Causa.Programa; e.Quem = qd.QuemDisco; return e; }
+            if (discoSubiu || pagN >= Math.Max(1500, pagA * 8)) { if (e.Na < 8 && e.Dura > 4) return null; e.Por = Causa.Disco; return e; } // parado e lendo o disco por vários segundos: é tela de carregamento
             // menu, tela de carregamento ou fim de partida: o jogo todo trabalha menos
             if (e.Dura >= 8 && (usoN < 0 || usoN * Math.Max(1, clkN) < usoA * Math.Max(1, clkA) * 0.6) && jgN < jgA * 0.75) return null; // 74% de uso com a placa a meia velocidade é pouco trabalho
             if (e.Na < 8 && e.Dura > 4) return null;

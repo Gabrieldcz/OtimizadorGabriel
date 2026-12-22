@@ -140,6 +140,20 @@ namespace REIOtimizador
             return t;
         }
 
+        // NVIDIA: a velocidade de fábrica fica anotada, para o teste que sobrou para o logon também ter com o que comparar
+        static string ArqFabrica { get { return Path.Combine(Core.Base, "overclock_fabrica.txt"); } }
+        internal static void GuardarFabrica(Teste t) { try { File.WriteAllText(ArqFabrica, string.Join("|", new[] { Placa ?? "", t.Calculo.ToString("R", CultureInfo.InvariantCulture), t.Banda.ToString("R", CultureInfo.InvariantCulture), DateTime.Now.ToString("o") })); } catch { } }
+        internal static Teste FabricaGuardada()
+        {
+            try
+            {
+                var p = File.ReadAllText(ArqFabrica).Split('|'); double c, b; DateTime q; string placa = Placa ?? PlacaDaNota();
+                if (p.Length < 4 || p[0] == "" || p[0] != placa || !double.TryParse(p[1], NumberStyles.Float, CultureInfo.InvariantCulture, out c) || !double.TryParse(p[2], NumberStyles.Float, CultureInfo.InvariantCulture, out b) || !DateTime.TryParse(p[3], null, DateTimeStyles.RoundtripKind, out q) || (DateTime.Now - q).TotalDays > 30) return null;
+                return new Teste { Codigo = 0, Calculo = c, Pico = c, Banda = b };
+            }
+            catch { return null; }
+        }
+
         // ---------------------------------------------------------------- vigia
         static string Arq { get { return Path.Combine(Core.Base, "overclock.txt"); } } // "degrau|data": 100, 75, 50, 25 ou 0 (% do valor do modelo)
         // a nota leva o código da placa: trocou de placa, o degrau da antiga não vale para a nova
@@ -318,7 +332,7 @@ namespace REIOtimizador
                 AnotarSemTeste(degrau); Core.Log("overclock: um jogo abriu no meio do teste; fica para o próximo logon"); Adiou(); return true;
             };
             // de fábrica primeiro, com a placa mais fria: se ela perde velocidade ao esquentar, quem sai prejudicado é o overclock, nunca a fábrica
-            if (amd) { fabrica = Afterburner.FabricaDaRadeon(); if (largar()) return 0; Thread.Sleep(9000); if (largar()) return 0; }
+            if (amd) { fabrica = Afterburner.FabricaDaRadeon(); if (largar()) return 0; Thread.Sleep(9000); if (largar()) return 0; } else fabrica = FabricaGuardada();
             Core.Log("overclock: ficou sem teste da última vez; testando agora (30 s)");
             AnotarTeste(degrau); DateTime inicio = DateTime.Now; var t = Testar(30);
             if (Quedas(inicio) > 0) t.Codigo = 2;
