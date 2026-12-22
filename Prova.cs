@@ -130,7 +130,7 @@ namespace REIOtimizador
 
         // ------------------------------------------------ diário: PC desligado no meio volta ao que era na próxima abertura
         static string Arq { get { return Path.Combine(Core.Base, "prova.json"); } }
-        internal static void Anotar(string id, bool ligada, string marca = null) { Core.GravarSeguro(Arq, Core.Json.Serialize(new Dictionary<string, string> { { "id", id }, { "ligada", ligada ? "1" : "0" }, { "quando", DateTime.Now.ToString("s") }, { "marca", marca } })); }
+        internal static bool Anotar(string id, bool ligada, string marca = null) { return Core.GravarSeguro(Arq, Core.Json.Serialize(new Dictionary<string, string> { { "id", id }, { "ligada", ligada ? "1" : "0" }, { "quando", DateTime.Now.ToString("s") }, { "marca", marca } })); }
         internal static void Limpar() { try { File.Delete(Arq); } catch { } }
         public static void DevolverPendente(List<Item> itens)
         {

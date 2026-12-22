@@ -142,7 +142,7 @@ namespace REIOtimizador
                 if (System.IO.File.GetLastWriteTime(f) < q) continue; // conta que não abriu o jogo durante o teste: o 0 dela é escolha dela
                 byte[] b = System.IO.File.ReadAllBytes(f); string t = Encoding.UTF8.GetString(b), novo = t;
                 foreach (var k in new[] { "fps_max", "engine_no_focus_sleep" }) if (v.TryGetValue(k, out s) && s != null && s != "0" && System.Text.RegularExpressions.Regex.IsMatch(s, @"^\d+(\.\d+)?$")) novo = PorNoArquivo(novo, k, s);
-                if (novo != t && Encoding.UTF8.GetBytes(t).SequenceEqual(b)) { System.IO.File.WriteAllBytes(f, Encoding.UTF8.GetBytes(novo)); n++; }
+                if (novo != t && Encoding.UTF8.GetBytes(t).SequenceEqual(b)) { Core.Trocar(f, Encoding.UTF8.GetBytes(novo)); n++; }
             }
             return n;
         }
@@ -265,6 +265,7 @@ namespace REIOtimizador
                 nc.Enviar("bot_stop 1"); nc.Enviar("mp_restartgame 1"); for (int i = 0; i < 8 && !Testes.Cancelado; i++) Thread.Sleep(1000); nc.Enviar("god"); string v = Valor(nc, "bot_stop");
                 bool ok = v == "1" || "true".Equals(v, StringComparison.OrdinalIgnoreCase); if (!ok) { Core.Log("teste do CS2: os bots não pararam (" + (v ?? "sem resposta") + "); medindo com eles andando"); nc.Enviar("bot_stop 0"); } return ok;
             }
+            public void Descongelar() { nc.Enviar("bot_stop 0"); }
             // um trecho com a câmera no ponto fixo. null = não gravou
             public Dictionary<string, object> Trecho(string nome, int seg)
             {
@@ -329,7 +330,7 @@ namespace REIOtimizador
                     var fps = new List<double>(); for (int i = 1; i <= 3 && !Testes.Cancelado; i++) { etapa(string.Format("Medindo o CS2 ({0}, bots parados {1}/3)…", fase, i)); var d = s.Trecho(fase + "_parado_" + i, 12); double v = d == null ? double.NaN : Core.D(d, "avg_fps"); if (!double.IsNaN(v) && v > 0) fps.Add(v); }
                     if (fps.Count == 3) { res["fps_lutando"] = res["avg_fps"]; res["fps_lutando__r"] = res["avg_fps__r"]; res["avg_fps"] = fps.Average(); res["avg_fps__r"] = fps.Max() - fps.Min(); res["cena_cs2"] = 2; Core.Log("CS2 com os bots parados: " + string.Join(" / ", fps.Select(x => x.ToString("F1"))) + " FPS"); }
                 }
-                if (Testes.Cancelado) return null;
+                if (Testes.Cancelado) return null; s.Descongelar(); // a placa quente é lida com os bots lutando, como a fria
                 if (!double.IsNaN(usoGpu)) { res["gpu_uso_pct"] = usoGpu; Core.Log(string.Format("CS2: placa de vídeo em {0:F0}% de uso durante a medição", usoGpu)); }
                 res["auto_cs2"] = 1;
                 if (frio != null)

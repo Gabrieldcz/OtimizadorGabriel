@@ -16,7 +16,7 @@ Novidades da 6.3:
   DEPOIS, o app acha a opção que causou, desliga só ela e diz qual foi.
 - Processador de até 4 threads: o CS2 sai da prioridade alta, que dava
   um pouco menos de FPS e mais quedas. É corrigido sozinho.
-- Radeon: o overclock só fica se a placa ficar mesmo mais rápida.
+- Overclock: só fica se a placa ficar mesmo mais rápida.
 - "Meu FPS cai do nada": você joga e o app diz o que derrubou o FPS.
 - "Testar neste PC" e "Ajuste fino": medem no CS2 se a opção ajuda aí.
 - "Sem Inicialização Rápida" e "Sem hibernação" saíram do 1 clique: não

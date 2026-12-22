@@ -55,13 +55,16 @@ namespace REIOtimizador
             return o + (wifi ? "No jogo isso aparece como teleporte e tiro que não registra. Use a rede de 5 GHz, chegue mais perto do roteador ou jogue no cabo; o cartão \"Wi-Fi sem picos no jogo\" ajuda."
                 : "No cabo isso não é normal: encaixe de novo as duas pontas, troque a porta do roteador e depois o cabo.");
         }
+        // com cabo e Wi-Fi ligados ao mesmo tempo, quem leva o jogo é a placa que o Windows escolhe para a internet
+        [System.Runtime.InteropServices.DllImport("iphlpapi.dll")] static extern int GetBestInterface(uint destino, out uint indice);
+        static bool Principal(NetworkInterface n) { try { uint i; return GetBestInterface(0x08080808, out i) == 0 && n.GetIPProperties().GetIPv4Properties().Index == (int)i; } catch { return false; } }
         public static string MedirRede(Func<bool> parar)
         {
             try
             {
                 var placa = NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up && (n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211 || n.NetworkInterfaceType == NetworkInterfaceType.Ethernet || n.NetworkInterfaceType == NetworkInterfaceType.GigabitEthernet)
                         && !Regex.IsMatch(n.Description, @"(?i)virtual|hyper-v|vpn|tap-|wintun|wireguard|loopback|bluetooth|vmware"))
-                    .Select(n => new { n, g = n.GetIPProperties().GatewayAddresses.Select(x => x.Address).FirstOrDefault(DeCasa) }).FirstOrDefault(x => x.g != null);
+                    .Select(n => new { n, g = n.GetIPProperties().GatewayAddresses.Select(x => x.Address).FirstOrDefault(DeCasa) }).Where(x => x.g != null).OrderByDescending(x => Principal(x.n)).FirstOrDefault();
                 if (placa == null) return null; bool wifi = placa.n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211; var t = new List<double>();
                 using (var p = new Ping()) for (int i = 0; i < 80; i++)
                 {

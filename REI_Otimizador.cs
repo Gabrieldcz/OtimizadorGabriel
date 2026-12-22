@@ -973,7 +973,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
                     var dpc = od as Dictionary<string, object>; var isr = oi as Dictionary<string, object>;
                     r["dpcisr_total_ms"] = Core.D(dpc, "total_ms") + Core.D(isr, "total_ms");
                     r["dpc_max_us"] = Math.Max(Core.D(dpc, "max_us"), Core.D(isr, "max_us"));
-                    Travadas.Driver = Travadas.DicaDriver(Travadas.Modulos(d)); if (Travadas.Driver != null) Core.Log(Travadas.Driver);
+                    var dica = Travadas.DicaDriver(Travadas.Modulos(d)); if (dica != null) { Travadas.Driver = dica; Core.Log(dica); } // são 3 repetições: vale a que pegou o driver travando
                     // descobre qual CPU atende as interrupções da placa de vídeo
                     var cnt = new double[64]; bool achou = false;
                     object om; d.TryGetValue("modules", out om);
@@ -1764,8 +1764,8 @@ $r -join ','", 70000).Trim();
         // emulador não tem anti-cheat: no "jogo específico" ele pode ter a regra completa do ajustador
         static readonly HashSet<string> EMULADORES = new HashSet<string> { "RetroArch", "PCSX2", "RPCS3", "Dolphin", "Ryujinx", "Yuzu", "Citra", "Cemu", "PPSSPP", "DuckStation", "xemu", "Xenia", "shadPS4", "Vita3K", "BlueStacks", "LDPlayer", "MuMu", "Nox", "MEmu" }; // o GameLoop roda PUBG Mobile e Free Fire com o anti-cheat da Tencent: fica como jogo
         // jogos que o gravador de quedas espera abrir. O anticheat do Valorant é o mais desconfiado: fica de fora
-        public static IEnumerable<string> ExesParaGravar() { return JOGOS.Where(g => !EMULADORES.Contains(g[1]) && g[0].IndexOf("valorant", StringComparison.OrdinalIgnoreCase) < 0).Select(g => g[0]).Concat(ExesFiveM().Select(g => g[0])); }
-        public static string NomeDoJogo(string exe) { var g = JOGOS.FirstOrDefault(x => x[0].Equals(exe, StringComparison.OrdinalIgnoreCase)); return g != null ? g[1] : exe.StartsWith("javaw", StringComparison.OrdinalIgnoreCase) ? "Minecraft" : exe.StartsWith("FiveM", StringComparison.OrdinalIgnoreCase) ? "FiveM" : null; }
+        public static IEnumerable<string> ExesParaGravar() { return JOGOS.Where(g => !EMULADORES.Contains(g[1]) && g[0].IndexOf("valorant", StringComparison.OrdinalIgnoreCase) < 0).Select(g => g[0]).Concat(ExesFiveM().Select(g => g[0])).Concat(new[] { "javaw.exe", "java.exe" }); } // Minecraft Java: o gravador confere a janela, para não pegar o launcher
+        public static string NomeDoJogo(string exe) { var g = JOGOS.FirstOrDefault(x => x[0].Equals(exe, StringComparison.OrdinalIgnoreCase)); return g != null ? g[1] : System.Text.RegularExpressions.Regex.IsMatch(exe, @"(?i)^javaw?(\.exe)?$") ? "Minecraft" : exe.StartsWith("FiveM", StringComparison.OrdinalIgnoreCase) ? "FiveM" : null; }
         public static string NomesDosJogos { get { return string.Join(", ", JOGOS.Select(g => g[1]).Distinct()) + ", FiveM"; } }
         static readonly HashSet<string> SEM_ANTICHEAT_KERNEL = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "cs2.exe", "dota2.exe", "deadlock.exe", "Minecraft.Windows.exe" };
         static readonly HashSet<string> JOGOS_QOS = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {

@@ -59,10 +59,11 @@ namespace REIOtimizador
         // Sem quadro nenhum só é travada de verdade se o quadro seguinte mostrar o buraco, ou se o Windows registrou queda do driver de vídeo ali perto (o jogo pode nem voltar).
         // o gravador se prenderia ao jogo do próprio teste: pesaria só num dos lados, e o teste com bots viraria "partida sua". Espera ele fechar o arquivo e sair
         internal static void Parar() { System.Threading.EventWaitHandle h; try { if (System.Threading.EventWaitHandle.TryOpenExisting(@"Global\REI_Queda_Sair", out h)) using (h) h.Set(); } catch (Exception e) { Core.Log("gravação: " + e.Message); } }
+        internal static bool Calada; // o app parou a gravação por conta própria
         internal static void Soltar()
         {
             if (Core.Simular) return; var l = System.Diagnostics.Process.GetProcessesByName("REI_Queda"); if (l.Length == 0) return;
-            Core.Log("a gravação de quedas para enquanto o app mede o jogo; clique de novo em \"Meu FPS cai do nada\" depois"); Parar();
+            Core.Log("a gravação de quedas para enquanto o app mede o jogo; clique de novo em \"Meu FPS cai do nada\" depois"); Calada = true; Parar();
             foreach (var p in l) using (p) try { if (!p.WaitForExit(20000)) { p.Kill(); p.WaitForExit(3000); } } catch { }
         }
         internal static bool[] Incompletos(Gravacao g, List<DateTime> driver)
@@ -79,7 +80,7 @@ namespace REIOtimizador
         {
             var r = new List<Evento>(); var s = g.Segs; if (s.Count == 0) return r;
             // Alt+Tab, e os 3 s de cada lado dele, não contam
-            var vale = new bool[s.Count]; for (int i = 0; i < s.Count; i++) { vale[i] = s[i].S >= ABRINDO; for (int k = Math.Max(0, i - 3); k <= Math.Min(s.Count - 1, i + 3); k++) if (!s[k].Frente) vale[i] = false; }
+            var vale = new bool[s.Count]; for (int i = 0; i < s.Count; i++) { vale[i] = s[i].S >= ABRINDO && (i == 0 || s[i].S - s[i - 1].S <= 10); for (int k = Math.Max(0, i - 3); k <= Math.Min(s.Count - 1, i + 3); k++) if (!s[k].Frente) vale[i] = false; }
             var falta = Incompletos(g, driver); var bons = new List<int>(); // os segundos normais mais novos: é com eles que cada um é comparado
             for (int i = 0; i < s.Count; i++)
             {
@@ -90,7 +91,7 @@ namespace REIOtimizador
                 int f = i, bom = 0;
                 for (int k = i + 1; k < s.Count && vale[k] && bom < 2; k++) { if (falta[k]) continue; if (s[k].Fps >= b * 0.85 && s[k].Pior < 150) bom++; else { bom = 0; f = k; } if (k - i > 180) { f = k; break; } }
                 var de = bons.Skip(Math.Max(0, bons.Count - ANTES)).Select(k => s[k]).ToList(); var na = s.Skip(i).Take(f - i + 1).Where((x, k) => !falta[i + k]).ToList();
-                var e = Explicar(g, de, na, driver); if (e != null) r.Add(e);
+                var e = Explicar(g, de, na, driver); if (e != null && !(f - i > 180 && (e.Por == Causa.PlacaCheia || e.Por == Causa.Processador || e.Por == Causa.NaoSei))) r.Add(e); // 3 minutos sem voltar e sem culpado de fora: é a partida, que pesa mais que o menu
                 if (f - i > 60) bons.Clear(); // outra cena (menu, mapa novo): recomeça a conta dali
                 i = f;
             }
@@ -107,25 +108,25 @@ namespace REIOtimizador
 
             double usoA = A(x => x.UsoJogo), usoN = N(x => x.UsoJogo), clkA = A(x => x.Clock), clkN = N(x => x.Clock), perfA = A(x => x.Perf), perfN = N(x => x.Perf), cpuA = A(x => x.Cpu), cpuN = N(x => x.Cpu), jgA = A(x => x.CpuJogo), jgN = N(x => x.CpuJogo);
             double pagA = Math.Max(0, A(x => x.Paginas)), pagN = Maior(na.Select(x => x.Paginas)), discoN = N(x => x.Disco), dpcA = Math.Max(0, A(x => x.Dpc)), dpcN = N(x => x.Dpc);
-            // o programa que mais cresceu no processador e no disco durante a queda
+            // o programa que mais gastou processador e disco durante a queda. A comparação é com o gasto de quem era o primeiro antes: o mesmo programa pode só ter trocado de lugar na lista
             var qc = na.Where(x => x.QuemCpu != "").OrderByDescending(x => x.QuemCpuPct).FirstOrDefault(); var qd = na.Where(x => x.QuemDisco != "").OrderByDescending(x => x.QuemDiscoMB).FirstOrDefault();
-            double qcA = qc == null ? 0 : Math.Max(0, Mediana(de.Select(x => x.QuemCpu == qc.QuemCpu ? x.QuemCpuPct : 0))), qdA = qd == null ? 0 : Math.Max(0, Mediana(de.Select(x => x.QuemDisco == qd.QuemDisco ? x.QuemDiscoMB : 0)));
+            double qcA = qc == null ? 0 : Math.Max(0, Mediana(de.Select(x => x.QuemCpuPct))), qdA = qd == null ? 0 : Math.Max(0, Mediana(de.Select(x => x.QuemDiscoMB)));
 
             // memória no fim: o Windows busca no disco o que não coube
             if (e.Livre >= 0 && e.Livre < 700 && pagN >= Math.Max(200, pagA * 4)) { e.Por = Causa.Memoria; return e; }
             // a placa trabalhando e mesmo assim mais devagar. Placa folgada também baixa o clock, e isso é normal
-            if (clkA > 0 && clkN > 0 && clkN < clkA * 0.88 && usoN >= 70)
+            if (clkA > 0 && clkN > 0 && clkN < clkA * 0.88 && usoN >= Math.Max(70, usoA * 0.95))
             {
                 e.Por = e.Temp >= 80 ? Causa.PlacaQuente : Maior(na.Select(x => x.Energia)) >= 97 ? Causa.PlacaEnergia : Causa.PlacaClock; return e;
             }
-            if (perfA > 0 && perfN > 0 && perfN < perfA * 0.85 && cpuN >= 60 && cpuN >= cpuA * 0.9) { e.Por = Causa.ProcessadorClock; return e; }
             // outro programa acordou: só atrapalha se tomou um núcleo quase inteiro e sobrava pouco processador
             if (qc != null && qc.QuemCpuPct >= 50 && qc.QuemCpuPct >= qcA + 35 && (cpuN >= 80 || g.Cpus <= 4)) { e.Por = Causa.Programa; e.Quem = qc.QuemCpu; return e; }
+            if (perfA > 0 && perfN > 0 && perfN < perfA * 0.85 && cpuN >= 60 && cpuN >= cpuA * 0.9) { e.Por = Causa.ProcessadorClock; return e; } // com todos os núcleos ocupados o turbo baixa sozinho: só é calor se ninguém acordou
             if (dpcN >= 12 && dpcN >= dpcA * 3) { e.Por = Causa.Interrupcoes; return e; }
             if (discoN >= 80 && qd != null && qd.QuemDiscoMB >= 15 && qd.QuemDiscoMB >= qdA * 3) { e.Por = Causa.Programa; e.Quem = qd.QuemDisco; return e; }
             if (discoN >= 80 || pagN >= Math.Max(1500, pagA * 8)) { if (e.Na < 8 && e.Dura > 4) return null; e.Por = Causa.Disco; return e; } // parado e lendo o disco por vários segundos: é tela de carregamento
             // menu, tela de carregamento ou fim de partida: o jogo todo trabalha menos
-            if (e.Dura >= 8 && usoN >= 0 && usoN < usoA * 0.6 && jgN < jgA * 0.75) return null;
+            if (e.Dura >= 8 && (usoN < 0 || usoN * Math.Max(1, clkN) < usoA * Math.Max(1, clkA) * 0.6) && jgN < jgA * 0.75) return null; // 74% de uso com a placa a meia velocidade é pouco trabalho
             if (e.Na < 8 && e.Dura > 4) return null;
             if (cpuN >= 92 || (g.Cpus <= 4 && cpuN >= 88)) { e.Por = Causa.Processador; return e; }
             if (usoN >= 78 && usoN >= usoA * 0.95) { e.Por = Causa.PlacaCheia; return e; }
@@ -134,6 +135,7 @@ namespace REIOtimizador
 
         // ---------------------------------------------------------------- o que dizer
         // programa que acorda sozinho: "feche ele" não serve, porque a pessoa não abriu. Nome em português e o que resolve de verdade
+        static readonly string[] ANTICHEAT = { "o anticheat do jogo", "Não feche: sem ele o jogo não abre. Se repetir, verifique os arquivos do jogo na loja em que você comprou." }; // antes da lista, que usa ele
         static readonly Dictionary<string, string[]> DO_WINDOWS = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase) {
             { "msmpeng.exe", new[] { "o antivírus do Windows", "Rode uma verificação rápida do antivírus fora do jogo: com ela em dia, ele acorda menos. Não desligue o antivírus." } },
             { "mpcmdrun.exe", new[] { "o antivírus do Windows", "Rode uma verificação rápida do antivírus fora do jogo: com ela em dia, ele acorda menos. Não desligue o antivírus." } },
@@ -147,11 +149,18 @@ namespace REIOtimizador
             { "system", new[] { "o próprio Windows", "Se repetir, atualize os drivers de rede, som e vídeo." } },
             { "registry", new[] { "o próprio Windows", "Se repetir, atualize os drivers de rede, som e vídeo." } },
             { "svchost.exe", new[] { "um serviço do Windows", "Deixe o Windows terminar as atualizações e reinicie antes de jogar." } },
+            { "beservice.exe", ANTICHEAT }, { "beservice_x64.exe", ANTICHEAT }, { "easyanticheat.exe", ANTICHEAT }, { "easyanticheat_eos.exe", ANTICHEAT }, { "vgc.exe", ANTICHEAT }, { "faceitservice.exe", ANTICHEAT }, { "gameguard.des", ANTICHEAT }, { "equ8.exe", ANTICHEAT },
+            { "audiodg.exe", new[] { "o som do Windows", "Desligue os efeitos de som (equalizador, som 3D) do seu fone ou caixa nas configurações de som do Windows." } },
+            { "memory compression", new[] { "a compressão de memória do Windows", "É sinal de memória quase cheia: feche o navegador e os launchers antes de jogar." } },
+            { "memcompression", new[] { "a compressão de memória do Windows", "É sinal de memória quase cheia: feche o navegador e os launchers antes de jogar." } },
+            { "wmiprvse.exe", new[] { "um serviço do Windows", "Algum programa está consultando o Windows sem parar: feche programas de monitoramento e de RGB antes de jogar." } },
+            { "csrss.exe", new[] { "o próprio Windows", "Se repetir, atualize os drivers de rede, som e vídeo." } }, { "lsass.exe", new[] { "o próprio Windows", "Se repetir, atualize os drivers de rede, som e vídeo." } },
+            { "services.exe", new[] { "o próprio Windows", "Se repetir, atualize os drivers de rede, som e vídeo." } }, { "explorer.exe", new[] { "a barra e as pastas do Windows", "Feche as janelas de pasta antes de jogar." } },
             { "dwm.exe", new[] { "a área de trabalho do Windows", "Jogue em tela cheia e feche vídeos abertos no outro monitor." } },
             { "msiafterburner.exe", new[] { "o MSI Afterburner", "Feche o MSI Afterburner antes de jogar e grave de novo." } },
             { "rtss.exe", new[] { "o RivaTuner (os números na tela)", "Feche o RivaTuner antes de jogar e grave de novo." } } };
         internal static bool DoWindows(string exe) { string[] w; return DO_WINDOWS.TryGetValue(exe ?? "", out w) && !System.Text.RegularExpressions.Regex.IsMatch(exe, "(?i)^(steam|msiafter|rtss)"); } // a pessoa não abriu: não adianta mandar fechar
-        internal static string Nome(string exe) { string[] w; return DO_WINDOWS.TryGetValue(exe ?? "", out w) ? w[0] : Partidas.Nome(exe ?? ""); }
+        internal static string Nome(string exe) { string[] w; if ((exe ?? "").StartsWith("FiveM_ChromeBrowser", StringComparison.OrdinalIgnoreCase)) return "o navegador de dentro do FiveM"; return DO_WINDOWS.TryGetValue(exe ?? "", out w) ? w[0] : Partidas.Nome(exe ?? ""); }
         static string Frase(Evento e, bool oc)
         {
             string c = e.Livre >= 0 ? " (sobravam " + (int)e.Livre + " MB)" : "", t = e.Temp > 0 ? " (" + e.Temp.ToString("0") + " graus)" : "";
@@ -180,7 +189,7 @@ namespace REIOtimizador
                 case Causa.PlacaEnergia: case Causa.PlacaClock: return oc ? "Grave de novo com a placa na velocidade de fábrica para comparar." : "Se você fez overclock na placa, desfaça. Se não fez, confira os cabos de energia dela e a poeira.";
                 case Causa.ProcessadorClock: return "Limpe o cooler do processador e troque a pasta térmica.";
                 case Causa.Memoria: return "Feche o navegador e os launchers antes de jogar e baixe a qualidade das texturas.";
-                case Causa.Programa: string[] w; return DO_WINDOWS.TryGetValue(quem ?? "", out w) ? w[1] : "Feche " + Nome(quem) + " antes de jogar.";
+                case Causa.Programa: string[] w; if ((quem ?? "").StartsWith("FiveM_", StringComparison.OrdinalIgnoreCase)) return "É parte do FiveM, não feche: servidor com muita coisa na tela gasta mais. Feche o celular e os menus do servidor quando não estiver usando."; return DO_WINDOWS.TryGetValue(quem ?? "", out w) ? w[1] : "Feche " + Nome(quem) + " antes de jogar.";
                 case Causa.Disco: return "Se for só nas primeiras partidas depois de atualizar o jogo ou o driver, passa sozinho.";
                 case Causa.Processador: return "Baixe sombras e efeitos no jogo e feche o que estiver aberto junto.";
                 case Causa.Interrupcoes: return "Atualize os drivers de rede, som e vídeo.";

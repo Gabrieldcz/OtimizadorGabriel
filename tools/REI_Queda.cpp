@@ -111,7 +111,7 @@ static Leitura placa_le(KMT h) {
 
 // ------------------------------------------------------------------ processos: quem gastou processador e disco neste segundo
 typedef LONG (WINAPI* FSis)(ULONG, void*, ULONG, ULONG*);
-struct ProcInfo { ULONG prox, threads; LARGE_INTEGER r1[3], criado, usuario, kernel; UNICODE_STRING nome; LONG base; HANDLE pid, pai; ULONG handles, sessao; ULONG_PTR dir; SIZE_T vm[2]; ULONG falhas; SIZE_T ws[10]; LARGE_INTEGER io[6]; };
+struct ProcInfo { ULONG prox, threads; LARGE_INTEGER r1[3], criado, usuario, kernel; UNICODE_STRING nome; LONG base; HANDLE pid, pai; ULONG handles, sessao; ULONG_PTR dir; SIZE_T vm[2]; ULONG falhas; SIZE_T ws[9]; LARGE_INTEGER io[6]; };
 struct Pp { ULONGLONG cpu, io, criado; };
 struct Quem { std::wstring cpu, disco; double cpuPct = 0, discoMB = 0, jogo = 0; bool vivo = false, leu = false; };
 static FSis g_sis; static std::vector<char> g_pb(1 << 20); static std::map<DWORD, Pp> g_ant; static int64_t g_antT = 0;
@@ -137,8 +137,13 @@ static Quem processos(DWORD jogo, int cpus) {
 // ------------------------------------------------------------------ contadores do Windows (nomes em ingles, valem em qualquer idioma)
 struct Contas { PDH_HQUERY q = nullptr; PDH_HCOUNTER perf = nullptr, pag = nullptr, livre = nullptr, lat = nullptr, dpc = nullptr, gpu = nullptr; bool ok = false;
     void abre() { if (PdhOpenQueryW(nullptr, 0, &q)) return; ok = true; auto s = [&](const wchar_t* n, PDH_HCOUNTER& c) { if (PdhAddEnglishCounterW(q, n, 0, &c)) c = nullptr; };
-        s(L"\\Processor Information(_Total)\\% Processor Performance", perf); s(L"\\Memory\\Pages Input/sec", pag); s(L"\\PhysicalDisk(_Total)\\% Idle Time", livre); s(L"\\PhysicalDisk(_Total)\\Avg. Disk sec/Read", lat); s(L"\\Processor Information(_Total)\\% DPC Time", dpc); s(L"\\GPU Engine(*engtype_3D)\\Utilization Percentage", gpu); PdhCollectQueryData(q); }
+        s(L"\\Processor Information(_Total)\\% Processor Performance", perf); s(L"\\Memory\\Pages Input/sec", pag); s(L"\\PhysicalDisk(*)\\% Idle Time", livre); s(L"\\PhysicalDisk(*)\\Avg. Disk sec/Read", lat); s(L"\\Processor Information(_Total)\\% DPC Time", dpc); s(L"\\GPU Engine(*engtype_3D)\\Utilization Percentage", gpu); PdhCollectQueryData(q); }
     static double le(PDH_HCOUNTER c) { PDH_FMT_COUNTERVALUE v; if (!c || PdhGetFormattedCounterValue(c, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, nullptr, &v) || v.CStatus > 1) return -1; return v.doubleValue; }
+    // o disco mais ocupado (o _Total e a media: com o jogo num HD e o Windows num SSD, o HD a 100% apareceria como 50%)
+    static double pior(PDH_HCOUNTER c, bool menor) {
+        DWORD tam = 0, n = 0; if (!c) return -1; PdhGetFormattedCounterArrayW(c, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, &tam, &n, nullptr); if (!tam) return -1;
+        std::vector<char> b(tam); auto v = (PDH_FMT_COUNTERVALUE_ITEM_W*)b.data(); if (PdhGetFormattedCounterArrayW(c, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, &tam, &n, v)) return -1;
+        double r = -1; for (DWORD i = 0; i < n; i++) { if (v[i].FmtValue.CStatus > 1 || !wcscmp(v[i].szName, L"_Total")) continue; double x = v[i].FmtValue.doubleValue; if (r < 0 || (menor ? x < r : x > r)) r = x; } return r; }
     // uso da placa em que o jogo esta, e qual e ela (com integrada e dedicada juntas, a outra nao interessa)
     void placa(DWORD jogo, double& doJogo, double& total, LUID& luid) {
         doJogo = total = -1; DWORD tam = 0, n = 0; if (!gpu) return; PdhGetFormattedCounterArrayW(gpu, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, &tam, &n, nullptr); if (!tam) return;
@@ -151,7 +156,9 @@ struct Contas { PDH_HQUERY q = nullptr; PDH_HCOUNTER perf = nullptr, pag = nullp
 static DWORD na_frente(const std::set<std::wstring>& lista, std::wstring* exe) {
     HWND w = GetForegroundWindow(); DWORD p = 0; if (w) GetWindowThreadProcessId(w, &p); if (!p) return 0;
     HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, p); if (!h) return 0; wchar_t c[1024]; DWORD n = 1024; bool ok = QueryFullProcessImageNameW(h, 0, c, &n); CloseHandle(h); if (!ok) return 0;
-    const wchar_t* b = wcsrchr(c, L'\\'); std::wstring e = minusc(b ? b + 1 : c); if (!lista.count(e)) return 0; if (exe) *exe = e; return p;
+    const wchar_t* b = wcsrchr(c, L'\\'); std::wstring e = minusc(b ? b + 1 : c); if (!lista.count(e)) return 0;
+    if (e == L"javaw.exe" || e == L"java.exe") { wchar_t k[64] = L""; GetClassNameW(w, k, 64); if (wcsncmp(k, L"GLFW", 4) && wcscmp(k, L"LWJGL")) return 0; } // o launcher do Minecraft tambem e Java: quem diz que e o jogo e a janela
+    if (exe) *exe = e; return p;
 }
 static BOOL WINAPI para(DWORD) { g_fim = true; return TRUE; }
 
@@ -168,7 +175,7 @@ int main() {
     HANDLE sair = CreateEventW(nullptr, TRUE, FALSE, L"Global\\REI_Queda_Sair"); if (sair) ResetEvent(sair); SetConsoleCtrlHandler(para, TRUE);
     std::set<std::wstring> jogos; if (FILE* a = _wfopen(lista.c_str(), L"r, ccs=UTF-8")) { wchar_t l[600]; while (fgetws(l, 600, a)) { std::wstring s = l; while (!s.empty() && iswspace(s.back())) s.pop_back(); if (!s.empty()) jogos.insert(minusc(s)); } fclose(a); } if (jogos.empty()) return 2;
     auto pediu = [&](DWORD ms) { return g_fim || (sair && WaitForSingleObject(sair, ms) == WAIT_OBJECT_0); };
-    std::wstring exe; DWORD pid = 0; for (int i = 0; i < espera && !(pid = na_frente(jogos, &exe)); i++) if (pediu(1000)) return 3; if (!pid) return 3;
+    std::wstring exe; DWORD pid = 0; for (int i = 0; i < espera && !(pid = na_frente(jogos, &exe)); i++) if (pediu(1000)) return 7; if (!pid) return 3;
     HANDLE hj = OpenProcess(SYNCHRONIZE, FALSE, pid); // so para saber quando ele fechou; se o anticheat recusar, a lista de processos responde
     g_pid = pid; g_t0 = agora(); Escuta e; if (!e.abre(pid)) return 4;
     g_sis = (FSis)(void*)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQuerySystemInformation"); Contas c; c.abre();
@@ -184,13 +191,13 @@ int main() {
         prox += (int64_t)g_freq; double falta = (prox - agora()) / g_freq * 1000; if (falta > 0) { if (pediu((DWORD)falta)) { fechou = true; } } else if (falta < -3000) prox = agora(); // o PC dormiu ou travou: segue do agora
         int seg = (int)((agora() - g_t0) / g_freq) - 1; if (seg < 0) seg = 0; // a linha fala do segundo que acabou de passar
         Linha l{}; l.s = seg; l.frente = na_frente(jogos, nullptr) == pid; l.q = processos(pid, cpus); if (c.ok) PdhCollectQueryData(c.q);
-        l.perf = Contas::le(c.perf); l.pag = Contas::le(c.pag); double oc = Contas::le(c.livre); l.disco = oc < 0 ? -1 : (std::max)(0.0, 100 - oc); double lt = Contas::le(c.lat); l.lat = lt < 0 ? -1 : lt * 1000; l.dpc = Contas::le(c.dpc); c.placa(pid, l.usoJogo, l.usoTotal, luid);
+        l.perf = Contas::le(c.perf); l.pag = Contas::le(c.pag); double oc = Contas::pior(c.livre, true); l.disco = oc < 0 ? -1 : (std::max)(0.0, 100 - oc); double lt = Contas::pior(c.lat, false); l.lat = lt < 0 ? -1 : lt * 1000; l.dpc = Contas::le(c.dpc); c.placa(pid, l.usoJogo, l.usoTotal, luid);
         if (temPlaca && (luid.LowPart || luid.HighPart) && (!ad || luid.LowPart != luidAd.LowPart || luid.HighPart != luidAd.HighPart)) { if (ad) { AdFecha x{ad}; kFecha(&x); } AdLuid a{luid, 0}; ad = kAbre(&a) == 0 ? a.h : 0; luidAd = luid; }
         l.g = placa_le(ad); FILETIME i1, k1, u1; GetSystemTimes(&i1, &k1, &u1); ULONGLONG dt = u(k1) + u(u1) - u(k0) - u(u0), di = u(i1) - u(i0); l.cpu = dt ? 100.0 * (dt - di) / dt : 0; i0 = i1; k0 = k1; u0 = u1;
         MEMORYSTATUSEX m{}; m.dwLength = sizeof m; GlobalMemoryStatusEx(&m); l.livre = m.ullAvailPhys / 1048576.0; bool vivo = l.q.vivo || !l.q.leu; if (hj && WaitForSingleObject(hj, 0) == WAIT_OBJECT_0) vivo = false;
         if (!fila.empty() && fila.back().s >= l.s) l.s = fila.back().s + 1; fila.push_back(l); grava(l.s - 3); // o segundo so fecha quando os quadros ja passaram dele (ou 30 s depois, se nao veio quadro nenhum: menu, minimizado)
-        // Vulkan e OpenGL nao passam pelo DXGI, mas podem soltar um ou outro quadro por ele: vale o ritmo, com o jogo na frente e a placa trabalhando
-        if (s && s % 12 == 0) { long t = g_tot[0]; if (!e.kernel && l.frente && l.usoJogo > 15 && t - dxgi < 12) { e.kernel = true; e.liga(G_DXGKRNL, {184}, 0x1ull, 0); } dxgi = t; }
+        // Vulkan e OpenGL nao passam pelo DXGI, mas podem soltar um ou outro quadro por ele: vale o ritmo, com o jogo na frente
+        if (s && s % 12 == 0) { long t = g_tot[0]; if (!e.kernel && l.frente && t - dxgi < 12) { e.kernel = true; e.liga(G_DXGKRNL, {184}, 0x1ull, 0); } dxgi = t; }
         if (!vivo || fechou) break;
     }
     Sleep(1200); e.fecha(); grava(INT_MAX - 10); if (ad) { AdFecha x{ad}; kFecha(&x); } fclose(out);

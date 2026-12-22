@@ -32,7 +32,7 @@ namespace REIOtimizador
         }
         static double Meio(IEnumerable<double> v) { var o = v.OrderBy(x => x).ToList(); return o[o.Count / 2]; }
         // até 3 inicializações de cada lado do ANTES, a do meio. null = falta um dos lados
-        internal static string Comparar(List<Boot> l, DateTime antes, bool semRapida)
+        internal static string Comparar(List<Boot> l, DateTime antes, bool semRapida, bool semHibernar = false)
         {
             var a = l.Where(b => b.Quando < antes && b.Quando > antes.AddDays(-30)).OrderByDescending(b => b.Quando).Take(3).ToList(); var d = l.Where(b => b.Quando > antes).OrderByDescending(b => b.Quando).Take(3).ToList();
             if (a.Count == 0 || d.Count == 0) return null;
@@ -40,14 +40,14 @@ namespace REIOtimizador
             // a mesma máquina varia uns 5 s sem mudar nada: só conta se todas as de agora ficaram para o mesmo lado de todas as de antes
             bool mudou = Math.Abs(dif) > 2 && (dif > 0 ? d.Min(x => x.Total) > a.Max(x => x.Total) : d.Max(x => x.Total) < a.Min(x => x.Total));
             string s = "Ligar o Windows: " + ta.ToString("0") + " s antes, " + td.ToString("0") + " s agora (até a área de trabalho: " + Meio(a.Select(x => x.Mesa)).ToString("0") + " e " + Meio(d.Select(x => x.Mesa)).ToString("0") + " s)";
-            if (!mudou) s += ". Praticamente igual"; else if (dif > 0) s += ". Ficou mais lento" + (semRapida ? ": o app desligou a Inicialização Rápida. Para voltar, desligue \"Sem Inicialização Rápida\" em Sistema" : "");
+            if (!mudou) s += ". Praticamente igual"; else if (dif > 0) s += ". Ficou mais lento" + (semRapida ? ": o app desligou a Inicialização Rápida. Para voltar, desligue \"Sem Inicialização Rápida\" em Sistema" : semHibernar ? ": sem hibernação, a Inicialização Rápida sai junto. Para voltar, desligue \"Sem hibernação\" em Sistema" : "");
             if (d.Count == 1) s += ". Só uma inicialização medida: a primeira depois de mudanças costuma ser mais lenta";
             return s + ".";
         }
         public static string Frase(string dataAntes)
         {
             DateTime q; if (string.IsNullOrEmpty(dataAntes) || !DateTime.TryParse(dataAntes, out q)) return null;
-            try { return Comparar(Ler(), q, Otim.Est != null && Otim.Est.Ativos.Contains("fastboot")); } catch { return null; }
+            try { return Comparar(Ler(), q, Otim.Est != null && Otim.Est.Ativos.Contains("fastboot"), Otim.Est != null && Otim.Est.Ativos.Contains("hibernacao")); } catch { return null; }
         }
     }
 }

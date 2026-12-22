@@ -92,9 +92,9 @@ namespace REIOtimizador
         public const int SEM_TESTE = -1, PAROU = -2; // Codigo de Teste: o valor não entrou ou falta a ferramenta; a pessoa fechou o app no meio
 
         public enum Juizo { Fica, Errou, Lenta, Igual, SemProva }
-        // O overclock só fica se a placa provar que aguenta e, na Radeon (onde não dá para ler o valor), que ficou mais rápida que de fábrica.
+        // O overclock só fica se a placa provar que aguenta e que ficou mais rápida que de fábrica em pelo menos uma das contas.
         // Duas medições seguidas variam 0,7% no máximo. Na Radeon, perder mais que isso em qualquer uma das contas já reprova: lá a única prova é a velocidade.
-        // Na NVIDIA o valor é lido na placa, e a folga de 1,5% evita largar um overclock bom por causa do calor de um momento.
+        // Na NVIDIA o valor é lido na placa: uma conta pode cair até 1,5% (calor de um momento) se a outra subiu, e sem a ferramenta de teste ele fica, com o Guardião vigiando.
         public static Juizo Avaliar(bool amd, Teste fabrica, Teste t)
         {
             if (t.Codigo == 1 || t.Codigo == 2) return Juizo.Errou;
@@ -102,7 +102,7 @@ namespace REIOtimizador
             if (fabrica == null || fabrica.Codigo != 0) return amd ? Juizo.SemProva : Juizo.Fica;
             double piso = amd ? 0.992 : 0.985;
             if ((fabrica.Calculo > 0 && t.Calculo > 0 && t.Calculo < fabrica.Calculo * piso) || (fabrica.Banda > 0 && t.Banda > 0 && t.Banda < fabrica.Banda * piso)) return Juizo.Lenta;
-            return !amd || Subiu(fabrica, t) ? Juizo.Fica : Juizo.Igual;
+            return Subiu(fabrica, t) ? Juizo.Fica : Juizo.Igual;
         }
         // Sobe, mede e desce até a placa ficar firme e mais rápida. Devolve o degrau em que ficou (0 = fábrica) e o motivo.
         // medir(degrau, reabrir) põe o degrau na placa e testa; mudar(de, para) regrava o perfil. Codigo negativo encerra sem decidir.

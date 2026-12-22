@@ -669,6 +669,11 @@ namespace REIOtimizador
         }
 
         // placa que esquentou ou derrubou o driver: além do overclock, o limite de energia volta ao de fábrica (mais energia é mais calor)
+        // o app deixou o limite de energia acima do de fábrica?
+        public static bool EnergiaAcima()
+        {
+            return Core.Backup.Where(x => x.Tipo == "ini" && x.Item == "afterburner" && x.Nome == "Startup|PowerLimit" && File.Exists(x.Alvo)).ToList().Any(m => { string p = LerIni(m.Alvo, "Defaults", "PowerLimit"), a = LerIni(m.Alvo, "Startup", "PowerLimit"); return !string.IsNullOrEmpty(p) && p != a; });
+        }
         public static void EnergiaDeFabrica()
         {
             foreach (var m in Core.Backup.Where(x => x.Tipo == "ini" && x.Item == "afterburner" && x.Nome == "Startup|PowerLimit" && File.Exists(x.Alvo)).ToList())

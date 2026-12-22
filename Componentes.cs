@@ -608,9 +608,9 @@ namespace REIOtimizador
         {
             Titulo = titulo; Texto = texto; Cor = cor; Icone = icone;
             // a caixa cresce com o texto, e o que deu errado fica tempo bastante para ler
-            int alt = Math.Max(Tema.P(76), Math.Min(Tema.P(170), Tema.P(48) + TextRenderer.MeasureText(texto, Tema.Pequena, new Size(Width - Tema.P(66), 2000), TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Height));
+            int alt = Math.Max(Tema.P(76), Math.Min(Tema.P(260), Tema.P(48) + TextRenderer.MeasureText(texto, Tema.Pequena, new Size(Width - Tema.P(66), 2000), TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Height));
             Top -= alt - Height; Height = alt;
-            saindo = false; ate = DateTime.Now.AddSeconds(cor == Tema.Vermelho ? 12 : 5);
+            saindo = false; ate = DateTime.Now.AddSeconds(Math.Max(cor == Tema.Vermelho ? 12 : 5, texto.Length / 14)); // tempo de ler até o fim
             if (!Visible) entrada = 0;
             Visible = true; BringToFront(); Posicionar(); Animar();
         }

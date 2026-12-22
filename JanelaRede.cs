@@ -64,19 +64,20 @@ namespace REIOtimizador
             Core.Log("=== O jogo ficou pior depois das otimizações: procurando o que causou" + (nova ? "" : " (continuação)") + " ===");
             var f = Rede.Seguir(est, MeiosDaRede(jogo, Num(est.JogoAntes, "auto_cs2") != 1), Piora.Assinatura(an));
             if (!f.Terminou) { if (f.Texto != null) { Core.Log("procura: " + f.Texto); UI(AtualizarTela); } return f.Texto; }
-            Core.SalvarEstado(est); Core.Log("procura: " + f.Texto); UI(() => { MostrarResultados(); AtualizarTela(); });
+            abrirFim = true; Core.SalvarEstado(est); Core.Log("procura: " + f.Texto); UI(() => { MostrarResultados(); AtualizarTela(); });
             return Esfriar(calor) + f.Texto + (Piora.Tem(Piora.PACOTE) && driver ? " O driver de vídeo novo continua instalado, e ele também pode ser a causa." : "");
         }
 
         // depois do DEPOIS: melhorou, empatou, piorou ou não dá para dizer. Nunca "o ganho" com perda
         string Veredicto(out bool pior)
         {
-            string frase; var v = Rede.Julgar(est.JogoAntes, est.JogoDepois, out frase); pior = v == Veredito.Piorou;
+            abrirFim = true; string frase; var v = Rede.Julgar(est.JogoAntes, est.JogoDepois, out frase); pior = v == Veredito.Piorou;
             string rel = GerarRelatorio() ? " O relatório está na área de trabalho." : "";
             if (v == Veredito.Melhorou) return "Concluído! O jogo ficou " + frase + ". Os números estão na tabela." + rel;
             if (v == Veredito.Empatou) return "Concluído. No jogo não deu diferença que dê para medir: ficou igual a antes." + rel;
             if (v == Veredito.Piorou) return "O jogo ficou " + frase + "." + rel;
             if (v == Veredito.NaoCompara) return "Concluído, mas o jogo foi medido de um jeito antes e de outro depois: o FPS não dá para comparar." + rel;
+            if (est.JogoAntes.Count > 0) return "Concluído, mas " + Path.GetFileNameWithoutExtension(est.JogoTeste ?? "o jogo") + " não rodou no teste DEPOIS: não dá para dizer se o FPS melhorou ou piorou. Clique em Medir DEPOIS na página do teste." + rel;
             return "Concluído. Este teste mediu só o Windows, então ainda não dá para falar de FPS. Para isso, escolha um jogo na página do teste." + rel;
         }
 
@@ -144,7 +145,11 @@ namespace REIOtimizador
         {
             if (calor == null) return "";
             var oc = itens.FirstOrDefault(i => i.Id == "afterburneroc"); string t = char.ToUpper(calor[0]) + calor.Substring(1) + ". ";
-            if (oc == null || !est.Ativos.Contains(oc.Id) || Core.Simular) return t + "Limpe a poeira e confira se as ventoinhas da placa giram. ";
+            if (oc == null || !est.Ativos.Contains(oc.Id) || Core.Simular)
+            {
+                if (!Core.Simular && est.Ativos.Contains("afterburner") && Afterburner.EnergiaAcima()) { Afterburner.Fechar(); Afterburner.EnergiaDeFabrica(); Afterburner.Abrir(); t += "Voltei o limite de energia da placa ao de fábrica. "; }
+                return t + "Limpe a poeira e confira se as ventoinhas da placa giram. ";
+            }
             Core.Log("> Desligar: " + oc.Titulo + " (" + calor + ")"); Piora.Marcar(oc.Id, calor);
             bool ok = Otim.Desativar(oc); Afterburner.Fechar(); Afterburner.EnergiaDeFabrica(); Afterburner.Abrir(); Afterburner.Concluir(); UI(AtualizarTela);
             return t + (ok ? "Desliguei o overclock. " : "Tentei desligar o overclock, mas parte não voltou. ") + "Limpe a poeira e confira se as ventoinhas da placa giram. ";
@@ -191,18 +196,25 @@ namespace REIOtimizador
             relQueda = new System.Windows.Forms.Timer { Interval = 2000 }; relQueda.Tick += (s, e) => OlharGravador();
             c.Controls.AddRange(new Control[] { btnQueda, btnAchar, lblQueda });
         }
-        void LayoutQueda(int y, int largura)
+        // devolve quanto a mais o quadro precisa de altura: em janela estreita os botões descem de linha em vez de sumir
+        int LayoutQueda(int y, int largura)
         {
-            btnQueda.Location = new Point(Tema.P(16), y); int x = btnQueda.Right + Tema.P(10);
-            btnAchar.Visible = Pior(); if (btnAchar.Visible) { btnAchar.Location = new Point(x, y); x = btnAchar.Right + Tema.P(10); }
-            btnFino.Visible = temCs2 && x + btnFino.Width + Tema.P(20) <= largura; if (btnFino.Visible) { btnFino.Location = new Point(x, y); x = btnFino.Right + Tema.P(10); }
+            int y0 = y; btnQueda.Location = new Point(Tema.P(16), y); int x = btnQueda.Right + Tema.P(10);
+            btnAchar.Visible = Pior(); btnFino.Visible = temCs2;
+            foreach (var b in new[] { btnAchar, btnFino }.Where(b => b == btnAchar ? Pior() : temCs2))
+            {
+                if (x + b.Width + Tema.P(16) > largura) { x = Tema.P(16); y += Tema.P(46); }
+                b.Location = new Point(x, y); x = b.Right + Tema.P(10);
+            }
             lblQueda.Visible = largura - x > Tema.P(180); // janela pequena: os botões valem mais que a explicação
             lblQueda.SetBounds(x + Tema.P(4), y, Math.Max(Tema.P(60), largura - x - Tema.P(20)), Tema.P(38));
+            return y - y0;
         }
 
         void Queda1()
         {
             if (gravador != null) { PararGravador(); return; }
+            if (adiada != null) { string a = adiada; Pronta(); LerQuedas(a, true); return; }
             if (an == null) return; if (ocupado) { Avisar("Espere o app terminar o que está fazendo e clique de novo."); return; }
             if (!Core.TemTool("REI_Queda.exe")) { Avisar("A ferramenta de gravação não está no lugar: quase sempre é o antivírus que apagou. Abra o app de novo."); return; }
             if (Core.Simular) { Avisar("[simulação] gravaria uma partida."); return; }
@@ -212,7 +224,7 @@ namespace REIOtimizador
                 Directory.CreateDirectory(PastaQuedas);
                 foreach (var v in new DirectoryInfo(PastaQuedas).GetFiles("*.csv").OrderByDescending(x => x.LastWriteTime).Skip(5)) try { v.Delete(); } catch { }
                 string lista = Path.Combine(PastaQuedas, "jogos.txt"), jogo = JogoDoTeste();
-                File.WriteAllLines(lista, Otim.ExesParaGravar().Concat(new[] { jogo, est.JogoExe }.Where(x => !string.IsNullOrEmpty(x)).Select(Path.GetFileName)).Distinct(StringComparer.OrdinalIgnoreCase), new UTF8Encoding(false));
+                File.WriteAllLines(lista, Otim.ExesParaGravar().Concat(new[] { jogo, est.JogoExe }.Where(x => !string.IsNullOrEmpty(x)).Select(Path.GetFileName)).Where(x => x.IndexOf("valorant", StringComparison.OrdinalIgnoreCase) < 0).Distinct(StringComparer.OrdinalIgnoreCase), new UTF8Encoding(false));
                 gravandoEm = Path.Combine(PastaQuedas, DateTime.Now.ToString("yyyy-MM-dd_HHmmss") + ".csv");
                 gravador = Process.Start(new ProcessStartInfo(Core.Tool("REI_Queda.exe"), "--saida \"" + gravandoEm + "\" --lista \"" + lista + "\" --espera 3600 --max 7200") { UseShellExecute = false, CreateNoWindow = true });
                 Core.Log("gravando a próxima partida para achar as quedas de FPS"); relQueda.Start(); OlharGravador();
@@ -223,15 +235,17 @@ namespace REIOtimizador
 
         void OlharGravador()
         {
-            if (gravador == null) { relQueda.Stop(); return; }
+            if (gravador == null) { if (adiada == null) relQueda.Stop(); else if (!ocupado && !JogoAberto(adiada)) { string a = adiada; Pronta(); LerQuedas(a); } return; }
             if (!gravador.HasExited) { string t = File.Exists(gravandoEm + ".tmp") || Directory.GetFiles(PastaQuedas, "*.csv.tmp").Any(x => File.GetLastWriteTime(x) > DateTime.Now.AddSeconds(-20)) ? "Gravando… parar agora" : "Esperando o jogo… cancelar"; if (btnQueda.Text != t) { btnQueda.Text = t; btnQueda.Invalidate(); } return; }
             if (ocupado) return; // terminou no meio de um teste: lê assim que o app ficar livre
             int cod = -1; try { cod = gravador.ExitCode; } catch { }
             gravador = null; relQueda.Stop(); btnQueda.Text = "Meu FPS cai do nada";
             // app reaberto no meio: não sabe o nome do arquivo, então pega o que acabou de ficar pronto
             if (!File.Exists(gravandoEm)) { var n = new DirectoryInfo(PastaQuedas).GetFiles("*.csv").OrderByDescending(x => x.LastWriteTime).FirstOrDefault(); if (n != null && n.LastWriteTime > DateTime.Now.AddMinutes(-2) && !File.Exists(n.FullName + ".lida")) gravandoEm = n.FullName; } btnQueda.Invalidate();
-            if (cod == 3) Avisar("Nenhum jogo conhecido abriu: nada foi gravado. Se o seu jogo não está na lista, escolha o .exe dele na página do teste e tente de novo.");
-            else if (cod == 5) Avisar("A partida gravada foi curta demais para dizer alguma coisa. Jogue pelo menos 3 minutos.");
+            bool calada = Queda.Calada; Queda.Calada = false; // foi o próprio app que parou a gravação para medir o jogo: um aviso agora cobriria o resultado do teste
+            if (cod == 7) { if (!calada) Avisar("Gravação cancelada."); }
+            else if (cod == 3) Avisar("Nenhum jogo conhecido abriu: nada foi gravado. Se o seu jogo não está na lista, escolha o .exe dele na página do teste e tente de novo. O Valorant fica de fora por causa do anticheat dele.");
+            else if (cod == 5) { if (!calada) Avisar("A partida gravada foi curta demais para dizer alguma coisa. Jogue pelo menos 3 minutos."); }
             else if (cod == 4) Avisar("O Windows não deixou gravar. Reinicie o PC e tente de novo.");
             else if (cod == 0 || (cod == -1 && File.Exists(gravandoEm))) LerQuedas(gravandoEm); else Avisar("A gravação parou antes da hora (código " + cod + ").");
         }
@@ -256,9 +270,17 @@ namespace REIOtimizador
             catch (Exception e) { Core.Log("gravação de quedas: " + e.Message); }
         }
 
-        void LerQuedas(string arq)
+        // a leitura pode desligar o overclock: com a partida ainda aberta, espera ela fechar (ou a pessoa clicar)
+        string adiada; void Pronta() { adiada = null; relQueda.Stop(); btnQueda.Text = "Meu FPS cai do nada"; btnQueda.Invalidate(); }
+        static bool JogoAberto(string arq)
+        {
+            try { string l = File.ReadLines(arq).FirstOrDefault() ?? ""; var m = System.Text.RegularExpressions.Regex.Match(l, @"^#jogo=(.+?)\.exe;", System.Text.RegularExpressions.RegexOptions.IgnoreCase); if (!m.Success) return false;
+                var p = Process.GetProcessesByName(m.Groups[1].Value); foreach (var x in p) x.Dispose(); return p.Length > 0; } catch { return false; }
+        }
+        void LerQuedas(string arq, bool agora = false)
         {
             if (ocupado || arq == null || !File.Exists(arq)) return;
+            if (!agora && captura == null && JogoAberto(arq)) { adiada = arq; btnQueda.Text = "Ver o que derrubou o FPS"; btnQueda.Invalidate(); relQueda.Start(); Avisar("A gravação está pronta. O resultado aparece quando você fechar o jogo; para ver agora, clique em \"Ver o que derrubou o FPS\"."); return; }
             Queda.Laudo l = null;
             Rodar("Lendo a partida gravada…", () =>
             {

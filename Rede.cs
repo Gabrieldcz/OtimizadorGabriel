@@ -56,6 +56,13 @@ namespace REIOtimizador
         static double N(Dictionary<string, double> d, string k) { double v; return d != null && d.TryGetValue(k, out v) ? v : double.NaN; }
         static bool Bom(double v) { return !double.IsNaN(v) && !double.IsInfinity(v) && v > 0; }
 
+        // Teste automático do CS2 com a cena nova. Abrindo o jogo 4 vezes sem mudar nada (22/12/2026), o FPS médio variou 1,4% e o 1% low, 11,5% (medido com os bots lutando):
+        // o FPS pode ser cobrado mais de perto, e as quedas precisam de mais folga
+        static double Minimo(Dictionary<string, double> a, Dictionary<string, double> d, Metrica m)
+        {
+            if (!Cs2Bench.CenaParada(a) || !Cs2Bench.CenaParada(d)) return m.Min;
+            return m.K == "avg_fps" ? 3 : m.K == "one_pct_low_fps" ? 8 : m.K == "point_one_pct_low_fps" ? 12 : 10;
+        }
         // ganho em %, positivo = melhorou; NaN = não dá para saber
         static double Ganho(Dictionary<string, double> a, Dictionary<string, double> d, Metrica m) { Cs2Bench.MesmaCena(ref a, ref d); double x = N(a, m.K), y = N(d, m.K); return !Bom(x) || !Bom(y) ? double.NaN : (m.Maior ? y - x : x - y) / x * 100; }
         static double Limite(Dictionary<string, double> a, Dictionary<string, double> d, Metrica m, double min)
@@ -76,7 +83,7 @@ namespace REIOtimizador
             foreach (var m in METRICAS)
             {
                 double g = Ganho(antes, depois, m); if (double.IsNaN(g)) continue;
-                double passou = -g / Limite(antes, depois, m, m.Min);
+                double passou = -g / Limite(antes, depois, m, Minimo(antes, depois, m));
                 if (passou > 1 && passou > pior) { pior = passou; quanto = -g; qual = m; }
             }
             if (qual != null) { frase = Pct(quanto) + " pior em " + qual.Nome; return Veredito.Piorou; }
@@ -86,14 +93,14 @@ namespace REIOtimizador
             foreach (var m in METRICAS.Take(2))
             {
                 double g = Ganho(antes, depois, m);
-                if (!double.IsNaN(g) && g > Limite(antes, depois, m, m.Min / 2)) { frase = Pct(g) + " melhor em " + m.Nome; return Veredito.Melhorou; }
+                if (!double.IsNaN(g) && g > Limite(antes, depois, m, Math.Max(2, Minimo(antes, depois, m) / 2))) { frase = Pct(g) + " melhor em " + m.Nome; return Veredito.Melhorou; }
             }
             return Veredito.Empatou;
         }
         // quantas vezes a pior queda passou do limite (1 = bem no limite)
         internal static double Passou(Dictionary<string, double> antes, Dictionary<string, double> d)
         {
-            double p = 0; foreach (var m in METRICAS) { double g = Ganho(antes, d, m); if (!double.IsNaN(g)) p = Math.Max(p, -g / Limite(antes, d, m, m.Min)); }
+            double p = 0; foreach (var m in METRICAS) { double g = Ganho(antes, d, m); if (!double.IsNaN(g)) p = Math.Max(p, -g / Limite(antes, d, m, Minimo(antes, d, m))); }
             return p;
         }
         static Dictionary<string, double> Media(Dictionary<string, double> x, Dictionary<string, double> y) { Cs2Bench.MesmaCena(ref x, ref y); return x.Where(k => y.ContainsKey(k.Key)).ToDictionary(k => k.Key, k => (k.Value + y[k.Key]) / 2); }
@@ -106,7 +113,7 @@ namespace REIOtimizador
             foreach (var m in METRICAS)
             {
                 double g = Ganho(antes, ruim, m), n = Ganho(antes, agora, m);
-                if (!double.IsNaN(g) && -g > Limite(antes, ruim, m, m.Min) && !(n >= g / 2)) return false;
+                if (!double.IsNaN(g) && -g > Limite(antes, ruim, m, Minimo(antes, ruim, m)) && !(n >= g / 2)) return false;
             }
             double qa = N(antes, "max_frametime_ms"), qr = N(ruim, "max_frametime_ms"), qn = N(agora, "max_frametime_ms");
             return !(Bom(qa) && Bom(qr) && Bom(qn) && qr > qa * 1.5 && qr - qa > 10 && qn > (qa + qr) / 2);

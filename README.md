@@ -10,7 +10,9 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 - O que piorou fica marcado e não volta sozinho: nem no 1 clique, nem pelo Guardião. Só no cartão. Trocou placa, processador ou driver, pode testar de novo.
 - Quem já tem um DEPOIS pior guardado, de versão antiga, recebe a oferta de "Achar o que piorou" ao abrir.
 - O 1 clique oferece medir o FPS no CS2, para quem tem o jogo. Sem teste de jogo, o app não tem como saber se o FPS piorou.
-- **Radeon:** o overclock só fica ligado se a placa ficar mais rápida que de fábrica no teste do app. Igual, mais lenta ou sem como testar, sai. Antes ficava.
+- **Overclock:** só fica ligado se a placa ficar mais rápida que de fábrica no teste do app. Igual ou mais lenta, sai. Na Radeon, sem como testar também sai. Antes ficava.
+- Clicar em otimizar de novo depois de um resultado ruim não apaga mais a prova: o app oferece achar o culpado primeiro e guarda o ANTES de quando o jogo estava melhor.
+- O teste DEPOIS começou 3 vezes e não terminou: o app pergunta se o PC travou e oferece desfazer tudo. Se o jogo não rodar no ANTES, ele avisa em vez de seguir calado.
 - O teste do CS2 mede o FPS médio também com os bots parados. Com eles lutando, o número mudava quase 6% de uma abertura do jogo para outra sem nada ter mudado no PC, e o app podia dizer que piorou à toa. Com eles parados, mudou 1,4%. As quedas continuam medidas com eles lutando.
 - O DEPOIS do CS2 dura mais, para ver a placa quente. Esquentou e a velocidade caiu: o overclock e o limite de energia voltam ao de fábrica naquele PC.
 - **Processador de até 4 threads: o CS2 passa a rodar em prioridade normal.** A prioridade alta, que o app punha, piorava o jogo ali. Num Ryzen 7 5700X limitado a 4 núcleos, com programas no fundo, a normal deu 2% mais FPS em duas sessões. As quedas também diminuíram, mas o tamanho varia muito. Não foi testado num processador de 4 threads de verdade. Com 6 e 8 núcleos não fez diferença. Quem já usa o app é corrigido ao abrir. GTA V, FiveM e os outros continuam na alta.
@@ -35,6 +37,9 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 - Desligar uma regra de núcleos com o jogo aberto não devolvia os núcleos até o jogo fechar.
 - PC desligado no meio do teste do CS2 podia deixar o seu limite de FPS trocado. Agora ele volta quando o app abrir.
 - A página Inicialização mostrava medição de até 6 meses atrás como se fosse de agora.
+- O resultado do teste sumia da tela em 5 segundos. Agora ele fica aberto até você fechar.
+- O PC não dorme nem apaga a tela enquanto o app mede ou aplica.
+- Em tela pequena, botões da página Teste ficavam fora da janela.
 - O zip leva o "Confiar no Otimizador Gabriel" corrigido, que avisa quando o Windows recusa o certificado.
 
 **Não foi testado:** PC com placa Radeon, notebook de verdade e o reinício no meio do ciclo (simulado).

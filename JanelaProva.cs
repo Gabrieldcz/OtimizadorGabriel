@@ -59,7 +59,7 @@ namespace REIOtimizador
                 if (completo && !Testes.Cancelado) { var de = lista.Where(i => um.ContainsKey(i.Id) && (um[i.Id].Resultado == Prova.R.Ajuda || um[i.Id].Resultado == Prova.R.Atrapalha)).ToList(); if (de.Count > 0) dois = ProvarNoCs2(de, "conferindo com o jogo reaberto"); }
             }
             finally { Aviso(""); }
-            var frases = new List<string>(); var mudadas = new List<string>(); int ajudou = 0, mexeu = 0;
+            abrirFim = um.Count > 0; var frases = new List<string>(); var mudadas = new List<string>(); int ajudou = 0, mexeu = 0;
             // fora o que o resultado mandou mudar, tudo tem que estar como a pessoa deixou. Vale também para o teste cancelado
             Action conferir = () =>
             {
@@ -115,7 +115,7 @@ namespace REIOtimizador
                 Status(rotulo + " — aquecendo (duas medições que não contam)…", -1); s.Congelar(); medir("aquecendo"); medir("aquecendo");
                 foreach (var x in lista)
                 {
-                    if (parar()) break; var it = x; bool era = est.Ativos.Contains(it.Id); string marca; if (est.Piorou == null || !est.Piorou.TryGetValue(it.Id, out marca)) marca = null; Prova.Anotar(it.Id, era, marca); Prova.Laudo l;
+                    if (parar()) break; var it = x; bool era = est.Ativos.Contains(it.Id); string marca; if (est.Piorou == null || !est.Piorou.TryGetValue(it.Id, out marca)) marca = null; if (!Prova.Anotar(it.Id, era, marca)) { Core.Log("prova: não deu para anotar o que estou testando (disco cheio?), então não mexo em nada"); break; } Prova.Laudo l; // sem a anotação, o PC desligado no meio ficaria com a opção trocada
                     try
                     {
                         l = Prova.Medir(new Prova.Candidato { Id = it.Id, Nome = "\"" + it.Titulo + "\"", ComNoFim = era, Com = () => est.Ativos.Contains(it.Id) || Otim.Ativar(it) && Assentar(), Sem = () => !est.Ativos.Contains(it.Id) || Otim.Desativar(it) && Assentar() },
