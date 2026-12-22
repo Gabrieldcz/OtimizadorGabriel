@@ -55,21 +55,33 @@ namespace REIOtimizador
         static double Maior(IEnumerable<double> v) { var l = v.Where(x => x >= 0).ToList(); return l.Count == 0 ? -1 : l.Max(); }
         static double Menor(IEnumerable<double> v) { var l = v.Where(x => x >= 0).ToList(); return l.Count == 0 ? -1 : l.Min(); }
 
+        // Segundo em que os quadros não chegaram inteiros: 100 quadros de no máximo 5 ms cobrem meio segundo, então faltou metade. Com o PC no limite o Windows atrasa ou perde a entrega.
+        // Sem quadro nenhum só é travada de verdade se o quadro seguinte mostrar o buraco, ou se o Windows registrou queda do driver de vídeo ali perto (o jogo pode nem voltar).
+        internal static bool[] Incompletos(Gravacao g, List<DateTime> driver)
+        {
+            var s = g.Segs; var r = new bool[s.Count]; var caiu = (driver ?? new List<DateTime>()).Select(x => (x - g.Inicio).TotalSeconds).ToList();
+            for (int i = 0; i < s.Count; i++)
+            {
+                if (!s[i].Frente) continue; if (s[i].Fps > 0) { r[i] = s[i].Pior > 0 && s[i].Fps * s[i].Pior < 700; continue; }
+                int k = i + 1; while (k < s.Count && s[k].Fps == 0) k++; r[i] = (k >= s.Count || s[k].Pior < 900) && !caiu.Any(c => s[i].S >= c - 15 && s[i].S <= c + 15);
+            }
+            return r;
+        }
         public static List<Evento> Achar(Gravacao g, List<DateTime> driver)
         {
             var r = new List<Evento>(); var s = g.Segs; if (s.Count == 0) return r;
             // Alt+Tab, e os 3 s de cada lado dele, não contam
             var vale = new bool[s.Count]; for (int i = 0; i < s.Count; i++) { vale[i] = s[i].S >= ABRINDO; for (int k = Math.Max(0, i - 3); k <= Math.Min(s.Count - 1, i + 3); k++) if (!s[k].Frente) vale[i] = false; }
-            var bons = new List<int>(); // os segundos normais mais novos: é com eles que cada um é comparado
+            var falta = Incompletos(g, driver); var bons = new List<int>(); // os segundos normais mais novos: é com eles que cada um é comparado
             for (int i = 0; i < s.Count; i++)
             {
-                if (!vale[i]) { if (!s[i].Frente) bons.Clear(); continue; }
+                if (!vale[i]) { if (!s[i].Frente) bons.Clear(); continue; } if (falta[i]) continue;
                 double b = bons.Count >= 10 ? Mediana(bons.Skip(Math.Max(0, bons.Count - ANTES)).Select(k => (double)s[k].Fps)) : -1;
                 bool caiu = b > 0 && s[i].Fps < b * 0.65 && b - s[i].Fps >= 15, travou = b > 0 && s[i].Pior >= 150 && s[i].Pior > 8 * 1000 / b;
                 if (!caiu && !travou) { bons.Add(i); continue; }
                 int f = i, bom = 0;
-                for (int k = i + 1; k < s.Count && vale[k] && bom < 2; k++) { if (s[k].Fps >= b * 0.85 && s[k].Pior < 150) bom++; else { bom = 0; f = k; } if (k - i > 180) { f = k; break; } }
-                var de = bons.Skip(Math.Max(0, bons.Count - ANTES)).Select(k => s[k]).ToList(); var na = s.Skip(i).Take(f - i + 1).ToList();
+                for (int k = i + 1; k < s.Count && vale[k] && bom < 2; k++) { if (falta[k]) continue; if (s[k].Fps >= b * 0.85 && s[k].Pior < 150) bom++; else { bom = 0; f = k; } if (k - i > 180) { f = k; break; } }
+                var de = bons.Skip(Math.Max(0, bons.Count - ANTES)).Select(k => s[k]).ToList(); var na = s.Skip(i).Take(f - i + 1).Where((x, k) => !falta[i + k]).ToList();
                 var e = Explicar(g, de, na, driver); if (e != null) r.Add(e);
                 if (f - i > 60) bons.Clear(); // outra cena (menu, mapa novo): recomeça a conta dali
                 i = f;
@@ -183,6 +195,7 @@ namespace REIOtimizador
             var l = new Laudo { Jogo = nomeDoJogo, Minutos = Math.Max(1, (int)Math.Round(g.Segs.Count(x => x.Frente) / 60.0)), Eventos = Achar(g, driver) };
             l.SemPlaca = g.Segs.Count > 0 && g.Segs.All(x => x.Clock < 0 && x.Temp < 0);
             string semLer = l.SemPlaca ? " O driver deste PC não informa velocidade nem temperatura da placa, então calor na placa não dá para descartar." : "";
+            int semQuadro = Incompletos(g, driver).Count(x => x), visto = g.Segs.Count(x => x.Frente); if (visto > 0 && semQuadro * 10 > visto) semLer += " Em " + semQuadro + " dos " + visto + " segundos o Windows não entregou todos os quadros, e eles ficaram fora da conta.";
             if (l.Eventos.Count == 0) { l.Texto = "Gravei " + l.Minutos + " min de " + nomeDoJogo + " e o FPS não caiu do nada nenhuma vez. Grave de novo num dia em que ele cair." + semLer; return l; }
             var grupos = l.Eventos.GroupBy(e => e.Por + "|" + (e.Por == Causa.Programa ? (e.Quem ?? "").ToLowerInvariant() : "")).OrderByDescending(x => x.Key.StartsWith("NaoSei") ? 0 : x.Count()).ThenByDescending(x => x.Sum(e => e.Dura)).ToList();
             var pior = l.Eventos.OrderByDescending(e => (e.Antes - e.Na) * Math.Min(e.Dura, 30)).First(); bool oc = ativos.Contains("afterburneroc");

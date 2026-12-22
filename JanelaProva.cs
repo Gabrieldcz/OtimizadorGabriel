@@ -10,7 +10,7 @@ namespace REIOtimizador
     public partial class Janela
     {
         // só o que vale na hora, com o jogo aberto, e não troca arquivo dele. Do que tem mais chance de mexer no FPS para o que tem menos
-        static readonly string[] TESTAVEIS = { "freiofundo", "energia", "prioridade", "modoenergia", "medirjogo" };
+        static readonly string[] TESTAVEIS = { "cs2nucleos", "freiofundo", "energia", "prioridade", "modoenergia", "medirjogo" };
         bool Testavel(Item it) { return TESTAVEIS.Contains(it.Id) && it.Motivo == null && !it.Reboot && temCs2; }
         bool temCs2;
         const double MIN_ITEM = 4.5, MIN_ABRIR = 3.5; // minutos por opção e por abertura do jogo

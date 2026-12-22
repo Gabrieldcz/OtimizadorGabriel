@@ -1289,7 +1289,8 @@ namespace REIOtimizador
             // no CS2 o app mede sozinho: confirmou que piorou, já procura o culpado. O ciclo só encerra no fim, para o app reabrir se o PC reiniciar no meio
             if (pior && Num(est.JogoAntes, "auto_cs2") == 1 && Num(est.JogoDepois, "auto_cs2") == 1 && !Bateria2()) { fim = Procurar(true); if (fim == null) return null; pior = false; }
             if (r == null) fim = Esfriar() + fim;
-            if (!fechando && fim != null && !Core.Simular) { Status("Vendo quem gasta processador com o PC parado (20 s)…", -1); string quem = Parado.Medir(20, () => Testes.Cancelado || fechando, itens); if (quem != null) fim += " " + quem; }
+            if (!fechando && fim != null && !Core.Simular) { Status("Vendo quem gasta processador com o PC parado (20 s)…", -1); string quem = Parado.Medir(20, () => Testes.Cancelado || fechando, itens); if (quem != null) fim += " " + quem;
+                if (Travadas.Driver != null) fim += " " + Travadas.Driver; Status("Testando a rede até o roteador…", -1); string rede = Travadas.MedirRede(() => Testes.Cancelado || fechando); if (rede != null) fim += " " + rede; }
             if (!fechando) fim = fim == null ? null : fim + " " + ConferirValendo();
             EncerrarCiclo();
             if (r == "") return "Teste DEPOIS cancelado. As otimizações continuam ligadas, e dá para medir em Medir DEPOIS.";

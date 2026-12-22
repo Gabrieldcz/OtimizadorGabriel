@@ -44,6 +44,7 @@ struct Seg { int n = 0; double pior = 0; };
 static std::map<int, Seg> g_seg[2];           // [0] DXGI, [1] DxgKrnl (Vulkan e OpenGL)
 static int64_t g_ult[2] = {0, 0};
 static std::atomic<long> g_tot[2];
+static std::atomic<int> g_ate{-1};             // ate que segundo os quadros ja chegaram. Com o PC no limite o Windows entrega com varios segundos de atraso
 
 static int64_t agora() { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart; }
 static std::wstring minusc(std::wstring s) { for (auto& c : s) c = towlower(c); return s; }
@@ -57,13 +58,13 @@ static void WINAPI evento(PEVENT_RECORD r) {
     else if (!memcmp(&r->EventHeader.ProviderId, &G_DXGKRNL, sizeof(GUID))) { if (id != 184) return; q = 1; }
     else return;
     int64_t t = r->EventHeader.TimeStamp.QuadPart; if (t < g_t0) return;
-    std::lock_guard<std::mutex> l(g_mtx);
-    Seg& s = g_seg[q][(int)((t - g_t0) / g_freq)]; s.n++; g_tot[q]++;
+    std::lock_guard<std::mutex> l(g_mtx); int seg = (int)((t - g_t0) / g_freq); if (seg > g_ate) g_ate = seg;
+    Seg& s = g_seg[q][seg]; s.n++; g_tot[q]++;
     if (g_ult[q]) { double ms = (t - g_ult[q]) / g_freq * 1000; if (ms > s.pior) s.pior = ms; }
     g_ult[q] = t;
 }
 struct Escuta {
-    TRACEHANDLE sess = 0, tr = INVALID_PROCESSTRACE_HANDLE; std::thread th; std::vector<char> buf; bool kernel = false;
+    TRACEHANDLE sess = 0, tr = INVALID_PROCESSTRACE_HANDLE; std::thread th; std::atomic<bool> acabou{false}; std::vector<char> buf; bool kernel = false;
     static const wchar_t* nome() { return L"REI_QUEDA_ETW"; }
     EVENT_TRACE_PROPERTIES* prop() {
         buf.assign(sizeof(EVENT_TRACE_PROPERTIES) + 256, 0); auto p = (EVENT_TRACE_PROPERTIES*)buf.data();
@@ -85,9 +86,10 @@ struct Escuta {
         liga(G_DXGI, {42, 55}, ~0ull, pid);
         EVENT_TRACE_LOGFILEW l{}; l.LoggerName = (LPWSTR)nome(); l.ProcessTraceMode = PROCESS_TRACE_MODE_REAL_TIME | PROCESS_TRACE_MODE_EVENT_RECORD | PROCESS_TRACE_MODE_RAW_TIMESTAMP; l.EventRecordCallback = evento;
         tr = OpenTraceW(&l); if (tr == INVALID_PROCESSTRACE_HANDLE) { ControlTraceW(sess, nome(), prop(), EVENT_TRACE_CONTROL_STOP); return false; }
-        th = std::thread([this] { ProcessTrace(&tr, 1, nullptr, nullptr); }); return true;
+        th = std::thread([this] { ProcessTrace(&tr, 1, nullptr, nullptr); acabou = true; }); return true;
     }
-    void fecha() { if (!sess) return; ControlTraceW(sess, nome(), prop(), EVENT_TRACE_CONTROL_STOP); if (tr != INVALID_PROCESSTRACE_HANDLE) CloseTrace(tr); if (th.joinable()) th.join(); sess = 0; }
+    // parada a escuta, o Windows ainda entrega o que estava na fila: espera ate 8 s antes de largar
+    void fecha() { if (!sess) return; ControlTraceW(sess, nome(), prop(), EVENT_TRACE_CONTROL_STOP); for (int i = 0; i < 160 && !acabou; i++) Sleep(50); if (tr != INVALID_PROCESSTRACE_HANDLE) CloseTrace(tr); if (th.joinable()) th.join(); sess = 0; }
 };
 
 // ------------------------------------------------------------------ placa de video (consulta do proprio Windows, WDDM 2.4 ou mais novo)
@@ -176,7 +178,7 @@ int main() {
     fprintf(out, "s,fps,pior_ms,frente,gpu_jogo,gpu_total,clock,clock_max,mem_clock,temp,energia,cpu,cpu_perf,cpu_jogo,ram_livre_mb,paginas_s,disco_ocupado,disco_ms,dpc,quem_cpu,quem_cpu_pct,quem_disco,quem_disco_mb\n");
     std::vector<Linha> fila; KMT ad = 0; LUID luid{}, luidAd{}; FILETIME i0{}, k0{}, u0{}; GetSystemTimes(&i0, &k0, &u0); processos(pid, cpus); int gravados = 0, comQuadro = 0; int64_t prox = g_t0; bool fechou = false;
     auto u = [](const FILETIME& x) { return ((ULONGLONG)x.dwHighDateTime << 32) | x.dwLowDateTime; };
-    auto grava = [&](int ate) { while (!fila.empty() && fila.front().s <= ate) { Linha l = fila.front(); fila.erase(fila.begin()); Seg q; { std::lock_guard<std::mutex> t(g_mtx); int w = g_tot[0] >= g_tot[1] ? 0 : 1; auto x = g_seg[w].find(l.s); if (x != g_seg[w].end()) q = x->second; for (int k = 0; k < 2; k++) g_seg[k].erase(g_seg[k].begin(), g_seg[k].lower_bound(l.s - 5)); }
+    auto grava = [&](int ate) { while (!fila.empty() && fila.front().s <= ate && (g_ate > fila.front().s + 1 || fila.front().s <= ate - 27 || ate > INT_MAX - 20)) { Linha l = fila.front(); fila.erase(fila.begin()); Seg q; { std::lock_guard<std::mutex> t(g_mtx); int w = g_tot[0] >= g_tot[1] ? 0 : 1; auto x = g_seg[w].find(l.s); if (x != g_seg[w].end()) q = x->second; for (int k = 0; k < 2; k++) g_seg[k].erase(g_seg[k].begin(), g_seg[k].lower_bound(l.s - 5)); }
             fprintf(out, "%d,%d,%.1f,%d,%.0f,%.0f,%.0f,%.0f,%.0f,%.1f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.1f,%.1f,%s,%.0f,%s,%.1f\n", l.s, q.n, q.pior, l.frente ? 1 : 0, l.usoJogo, l.usoTotal, l.g.clock, l.g.clockMax, l.g.mem, l.g.temp, l.g.energia, l.cpu, l.perf, l.jogo, l.livre, l.pag, l.disco, l.lat, l.dpc, utf8(l.q.cpu).c_str(), l.q.cpuPct, utf8(l.q.disco).c_str(), l.q.discoMB); gravados++; if (q.n) comQuadro++; } fflush(out); };
     for (int s = 0; s < maximo; s++) {
         prox += (int64_t)g_freq; double falta = (prox - agora()) / g_freq * 1000; if (falta > 0) { if (pediu((DWORD)falta)) { fechou = true; } } else if (falta < -3000) prox = agora(); // o PC dormiu ou travou: segue do agora
@@ -186,11 +188,11 @@ int main() {
         if (temPlaca && (luid.LowPart || luid.HighPart) && (!ad || luid.LowPart != luidAd.LowPart || luid.HighPart != luidAd.HighPart)) { if (ad) { AdFecha x{ad}; kFecha(&x); } AdLuid a{luid, 0}; ad = kAbre(&a) == 0 ? a.h : 0; luidAd = luid; }
         l.g = placa_le(ad); FILETIME i1, k1, u1; GetSystemTimes(&i1, &k1, &u1); ULONGLONG dt = u(k1) + u(u1) - u(k0) - u(u0), di = u(i1) - u(i0); l.cpu = dt ? 100.0 * (dt - di) / dt : 0; i0 = i1; k0 = k1; u0 = u1;
         MEMORYSTATUSEX m{}; m.dwLength = sizeof m; GlobalMemoryStatusEx(&m); l.livre = m.ullAvailPhys / 1048576.0; bool vivo = l.q.vivo; if (hj && WaitForSingleObject(hj, 0) == WAIT_OBJECT_0) vivo = false;
-        if (!fila.empty() && fila.back().s >= l.s) l.s = fila.back().s + 1; fila.push_back(l); grava(l.s - 3); // os eventos do Windows chegam em ate 1 s
+        if (!fila.empty() && fila.back().s >= l.s) l.s = fila.back().s + 1; fila.push_back(l); grava(l.s - 3); // o segundo so fecha quando os quadros ja passaram dele (ou 30 s depois, se nao veio quadro nenhum: menu, minimizado)
         if (s == 12 && !g_tot[0] && !e.kernel) { e.kernel = true; e.liga(G_DXGKRNL, {184}, 0x1ull, 0); } // Vulkan e OpenGL nao passam pelo DXGI
         if (!vivo || fechou) break;
     }
-    Sleep(1200); grava(INT_MAX - 10); e.fecha(); if (ad) { AdFecha x{ad}; kFecha(&x); } fclose(out);
+    Sleep(1200); e.fecha(); grava(INT_MAX - 10); if (ad) { AdFecha x{ad}; kFecha(&x); } fclose(out);
     if (gravados < 60 || comQuadro < 30) { DeleteFileW(tmp.c_str()); return 5; }
     return MoveFileExW(tmp.c_str(), saida.c_str(), MOVEFILE_REPLACE_EXISTING) ? 0 : 2;
 }

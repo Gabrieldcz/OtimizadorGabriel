@@ -966,6 +966,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
                     var dpc = od as Dictionary<string, object>; var isr = oi as Dictionary<string, object>;
                     r["dpcisr_total_ms"] = Core.D(dpc, "total_ms") + Core.D(isr, "total_ms");
                     r["dpc_max_us"] = Math.Max(Core.D(dpc, "max_us"), Core.D(isr, "max_us"));
+                    Travadas.Driver = Travadas.DicaDriver(Travadas.Modulos(d)); if (Travadas.Driver != null) Core.Log(Travadas.Driver);
                     // descobre qual CPU atende as interrupções da placa de vídeo
                     var cnt = new double[64]; bool achou = false;
                     object om; d.TryGetValue("modules", out om);
@@ -1061,9 +1062,26 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
         // a janela do emulador (no BlueStacks, Nox e afins não é a máquina virtual), para os portáteis que a busca não acha
         static readonly string[] JANELA_EMU = { "Nox.exe", "MEmu.exe", "dnplayer.exe", "HD-Player.exe", "AndroidEmulator.exe", "AndroidEmulatorEn.exe", "AndroidEmulatorEx.exe", "PPSSPPWindows.exe", "PPSSPPWindows64.exe", "pcsx2.exe", "pcsx2-qt.exe", "duckstation-qt.exe", "duckstation-qt-x64-ReleaseLTCG.exe",
             "snes9x.exe", "snes9x-x64.exe", "mGBA.exe", "melonDS.exe", "flycast.exe", "redream.exe", "ePSXe.exe", "Project64.exe", "lime3ds.exe", "lime3ds-gui.exe", "azahar.exe", "Dolphin.exe", "DolphinWX.exe", "xenia.exe", "xenia_canary.exe", "retroarch.exe", "xemu.exe", "shadPS4.exe", "Vita3K.exe" };
+        // com "CS2: um núcleo por thread" ligado, os núcleos dele valem no lugar dos que os outros cartões pedem; o resto da regra (pausa do HWiNFO) continua
+        internal static List<string> JuntarNucleos(List<string> todas, string cs2)
+        {
+            if (cs2 == null) return todas; string aff = Regex.Match(cs2, ";affinity=0x[0-9A-Fa-f]+").Value; var outras = todas.Where(r => r != cs2 && r.StartsWith("cs2.exe;", StringComparison.OrdinalIgnoreCase)).ToList(); if (outras.Count == 0 || aff == "") return todas;
+            string cheia = outras.OrderByDescending(r => r.Length).First(), certa = Regex.Replace(cheia, ";affinity=0x[0-9A-Fa-f]+", ""); certa = certa.Contains(";priority=high") ? certa.Replace(";priority=high", ";priority=high" + aff) : certa + aff;
+            return todas.Where(r => r != cs2 && !outras.Contains(r)).Concat(new[] { certa }).ToList();
+        }
+        // uma thread em cada núcleo físico, menos no que atende a placa de vídeo. 0 = não serve para este processador
+        internal static long MascaraNucleos(int threads, int nucleos, int irq)
+        {
+            if (threads != 2 * nucleos || nucleos < 8 || threads > 64) return 0; long m = 0; for (int i = 0; i < nucleos; i++) if (irq < 0 || irq / 2 != i) m |= 1L << (2 * i); return m;
+        }
+        internal static string MotivoNucleos(Analise an) { return !TemCS2() ? "CS2 não está instalado" : !PodeAfinidade(an) ? "neste processador quem escolhe o núcleo do jogo é o Windows" : MascaraNucleos(an.Threads, an.Nucleos, -1) == 0 ? "só para processador com 8 núcleos ou mais e duas threads em cada um" : null; }
+        public static void Cs2Nucleos(string id)
+        {
+            string r = string.Format("cs2.exe;priority=high;affinity=0x{0:X}", MascaraNucleos(An.Threads, An.Nucleos, Est.GpuIrqCpu)); Regras.Remove(id); Regra(id, r); Core.Log("   regra do CS2: " + r);
+        }
         public static string TextoIni()
         {
-            var todas = Regras.Values.SelectMany(x => x).Distinct().ToList();
+            var todas = JuntarNucleos(Regras.Values.SelectMany(x => x).Distinct().ToList(), Regras.ContainsKey("cs2nucleos") ? Regras["cs2nucleos"].FirstOrDefault() : null);
             var ini = new StringBuilder("# Gerado pelo Otimizador Gabriel. Formato: exe;priority=;affinity=;pause=;resume_task=\r\n");
             foreach (var r in todas.Where(x => x != "@nvidia")) ini.Append(r).Append("\r\n");
             // marca dos itens da NVIDIA: aqui viram os valores que estão mesmo valendo, um de cada
@@ -1137,6 +1155,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
                     foreach (var k in Regras.Keys.ToList())
                         if (Regras[k].Any(r => r.Contains(";affinity=")))
                             Regras[k] = Regras[k].Select(r => Regex.Replace(r, ";affinity=0x[0-9A-Fa-f]+", "")).Where(r => !Regex.IsMatch(r, "^[^;@]+;priority=high$")).ToList();
+                if (Regras.ContainsKey("cs2nucleos")) Regras["cs2nucleos"] = MotivoNucleos(An) != null ? new List<string>() : new List<string> { string.Format("cs2.exe;priority=high;affinity=0x{0:X}", MascaraNucleos(An.Threads, An.Nucleos, Est.GpuIrqCpu)) }; // trocou o processador: a conta é refeita
                 if (TotalRegras == 0 || (antes == Core.Json.Serialize(Regras) && File.Exists(ini) && File.ReadAllText(ini) == TextoIni())) return;
                 foreach (var id in Regras.Keys.Where(k => !tinham.Contains(k)).ToList()) TarefaTuner(id); // item que não usava o ajustador passa a usar: a tarefa de logon fica no nome dele também
                 AtualizarTuner(null); Core.Log("ajustador atualizado com as listas desta versão");
