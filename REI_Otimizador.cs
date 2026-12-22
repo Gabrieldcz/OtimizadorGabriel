@@ -345,6 +345,11 @@ namespace REIOtimizador
         // Troca o arquivo inteiro de uma vez. O Flush(true) obriga o texto novo a chegar no disco antes da troca: sem ele, faltando luz, o arquivo podia ficar zerado.
         public static void Trocar(string arquivo, byte[] dados)
         {
+            // antivírus e nuvem seguram o arquivo por um instante logo depois de cada gravação: insiste por quase um segundo antes de desistir
+            for (int t = 1; ; t++) try { TrocarUma(arquivo, dados); return; } catch (IOException) { if (t >= 4) throw; Thread.Sleep(120 * t); } catch (UnauthorizedAccessException) { if (t >= 4 || (File.Exists(arquivo) && (File.GetAttributes(arquivo) & FileAttributes.ReadOnly) != 0)) throw; Thread.Sleep(120 * t); }
+        }
+        static void TrocarUma(string arquivo, byte[] dados)
+        {
             string tmp = arquivo + ".otimizador";
             try
             {
