@@ -68,13 +68,21 @@ namespace REIOtimizador
             return Esfriar(calor) + f.Texto + (Piora.Tem(Piora.PACOTE) && driver ? " O driver de vídeo novo continua instalado, e ele também pode ser a causa." : "");
         }
 
+        // perdas pequenas, uma por vez, passariam sempre como variação: a soma aparece contra o primeiro teste. Só com o mesmo PC, o mesmo jogo, a mesma tomada ou bateria e até 30 dias
+        string DesdeOPrimeiro()
+        {
+            DateTime q; string p;
+            if (est.PrimeiroPc == null || est.PrimeiroPc != est.AntesPc || est.PrimeiroData == est.Data || !DateTime.TryParse(est.PrimeiroData, out q) || (DateTime.Now - q).TotalDays > 30) return "";
+            if (!string.Equals(est.PrimeiroJogo, est.JogoTeste, StringComparison.OrdinalIgnoreCase) || !Num(est.SistemaPrimeiro, "bateria").Equals(Num(est.SistemaDepois, "bateria")) || Rede.Julgar(est.JogoPrimeiro, est.JogoDepois, out p) != Veredito.Piorou) return "";
+            return " Atenção: contra o primeiro teste deste PC, de " + DataCurta(est.PrimeiroData) + ", está " + p + ". Pode ser uma atualização do jogo. Para tirar a dúvida, clique em Desfazer tudo e meça de novo.";
+        }
+
         // depois do DEPOIS: melhorou, empatou, piorou ou não dá para dizer. Nunca "o ganho" com perda
         string Veredicto(out bool pior)
         {
             abrirFim = true; string frase; var v = Rede.Julgar(est.JogoAntes, est.JogoDepois, out frase); pior = v == Veredito.Piorou;
             string rel = GerarRelatorio() ? " O relatório está na área de trabalho." : "";
-            // perdas pequenas, uma por vez, passariam sempre como variação: a soma aparece contra o primeiro teste deste PC
-            string p, desde = !pior && est.PrimeiroPc != null && est.PrimeiroPc == est.AntesPc && est.PrimeiroData != est.Data && string.Equals(est.PrimeiroJogo, est.JogoTeste, StringComparison.OrdinalIgnoreCase) && Rede.Julgar(est.JogoPrimeiro, est.JogoDepois, out p) == Veredito.Piorou ? " Atenção: contra o primeiro teste deste PC, de " + DataCurta(est.PrimeiroData) + ", está " + p + ". Se o jogo não mudou muito de lá para cá, clique em Desfazer tudo e meça de novo." : "";
+            string desde = pior ? "" : DesdeOPrimeiro();
             if (v == Veredito.Melhorou) return "Concluído! O jogo ficou " + frase + ". Os números estão na tabela." + desde + rel;
             if (v == Veredito.Empatou) return "Concluído. No jogo não deu diferença que dê para medir: o que mudou está dentro da variação do próprio teste." + desde + rel;
             if (v == Veredito.Piorou) return "O jogo ficou " + frase + "." + rel;
@@ -171,7 +179,7 @@ namespace REIOtimizador
         void OferecerProcura()
         {
             if (Core.Simular || captura != null || ocupado || est.Caca != null || !Pior() || est.Fase == "aguardando_reboot") return;
-            string marca = est.Data ?? "?", arq = Path.Combine(Core.Base, "oferta_procura.txt");
+            string marca = (est.Data ?? "?") + "|" + Num(est.JogoDepois, "avg_fps").ToString("F1", System.Globalization.CultureInfo.InvariantCulture), arq = Path.Combine(Core.Base, "oferta_procura.txt");
             try { if (File.Exists(arq) && File.ReadAllText(arq) == marca) return; File.WriteAllText(arq, marca); } catch { return; }
             AcharOQuePiorou();
         }

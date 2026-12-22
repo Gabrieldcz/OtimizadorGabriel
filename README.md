@@ -37,6 +37,7 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 - Desligar uma regra de núcleos com o jogo aberto não devolvia os núcleos até o jogo fechar.
 - PC desligado no meio do teste do CS2 podia deixar o seu limite de FPS trocado. Agora ele volta quando o app abrir.
 - A página Inicialização mostrava medição de até 6 meses atrás como se fosse de agora.
+- Arquivo de jogo preso por um instante pelo antivírus fazia o ligar ou o desfazer falhar. Agora o app insiste.
 - O resultado do teste sumia da tela em 5 segundos. Agora ele fica aberto até você fechar.
 - O PC não dorme nem apaga a tela enquanto o app mede ou aplica.
 - Em tela pequena, botões da página Teste ficavam fora da janela.

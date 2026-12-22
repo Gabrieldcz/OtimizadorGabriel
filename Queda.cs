@@ -115,7 +115,7 @@ namespace REIOtimizador
             // memória no fim: o Windows busca no disco o que não coube
             if (e.Livre >= 0 && e.Livre < 700 && pagN >= Math.Max(200, pagA * 4)) { e.Por = Causa.Memoria; return e; }
             // a placa trabalhando e mesmo assim mais devagar. Placa folgada também baixa o clock, e isso é normal
-            if (clkA > 0 && clkN > 0 && clkN < clkA * 0.88 && (usoN >= (quente ? 70 : Math.Max(70, usoA * 0.95)) || (usoN < 0 && quente))) // a 85 graus ou mais, o clock baixo tem dono mesmo com a placa um pouco folgada
+            if (clkA > 0 && clkN > 0 && clkN < clkA * 0.88 && (usoN >= (quente ? 70 : Math.Max(70, usoA * 0.95)) || (usoN < 0 && quente && N(x => x.Temp) >= A(x => x.Temp) + 3))) // a 85 graus ou mais, o clock baixo tem dono mesmo com a placa um pouco folgada
             {
                 e.Por = e.Temp >= 80 ? Causa.PlacaQuente : Maior(na.Select(x => x.Energia)) >= 97 ? Causa.PlacaEnergia : Causa.PlacaClock; return e;
             }
@@ -123,7 +123,7 @@ namespace REIOtimizador
             if (qc != null && qc.QuemCpuPct >= 50 && qc.QuemCpuPct >= qcA + 35 && (cpuN >= 80 || g.Cpus <= 4)) { e.Por = Causa.Programa; e.Quem = qc.QuemCpu; return e; }
             if (perfA > 0 && perfN > 0 && perfN < perfA * 0.85 && cpuN >= 60 && cpuN >= cpuA * 0.9) { e.Por = Causa.ProcessadorClock; return e; } // com todos os núcleos ocupados o turbo baixa sozinho: só é calor se ninguém acordou
             if (dpcN >= 12 && dpcN >= dpcA * 3) { e.Por = Causa.Interrupcoes; return e; }
-            bool discoSubiu = discoN >= 80 && discoN >= discoA + 25; // um segundo disco ocupado a partida toda (gravando, baixando) não derrubou nada agora
+            bool discoSubiu = discoN >= 80 && discoA < 80 && discoN >= discoA + 15; // um segundo disco ocupado a partida toda (gravando, baixando) não derrubou nada agora
             if (discoSubiu && qd != null && qd.QuemDiscoMB >= 15 && qd.QuemDiscoMB >= qdA * 3) { e.Por = Causa.Programa; e.Quem = qd.QuemDisco; return e; }
             if (discoSubiu || pagN >= Math.Max(1500, pagA * 8)) { if (e.Na < 8 && e.Dura > 4) return null; e.Por = Causa.Disco; return e; } // parado e lendo o disco por vários segundos: é tela de carregamento
             // menu, tela de carregamento ou fim de partida: o jogo todo trabalha menos

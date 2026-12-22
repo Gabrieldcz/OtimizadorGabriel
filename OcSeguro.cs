@@ -148,7 +148,7 @@ namespace REIOtimizador
             try
             {
                 var p = File.ReadAllText(ArqFabrica).Split('|'); double c, b; DateTime q; string placa = Placa ?? PlacaDaNota();
-                if (p.Length < 4 || p[0] == "" || p[0] != placa || !double.TryParse(p[1], NumberStyles.Float, CultureInfo.InvariantCulture, out c) || !double.TryParse(p[2], NumberStyles.Float, CultureInfo.InvariantCulture, out b) || !DateTime.TryParse(p[3], null, DateTimeStyles.RoundtripKind, out q) || (DateTime.Now - q).TotalDays > 30) return null;
+                if (p.Length < 4 || p[0] == "" || p[0] != placa || !double.TryParse(p[1], NumberStyles.Float, CultureInfo.InvariantCulture, out c) || !double.TryParse(p[2], NumberStyles.Float, CultureInfo.InvariantCulture, out b) || !DateTime.TryParse(p[3], null, DateTimeStyles.RoundtripKind, out q) || (DateTime.Now - q).TotalDays > 7) return null;
                 return new Teste { Codigo = 0, Calculo = c, Pico = c, Banda = b };
             }
             catch { return null; }
@@ -339,6 +339,13 @@ namespace REIOtimizador
             if ((Testes.Cancelado || (t.Codigo != 1 && t.Codigo != 2)) && largar()) return 0; // conta errada ou driver caído vale mesmo com jogo aberto
             Adiou(true);
             var n = Avaliar(amd, fabrica, t);
+            // NVIDIA: a fábrica foi medida outro dia, com o PC quieto, e o logon tem programas abrindo. Uma medição só não tira um overclock bom
+            if (!amd && (n == Juizo.Igual || n == Juizo.Lenta))
+            {
+                Core.Log("overclock: nesta medição a placa não ficou mais rápida que de fábrica; repetindo antes de decidir"); Thread.Sleep(20000); if (largar()) return 0;
+                inicio = DateTime.Now; t = Testar(30); if (Quedas(inicio) > 0) t.Codigo = 2;
+                if ((Testes.Cancelado || (t.Codigo != 1 && t.Codigo != 2)) && largar()) return 0; n = Avaliar(amd, fabrica, t);
+            }
             if (n == Juizo.Fica) { Anotar(degrau); Core.Log(t.Codigo == 0 ? "overclock: placa firme" : "overclock: não deu para testar nesta placa; o Guardião vigia as quedas do driver"); return 0; }
             int novo = n == Juizo.SemProva ? 0 : n == Juizo.Igual ? (degrau > 50 ? 50 : 0) : Abaixo(degrau); Core.Log("overclock: " + (n == Juizo.Errou ? "a placa não ficou firme em " + degrau + "%" : n == Juizo.Lenta ? "a placa ficou mais lenta que de fábrica" : n == Juizo.Igual ? "a placa não ficou mais rápida que de fábrica" : "não deu para comparar com a velocidade de fábrica") + "; baixando para " + novo + "%");
             Thread.Sleep(5000); Afterburner.Fechar(); Afterburner.MudarDegrau(degrau, novo); if (novo == 0) Afterburner.EnergiaDeFabrica(); // sem overclock, a energia extra só esquenta

@@ -1194,11 +1194,14 @@ namespace REIOtimizador
         bool antesOk;    // há um ANTES que vale para o que está sendo ligado agora
         // o último DEPOIS saiu pior, ou nunca terminou: medir um ANTES novo agora, com o culpado ligado, faria a piora sumir ("ficou igual a antes").
         // Só vale no mesmo PC e por 14 dias: placa, tela ou jogo que mudou no meio pareceria culpa do app
-        bool AntesBom(string jogo) { return !Core.Simular && Mantem(est, DateTime.Now, PcAgora(), jogo); }
+        bool AntesBom(string jogo) { return !Core.Simular && est.JogoTeste != null && File.Exists(est.JogoTeste) && Mantem(est, DateTime.Now, PcAgora(), jogo); }
         internal static bool Mantem(Estado e, DateTime agora, string pc, string jogo)
         {
-            DateTime q; if (e.Ativos.Count == 0 || e.JogoAntes.Count == 0 || !DateTime.TryParse(e.AntesQuando ?? e.Data, out q) || (agora - q).TotalDays > 14 || q > agora.AddDays(1) || (e.AntesPc != null && e.AntesPc != pc)) return false;
-            if (Rede.Julgar(e.JogoAntes, e.JogoDepois) == Veredito.Piorou) return true; // vale também se a pessoa escolheu outro jogo agora: a piora provada vem primeiro
+            if (e.Ativos.Count == 0 || e.JogoAntes.Count == 0 || (e.AntesPc != null && e.AntesPc != pc)) return false;
+            bool pior = Rede.Julgar(e.JogoAntes, e.JogoDepois) == Veredito.Piorou; string quando = e.AntesQuando ?? e.Data; DateTime q;
+            if (quando == null) return pior; // até a 6.2, mexer num cartão apagava a data: a piora provada vale mais que não saber o dia
+            if (!DateTime.TryParse(quando, out q) || (agora - q).TotalDays > 14 || q > agora.AddDays(1)) return false;
+            if (pior) return true; // vale também se a pessoa escolheu outro jogo agora: a piora provada vem primeiro
             return e.Fase == "concluido" && e.JogoDepois.Count == 0 && (jogo == null || MesmoJogo(e, jogo));
         }
         string PcAgora() { try { var t = Screen.PrimaryScreen.Bounds; return (OcSeguro.CodigoDaPlaca(an.GpuPnp) ?? an.GpuNome ?? "") + ";" + (an.Cpu ?? "") + ";" + t.Width + "x" + t.Height; } catch { return ""; } }
@@ -1243,7 +1246,7 @@ namespace REIOtimizador
         {
             if (Core.Simular || (est.Fase == "aguardando_reboot" && est.TesteBoot != null && MesmoBoot(est.TesteBoot))) return;
             if (!TemAntes || (est.Fase != "aguardando_reboot" && !antesOk)) { SemTeste(); return; }
-            if (est.Fase != "aguardando_reboot") { est.SistemaDepois = new Dictionary<string, double>(); est.JogoDepois = new Dictionary<string, double>(); } // com o ANTES mantido (AntesBom), o DEPOIS velho não fala do que entrou agora
+            if (est.Fase != "aguardando_reboot") { est.Travou = false; est.SistemaDepois = new Dictionary<string, double>(); est.JogoDepois = new Dictionary<string, double>(); } // com o ANTES mantido (AntesBom), o DEPOIS velho não fala do que entrou agora
             est.Fase = "aguardando_reboot"; est.TesteBoot = BootAtual(); est.TestesTentados = est.SemReinicio = 0; est.TesteRemovido = false; Core.SalvarEstado(est);
             AbrirDepoisDoReinicio();
         }
@@ -1334,7 +1337,9 @@ namespace REIOtimizador
                 return (jogo == null ? "O jogo do teste ANTES não está mais neste PC" : Path.GetFileNameWithoutExtension(jogo) + " não rodou agora (Steam fechada, atualizando ou sem responder)") + ", então ainda não dá para dizer se melhorou. O app tenta de novo na próxima vez que abrir, ou clique em Medir DEPOIS.";
             bool pior = false; string fim = r == null ? Veredicto(out pior) : null;
             // no CS2 o app mede sozinho: confirmou que piorou, já procura o culpado. O ciclo só encerra no fim, para o app reabrir se o PC reiniciar no meio
-            if (pior && Num(est.JogoAntes, "auto_cs2") == 1 && Num(est.JogoDepois, "auto_cs2") == 1 && !Bateria2()) { fim = Procurar(true); if (fim == null) return null; pior = false; procurou = true; }
+            // placa, processador ou resolução diferente do ANTES: o número pode ter mudado por isso, e o app não procura culpado nem desfaz nada sozinho
+            bool outroPc = est.AntesPc != null && est.AntesPc != PcAgora(); if (outroPc && fim != null && est.JogoDepois.Count > 0) fim += " A placa, o processador ou a resolução da tela mudou desde o teste ANTES, então esta comparação pode não valer.";
+            if (pior && !outroPc && Num(est.JogoAntes, "auto_cs2") == 1 && Num(est.JogoDepois, "auto_cs2") == 1 && !Bateria2()) { fim = Procurar(true); if (fim == null) return null; pior = false; procurou = true; }
             if (r == null && !procurou) fim = Esfriar(Cs2Bench.Calor(est.JogoDepois)) + fim;
             if (!fechando && fim != null && !Core.Simular) { Status("Vendo quem gasta processador com o PC parado (20 s)…", -1); string quem = Parado.Medir(20, () => Testes.Cancelado || fechando, itens); if (quem != null) fim += " " + quem;
                 if (Travadas.Driver != null) fim += " " + Travadas.Driver; Status("Testando a rede até o roteador…", -1); string rede = Travadas.MedirRede(() => Testes.Cancelado || fechando); if (rede != null) fim += " " + rede; }
@@ -1552,7 +1557,7 @@ namespace REIOtimizador
                 Otim.RenovarRegras(); ConfigJogos.Renovar();
                 try { Afterburner.AtrasarAbertura(); } catch (Exception e) { Core.Log("aviso: tarefa do Afterburner: " + e.Message); }
                 foreach (var x in Piora.Soltar(est, Piora.Assinatura(an))) Core.Log("peça ou driver trocado: \"" + x + "\" pode ser testada de novo neste PC");
-                if (!Core.Simular && est.PrimeiroData == null && est.SistemaAntes.Count > 0 && est.SistemaPrimeiro.Count == 0) { est.SistemaPrimeiro = est.SistemaAntes; est.JogoPrimeiro = est.JogoAntes; est.PrimeiroJogo = est.JogoTeste; est.PrimeiroData = est.Data; } // versões até a 6.2: o mais antigo que existe
+                if (!Core.Simular && est.PrimeiroData == null && est.Data != null && est.SistemaAntes.Count > 0 && est.SistemaPrimeiro.Count == 0) { est.SistemaPrimeiro = est.SistemaAntes; est.JogoPrimeiro = est.JogoAntes; est.PrimeiroJogo = est.JogoTeste; est.PrimeiroData = est.Data; } // versões até a 6.2: o mais antigo que existe
                 itens = Catalogo.Montar(an);
                 if (!Core.Simular && captura == null) Prova.DevolverPendente(itens); // PC desligado no meio de "Testar neste PC"
                 // o Guardião tirou o overclock desta placa, ou parte de algo que piorou não voltou: desliga o cartão

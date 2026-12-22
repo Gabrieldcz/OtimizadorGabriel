@@ -2365,7 +2365,7 @@ $r -join ','", 70000).Trim();
             // o que não voltou fica no backup, ligado ao item, para tentar de novo
             Core.Backup = falhas;
             if (falhas.Count > 0) Core.SalvarBackup();
-            var est = Core.CarregarEstado(); est.Fase = "inicio"; est.TesteBoot = null; est.TesteRemovido = false; est.Data = null; est.Falhas.Clear(); est.Caca = null; if (falhas.Count == 0) { est.SistemaPrimeiro.Clear(); est.JogoPrimeiro.Clear(); est.PrimeiroJogo = est.PrimeiroData = null; } // o ANTES guardado era do PC otimizado: a próxima otimização mede de novo
+            var est = Core.CarregarEstado(); est.Fase = "inicio"; est.TesteBoot = null; est.TesteRemovido = false; est.Data = null; est.Falhas.Clear(); est.Caca = null; if (falhas.Count == 0) { est.SistemaPrimeiro.Clear(); est.JogoPrimeiro.Clear(); est.PrimeiroJogo = est.PrimeiroData = est.PrimeiroPc = null; est.Travou = false; } // o ANTES guardado era do PC otimizado: a próxima otimização mede de novo
             est.Ativos = falhas.Select(m => m.Item).Where(x => !string.IsNullOrEmpty(x)).Distinct().ToList();
             Core.SalvarEstado(est);
             if (Otim.Est != null) Otim.Est.Ativos = est.Ativos;
