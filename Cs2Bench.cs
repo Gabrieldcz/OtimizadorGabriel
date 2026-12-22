@@ -135,36 +135,67 @@ namespace REIOtimizador
             return false;
         }
 
-        // devolve as métricas no mesmo formato do teste manual (com "auto_cs2" = 1); null = não deu (aí o app cai no modo F10)
-        public static Dictionary<string, double> Medir(string fase, Action<string> etapa, Action<string> aviso)
+        // clock (MHz) e temperatura (graus) da placa do jogo: mediana de 5 leituras. null = este driver não informa
+        internal static double[] LerPlaca()
         {
-            string steam = Steam();
-            if (steam == null) { Core.Log("teste automático do CS2: Steam não encontrada; usando o modo F10"); return null; }
-            if (Process.GetProcessesByName("cs2").Length > 0) { aviso("Feche o CS2 para o app abrir e medir do jeito certo (ele já está aberto)."); Thread.Sleep(6000); Core.Log("teste automático do CS2: o jogo já estava aberto"); return null; }
-            Console2 nc = null; bool conectou = false; DateTime inicio = DateTime.Now.AddSeconds(-2);
-            UsoGpu gpu = null; Dictionary<string, string> limites = null; string fpsAntes = null, sonoAntes = null;
-            try
+            if (!Core.TemTool("REI_Queda.exe")) return null;
+            var c = new List<double>(); var t = new List<double>();
+            for (int i = 0; i < 5; i++)
             {
-                aviso("TESTE DO CS2 (" + fase + "): o app vai abrir o CS2 sozinho num mapa com bots e medir 3 trechos de 25 s. Se a Steam perguntar sobre as opções de inicialização, confirme. Depois não mexa no PC até ele fechar o jogo (uns 4 minutos).");
+                double[] l = MaiorPlaca(Core.Run(Core.Tool("REI_Queda.exe"), "--placa", 10000)); if (l == null) return null;
+                c.Add(l[0]); t.Add(l[1]); Thread.Sleep(700);
+            }
+            c.Sort(); t.Sort(); return new[] { c[2], t[2] };
+        }
+        // com duas placas, a do jogo é a que está com o clock mais alto
+        internal static double[] MaiorPlaca(string saida)
+        {
+            double[] m = null;
+            foreach (System.Text.RegularExpressions.Match x in System.Text.RegularExpressions.Regex.Matches(saida ?? "", @"clock=(-?\d+) .*?temp=(-?[\d.]+)"))
+            {
+                double c = double.Parse(x.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), t = double.Parse(x.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
+                if (c > 0 && t > 0 && (m == null || c > m[0])) m = new[] { c, t };
+            }
+            return m;
+        }
+        // a placa esquentou e baixou o clock durante o teste? Devolve a frase, ou null. Abaixo de 80 graus ou de 5% é o normal de qualquer placa
+        public static string Calor(Dictionary<string, double> d)
+        {
+            double cf, cq, t; if (d == null || !d.TryGetValue("clock_frio", out cf) || !d.TryGetValue("clock_quente", out cq) || !d.TryGetValue("temp_quente", out t)) return null;
+            return cf > 0 && t >= 80 && cq < cf * 0.95 ? "depois de 5 minutos de jogo a placa de vídeo chegou a " + t.ToString("F0") + " graus e baixou a velocidade de " + cf.ToString("F0") + " para " + cq.ToString("F0") + " MHz" : null;
+        }
+        public static bool ComCalor; // o teste DEPOIS deixa o jogo rodando até completar 5 minutos, para ver a placa já quente
+
+        // uma abertura do CS2 na cena do teste. Dispose fecha o jogo e devolve o fps_max e o limite do driver da pessoa
+        public sealed class Sessao : IDisposable
+        {
+            Console2 nc; bool conectou; DateTime inicio = DateTime.Now.AddSeconds(-2); Dictionary<string, string> limites; string fpsAntes, sonoAntes; Action<string> etapa = s => { }, aviso = s => { };
+            // false = não deu (o motivo vai para o registro) ou cancelou; mesmo assim chame Dispose
+            public bool Abrir(string fase, string texto, Action<string> et, Action<string> av)
+            {
+                etapa = et; aviso = av; string steam = Steam();
+                if (steam == null) { Core.Log("teste automático do CS2: Steam não encontrada; usando o modo F10"); return false; }
+                if (Process.GetProcessesByName("cs2").Length > 0) { aviso("Feche o CS2 para o app abrir e medir do jeito certo (ele já está aberto)."); Thread.Sleep(6000); Core.Log("teste automático do CS2: o jogo já estava aberto"); return false; }
+                aviso(texto);
                 etapa("Abrindo o CS2 pela Steam (" + fase + ")…");
-                if (!GarantirSteam(steam)) { Core.Log("teste automático do CS2: a Steam não abriu"); return null; }
+                if (!GarantirSteam(steam)) { Core.Log("teste automático do CS2: a Steam não abriu"); return false; }
                 limites = TirarLimitesNvidia();
                 inicio = DateTime.Now.AddSeconds(-2);
                 Process.Start(new ProcessStartInfo(steam, "-applaunch 730 -insecure -novid -netconport " + PORTA + " +map de_mirage") { UseShellExecute = false });
                 nc = new Console2();
-                if (!nc.Conectar(180)) { Core.Log("teste automático do CS2: o console do jogo não respondeu"); return null; }
+                if (!nc.Conectar(180)) { Core.Log("teste automático do CS2: o console do jogo não respondeu"); return false; }
                 conectou = true;
                 etapa("Carregando o mapa…");
                 var fim = DateTime.Now.AddSeconds(240);
                 while (!nc.Texto().Contains("CSGO_GAME_UI_STATE_INGAME"))
                 {
-                    if (Testes.Cancelado || DateTime.Now > fim) { Core.Log("teste automático do CS2: o mapa não carregou a tempo"); return null; }
+                    if (Testes.Cancelado || DateTime.Now > fim) { Core.Log("teste automático do CS2: o mapa não carregou a tempo"); return false; }
                     Thread.Sleep(2000);
                 }
                 Thread.Sleep(5000);
                 // fps_max e engine_no_focus_sleep ficam salvos na config do jogo: guarda o valor da pessoa e devolve no fim
                 fpsAntes = Valor(nc, "fps_max"); sonoAntes = Valor(nc, "engine_no_focus_sleep"); Core.Log("CS2: fps_max da pessoa = " + (fpsAntes ?? "?") + ", engine_no_focus_sleep = " + (sonoAntes ?? "?") + " (voltam no fim)");
-                if (fpsAntes == null || sonoAntes == null) { Core.Log("teste automático do CS2: o console não disse o limite de FPS da pessoa; sem isso não dá para devolver, então não mexi"); return null; }
+                if (fpsAntes == null || sonoAntes == null) { Core.Log("teste automático do CS2: o console não disse o limite de FPS da pessoa; sem isso não dá para devolver, então não mexi"); return false; }
                 foreach (var c in new[] { "fps_max 0", "engine_no_focus_sleep 0", "sv_cheats 1", "mp_warmup_end", "mp_ignore_round_win_conditions 1", "mp_roundtime 60", "mp_freezetime 0",
                                           "mp_autoteambalance 0", "mp_limitteams 0", "bot_quota_mode normal", "bot_quota 10", "bot_difficulty 2",
                                           "mp_respawn_on_death_ct 1", "mp_respawn_on_death_t 1", "mp_respawn_immunitytime 0", "jointeam 3 1" }) nc.Enviar(c);
@@ -172,25 +203,49 @@ namespace REIOtimizador
                 foreach (var c in new[] { "god", "bot_ignore_players 1", POS, ANG }) nc.Enviar(c);
                 etapa("Aquecendo a cena (45 s)…");
                 for (int i = 0; i < 45 && !Testes.Cancelado; i++) Thread.Sleep(1000);
+                return !Testes.Cancelado;
+            }
+            // um trecho com a câmera no ponto fixo. null = não gravou
+            public Dictionary<string, object> Trecho(string nome, int seg)
+            {
+                nc.Enviar(POS); nc.Enviar(ANG); Thread.Sleep(2000);
+                string jf = Path.Combine(Core.Base, "cs2_" + nome + ".json");
+                try { if (File.Exists(jf)) File.Delete(jf); } catch { }
+                Testes.Gravador("REI_FrameCap.exe", "--process cs2.exe --duration " + seg + " --warmup 0 --wait 10 --json \"" + jf + "\"", (seg + 95) * 1000);
+                if (!File.Exists(jf)) return null;
+                try { return Core.Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(jf)); } catch { return null; }
+            }
+            public void Dispose()
+            {
+                etapa("Fechando o CS2…");
+                if (conectou && fpsAntes != null) nc.Enviar("fps_max " + fpsAntes);
+                if (conectou && sonoAntes != null) nc.Enviar("engine_no_focus_sleep " + sonoAntes);
+                if (nc != null) Fechar(nc, conectou, inicio);
+                VoltarLimitesNvidia(limites);
+                aviso("");
+            }
+        }
 
-                var acc = new Dictionary<string, List<double>>();
+        // devolve as métricas no mesmo formato do teste manual (com "auto_cs2" = 1); null = não deu (aí o app cai no modo F10)
+        public static Dictionary<string, double> Medir(string fase, Action<string> etapa, Action<string> aviso)
+        {
+            var s = new Sessao(); UsoGpu gpu = null;
+            try
+            {
+                if (!s.Abrir(fase, "TESTE DO CS2 (" + fase + "): o app vai abrir o CS2 sozinho num mapa com bots e medir 3 trechos de 25 s. Se a Steam perguntar sobre as opções de inicialização, confirme. Depois não mexa no PC até ele fechar o jogo (uns " + (ComCalor ? 6 : 4) + " minutos).", etapa, aviso)) return null;
+                var acc = new Dictionary<string, List<double>>(); var relogio = Stopwatch.StartNew(); double[] frio = null, quente = null;
                 gpu = new UsoGpu(); bool gpuOk = gpu.Iniciar();
                 for (int rod = 1; rod <= 3 && !Testes.Cancelado; rod++)
                 {
                     etapa(string.Format("Medindo o CS2 ({0}, trecho {1}/3)…", fase, rod));
-                    nc.Enviar(POS); nc.Enviar(ANG); Thread.Sleep(2000);
-                    string jf = Path.Combine(Core.Base, string.Format("cs2_{0}_{1}.json", fase, rod));
-                    try { if (File.Exists(jf)) File.Delete(jf); } catch { }
-                    Testes.Gravador("REI_FrameCap.exe", "--process cs2.exe --duration 25 --warmup 0 --wait 10 --json \"" + jf + "\"", 120000);
-                    if (!File.Exists(jf)) { Core.Log("trecho " + rod + " sem quadros"); continue; }
-                    Dictionary<string, object> d;
-                    try { d = Core.Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(jf)); } catch { continue; }
+                    var d = s.Trecho(fase + "_" + rod, 25); if (d == null) { Core.Log("trecho " + rod + " sem quadros"); continue; }
                     foreach (var k in new[] { "avg_fps", "one_pct_low_fps", "point_one_pct_low_fps", "p99_frametime_ms", "max_frametime_ms" })
                     {
                         double v = Core.D(d, k); if (double.IsNaN(v)) continue;
                         if (!acc.ContainsKey(k)) acc[k] = new List<double>(); acc[k].Add(v);
                     }
                     Core.Log(string.Format("CS2 trecho {0}: {1:F1} FPS médio, 1% low {2:F1}", rod, Core.D(d, "avg_fps"), Core.D(d, "one_pct_low_fps")));
+                    if (rod == 1 && ComCalor && !Testes.Cancelado) frio = LerPlaca();
                 }
                 double usoGpu = gpuOk ? gpu.Parar() : double.NaN;
                 if (Testes.Cancelado || acc.Count == 0) return null; // cancelado no meio: resultado parcial não vale
@@ -198,19 +253,17 @@ namespace REIOtimizador
                 foreach (var kv in acc) { res[kv.Key] = kv.Value.Average(); res[kv.Key + "__r"] = kv.Value.Max() - kv.Value.Min(); }
                 if (!double.IsNaN(usoGpu)) { res["gpu_uso_pct"] = usoGpu; Core.Log(string.Format("CS2: placa de vídeo em {0:F0}% de uso durante a medição", usoGpu)); }
                 res["auto_cs2"] = 1;
+                if (frio != null)
+                {
+                    while (relogio.Elapsed.TotalSeconds < 255 && !Testes.Cancelado) { etapa("Deixando a placa de vídeo esquentar (" + (int)(255 - relogio.Elapsed.TotalSeconds) + " s)…"); Thread.Sleep(1000); }
+                    if (!Testes.Cancelado) quente = LerPlaca();
+                    if (quente != null) { res["clock_frio"] = frio[0]; res["temp_frio"] = frio[1]; res["clock_quente"] = quente[0]; res["temp_quente"] = quente[1]; Core.Log("CS2: placa de " + frio[1].ToString("F0") + " para " + quente[1].ToString("F0") + " graus, clock de " + frio[0].ToString("F0") + " para " + quente[0].ToString("F0") + " MHz em 5 minutos"); }
+                    if (Testes.Cancelado) return null;
+                }
                 return res;
             }
             catch (Exception e) { Core.Log("teste automático do CS2 falhou: " + e.Message); return null; }
-            finally
-            {
-                if (gpu != null) { gpu.Parar(); gpu.Dispose(); }
-                etapa("Fechando o CS2…");
-                if (conectou && fpsAntes != null) nc.Enviar("fps_max " + fpsAntes);
-                if (conectou && sonoAntes != null) nc.Enviar("engine_no_focus_sleep " + sonoAntes);
-                Fechar(nc, conectou, inicio);
-                VoltarLimitesNvidia(limites);
-                aviso("");
-            }
+            finally { if (gpu != null) { gpu.Parar(); gpu.Dispose(); } s.Dispose(); }
         }
     }
 }

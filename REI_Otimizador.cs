@@ -655,16 +655,6 @@ namespace REIOtimizador
 
         // só na simulação (--simular --pcteste=fraco): mostra o que o app oferece num PC antigo sem precisar ter um
         public static string PcTeste;
-        static void PerfilFraco(Dictionary<string, object> d)
-        {
-            d["cpu"] = "Intel(R) Core(TM) i5-3330S CPU @ 2.70GHz"; d["nucleos"] = 4; d["threads"] = 4; d["placa"] = "Gigabyte H61M-S1"; d["bios"] = "F2";
-            d["gpus"] = 1; d["gpu"] = "Radeon RX 580 Series"; d["gpuPnp"] = @"PCI\VEN_1002&DEV_67DF&SUBSYS_E3871DA2&REV_E7\4&2283F625&0&0008"; d["gpuDriver"] = "30.0.15021.11005"; d["gpuPdo"] = ""; d["pistas"] = "16/16"; d["telaEm"] = ""; d["rebar"] = "";
-            d["vtx"] = true; d["ramGB"] = 8; d["ramMHz"] = 1333; d["ramVel"] = 1600; d["ramTipo"] = 24; d["ramPentes"] = 2; d["ramCanais"] = 1;
-            d["discoSsd"] = false; d["discos"] = new object[] { "ST1000DM010 (HDD, 932 GB)" }; d["notebook"] = false; d["chassis"] = "3";
-            d["vbs"] = 0; d["hvci"] = 0; d["hypervisor"] = false; d["wsl"] = false; d["docker"] = false; d["hyperv"] = false; d["vmp"] = false; d["sandbox"] = false;
-            d["redes"] = new object[] { "Ethernet - Realtek PCIe GbE Family Controller (100 Mbps)" }; d["ethernet"] = true; d["wifi"] = true; d["erroDispositivos"] = new object[0]; d["semDriver"] = new object[0];
-        }
-
         // quem reabre o HWiNFO é uma tarefa de administrador: só de uma pasta onde programa comum não consegue trocar o arquivo
         internal static string HwSeguro(string exe)
         {
@@ -751,9 +741,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             if (d == null) d = new Dictionary<string, object>();
             var mv = Regex.Match(outp, @"(?m)^VMP=(True|False)"); if (mv.Success) d["vmp"] = mv.Groups[1].Value == "True";
             AnaliseBasica(d);
-            if (Core.Simular && (PcTeste == "fraco" || PcTeste == "fracoigpu" || PcTeste == "fracowin10")) PerfilFraco(d);
-            if (Core.Simular && PcTeste == "fracowin10") d["windows"] = "Windows 10 Pro"; // e Catalogo.Build() responde 19045
-            if (Core.Simular && PcTeste == "fracoigpu") { d["gpus"] = 2; d["igpu"] = "Intel(R) HD Graphics"; } // o mesmo PC com o vídeo do i5 ligado na BIOS
+            if (Core.Simular && PcTeste != null) PcsDeTeste.Aplicar(PcTeste, d);
             Func<string, string> S = k => { object v; return d.TryGetValue(k, out v) && v != null ? v.ToString() : ""; };
             Func<string, bool> B = k => { object v; return d.TryGetValue(k, out v) && v is bool && (bool)v; };
             Func<string, int> I = k => { double x = Core.D(d, k); return double.IsNaN(x) ? 0 : (int)x; };
@@ -1717,6 +1705,8 @@ $r -join ','", 70000).Trim();
         };
         // emulador não tem anti-cheat: no "jogo específico" ele pode ter a regra completa do ajustador
         static readonly HashSet<string> EMULADORES = new HashSet<string> { "RetroArch", "PCSX2", "RPCS3", "Dolphin", "Ryujinx", "Yuzu", "Citra", "Cemu", "PPSSPP", "DuckStation", "xemu", "Xenia", "shadPS4", "Vita3K", "BlueStacks", "LDPlayer", "MuMu", "Nox", "MEmu" }; // o GameLoop roda PUBG Mobile e Free Fire com o anti-cheat da Tencent: fica como jogo
+        // jogos que o gravador de quedas espera abrir. O anticheat do Valorant é o mais desconfiado: fica de fora
+        public static IEnumerable<string> ExesParaGravar() { return JOGOS.Where(g => !EMULADORES.Contains(g[1]) && g[0].IndexOf("valorant", StringComparison.OrdinalIgnoreCase) < 0).Select(g => g[0]).Concat(ExesFiveM().Select(g => g[0])); }
         public static string NomeDoJogo(string exe) { var g = JOGOS.FirstOrDefault(x => x[0].Equals(exe, StringComparison.OrdinalIgnoreCase)); return g != null ? g[1] : exe.StartsWith("javaw", StringComparison.OrdinalIgnoreCase) ? "Minecraft" : exe.StartsWith("FiveM", StringComparison.OrdinalIgnoreCase) ? "FiveM" : null; }
         public static string NomesDosJogos { get { return string.Join(", ", JOGOS.Select(g => g[1]).Distinct()) + ", FiveM"; } }
         static readonly HashSet<string> SEM_ANTICHEAT_KERNEL = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "cs2.exe", "dota2.exe", "deadlock.exe", "Minecraft.Windows.exe" };
@@ -1752,7 +1742,7 @@ $r -join ','", 70000).Trim();
         {
             ConfigJogos.AplicarNovos(Est.Ativos.ToList(), an);
             var it = itens.FirstOrDefault(x => x.Id == "jogosconhecidos");
-            if (it != null && Est.Ativos.Contains(it.Id) && FaltaConhecido()) Ativar(it);
+            if (it != null && Est.Ativos.Contains(it.Id) && !Piora.Tem(it.Id) && FaltaConhecido()) Ativar(it);
             Core.SalvarEstado(Est);
         }
         public static void JogosConhecidos(string id)
@@ -2311,7 +2301,7 @@ $r -join ','", 70000).Trim();
             // o que não voltou fica no backup, ligado ao item, para tentar de novo
             Core.Backup = falhas;
             if (falhas.Count > 0) Core.SalvarBackup();
-            var est = Core.CarregarEstado(); est.Fase = "inicio"; est.TesteBoot = null; est.TesteRemovido = false; est.Data = null; est.Falhas.Clear(); // o ANTES guardado era do PC otimizado: a próxima otimização mede de novo
+            var est = Core.CarregarEstado(); est.Fase = "inicio"; est.TesteBoot = null; est.TesteRemovido = false; est.Data = null; est.Falhas.Clear(); est.Caca = null; if (falhas.Count == 0) { est.SistemaPrimeiro.Clear(); est.JogoPrimeiro.Clear(); est.PrimeiroJogo = est.PrimeiroData = null; } // o ANTES guardado era do PC otimizado: a próxima otimização mede de novo
             est.Ativos = falhas.Select(m => m.Item).Where(x => !string.IsNullOrEmpty(x)).Distinct().ToList();
             Core.SalvarEstado(est);
             if (Otim.Est != null) Otim.Est.Ativos = est.Ativos;
@@ -2574,6 +2564,7 @@ $r -join ','", 70000).Trim();
                 try
                 {
                     if (m.DaPessoa || Core.DeOutra(m)) continue;
+                    if (Piora.Tem(m.Item) && (m.Tambem == null || m.Tambem.All(Piora.Tem))) continue; // piorou neste PC e parte não voltou: não põe de novo
                     if (m.Tipo == "radeon" || m.Tipo == "drs") continue; // têm conferência própria, com o driver respondendo
                     if (m.Refazer) { m.Refazer = false; largou = true; }
                     // VBS/Integridade de Memória e o hipervisor: religar foi decisão da pessoa (Valorant/FACEIT exigem, WSL2 e Docker precisam)

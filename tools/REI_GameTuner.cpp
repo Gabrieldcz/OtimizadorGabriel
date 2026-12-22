@@ -302,7 +302,7 @@ static bool em_chamada(const std::wstring& exe) { EnterCriticalSection(&g_mic_cs
 static void mic(bool jogo) {
     if (!g_mic_acorda) {
         InitializeCriticalSection(&g_mic_cs); g_mic_acorda = CreateEventW(nullptr, FALSE, FALSE, nullptr); g_mic_pronto = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-        if (HANDLE t = CreateThread(nullptr, 0, vigia_mic, nullptr, 0, nullptr)) CloseHandle(t);
+        if (HANDLE t = CreateThread(nullptr, 0, vigia_mic, nullptr, 0, nullptr)) { SetThreadPriority(t, THREAD_PRIORITY_LOWEST); CloseHandle(t); } // conversa com o servico de audio: tem menos pressa que o freio, mas precisa rodar com a CPU cheia
     }
     LONG novo = !jogo ? 0 : g_frente_pid ? (LONG)g_frente_pid : g_mic_jogo ? g_mic_jogo : 1, velho = InterlockedExchange(&g_mic_jogo, novo);
     if (!jogo || velho) return;
@@ -682,8 +682,9 @@ static void privilegio() {
 int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     HANDLE mtx = CreateMutexW(nullptr, TRUE, L"Global\\REI_GameTuner_Singleton" SUF);
     if (!mtx || GetLastError() == ERROR_ALREADY_EXISTS) return 0;
-    // o freio precisa agir mesmo com a CPU toda ocupada pelo jogo (ele acorda a cada 2 s e trabalha menos de 1 ms)
-    SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS);
+    // o freio precisa agir mesmo com a CPU toda ocupada pelo jogo (ele acorda a cada 2 s e trabalha menos de 1 ms). O jogo roda em prioridade Alta:
+    // em Normal, num processador de 4 threads cheio, o ajustador ficava sem vez e o respiro da fila da placa (15 ms) podia esticar no meio da partida
+    SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
     HANDLE sair = CreateEventW(nullptr, TRUE, FALSE, L"Global\\REI_GameTuner_Sair" SUF);
     if (sair) ResetEvent(sair);
     privilegio();

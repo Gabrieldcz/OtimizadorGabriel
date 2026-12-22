@@ -1,0 +1,258 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace REIOtimizador
+{
+    // Na tela: "Achar o que piorou" (rede de segurança) e "Meu FPS cai do nada" (gravação de uma partida)
+    public partial class Janela
+    {
+        Botao btnAchar, btnQueda; Label lblQueda; System.Windows.Forms.Timer relQueda; Process gravador; string gravandoEm;
+
+        // ------------------------------------------------------------ rede de segurança
+        bool Pior() { return est != null && est.Caca == null && Rede.Julgar(est.JogoAntes, est.JogoDepois) == Veredito.Piorou && est.Ativos.Count > 0; }
+        // mede só o jogo, sem mexer no ANTES nem no DEPOIS guardados. null = cancelou; vazio = não rodou
+        Dictionary<string, double> MedirJogo(string jogo, string etapa, bool f10)
+        {
+            UI(() => { btnCancelar.Enabled = true; btnCancelar.Visible = true; });
+            string aviso = "PROCURANDO O QUE PIOROU: " + etapa + ".\nNão use o PC. O jogo abre e fecha sozinho algumas vezes; se fechar o app, ele continua daqui quando abrir de novo.";
+            Aviso(f10 ? "PROCURANDO O QUE PIOROU: " + etapa + "." : aviso);
+            if (Num(est.SistemaAntes, "bateria") == 0) for (int t = 0; t < 1200 && Jogos.NaBateria() && !Testes.Cancelado; t++) { if (t % 20 == 0) Status("Ligue o notebook na tomada para o teste ser justo…", -1); Thread.Sleep(250); }
+            if (!Testes.Cancelado && Num(est.SistemaAntes, "bateria") == 0 && Jogos.NaBateria()) { Core.Log("procura: na bateria o teste sairia mais lento; não foi feito"); Aviso(""); return new Dictionary<string, double>(); }
+            Calma.Esperar(Num(est.SistemaAntes, "cpu_fundo"), 180, false, e => Status(etapa + " — " + e, -1), () => Testes.Cancelado);
+            var d = Testes.Cancelado ? null : Testes.Jogo(jogo, "DEPOIS", e => Status(etapa + " — " + e, -1), Aviso, f10);
+            Aviso(""); if (Testes.Cancelado) return null;
+            if (d.Count > 0) Core.Log("procura (" + etapa + "): " + Num(d, "avg_fps").ToString("F1") + " FPS, 1% low " + Num(d, "one_pct_low_fps").ToString("F1"));
+            return d;
+        }
+
+        Rede.Meios MeiosDaRede(string jogo, bool f10)
+        {
+            Func<string, Item> it = id => itens.FirstOrDefault(i => i.Id == id);
+            return new Rede.Meios
+            {
+                Ativa = id => est.Ativos.Contains(id) && it(id) != null,
+                Nome = id => it(id) == null ? id : it(id).Titulo,
+                Fechando = () => fechando,
+                Salvar = () => Core.SalvarEstado(est),
+                Medir = etapa => MedirJogo(jogo, etapa, f10),
+                Desligar = id => { Status("Desligando para testar: " + it(id).Titulo, -1); Core.Log("> procura: sem " + it(id).Titulo); bool ok = Otim.Desativar(it(id)); if (id == "afterburneroc" || id == "afterburner") Afterburner.Concluir(); UI(AtualizarTela); return ok; },
+                Ligar = id => { Status("Ligando de novo: " + it(id).Titulo, -1); Core.Log("> procura: de volta " + it(id).Titulo); bool ok = Otim.Ativar(it(id)); UI(AtualizarTela); return ok; },
+                DesfazerTudo = () =>
+                {
+                    Status("Voltando tudo ao original…", -1); Reverter.OutraConta = null; Reverter.Tudo(); Otim.ZerarRegras(); est = Core.CarregarEstado(); Otim.Est = est; MarcarReinicio();
+                    return Reverter.UltimasFalhas == 0;
+                }
+            };
+        }
+
+        // começa ou continua a procura. Devolve a frase para a tela, ou null se o app está fechando
+        string Procurar(bool nova)
+        {
+            string jogo = est.JogoTeste != null && File.Exists(est.JogoTeste) ? est.JogoTeste : null;
+            if (jogo == null) { est.Caca = null; Core.SalvarEstado(est); return "O jogo do teste não está mais neste PC: não dá para procurar o que piorou."; }
+            if (nova || est.Caca == null) est.Caca = new Caca { Ruim = est.JogoDepois, Data = est.Data }; else est.Caca.Retomadas++;
+            Core.SalvarEstado(est); bool driver = est.Ativos.Any(Catalogo.DriverDeVideo); int conta = est.Ativos.Count;
+            Core.Log("=== O jogo ficou pior depois das otimizações: procurando o que causou" + (nova ? "" : " (continuação)") + " ===");
+            var f = Rede.Seguir(est, MeiosDaRede(jogo, Num(est.JogoAntes, "auto_cs2") != 1), Piora.Assinatura(an));
+            if (!f.Terminou) return null;
+            Core.SalvarEstado(est); Core.Log("procura: " + f.Texto); UI(() => { MostrarResultados(); AtualizarTela(); });
+            return f.Texto + (Piora.Tem(Piora.PACOTE) && driver ? " O driver de vídeo novo continua instalado, e ele também pode ser a causa." : "");
+        }
+
+        // depois do DEPOIS: melhorou, empatou, piorou ou não dá para dizer. Nunca "o ganho" com perda
+        string Veredicto(out bool pior)
+        {
+            string frase; var v = Rede.Julgar(est.JogoAntes, est.JogoDepois, out frase); pior = v == Veredito.Piorou;
+            string rel = GerarRelatorio() ? " O relatório está na área de trabalho." : "";
+            if (v == Veredito.Melhorou) return "Concluído! O jogo ficou " + frase + ". Os números estão na tabela." + rel;
+            if (v == Veredito.Empatou) return "Concluído. No jogo não deu diferença que dê para medir: ficou igual a antes." + rel;
+            if (v == Veredito.Piorou) return "O jogo ficou " + frase + "." + rel;
+            if (v == Veredito.NaoCompara) return "Concluído, mas o jogo foi medido de um jeito antes e de outro depois: o FPS não dá para comparar." + rel;
+            return "Concluído. Este teste mediu só o Windows, então ainda não dá para falar de FPS. Para isso, escolha um jogo na página do teste." + rel;
+        }
+
+        // ------------------------------------------------------------ o que está valendo, e o resultado para mandar
+        List<Valendo.Linha> valendo;
+        // só lê. O que o Windows desfez aparece no cartão com o motivo, e o 1 clique tenta de novo
+        string ConferirValendo()
+        {
+            if (Core.Simular) return "[simulação] releria as opções ligadas.";
+            valendo = Valendo.Agora(est); string f = Valendo.Frase(valendo); Core.Log("conferência: " + f);
+            foreach (var x in valendo.Where(x => x.S != Valendo.Situacao.Certo)) { var it = itens.FirstOrDefault(i => i.Id == x.Id); Core.Log("   " + (it == null ? x.Id : it.Titulo) + ": " + (x.S == Valendo.Situacao.Desfeito ? "NÃO está valendo, " : x.S == Valendo.Situacao.DaPessoa ? "" : "não conferida, ") + x.Motivo); }
+            foreach (var x in valendo.Where(x => x.S == Valendo.Situacao.Certo)) { string m; if (est.Falhas.TryGetValue(x.Id, out m) && m.StartsWith("o Windows ou outro programa desfez")) est.Falhas.Remove(x.Id); }
+            foreach (var x in valendo.Where(x => x.S == Valendo.Situacao.Desfeito && !est.Falhas.ContainsKey(x.Id))) est.Falhas[x.Id] = "o Windows ou outro programa desfez: " + x.Motivo;
+            Core.SalvarEstado(est); UI(AtualizarTela); return f;
+        }
+        void CopiarResultado()
+        {
+            if (an == null || est == null) return;
+            string t = Valendo.Resultado(Versao, an, est, itens, TabelaTexto(), valendo, Environment.UserName, Environment.MachineName);
+            try { Clipboard.SetText(t); Avisar("Copiado. Cole onde quiser mandar: tem as peças, as opções ligadas e os números. Não tem seu nome, e-mail, pastas nem endereço de rede, e o app não envia nada sozinho."); }
+            catch (Exception e) { Avisar("Não deu para copiar: " + e.Message); }
+        }
+
+        // ------------------------------------------------------------ conferência no meio da otimização
+        // chamado no fim de cada grupo: "novas" é o que acabou de ser ligado. Devolve a frase para a tela, ou null se está tudo funcionando
+        string ConferirGrupo(ref Meio.Foto foto, List<Item> novas, string nome)
+        {
+            if (foto == null || novas.Count == 0) return null;
+            var g = novas.Where(x => !Catalogo.EhDriver(x.Id)).ToList(); novas.Clear(); // driver instalado não volta por aqui
+            Status("Conferindo depois de " + nome + ": internet, som, placa, monitor e serviços…", -1);
+            Func<string, Item> it = id => itens.FirstOrDefault(i => i.Id == id);
+            Action<string> desligar = id => { Core.Log("> conferência: desligar " + it(id).Titulo); Otim.Desativar(it(id)); if (id.StartsWith("afterburner")) Afterburner.Concluir(); };
+            var p = new Meio.Passos
+            {
+                Tirar = () => Meio.Tirar(25, true), Parar = () => fechando, Log = s => Core.Log("   " + s),
+                DeProposito = s => Core.Backup.ToList().Any(m => m.Alvo != null && m.Alvo.EndsWith(@"\Services\" + s, StringComparison.OrdinalIgnoreCase)),
+                Desfazer = () => { foreach (var x in Enumerable.Reverse(g)) desligar(x.Id); UI(AtualizarTela); return !g.Any(x => est.Ativos.Contains(x.Id)); }
+            };
+            string motivo; var fim = Meio.Conferir(ref foto, p, out motivo);
+            if (fim == Meio.Fim.Certo || fim == Meio.Fim.Cancelado) return null;
+            if (fim == Meio.Fim.NaoFoiOApp) return " Durante a otimização, " + motivo + ". Voltei o grupo " + nome + " e não resolveu: pode ser de fora do app, ou voltar só depois de reiniciar.";
+            var culpados = new List<string>(); Status("Achando qual opção de " + nome + " causou isso…", -1);
+            Meio.Achar(g.Select(x => x.Id).ToList(), foto, p, id => { Core.Log("> conferência: ligar " + it(id).Titulo); Otim.Ativar(it(id)); }, desligar, id => { Piora.Marcar(id, motivo); culpados.Add(it(id).Titulo); });
+            UI(AtualizarTela); Core.Log("conferência: " + (culpados.Count == 0 ? "ligando de novo não se repetiu" : "causa: " + string.Join(", ", culpados)));
+            return culpados.Count == 0 ? null : " Desliguei " + string.Join(", ", culpados) + ", porque " + motivo + ".";
+        }
+
+        // a placa esquentou e perdeu velocidade no teste: overclock só piora isso, então ele sai deste PC
+        string Esfriar()
+        {
+            string calor = Cs2Bench.Calor(est.JogoDepois); if (calor == null) return "";
+            var oc = itens.FirstOrDefault(i => i.Id == "afterburneroc"); string t = char.ToUpper(calor[0]) + calor.Substring(1) + ". ";
+            if (oc == null || !est.Ativos.Contains(oc.Id) || Core.Simular) return t + "Limpe a poeira e confira se as ventoinhas da placa giram. ";
+            Core.Log("> Desligar: " + oc.Titulo + " (" + calor + ")"); Piora.Marcar(oc.Id, calor);
+            bool ok = Otim.Desativar(oc); Afterburner.Fechar(); Afterburner.EnergiaDeFabrica(); Afterburner.Abrir(); Afterburner.Concluir(); UI(AtualizarTela);
+            return t + (ok ? "Desliguei o overclock. " : "Tentei desligar o overclock, mas parte não voltou. ") + "Limpe a poeira e confira se as ventoinhas da placa giram. ";
+        }
+
+        void AcharOQuePiorou()
+        {
+            if (ocupado || an == null || Core.Simular) return;
+            if (!Pior()) { Avisar("Nenhum teste de jogo guardado saiu pior que o ANTES."); return; }
+            string frase; Rede.Julgar(est.JogoAntes, est.JogoDepois, out frase); bool auto = Num(est.JogoAntes, "auto_cs2") == 1;
+            if (MessageBox.Show(this, "No teste guardado, " + Path.GetFileNameWithoutExtension(est.JogoTeste ?? "o jogo") + " ficou " + frase + ".\n\nO app vai repetir o teste e, se confirmar, desligar um grupo de opções por vez até achar o que causou. O que piorou fica desligado; o resto continua.\n\n" + (auto ? "Leva de 10 a 40 minutos, com o CS2 abrindo e fechando sozinho. Não use o PC enquanto isso." : "Você vai precisar repetir a mesma cena e apertar F10 algumas vezes.") + "\n\nComeçar agora?", "Achar o que piorou", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            Rodar("Procurando o que piorou…", () => Procurar(true), false, true);
+        }
+
+        // quem já estava pior antes desta versão: pergunta uma vez por resultado
+        void OferecerProcura()
+        {
+            if (Core.Simular || captura != null || ocupado || !Pior() || est.Fase == "aguardando_reboot") return;
+            string marca = est.Data ?? "?", arq = Path.Combine(Core.Base, "oferta_procura.txt");
+            try { if (File.Exists(arq) && File.ReadAllText(arq) == marca) return; File.WriteAllText(arq, marca); } catch { return; }
+            AcharOQuePiorou();
+        }
+
+        // o conjunto já piorou este PC e o culpado não apareceu: aplicar de novo só com a pessoa sabendo
+        bool AceitaPacote()
+        {
+            string m = Piora.Motivo(Piora.PACOTE); if (m == null) return true;
+            if (MessageBox.Show(this, "Em " + Piora.Quando(Piora.PACOTE) + ", neste PC, " + m + ". Por isso tudo voltou ao original.\n\nAplicar o pacote de novo mesmo assim? O app mede antes e depois outra vez.", "Otimizador Gabriel", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return false;
+            est.Piorou.Remove(Piora.PACOTE); Core.SalvarEstado(est); return true;
+        }
+
+        // ------------------------------------------------------------ "Meu FPS cai do nada"
+        static string PastaQuedas { get { return Path.Combine(Core.Base, "quedas"); } }
+        const string SAIR_QUEDA = @"Global\REI_Queda_Sair";
+
+        Botao btnFino;
+        void MontarQueda(Cartao c)
+        {
+            btnQueda = new Botao("Meu FPS cai do nada", EstiloBotao.Secundario) { Size = new Size(Tema.P(230), Tema.P(38)) };
+            btnAchar = new Botao("Achar o que piorou", EstiloBotao.Secundario) { Size = new Size(Tema.P(200), Tema.P(38)), Visible = false };
+            lblQueda = Rotulo("O app grava uma partida sua e diz o que derrubou o FPS: calor, memória, outro programa ou driver. Só lê, não mexe no jogo.", Tema.Pequena, Tema.Suave, false);
+            btnFino = new Botao("Ajuste fino deste PC", EstiloBotao.Secundario) { Size = new Size(Tema.P(210), Tema.P(38)), Visible = false }; btnFino.Click += (s, e) => AjusteFino(); c.Controls.Add(btnFino);
+            btnQueda.Click += (s, e) => Queda1(); btnAchar.Click += (s, e) => AcharOQuePiorou();
+            relQueda = new System.Windows.Forms.Timer { Interval = 2000 }; relQueda.Tick += (s, e) => OlharGravador();
+            c.Controls.AddRange(new Control[] { btnQueda, btnAchar, lblQueda });
+        }
+        void LayoutQueda(int y, int largura)
+        {
+            btnQueda.Location = new Point(Tema.P(16), y); int x = btnQueda.Right + Tema.P(10);
+            btnAchar.Visible = Pior(); if (btnAchar.Visible) { btnAchar.Location = new Point(x, y); x = btnAchar.Right + Tema.P(10); }
+            btnFino.Visible = temCs2 && x + btnFino.Width + Tema.P(20) <= largura; if (btnFino.Visible) { btnFino.Location = new Point(x, y); x = btnFino.Right + Tema.P(10); }
+            lblQueda.Visible = largura - x > Tema.P(180); // janela pequena: os botões valem mais que a explicação
+            lblQueda.SetBounds(x + Tema.P(4), y, Math.Max(Tema.P(60), largura - x - Tema.P(20)), Tema.P(38));
+        }
+
+        void Queda1()
+        {
+            if (gravador != null) { PararGravador(); return; }
+            if (an == null) return;
+            if (!Core.TemTool("REI_Queda.exe")) { Avisar("A ferramenta de gravação não está no lugar: quase sempre é o antivírus que apagou. Abra o app de novo."); return; }
+            if (Core.Simular) { Avisar("[simulação] gravaria uma partida."); return; }
+            if (MessageBox.Show(this, "Clique em OK, abra o jogo e jogue normalmente, uma ou duas partidas. O app grava uma vez por segundo o FPS, a placa de vídeo, a memória e os outros programas.\n\nFechou o jogo, ele para sozinho e mostra o que derrubou o FPS. Pode minimizar ou fechar o app: o resultado aparece quando você abrir de novo.\n\nNada é enviado para a internet.", "Meu FPS cai do nada", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return;
+            try
+            {
+                Directory.CreateDirectory(PastaQuedas);
+                foreach (var v in new DirectoryInfo(PastaQuedas).GetFiles("*.csv").OrderByDescending(x => x.LastWriteTime).Skip(5)) try { v.Delete(); } catch { }
+                string lista = Path.Combine(PastaQuedas, "jogos.txt"), jogo = JogoDoTeste();
+                File.WriteAllLines(lista, Otim.ExesParaGravar().Concat(new[] { jogo, est.JogoExe }.Where(x => !string.IsNullOrEmpty(x)).Select(Path.GetFileName)).Distinct(StringComparer.OrdinalIgnoreCase), new UTF8Encoding(false));
+                gravandoEm = Path.Combine(PastaQuedas, DateTime.Now.ToString("yyyy-MM-dd_HHmmss") + ".csv");
+                gravador = Process.Start(new ProcessStartInfo(Core.Tool("REI_Queda.exe"), "--saida \"" + gravandoEm + "\" --lista \"" + lista + "\" --espera 3600 --max 7200") { UseShellExecute = false, CreateNoWindow = true });
+                Core.Log("gravando a próxima partida para achar as quedas de FPS"); relQueda.Start(); OlharGravador();
+            }
+            catch (Exception e) { gravador = null; Avisar("Não deu para gravar: " + e.Message); }
+        }
+        static void PararGravador() { EventWaitHandle h; try { if (EventWaitHandle.TryOpenExisting(SAIR_QUEDA, out h)) using (h) h.Set(); } catch (Exception e) { Core.Log("gravação: " + e.Message); } }
+
+        void OlharGravador()
+        {
+            if (gravador == null) { relQueda.Stop(); return; }
+            if (!gravador.HasExited) { string t = File.Exists(gravandoEm) ? "Gravando… parar agora" : "Esperando o jogo… cancelar"; if (btnQueda.Text != t) { btnQueda.Text = t; btnQueda.Invalidate(); } return; }
+            int cod = -1; try { cod = gravador.ExitCode; } catch { }
+            gravador = null; relQueda.Stop(); btnQueda.Text = "Meu FPS cai do nada"; btnQueda.Invalidate();
+            if (cod == 3) Avisar("Nenhum jogo conhecido abriu: nada foi gravado. Se o seu jogo não está na lista, escolha o .exe dele na página do teste e tente de novo.");
+            else if (cod == 5) Avisar("A partida gravada foi curta demais para dizer alguma coisa. Jogue pelo menos 3 minutos.");
+            else if (cod == 4) Avisar("O Windows não deixou gravar. Reinicie o PC e tente de novo.");
+            else if (cod == 0 || (cod == -1 && File.Exists(gravandoEm))) LerQuedas(gravandoEm); else Avisar("A gravação parou antes da hora (código " + cod + ").");
+        }
+
+        // gravação que terminou com o app fechado, e gravador que ainda está rodando
+        void RetomarQuedas()
+        {
+            if (Core.Simular || captura != null) return;
+            try
+            {
+                var p = Process.GetProcessesByName("REI_Queda").FirstOrDefault();
+                var ult = Directory.Exists(PastaQuedas) ? new DirectoryInfo(PastaQuedas).GetFiles("*.csv").OrderByDescending(x => x.LastWriteTime).FirstOrDefault() : null;
+                if (p != null) { gravador = p; gravandoEm = ult != null && ult.LastWriteTime > p.StartTime ? ult.FullName : Path.Combine(PastaQuedas, "-"); relQueda.Start(); return; }
+                if (ult != null && !File.Exists(ult.FullName + ".lida") && DateTime.Now - ult.LastWriteTime < TimeSpan.FromDays(7)) LerQuedas(ult.FullName);
+            }
+            catch (Exception e) { Core.Log("gravação de quedas: " + e.Message); }
+        }
+
+        void LerQuedas(string arq)
+        {
+            if (ocupado || arq == null || !File.Exists(arq)) return;
+            Queda.Laudo l = null;
+            Rodar("Lendo a partida gravada…", () =>
+            {
+                var g = Queda.Ler(File.ReadAllLines(arq)); File.WriteAllText(arq + ".lida", "");
+                if (g.Segs.Count < 60) return "A partida gravada foi curta demais para dizer alguma coisa. Jogue pelo menos 3 minutos.";
+                l = Queda.Analisar(g, OcSeguro.HorasDasQuedas(g.Inicio), est.Ativos, Otim.NomeDoJogo(g.Jogo)); string extra = "";
+                if (l.Desligar != null)
+                {
+                    var it = itens.FirstOrDefault(i => i.Id == l.Desligar);
+                    if (it != null && est.Ativos.Contains(it.Id))
+                    {
+                        Core.Log("> Desligar: " + it.Titulo + " (" + l.Porque + ")"); Piora.Marcar(it.Id, "derrubou o FPS numa partida sua: " + l.Porque);
+                        bool ok = Otim.Desativar(it); if (it.Id.StartsWith("afterburner")) Afterburner.Concluir(); if (!Core.Simular) Desfez();
+                        extra = ok ? "\n\n\"" + it.Titulo + "\" já foi desligada e não volta no 1 clique deste PC. Jogue de novo e grave outra vez para confirmar." : "\n\nTentei desligar \"" + it.Titulo + "\", mas parte não voltou. " + Porque();
+                    }
+                }
+                Core.Log("quedas de FPS: " + l.Texto + extra.Replace("\n", " "));
+                UI(() => MessageBox.Show(this, l.Texto + extra, "Meu FPS cai do nada", MessageBoxButtons.OK, MessageBoxIcon.Information));
+                return l.Eventos.Count == 0 ? "Partida lida: nenhuma queda do nada." : "Partida lida: " + l.Eventos.Count + " queda(s). O motivo está em Backup e registro.";
+            }, false);
+        }
+    }
+}

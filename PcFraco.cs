@@ -49,6 +49,7 @@ namespace REIOtimizador
         [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)] static extern bool GetLogicalProcessorInformationEx(int rel, byte[] b, ref int n);
         internal static List<KeyValuePair<int, long>> Nucleos() // classe de eficiência, máscara de cada núcleo físico do grupo 0
         {
+            if (Core.Simular && Analisador.PcTeste != null) return PcsDeTeste.Nucleos(Analisador.PcTeste) ?? new List<KeyValuePair<int, long>>();
             var r = new List<KeyValuePair<int, long>>(); int n = 0; GetLogicalProcessorInformationEx(0, null, ref n); if (n <= 0) return r;
             var b = new byte[n]; if (!GetLogicalProcessorInformationEx(0, b, ref n)) return r;
             for (int i = 0; i + 48 <= n;) { int t = BitConverter.ToInt32(b, i + 4); if (t <= 0) break; if (BitConverter.ToUInt16(b, i + 40) == 0) r.Add(new KeyValuePair<int, long>(b[i + 9], BitConverter.ToInt64(b, i + 32))); i += t; }

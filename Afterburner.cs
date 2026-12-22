@@ -397,7 +397,7 @@ namespace REIOtimizador
             var perfis = PerfisDaPlaca(PrefixoGpu(an.GpuPnp));
             foreach (var f in perfis) AplicarNoBoot(id, f);
             if (EnergiaArriscada(an)) Core.Log("   limite de energia mantido: em " + an.GpuNome + " subir arrisca o conector 12VHPWR");
-            else if (an.Nvidia)
+            else if (an.Nvidia && !Piora.Tem("afterburneroc"))
             {
                 int lim = LimiteMaxNvidia();
                 if (lim <= 0) Core.Log("   limite de energia: o driver não deixa aumentar nesta placa (comum em notebook); nada mudado");
@@ -407,6 +407,7 @@ namespace REIOtimizador
                     foreach (var f in perfis) Ini(id, f, "Startup", "PowerLimit", lim.ToString());
                 }
             }
+            else if (Piora.Tem("afterburneroc")) Core.Log("   limite de energia mantido: o overclock já não deu certo nesta placa");
             else if (an.Amd && !an.Notebook)
             {
                 // na AMD o Afterburner guarda o limite como deslocamento sobre o padrão; o máximo depende da série
@@ -667,6 +668,17 @@ namespace REIOtimizador
             Core.SalvarBackup();
         }
 
+        // placa que esquentou ou derrubou o driver: além do overclock, o limite de energia volta ao de fábrica (mais energia é mais calor)
+        public static void EnergiaDeFabrica()
+        {
+            foreach (var m in Core.Backup.Where(x => x.Tipo == "ini" && x.Item == "afterburner" && x.Nome == "Startup|PowerLimit" && File.Exists(x.Alvo)).ToList())
+            {
+                string p = LerIni(m.Alvo, "Defaults", "PowerLimit"), a = LerIni(m.Alvo, "Startup", "PowerLimit"); if (string.IsNullOrEmpty(p) || p == a) continue;
+                GravarIni(m.Alvo, "Startup", "PowerLimit", p); m.Depois = p; Core.Log("   limite de energia da placa: " + a + " -> " + p + " (de fábrica)");
+            }
+            Core.SalvarBackup();
+        }
+
         // Radeon com o overclock já gravado: põe os clocks de fábrica por uns segundos, mede e devolve o perfil. null = não deu para medir
         public static OcSeguro.Teste FabricaDaRadeon()
         {
@@ -715,7 +727,7 @@ namespace REIOtimizador
                 return t;
             }, (de, para) => { Thread.Sleep(OcSeguro.Quedas(inicio) > 0 ? 8000 : 1000); Fechar(); MudarDegrau(de, para); }, s => Core.Log("   " + s), out motivo, out parou);
             if (parou != 0) { OcSeguro.AnotarSemTeste(degrau); Core.Log(parou == OcSeguro.PAROU ? "   teste interrompido: o Guardião termina quando o Windows iniciar" : "   falta o teste de estabilidade: o Guardião faz quando o Windows iniciar e o valor estiver na placa"); return; }
-            OcSeguro.Anotar(degrau);
+            OcSeguro.Anotar(degrau); OcSeguro.AnotarRegra();
             if (degrau == 0) { Abrir(); throw new Otim.NaoServe(motivo + "; ela ficou nos valores de fábrica"); }
         }
     }

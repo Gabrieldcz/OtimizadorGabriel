@@ -41,8 +41,8 @@ namespace REIOtimizador
             {
                 string sid = System.Security.Principal.WindowsIdentity.GetCurrent().User.Value, dir = Path.Combine(Environment.SystemDirectory, @"WDI\LogFiles\StartupInfo");
                 var f = !Directory.Exists(dir) ? null : new DirectoryInfo(dir).GetFiles(sid + "_StartupInfo*.xml").OrderByDescending(x => x.LastWriteTimeUtc).FirstOrDefault();
-                // mais velha que 6 meses já não diz nada sobre os programas de hoje
-                if (f != null && f.LastWriteTime > DateTime.Now.AddDays(-180)) Pesar(lista, File.ReadAllText(f.FullName), f.LastWriteTime);
+                // mais velha que um mês já não diz nada sobre os programas de hoje
+                if (f != null && f.LastWriteTime > DateTime.Now.AddDays(-30)) Pesar(lista, File.ReadAllText(f.FullName), f.LastWriteTime);
             }
             catch (Exception e) { Core.Log("Inicialização: sem a medição do Windows (" + e.Message + ")"); }
             return lista.OrderByDescending(a => Math.Round(a.Cpu)).ThenBy(a => a.Nome, StringComparer.CurrentCultureIgnoreCase).ToList();

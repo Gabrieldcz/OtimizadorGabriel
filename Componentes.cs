@@ -244,14 +244,16 @@ namespace REIOtimizador
         public string Icone; // glifo da categoria
         public string Info;  // linha extra (ex.: "Liberou 320 MB", jogo escolhido)
         public string Falha; // por que a última tentativa não deu certo
-        public event Action<CartaoOtim> Acionar;
-        bool ativo, trabalhando, hoverBotao;
+        public string Pior;  // testada neste PC e não ajudou
+        public event Action<CartaoOtim> Acionar, Testar;
+        public bool Testavel; Rectangle rTeste; // "Testar neste PC", ao lado de "Vale na hora"
+        bool ativo, trabalhando, hoverBotao, hoverTeste;
         float pos, hb, giro; // posição do interruptor, hover do controle, girador de "aplicando"
         Rectangle rBotao;
 
         public CartaoOtim(Item it) { It = it; Size = new Size(Tema.P(290), Tema.P(134)); }
 
-        string TextoDescricao { get { return Indisponivel ? char.ToUpper(It.Motivo[0]) + It.Motivo.Substring(1) + "." : (string.IsNullOrEmpty(Falha) ? "" : "NÃO DEU CERTO: " + Falha.TrimEnd('.') + ".\n") + (It.Descricao ?? ""); } }
+        string TextoDescricao { get { return Indisponivel ? char.ToUpper(It.Motivo[0]) + It.Motivo.Substring(1) + "." : (string.IsNullOrEmpty(Falha) ? "" : "NÃO DEU CERTO: " + Falha.TrimEnd('.') + ".\n") + (string.IsNullOrEmpty(Pior) || ativo ? "" : "NÃO AJUDOU NESTE PC: " + Pior.TrimEnd('.') + ".\n") + (It.Descricao ?? ""); } }
 
         // altura que cabe a descrição inteira nesta largura (topo 46 + texto + rodapé 32)
         public int AlturaPara(int largura)
@@ -293,13 +295,15 @@ namespace REIOtimizador
         {
             var alvo = rBotao; alvo.Inflate(Tema.P(6), Tema.P(6));
             bool h = alvo.Contains(e.Location);
-            if (h != hoverBotao) { hoverBotao = h; Cursor = h && !Indisponivel ? Cursors.Hand : Cursors.Default; Animar(); }
+            bool ht = Testavel && rTeste.Contains(e.Location);
+            if (h != hoverBotao || ht != hoverTeste) { hoverBotao = h; hoverTeste = ht; Cursor = (h || ht) && !Indisponivel ? Cursors.Hand : Cursors.Default; Animar(); Invalidate(); }
             base.OnMouseMove(e);
         }
-        protected override void OnMouseLeave(EventArgs e) { hoverBotao = false; base.OnMouseLeave(e); }
+        protected override void OnMouseLeave(EventArgs e) { hoverBotao = hoverTeste = false; base.OnMouseLeave(e); }
         protected override void OnMouseClick(MouseEventArgs e)
         {
             var alvo = rBotao; alvo.Inflate(Tema.P(6), Tema.P(6));
+            if (e.Button == MouseButtons.Left && Testavel && rTeste.Contains(e.Location) && !Indisponivel && !trabalhando && Enabled && Testar != null) { Testar(this); return; }
             if (e.Button == MouseButtons.Left && alvo.Contains(e.Location) && !Indisponivel && !trabalhando && Enabled && Acionar != null) Acionar(this);
             base.OnMouseClick(e);
         }
@@ -334,6 +338,12 @@ namespace REIOtimizador
             string sub = Indisponivel ? "Não se aplica a este PC" : It.Acao ? "Ação única, sem desfazer" : It.Reboot ? "Vale depois de reiniciar" : "Vale na hora";
             Color csub = It.Reboot && !Indisponivel && !It.Acao ? Tema.Misturar(Tema.Suave, Tema.Destaque, 0.6f) : Tema.Suave;
             Tema.Texto1(g, sub, Tema.Pequena, new Rectangle(xt, pad + Tema.P(19), wt, Tema.P(17)), csub);
+            if (Testavel)
+            {
+                int xl = xt + TextRenderer.MeasureText(sub, Tema.Pequena, Size.Empty, TextFormatFlags.NoPadding).Width + Tema.P(10), wl = TextRenderer.MeasureText("Testar neste PC", Tema.Pequena, Size.Empty, TextFormatFlags.NoPadding).Width + Tema.P(4);
+                rTeste = xl + wl <= Width - pad ? new Rectangle(xl, pad + Tema.P(17), wl, Tema.P(21)) : Rectangle.Empty;
+                if (rTeste.Width > 0) Tema.Texto1(g, "Testar neste PC", Tema.Pequena, new Rectangle(xl, pad + Tema.P(19), wl, Tema.P(17)), hoverTeste ? Tema.DestaqueHover : Tema.Destaque);
+            }
 
             // o que faz (a grade dá altura para o texto inteiro; o "…" só aparece se a janela for estreita demais)
             string desc = TextoDescricao;
@@ -354,6 +364,7 @@ namespace REIOtimizador
             else if (!string.IsNullOrEmpty(Falha)) { sit = ativo ? "Ficou pela metade" : "Não deu certo"; corSit = Tema.Vermelho; }
             else if (It.Acao) { sit = string.IsNullOrEmpty(Info) ? "Pronto para limpar" : Info; corSit = string.IsNullOrEmpty(Info) ? Tema.Suave : Tema.Verde; }
             else if (ativo) { sit = string.IsNullOrEmpty(Info) ? "Ativo" : "Ativo  •  " + Info; corSit = Tema.Verde; }
+            else if (!string.IsNullOrEmpty(Pior)) { sit = "Desligada: não ajudou aqui"; corSit = Tema.Amarelo; }
             else { sit = "Desligado"; corSit = Tema.Suave; }
             int xs = pad;
             if (trabalhando)

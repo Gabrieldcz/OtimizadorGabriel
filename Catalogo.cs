@@ -537,6 +537,6 @@ namespace REIOtimizador
         public static bool DriverDeVideo(string id) { return id == "amddriver" || id == "nvidiadriver"; }
         public static bool EhDriver(string id) { return id == "amddriver" || id == "nvidiadriver" || id == "chipsetamd"; }
         public static bool PorJogo(string id) { return POR_JOGO.Contains(id); }
-        public static bool Arriscado(string id) { return ARRISCADOS.Contains(id); }
+        public static bool Arriscado(string id) { return ARRISCADOS.Contains(id) || Piora.Tem(id); } // o que piorou neste PC também só entra pelo próprio cartão
     }
 }
