@@ -57,9 +57,10 @@ namespace REIOtimizador
         static bool Bom(double v) { return !double.IsNaN(v) && !double.IsInfinity(v) && v > 0; }
 
         // ganho em %, positivo = melhorou; NaN = não dá para saber
-        static double Ganho(Dictionary<string, double> a, Dictionary<string, double> d, Metrica m) { double x = N(a, m.K), y = N(d, m.K); return !Bom(x) || !Bom(y) ? double.NaN : (m.Maior ? y - x : x - y) / x * 100; }
+        static double Ganho(Dictionary<string, double> a, Dictionary<string, double> d, Metrica m) { Cs2Bench.MesmaCena(ref a, ref d); double x = N(a, m.K), y = N(d, m.K); return !Bom(x) || !Bom(y) ? double.NaN : (m.Maior ? y - x : x - y) / x * 100; }
         static double Limite(Dictionary<string, double> a, Dictionary<string, double> d, Metrica m, double min)
         {
+            Cs2Bench.MesmaCena(ref a, ref d);
             double r = Math.Max(Bom(N(a, m.K + "__r")) ? N(a, m.K + "__r") : 0, Bom(N(d, m.K + "__r")) ? N(d, m.K + "__r") : 0);
             return Math.Max(min, r / N(a, m.K) * 100);
         }
@@ -95,7 +96,7 @@ namespace REIOtimizador
             double p = 0; foreach (var m in METRICAS) { double g = Ganho(antes, d, m); if (!double.IsNaN(g)) p = Math.Max(p, -g / Limite(antes, d, m, m.Min)); }
             return p;
         }
-        static Dictionary<string, double> Media(Dictionary<string, double> x, Dictionary<string, double> y) { return x.Where(k => y.ContainsKey(k.Key)).ToDictionary(k => k.Key, k => (k.Value + y[k.Key]) / 2); }
+        static Dictionary<string, double> Media(Dictionary<string, double> x, Dictionary<string, double> y) { Cs2Bench.MesmaCena(ref x, ref y); return x.Where(k => y.ContainsKey(k.Key)).ToDictionary(k => k.Key, k => (k.Value + y[k.Key]) / 2); }
         static string Pct(double v) { return v.ToString(v < 10 ? "0.#" : "0", CultureInfo.GetCultureInfo("pt-BR")) + "%"; }
 
         // deixou de estar pior E recuperou pelo menos metade do que tinha perdido: só sair da linha por pouco não aponta culpado

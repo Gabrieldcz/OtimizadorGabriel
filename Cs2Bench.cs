@@ -257,6 +257,14 @@ namespace REIOtimizador
                 for (int i = 0; i < 45 && !Testes.Cancelado; i++) Thread.Sleep(1000);
                 return !Testes.Cancelado;
             }
+            // Bots parados no nascimento: a cena que melhor se repete. Medido em 22/12/2026 abrindo o jogo 4 vezes sem mudar nada no PC: com eles lutando, o FPS médio
+            // variou 5,7% de uma abertura para outra; congelados onde estavam, 3,3%; congelados no nascimento, 1,4%. As quedas continuam medidas com eles lutando.
+            // false = o jogo não obedeceu
+            public bool Congelar()
+            {
+                nc.Enviar("bot_stop 1"); nc.Enviar("mp_restartgame 1"); for (int i = 0; i < 8 && !Testes.Cancelado; i++) Thread.Sleep(1000); nc.Enviar("god"); string v = Valor(nc, "bot_stop");
+                bool ok = v == "1" || "true".Equals(v, StringComparison.OrdinalIgnoreCase); if (!ok) { Core.Log("teste do CS2: os bots não pararam (" + (v ?? "sem resposta") + "); medindo com eles andando"); nc.Enviar("bot_stop 0"); } return ok;
+            }
             // um trecho com a câmera no ponto fixo. null = não gravou
             public Dictionary<string, object> Trecho(string nome, int seg)
             {
@@ -279,12 +287,25 @@ namespace REIOtimizador
         }
 
         // devolve as métricas no mesmo formato do teste manual (com "auto_cs2" = 1); null = não deu (aí o app cai no modo F10)
+        // cena_cs2 = 2: o FPS médio é o da cena com bots parados, e o da cena com eles lutando fica em fps_lutando.
+        // Um teste de versão antiga só tem a cena da luta: aí os dois lados são comparados nela
+        internal static bool CenaParada(Dictionary<string, double> d) { double v; return d != null && d.TryGetValue("cena_cs2", out v) && v == 2; }
+        internal static void MesmaCena(ref Dictionary<string, double> a, ref Dictionary<string, double> d)
+        {
+            if (a == null || d == null || a.Count == 0 || d.Count == 0 || CenaParada(a) == CenaParada(d)) return;
+            if (CenaParada(a)) a = Lutando(a); else d = Lutando(d);
+        }
+        static Dictionary<string, double> Lutando(Dictionary<string, double> x)
+        {
+            var c = new Dictionary<string, double>(x); double v; c.Remove("cena_cs2"); c.Remove("avg_fps"); c.Remove("avg_fps__r");
+            if (x.TryGetValue("fps_lutando", out v)) c["avg_fps"] = v; if (x.TryGetValue("fps_lutando__r", out v)) c["avg_fps__r"] = v; return c;
+        }
         public static Dictionary<string, double> Medir(string fase, Action<string> etapa, Action<string> aviso)
         {
             var s = new Sessao(); UsoGpu gpu = null;
             try
             {
-                if (!s.Abrir(fase, "TESTE DO CS2 (" + fase + "): o app vai abrir o CS2 sozinho num mapa com bots e medir 3 trechos de 25 s. Se a Steam perguntar sobre as opções de inicialização, confirme. Depois não mexa no PC até ele fechar o jogo (uns " + (ComCalor ? 6 : 4) + " minutos).", etapa, aviso)) return null;
+                if (!s.Abrir(fase, "TESTE DO CS2 (" + fase + "): o app vai abrir o CS2 sozinho num mapa com bots e medir 3 trechos de 25 s com eles lutando e 3 de 12 s com eles parados. Se a Steam perguntar sobre as opções de inicialização, confirme. Depois não mexa no PC até ele fechar o jogo (uns " + (ComCalor ? 6 : 5) + " minutos).", etapa, aviso)) return null;
                 var acc = new Dictionary<string, List<double>>(); var relogio = Stopwatch.StartNew(); double[] frio = null, quente = null;
                 gpu = new UsoGpu(); bool gpuOk = gpu.Iniciar();
                 for (int rod = 1; rod <= 3 && !Testes.Cancelado; rod++)
@@ -303,6 +324,12 @@ namespace REIOtimizador
                 if (Testes.Cancelado || acc.Count == 0) return null; // cancelado no meio: resultado parcial não vale
                 var res = new Dictionary<string, double>();
                 foreach (var kv in acc) { res[kv.Key] = kv.Value.Average(); res[kv.Key + "__r"] = kv.Value.Max() - kv.Value.Min(); }
+                if (res.ContainsKey("avg_fps") && s.Congelar())
+                {
+                    var fps = new List<double>(); for (int i = 1; i <= 3 && !Testes.Cancelado; i++) { etapa(string.Format("Medindo o CS2 ({0}, bots parados {1}/3)…", fase, i)); var d = s.Trecho(fase + "_parado_" + i, 12); double v = d == null ? double.NaN : Core.D(d, "avg_fps"); if (!double.IsNaN(v) && v > 0) fps.Add(v); }
+                    if (fps.Count == 3) { res["fps_lutando"] = res["avg_fps"]; res["fps_lutando__r"] = res["avg_fps__r"]; res["avg_fps"] = fps.Average(); res["avg_fps__r"] = fps.Max() - fps.Min(); res["cena_cs2"] = 2; Core.Log("CS2 com os bots parados: " + string.Join(" / ", fps.Select(x => x.ToString("F1"))) + " FPS"); }
+                }
+                if (Testes.Cancelado) return null;
                 if (!double.IsNaN(usoGpu)) { res["gpu_uso_pct"] = usoGpu; Core.Log(string.Format("CS2: placa de vídeo em {0:F0}% de uso durante a medição", usoGpu)); }
                 res["auto_cs2"] = 1;
                 if (frio != null)

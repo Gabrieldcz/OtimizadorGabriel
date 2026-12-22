@@ -38,7 +38,7 @@
 #ifndef SUF
 #define SUF L"" // a copia de teste usa outro nome, para rodar ao lado da de verdade
 #endif
-struct Rule { std::wstring exe; DWORD prio = 0; DWORD_PTR aff = 0; std::vector<std::wstring> pause; std::wstring resumeTask, abrir; bool active = false; bool paused = false; };
+struct Rule { std::wstring exe; DWORD prio = 0; DWORD_PTR aff = 0; ULONGLONG sets = 0; std::vector<std::wstring> pause; std::wstring resumeTask, abrir; bool active = false; bool paused = false; };
 static std::vector<Rule> g_rules;
 static std::wstring g_log = L"C:\\PC_Opt_Run\\LOGS\\REI_GameTuner" SUF L".log";
 
@@ -70,7 +70,20 @@ static wchar_t minuscula(wchar_t c) { return c < 128 ? (wchar_t)towlower((wint_t
 static std::wstring lower(std::wstring s) { for (auto& c : s) c = minuscula(c); return s; }
 static std::string narrow(const std::wstring& w) { std::string s; for (wchar_t c : w) s += (c < 128 ? (char)c : '?'); return s; }
 
-struct Era { ULONGLONG nasc = 0; DWORD_PTR aff = 0, pos = 0; DWORD classe = 0, prio = 0; }; // como o jogo estava antes de a regra mexer nele
+// "sets=0x5545": os nucleos que o jogo prefere (conjunto de CPUs do Windows 10 e 11). Diferente da afinidade, nao prende: thread que o proprio jogo manda para outro nucleo continua la.
+// Medido no CS2 em 22/12/2026: mesmo ganho de FPS da trava, com o 1% low melhor.
+typedef BOOL (WINAPI* SisConj)(PVOID, ULONG, PULONG, HANDLE, ULONG); typedef BOOL (WINAPI* PoeConj)(HANDLE, const ULONG*, ULONG); typedef BOOL (WINAPI* LeConj)(HANDLE, PULONG, ULONG, PULONG);
+static const ULONGLONG CONJ_ERRO = ~0ULL; static PoeConj g_cpoe = nullptr; static LeConj g_cle = nullptr; static std::map<ULONG, int> g_cpus; // id do conjunto -> CPU
+static ULONGLONG conj_todos() { ULONGLONG m = 0; for (auto& c : g_cpus) m |= 1ULL << c.second; return m; }
+static void conj_inicia() {
+    HMODULE k = GetModuleHandleW(L"kernel32.dll"); SisConj sis = (SisConj)(void*)GetProcAddress(k, "GetSystemCpuSetInformation"); g_cpoe = (PoeConj)(void*)GetProcAddress(k, "SetProcessDefaultCpuSets"); g_cle = (LeConj)(void*)GetProcAddress(k, "GetProcessDefaultCpuSets");
+    if (!sis || !g_cpoe || !g_cle) { g_cpoe = nullptr; g_cle = nullptr; return; } ULONG n = 0; sis(nullptr, 0, &n, GetCurrentProcess(), 0); if (!n) return; std::vector<BYTE> b(n); if (!sis(b.data(), n, &n, GetCurrentProcess(), 0)) return;
+    for (ULONG p = 0; p + 16 <= n;) { ULONG tam, tipo, id; WORD grupo; memcpy(&tam, &b[p], 4); memcpy(&tipo, &b[p + 4], 4); memcpy(&id, &b[p + 8], 4); memcpy(&grupo, &b[p + 12], 2); if (tam < 16) break; if (!tipo && !grupo && b[p + 14] < 64) g_cpus[id] = b[p + 14]; p += tam; }
+}
+static ULONGLONG conj_le(HANDLE h) { ULONG v[256], n = 0; if (!g_cle || g_cpus.empty() || !g_cle(h, v, 256, &n)) return CONJ_ERRO; ULONGLONG m = 0; for (ULONG i = 0; i < n && i < 256; i++) { auto c = g_cpus.find(v[i]); if (c != g_cpus.end()) m |= 1ULL << c->second; } return m; }
+static bool conj_poe(HANDLE h, ULONGLONG m) { std::vector<ULONG> v; for (auto& c : g_cpus) if (m >> c.second & 1) v.push_back(c.first); return g_cpoe && g_cpoe(h, v.empty() ? nullptr : v.data(), (ULONG)v.size()); }
+
+struct Era { ULONGLONG nasc = 0, sets = 0, posSets = 0; DWORD_PTR aff = 0, pos = 0; DWORD classe = 0, prio = 0; }; // como o jogo estava antes de a regra mexer nele
 static std::map<DWORD, Era> g_era;
 static ULONGLONG nascimento(HANDLE h) { FILETIME a, b, c, d; if (!GetProcessTimes(h, &a, &b, &c, &d)) return 0; return ((ULONGLONG)a.dwHighDateTime << 32) | a.dwLowDateTime; }
 // regra desligada com o jogo aberto: os nucleos e a prioridade voltam ao que eram, se ninguem mexeu neles depois
@@ -80,6 +93,7 @@ static void regra_soltar() {
         if (nascimento(h) == e.nasc) {
             DWORD_PTR pm = 0, sm = 0; if (e.pos && e.aff && GetProcessAffinityMask(h, &pm, &sm) && pm == e.pos && pm != e.aff) SetProcessAffinityMask(h, e.aff);
             if (e.prio && e.classe && GetPriorityClass(h) == e.prio && e.prio != e.classe) SetPriorityClass(h, e.classe);
+            if (e.posSets && e.posSets != e.sets && conj_le(h) == e.posSets) conj_poe(h, e.sets);
         }
         CloseHandle(h);
     }
@@ -618,12 +632,13 @@ static void load_config() {
             if (first) { r.exe = tok; first = false; }
             else if (tok.rfind(L"priority=", 0) == 0) { std::wstring v = tok.substr(9); r.prio = v == L"high" ? HIGH_PRIORITY_CLASS : v == L"abovenormal" ? ABOVE_NORMAL_PRIORITY_CLASS : v == L"normal" ? NORMAL_PRIORITY_CLASS : v == L"belownormal" ? BELOW_NORMAL_PRIORITY_CLASS : v == L"idle" ? IDLE_PRIORITY_CLASS : 0; }
             else if (tok.rfind(L"affinity=", 0) == 0) r.aff = (DWORD_PTR)wcstoull(tok.substr(9).c_str(), nullptr, 0);
+            else if (tok.rfind(L"sets=", 0) == 0) r.sets = wcstoull(tok.substr(5).c_str(), nullptr, 0);
             else if (tok.rfind(L"pause=", 0) == 0) { std::wstring v = tok.substr(6); size_t a = 0; while (a <= v.size()) { size_t b = v.find(L',', a); std::wstring x = trim(v.substr(a, b == std::wstring::npos ? std::wstring::npos : b - a)); if (!x.empty()) r.pause.push_back(x); if (b == std::wstring::npos) break; a = b + 1; } }
             else if (tok.rfind(L"resume_task=", 0) == 0) r.resumeTask = tok.substr(12);
             else if (tok.rfind(L"abrir=", 0) == 0 && tok.find_first_of(L"\\/:\"") == std::wstring::npos) r.abrir = tok.substr(6); // so nome, e so desta pasta
             if (q == std::wstring::npos) break; p = q + 1;
         }
-        if (!r.exe.empty()) { g_rules.push_back(r); logf("regra: %s prio=%lu aff=0x%llX pause=%zu", narrow(r.exe).c_str(), r.prio, (unsigned long long)r.aff, r.pause.size()); }
+        if (!r.exe.empty()) { g_rules.push_back(r); logf("regra: %s prio=%lu aff=0x%llX sets=0x%llX pause=%zu", narrow(r.exe).c_str(), r.prio, (unsigned long long)r.aff, r.sets, r.pause.size()); }
     }
     fclose(f);
     if (!g_pausa.quem.empty()) for (auto& r : g_rules) for (size_t i = r.pause.size(); i-- > 0;) if (g_pausa.quem.count(lower(r.pause[i]))) r.pause.erase(r.pause.begin() + i);
@@ -698,7 +713,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     if (!mtx || GetLastError() == ERROR_ALREADY_EXISTS) return 0;
     // o freio precisa agir mesmo com a CPU toda ocupada pelo jogo (ele acorda a cada 2 s e trabalha menos de 1 ms). Quase todo jogo roda em prioridade Alta:
     // em Normal, num processador de 4 threads cheio, o ajustador ficava sem vez e o respiro da fila da placa (15 ms) podia esticar no meio da partida
-    SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
+    SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS); conj_inicia();
     HANDLE sair = CreateEventW(nullptr, TRUE, FALSE, L"Global\\REI_GameTuner_Sair" SUF);
     if (sair) ResetEvent(sair);
     privilegio();
@@ -738,18 +753,20 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
             // marca que sobrou de um tuner que saiu no meio do jogo: com o jogo fechado agora, ela não vale mais
             if (primeira && !running) DeleteFileW(marca(r).c_str());
             for (auto it = range.first; it != range.second; ++it) {
-                DWORD pid = it->second; alive.insert(pid); if (!r.prio && !r.aff) continue; // linha que so abre ferramenta ou pausa: nem pede acesso ao jogo
+                DWORD pid = it->second; alive.insert(pid); if (!r.prio && !r.aff && !r.sets) continue; // linha que so abre ferramenta ou pausa: nem pede acesso ao jogo
                 HANDLE hp = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid); if (!hp) continue;
-                { DWORD_PTR pm = 0, sm = 0; DWORD pc = GetPriorityClass(hp); bool temAff = r.aff && GetProcessAffinityMask(hp, &pm, &sm); bool falta = (r.prio && pc != r.prio) || (temAff && pm != (r.aff & sm)); CloseHandle(hp); if (!falta) { tuned.insert(pid); continue; } // ja esta certo: nem pede acesso de mudanca
+                { DWORD_PTR pm = 0, sm = 0; DWORD pc = GetPriorityClass(hp); bool temAff = r.aff && GetProcessAffinityMask(hp, &pm, &sm); ULONGLONG cj = r.sets ? conj_le(hp) : CONJ_ERRO, quer = r.sets & conj_todos(); bool temConj = quer && cj != CONJ_ERRO;
+                  bool falta = (r.prio && pc != r.prio) || (temAff && pm != (r.aff & sm)) || (temConj && cj != quer); CloseHandle(hp); if (!falta) { tuned.insert(pid); continue; } // ja esta certo: nem pede acesso de mudanca
                   // ja ajustado e mudado por outro (Process Lasso, a pessoa): so volta se for o padrao do Windows (o CS2 zera a afinidade ~10 s depois de abrir); brigar a cada 2 s troca as threads de nucleo o tempo todo
-                  if (tuned.count(pid) && (!r.prio || pc != NORMAL_PRIORITY_CLASS) && (!temAff || pm != sm)) continue; }
+                  if (tuned.count(pid) && (!r.prio || pc != NORMAL_PRIORITY_CLASS) && (!temAff || pm != sm) && (!temConj || cj != 0)) continue; }
                 if (recusas[pid] >= 3) continue;
                 hp = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
                 if (!hp) { recusas[pid]++; continue; }
                 bool first = tuned.insert(pid).second;
-                Era& era = g_era[pid]; { ULONGLONG n = nascimento(hp); if (era.nasc != n) { era = Era{}; era.nasc = n; DWORD_PTR pm = 0, sm = 0; if (GetProcessAffinityMask(hp, &pm, &sm)) era.aff = pm; era.classe = GetPriorityClass(hp); } if (r.prio) era.prio = r.prio; if (r.aff) { DWORD_PTR pm = 0, sm = 0; if (GetProcessAffinityMask(hp, &pm, &sm)) era.pos = r.aff & sm; } }
+                Era& era = g_era[pid]; { ULONGLONG n = nascimento(hp); if (era.nasc != n) { era = Era{}; era.nasc = n; DWORD_PTR pm = 0, sm = 0; if (GetProcessAffinityMask(hp, &pm, &sm)) era.aff = pm; era.classe = GetPriorityClass(hp); ULONGLONG cj = conj_le(hp); era.sets = cj == CONJ_ERRO ? 0 : cj; } if (r.prio) era.prio = r.prio; if (r.sets) era.posSets = r.sets & conj_todos(); if (r.aff) { DWORD_PTR pm = 0, sm = 0; if (GetProcessAffinityMask(hp, &pm, &sm)) era.pos = r.aff & sm; } }
                 if (r.prio && GetPriorityClass(hp) != r.prio) { BOOL ok = SetPriorityClass(hp, r.prio); if (!ok) recusas[pid]++; if (first || !ok) logf("%s pid=%lu prioridade -> %s", narrow(r.exe).c_str(), pid, ok ? "OK" : "FALHOU"); }
                 if (r.aff) { DWORD_PTR pm = 0, sm = 0; if (GetProcessAffinityMask(hp, &pm, &sm) && pm != (r.aff & sm)) { BOOL ok = SetProcessAffinityMask(hp, r.aff & sm); if (!ok) recusas[pid]++; logf("%s pid=%lu afinidade 0x%llX -> 0x%llX %s", narrow(r.exe).c_str(), pid, (unsigned long long)pm, (unsigned long long)(r.aff & sm), ok ? "OK" : "FALHOU"); } }
+                if (ULONGLONG quer = r.sets & conj_todos()) { ULONGLONG cj = conj_le(hp); if (cj != CONJ_ERRO && cj != quer) { bool ok = conj_poe(hp, quer); if (!ok) recusas[pid]++; logf("%s pid=%lu nucleos preferidos 0x%llX -> 0x%llX %s", narrow(r.exe).c_str(), pid, cj, quer, ok ? "OK" : "FALHOU"); } }
                 CloseHandle(hp);
             }
             if (running && !r.active) {

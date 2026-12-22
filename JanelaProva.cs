@@ -112,7 +112,7 @@ namespace REIOtimizador
                     m.Fps = Core.D(d, "avg_fps"); m.Low = Core.D(d, "one_pct_low_fps"); m.Low01 = Core.D(d, "point_one_pct_low_fps");
                     Core.Log("prova: " + nome + " | " + m.Fps.ToString("F1") + " FPS, 1% low " + m.Low.ToString("F1") + ", outros programas " + m.Fundo.ToString("F0") + "% de um núcleo (" + m.Quem + ")"); return m;
                 };
-                Status(rotulo + " — aquecendo (duas medições que não contam)…", -1); medir("aquecendo"); medir("aquecendo");
+                Status(rotulo + " — aquecendo (duas medições que não contam)…", -1); s.Congelar(); medir("aquecendo"); medir("aquecendo");
                 foreach (var x in lista)
                 {
                     if (parar()) break; var it = x; bool era = est.Ativos.Contains(it.Id); string marca; if (est.Piorou == null || !est.Piorou.TryGetValue(it.Id, out marca)) marca = null; Prova.Anotar(it.Id, era, marca); Prova.Laudo l;

@@ -1351,7 +1351,7 @@ namespace REIOtimizador
 
         void Linhas(string grupo, string[][] mets, Dictionary<string, double> a, Dictionary<string, double> d)
         {
-            if (a == null || a.Count == 0) return;
+            if (a == null || a.Count == 0) return; Cs2Bench.MesmaCena(ref a, ref d);
             lvRes.Items.Add(new ListViewItem(new[] { grupo, "", "", "" }) { ForeColor = Tema.Destaque });
             foreach (var m in mets)
             {

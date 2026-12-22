@@ -11,6 +11,7 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 - Quem já tem um DEPOIS pior guardado, de versão antiga, recebe a oferta de "Achar o que piorou" ao abrir.
 - O 1 clique oferece medir o FPS no CS2, para quem tem o jogo. Sem teste de jogo, o app não tem como saber se o FPS piorou.
 - **Radeon:** o overclock só fica ligado se a placa ficar mais rápida que de fábrica no teste do app. Igual, mais lenta ou sem como testar, sai. Antes ficava.
+- O teste do CS2 mede o FPS médio também com os bots parados. Com eles lutando, o número mudava quase 6% de uma abertura do jogo para outra sem nada ter mudado no PC, e o app podia dizer que piorou à toa. Com eles parados, mudou 1,4%. As quedas continuam medidas com eles lutando.
 - O DEPOIS do CS2 dura mais, para ver a placa quente. Esquentou e a velocidade caiu: o overclock e o limite de energia voltam ao de fábrica naquele PC.
 - **Processador de até 4 threads: o CS2 passa a rodar em prioridade normal.** A prioridade alta, que o app punha, piorava o jogo ali. Num Ryzen 7 5700X limitado a 4 núcleos, com programas no fundo, a normal deu 2% mais FPS em duas sessões. As quedas também diminuíram, mas o tamanho varia muito. Não foi testado num processador de 4 threads de verdade. Com 6 e 8 núcleos não fez diferença. Quem já usa o app é corrigido ao abrir. GTA V, FiveM e os outros continuam na alta.
 - O primeiro ANTES do PC fica guardado. Clicar em Máximo com tudo já ligado apagava essa comparação.
@@ -20,7 +21,7 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 
 **O app testa no seu PC**
 - **"Testar neste PC"**, no cartão das opções de energia, prioridade, núcleos e programas de fundo, e **"Ajuste fino deste PC"**, na página Teste: ligam e desligam a opção com o CS2 aberto, alternando 8 vezes, e dizem se ela ajuda, atrapalha ou não faz diferença ali. Precisa do CS2 instalado.
-- Novo cartão **"CS2: uma thread por núcleo"**, para processador com 8 núcleos ou mais e duas threads em cada um. Deu 6% de FPS num Ryzen 7 5700X, em duas sessões; o 1% low ficou igual. Como pode não ajudar em outro, fica fora do 1 clique.
+- Novo cartão **"CS2: uma thread por núcleo"**, para processador com 8 núcleos ou mais e duas threads em cada um. Num Ryzen 7 5700X deu quase 4% de FPS em três sessões, com o 1% low 3% maior. O jogo só prefere esses núcleos: se precisar, o Windows ainda usa os outros. Como pode não ajudar em outro processador, fica fora do 1 clique.
 - No 1 clique, depois de cada grupo o app confere se internet, som, tela e serviços continuam bons. Quebrou, ele desfaz só o que causou.
 - No fim, o app diz o que mais achou no PC, só quando há o que fazer: programa que gasta processador com o PC parado, driver que trava o processador por instantes e rede que perde pacote até o seu roteador.
 - O resultado mostra se o PC passou a ligar mais rápido ou mais devagar, com o tempo que o próprio Windows registra.
