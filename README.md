@@ -2,6 +2,41 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
+## Versão 6.3
+
+**Nenhum PC pode terminar pior do que começou**
+- Se o teste DEPOIS mostrar o jogo pior, o app repete o teste. Confirmou, ele desliga um grupo de opções por vez até achar o que causou, liga de novo para ter certeza, deixa só isso desligado e diz o que foi. Não achou, volta tudo ao que era. Antes, ele terminava com "Concluído!" mesmo com perda.
+- FPS médio maior com quedas piores também conta como piora.
+- O que piorou fica marcado e não volta sozinho: nem no 1 clique, nem pelo Guardião. Só no cartão. Trocou placa, processador ou driver, pode testar de novo.
+- Quem já tem um DEPOIS pior guardado, de versão antiga, recebe a oferta de "Achar o que piorou" ao abrir.
+- O 1 clique oferece medir o FPS no CS2, para quem tem o jogo. Sem teste de jogo, o app não tem como saber se o FPS piorou.
+- **Radeon:** o overclock só fica ligado se a placa ficar mais rápida que de fábrica no teste do app. Igual, mais lenta ou sem como testar, sai. Antes ficava.
+- O DEPOIS do CS2 dura mais, para ver a placa quente. Esquentou e a velocidade caiu: o overclock e o limite de energia voltam ao de fábrica naquele PC.
+- O primeiro ANTES do PC fica guardado. Clicar em Máximo com tudo já ligado apagava essa comparação.
+
+**"Meu FPS cai do nada" (página Teste)**
+- Você liga, joga, e o app anota a cada segundo o FPS, a placa, a memória, o disco e os outros programas. Na volta ele diz a hora de cada queda e o que aconteceu junto: calor, falta de memória, outro programa, driver que caiu ou processador no limite. Se foi coisa que o app ligou, ele desliga. Só lê, não mexe no jogo e não envia nada. Num Ryzen 7 5700X, gravar não mudou o FPS.
+
+**O app testa no seu PC**
+- **"Testar neste PC"**, no cartão das opções de energia, prioridade, núcleos e programas de fundo, e **"Ajuste fino deste PC"**, na página Teste: ligam e desligam a opção com o CS2 aberto, alternando 8 vezes, e dizem se ela ajuda, atrapalha ou não faz diferença ali. Precisa do CS2 instalado.
+- Novo cartão **"CS2: uma thread por núcleo"**, para processador com 8 núcleos ou mais e duas threads em cada um. Deu 6% de FPS num Ryzen 7 5700X, em duas sessões. Como pode não ajudar em outro, fica fora do 1 clique.
+- No 1 clique, depois de cada grupo o app confere se internet, som, tela e serviços continuam bons. Quebrou, ele desfaz só o que causou.
+- No fim, o app diz o que mais achou no PC, só quando há o que fazer: programa que gasta processador com o PC parado, driver que trava o processador por instantes e rede que perde pacote até o seu roteador.
+- O resultado mostra se o PC passou a ligar mais rápido ou mais devagar, com o tempo que o próprio Windows registra.
+- **"Conferir o que está valendo"** relê as opções ligadas. **"Copiar resultado"** monta um texto com peças, opções e números, sem nome, e-mail, pasta pessoal nem endereço de rede.
+
+**Saiu do 1 clique**
+- "Sem Inicialização Rápida" e "Sem hibernação": não mudam o FPS, e o PC demora mais para ligar. Quem já usa continua com elas; para voltar, desligue no cartão.
+
+**Corrigido**
+- O ajustador rodava com prioridade menor que a do jogo. Em processador de 4 threads, podia deixar programas soltos na placa de vídeo na hora da briga.
+- Desligar uma regra de núcleos com o jogo aberto não devolvia os núcleos até o jogo fechar.
+- PC desligado no meio do teste do CS2 podia deixar o seu limite de FPS trocado. Agora ele volta quando o app abrir.
+- A página Inicialização mostrava medição de até 6 meses atrás como se fosse de agora.
+- O zip leva o "Confiar no Otimizador Gabriel" corrigido, que avisa quando o Windows recusa o certificado.
+
+**Não foi testado:** PC com placa Radeon, notebook de verdade e o reinício no meio do ciclo (simulado).
+
 ## Versão 6.2
 
 **CS2 e atraso do mouse**

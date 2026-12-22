@@ -61,7 +61,7 @@ namespace REIOtimizador
         // maximo em segundos; o tempo com jogo em tela cheia não conta. parar() = a pessoa cancelou
         public static Leitura Esperar(double cpuAntes, int maximo, bool esperarTelaCheia, Action<string> status, Func<bool> parar)
         {
-            var r = new Leitura { Cpu = double.NaN, Disco = double.NaN };
+            var r = new Leitura { Cpu = double.NaN, Disco = double.NaN }; if (Testes.Falso != null) { r.Assentou = true; r.Cpu = 3; r.Disco = 0; return r; }
             var cpu = new List<double>(); var disco = new List<double>();
             IntPtr q = IntPtr.Zero, c = IntPtr.Zero; bool temDisco = false;
             try { temDisco = PdhOpenQuery(null, IntPtr.Zero, out q) == 0 && PdhAddEnglishCounter(q, @"\PhysicalDisk(_Total)\% Idle Time", IntPtr.Zero, out c) == 0 && PdhCollectQueryData(q) == 0; } catch { }

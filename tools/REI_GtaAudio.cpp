@@ -48,15 +48,23 @@ static std::string nvidia(const wchar_t* args) {
     SECURITY_ATTRIBUTES sa{ sizeof sa, nullptr, TRUE }; HANDLE r, w; if (!CreatePipe(&r, &w, &sa, 0)) return ""; SetHandleInformation(r, HANDLE_FLAG_INHERIT, 0);
     STARTUPINFOW si{}; si.cb = sizeof si; si.dwFlags = STARTF_USESTDHANDLES; si.hStdOutput = si.hStdError = w; PROCESS_INFORMATION pi{}; std::string s;
     if (CreateProcessW(exe.c_str(), &cmd[0], nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) {
-        CloseHandle(w); w = nullptr; char b[512]; DWORD n; while (ReadFile(r, b, sizeof b, &n, nullptr) && n) s.append(b, n);
-        WaitForSingleObject(pi.hProcess, 10000); CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+        CloseHandle(w); w = nullptr; char b[512]; DWORD n, tem = 0; ULONGLONG fim = GetTickCount64() + 20000; bool preso = false;
+        // driver se instalando pode prender a ferramenta: sem um tempo maximo, o ajuste do GTA ficava esperando para sempre
+        for (;;) {
+            if (!PeekNamedPipe(r, nullptr, 0, nullptr, &tem, nullptr)) break; // ela fechou o lado dela
+            if (tem) { if (!ReadFile(r, b, sizeof b, &n, nullptr) || !n) break; s.append(b, n); continue; }
+            if (GetTickCount64() > fim) { preso = true; break; }
+            Sleep(20);
+        }
+        if (preso || WaitForSingleObject(pi.hProcess, 10000) == WAIT_TIMEOUT) { TerminateProcess(pi.hProcess, 1); s.clear(); diz("a ferramenta da NVIDIA nao respondeu em 20 s"); }
+        CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
     }
     if (w) CloseHandle(w); CloseHandle(r); return s;
 }
 static std::wstring marca() { return pasta() + L"gta_limite.txt"; }
 static bool marcado() { return GetFileAttributesW(marca().c_str()) != INVALID_FILE_ATTRIBUTES; }
 static void limite_tira(const char* porque) { // so tira o que esta ferramenta pos, e devolve o que havia (nada, ou "sem limite" escrito)
-    if (!marcado()) return; std::string a = nvidia(L"get 0x10835002"); FILE* f = _wfopen(marca().c_str(), L"r"); int c = f ? fgetc(f) : 0; if (f) fclose(f);
+    if (!marcado()) return; std::string a = nvidia(L"get 0x10835002"); if (a.find("0x10835002=") == std::string::npos) { diz("o driver nao respondeu: a marca do limite fica, e o app confere de novo no proximo logon"); return; } FILE* f = _wfopen(marca().c_str(), L"r"); int c = f ? fgetc(f) : 0; if (f) fclose(f);
     if (a.find("=0xAA ") != std::string::npos) nvidia(c == '0' ? L"ensure 0x10835002=0x0" : L"reset 0x10835002"); DeleteFileW(marca().c_str()); diz("limite de 170 FPS fora (%s)", porque);
 }
 // O driver le o perfil quando o jogo nasce: posto 4 s depois nao valeu (medido). Por isso o ajustador chama esta ferramenta ja no GTA5_BE.exe, o iniciador do BattlEye.

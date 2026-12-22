@@ -915,8 +915,11 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
         }
 
         // 3 repetições: média + amplitude (chave "__r") para separar ganho real de ruído
+        // só o programa de teste usa: medições de mentira, para provar o ciclo inteiro sem abrir jogo
+        internal static Func<string, Dictionary<string, double>> Falso;
         public static Dictionary<string, double> Sistema(Action<string> etapa, Estado est)
         {
+            if (Falso != null) return Falso("sistema");
             var runs = new List<Dictionary<string, double>>();
             for (int i = 1; i <= 3 && !Cancelado; i++) runs.Add(SistemaUmaVez(s => etapa(s + " (" + i + "/3)"), est));
             return Agregar(runs);
@@ -993,6 +996,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
 
         public static Dictionary<string, double> Jogo(string exePath, string fase, Action<string> etapa, Action<string> aviso, bool f10 = true)
         {
+            if (Falso != null) return Falso("jogo") ?? new Dictionary<string, double>();
             var acc = new Dictionary<string, List<double>>();
             string exe = Path.GetFileName(exePath);
             if (!Core.TemTool("REI_FrameCap.exe")) return new Dictionary<string, double>();
@@ -1154,7 +1158,8 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
                 if (!UsaAfinidade()) // núcleos P e E ou X3D de dois blocos: até a 5.9.9 os jogos também ficavam presos
                     foreach (var k in Regras.Keys.ToList())
                         if (Regras[k].Any(r => r.Contains(";affinity=")))
-                            Regras[k] = Regras[k].Select(r => Regex.Replace(r, ";affinity=0x[0-9A-Fa-f]+", "")).Where(r => !Regex.IsMatch(r, "^[^;@]+;priority=high$")).ToList();
+                            Regras[k] = Regras[k].Select(r => Regex.Replace(r, ";affinity=0x[0-9A-Fa-f]+", "")).Where(r => !Regex.IsMatch(r, "^[^;@]+;priority=(high|normal)$")).ToList();
+                RenovarPrioridade(); foreach (var k in Regras.Keys.ToList()) if (k != "cs2nucleos") Regras[k] = Regras[k].Select(r => Regex.Replace(r, @"(?i)^(cs2\.exe;priority=)(high|normal)", "$1" + NomePrioridade("cs2.exe"))).ToList();
                 if (Regras.ContainsKey("cs2nucleos")) Regras["cs2nucleos"] = MotivoNucleos(An) != null ? new List<string>() : new List<string> { string.Format("cs2.exe;priority=high;affinity=0x{0:X}", MascaraNucleos(An.Threads, An.Nucleos, Est.GpuIrqCpu)) }; // trocou o processador: a conta é refeita
                 if ((TotalRegras == 0 && antes == Core.Json.Serialize(Regras)) || (antes == Core.Json.Serialize(Regras) && File.Exists(ini) && File.ReadAllText(ini) == TextoIni())) return;
                 foreach (var id in Regras.Keys.Where(k => !tinham.Contains(k)).ToList()) TarefaTuner(id); // item que não usava o ajustador passa a usar: a tarefa de logon fica no nome dele também
@@ -1512,13 +1517,27 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
             NvidiaExtra.AplicarDrs(id, DRS.Select((x, n) => new[] { x[0], x[1], nomes[n] }).ToList());
         }
 
+        // Medido em 22/12/2026 no CS2 preso em 4 núcleos: em prioridade Alta o 1% low caía de uns 145 para 128 em 11 de 36 medições com a placa no limite (Normal: 1 de 48),
+        // e com programas pesando no fundo ele ficava 13% menor, com 2% menos FPS. No FiveM, no mesmo aperto, foi o contrário (Alta 60 FPS, Normal 57). Por isso a escolha é por jogo.
+        internal static string Prioridade(string exe, Analise an) { return "cs2.exe".Equals(exe, StringComparison.OrdinalIgnoreCase) && an != null && an.Threads > 0 && an.Threads <= CS2_NORMAL_ATE ? "2" : "3"; }
+        internal const int CS2_NORMAL_ATE = 4; // threads
+        static string NomePrioridade(string exe) { return Prioridade(exe, An) == "2" ? "normal" : "high"; }
+        // quem ligou numa versão antiga, ou trocou de processador: o valor do CS2 passa a ser o deste PC
+        internal static bool RenovarPrioridade()
+        {
+            var m = Core.Backup.FirstOrDefault(x => x.Tipo == "reg" && x.Nome == "CpuPriorityClass" && (x.Alvo ?? "").EndsWith(@"\cs2.exe\PerfOptions", StringComparison.OrdinalIgnoreCase));
+            if (An == null || An.Threads <= 0 || m == null || m.DaPessoa || m.Depois == Prioridade("cs2.exe", An)) return false;
+            Core.Log("prioridade do CS2 neste processador (" + An.Threads + " threads): " + (Prioridade("cs2.exe", An) == "2" ? "normal, porque a alta derruba o 1% low" : "alta"));
+            Core.SetReg(m.Item, "HKLM", m.Alvo.Substring(5), "CpuPriorityClass", "DWord", Prioridade("cs2.exe", An), false); return true;
+        }
+
         public static void Jogo(string id)
         {
             string exe = Path.GetFileName(Est.JogoExe);
-            Core.SetReg(id, "HKLM", @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\" + exe + @"\PerfOptions", "CpuPriorityClass", "DWord", "3", false);
+            Core.SetReg(id, "HKLM", @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\" + exe + @"\PerfOptions", "CpuPriorityClass", "DWord", Prioridade(exe, An), false);
             // a prioridade já vem do Windows (linha acima); em jogo com anti-cheat de kernel o ajustador não encosta no processo
             bool longe = exe.StartsWith("FiveM", StringComparison.OrdinalIgnoreCase) || JOGOS.Any(g => g[0].Equals(exe, StringComparison.OrdinalIgnoreCase) && !EMULADORES.Contains(g[1])) && !SEM_ANTICHEAT_KERNEL.Contains(exe);
-            string regra = exe + ";priority=high";
+            string pri = exe + ";priority=" + NomePrioridade(exe), regra = pri;
             if (UsaAfinidade()) regra += string.Format(";affinity=0x{0:X}", MascaraTotal() & ~(1L << Est.GpuIrqCpu));
             if (!longe && !string.IsNullOrEmpty(An.HwinfoExe))
             {
@@ -1526,7 +1545,7 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
                 regra += ";pause=HWiNFO64.exe;resume_task=OtimizadorGabriel_HWiNFO";
             }
             if (longe) Core.Log("   " + exe + " pode ter anti-cheat: só a prioridade do Windows e a rede, sem mexer no processo");
-            else if (regra == exe + ";priority=high") Core.Log("   " + exe + ": a prioridade alta já vem do Windows; o ajustador não precisa abrir o processo");
+            else if (regra == pri) Core.Log("   " + exe + ": a prioridade já vem do Windows; o ajustador não precisa abrir o processo");
             else { Regra(id, regra); Core.Log("   regra do jogo: " + regra); }
             Core.SetReg(id, "HKLM", @"SYSTEM\CurrentControlSet\Services\Tcpip\QoS", "Do not use NLA", "String", "1", true); // sem isso o Windows fora de domínio ignora a política
             string q = Core.PS("if (Get-NetQosPolicy -Name 'OtimizadorGabriel_Jogo_" + Regex.Replace(exe, "[^a-zA-Z0-9]", "") + "' -ErrorAction SilentlyContinue) { 'EXISTE' } elseif (-not $" + (Core.Simular ? "true" : "false") + ") { New-NetQosPolicy -Name 'OtimizadorGabriel_Jogo_" + Regex.Replace(exe, "[^a-zA-Z0-9]", "") + "' -AppPathNameMatchCondition '" + exe.Replace("'", "''") + "' -DSCPAction 46 -NetworkProfile All | Out-Null; 'CRIADA' } else { 'SIM' }", 30000).Trim();
@@ -1773,7 +1792,7 @@ $r -join ','", 70000).Trim();
             {
                 string exe = g[0];
                 if (JOGOS_QOS.Contains(exe)) qos.Add(exe);
-                Core.SetReg(id, "HKLM", @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\" + exe + @"\PerfOptions", "CpuPriorityClass", "DWord", "3", false);
+                Core.SetReg(id, "HKLM", @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\" + exe + @"\PerfOptions", "CpuPriorityClass", "DWord", Prioridade(exe, An), false);
                 // a prioridade alta já vem do Windows (IFEO acima); o GameTuner só entra para a afinidade e nunca em jogo com anti-cheat de kernel
                 if (aff != 0 && SEM_ANTICHEAT_KERNEL.Contains(exe)) Regra(id, exe + ";priority=high" + string.Format(";affinity=0x{0:X}", aff));
             }
@@ -2624,6 +2643,8 @@ $r -join ','", 70000).Trim();
                         if (!ex && Regex.IsMatch(p, @"(?i)^SYSTEM\\CurrentControlSet\\(Services\\[^\\]+$|Control\\Class\\|Enum\\)|^Software\\Valve\\Steam$"))
                             using (var pai = Core.Root(h).OpenSubKey(p)) if (pai == null) continue;
                         if (!ex && !atualizou && (p.EndsWith("UserGpuPreferences", StringComparison.OrdinalIgnoreCase) || Regex.IsMatch(p, @"(?i)(^|\\)Policies\\"))) { m.DaPessoa = largou = true; Core.Log("guardião: " + m.Nome + " foi apagado fora do app; ficou como está"); continue; }
+                        // o valor não existia antes do app e sumiu sem o Windows nem o driver mudarem: alguém o apagou, e isso é voltar ao original. Nas chaves de placa e serviço quem apaga costuma ser a reinstalação do driver
+                        if (!ex && !atualizou && !m.Existia && !Regex.IsMatch(p, @"(?i)^SYSTEM\\CurrentControlSet\\(Services|Control\\Class|Enum)\\")) { m.DaPessoa = largou = true; Core.Log("guardião: " + m.Alvo + "\\" + m.Nome + " foi apagado fora do app; ficou como está"); continue; }
                         if (ex && !atualizou && !MesmoValor(k, v, m.Depois)) { m.DaPessoa = largou = true; Core.Log("guardião: " + m.Alvo + "\\" + m.Nome + " foi mudado fora do app; ficou como está"); continue; }
                         if (!ex || !MesmoValor(k, v, m.Depois)) { Core.RegSetRaw(h, p, m.Nome, ex ? k : (m.Kind ?? "DWord"), m.Depois); fix++; Core.Log("guardião: corrigido " + m.Alvo + "\\" + m.Nome); }
                     }
