@@ -97,7 +97,7 @@ namespace REIOtimizador
                 antes[id] = m.Groups[1].Value;
             }
             if (antes.Count == 0) return antes;
-            try { Core.GravarSeguro(ArqLimites, Core.Json.Serialize(antes)); } catch { return new Dictionary<string, string>(); } // sem anotar, não mexe: PC desligado no meio perderia a escolha da pessoa
+            if (!Core.GravarSeguro(ArqLimites, Core.Json.Serialize(antes))) return new Dictionary<string, string>(); // sem anotar, não mexe: PC desligado no meio perderia a escolha da pessoa
             Core.Log("teste do CS2: tirando por enquanto o limite de FPS/V-Sync do driver NVIDIA (" + string.Join(", ", antes.Select(x => x.Key + "=" + x.Value)) + ")");
             Core.Run(Core.Tool("REI_NvDrs.exe"), "reset " + string.Join(" ", antes.Keys), 20000);
             Core.Run(Core.Tool("REI_NvDrs.exe"), "ensure 0x10835002=0x0", 20000); // sem limite, mas escrito: com as duas opções sumidas o ajustador acharia que o perfil foi apagado e poria o limite de volta no meio do teste
@@ -118,7 +118,7 @@ namespace REIOtimizador
         {
             var nada = new List<string[]>(); if (Core.Simular || Otim.An == null || !Otim.An.Amd || !Core.TemTool("REI_Radeon.exe")) return nada;
             var antes = LimitesRadeon(Core.Run(Core.Tool("REI_Radeon.exe"), "ler", 20000)); if (Core.Codigo != 0 || antes.Count == 0) return nada;
-            try { Core.GravarSeguro(ArqLimitesAmd, Core.Json.Serialize(antes)); } catch { return nada; }
+            if (!Core.GravarSeguro(ArqLimitesAmd, Core.Json.Serialize(antes))) return nada;
             Core.Log("teste do CS2: tirando por enquanto o limite de FPS/V-Sync do driver da Radeon (" + string.Join(", ", antes.Select(x => x[1] + "=" + x[2])) + ")");
             foreach (var x in antes) Core.Run(Core.Tool("REI_Radeon.exe"), "por \"" + x[0] + "\" " + x[1] + " " + (x[1] == "vsync" ? "1" : "0"), 20000);
             return antes;
@@ -247,7 +247,7 @@ namespace REIOtimizador
                 // fps_max e engine_no_focus_sleep ficam salvos na config do jogo: guarda o valor da pessoa e devolve no fim
                 fpsAntes = Valor(nc, "fps_max"); sonoAntes = Valor(nc, "engine_no_focus_sleep"); Core.Log("CS2: fps_max da pessoa = " + (fpsAntes ?? "?") + ", engine_no_focus_sleep = " + (sonoAntes ?? "?") + " (voltam no fim)");
                 if (fpsAntes == null || sonoAntes == null) { Core.Log("teste automático do CS2: o console não disse o limite de FPS da pessoa; sem isso não dá para devolver, então não mexi"); return false; }
-                try { Core.GravarSeguro(ArqConsole, Core.Json.Serialize(new Dictionary<string, string> { { "fps_max", fpsAntes }, { "engine_no_focus_sleep", sonoAntes }, { "quando", inicio.ToString("o") } })); } catch { Core.Log("teste automático do CS2: não deu para anotar o limite de FPS da pessoa, então não mexi"); return false; }
+                if (!Core.GravarSeguro(ArqConsole, Core.Json.Serialize(new Dictionary<string, string> { { "fps_max", fpsAntes }, { "engine_no_focus_sleep", sonoAntes }, { "quando", inicio.ToString("o") } }))) { Core.Log("teste automático do CS2: não deu para anotar o limite de FPS da pessoa, então não mexi"); return false; }
                 foreach (var c in new[] { "fps_max 0", "engine_no_focus_sleep 0", "sv_cheats 1", "mp_warmup_end", "mp_ignore_round_win_conditions 1", "mp_roundtime 60", "mp_freezetime 0",
                                           "mp_autoteambalance 0", "mp_limitteams 0", "bot_quota_mode normal", "bot_quota 10", "bot_difficulty 2",
                                           "mp_respawn_on_death_ct 1", "mp_respawn_on_death_t 1", "mp_respawn_immunitytime 0", "jointeam 3 1" }) nc.Enviar(c);

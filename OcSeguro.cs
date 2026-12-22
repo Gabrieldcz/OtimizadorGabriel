@@ -93,13 +93,15 @@ namespace REIOtimizador
 
         public enum Juizo { Fica, Errou, Lenta, Igual, SemProva }
         // O overclock só fica se a placa provar que aguenta e, na Radeon (onde não dá para ler o valor), que ficou mais rápida que de fábrica.
-        // Duas medições seguidas variam 0,7% no máximo; abaixo de 1,5% já não é ruído.
+        // Duas medições seguidas variam 0,7% no máximo. Na Radeon, perder mais que isso em qualquer uma das contas já reprova: lá a única prova é a velocidade.
+        // Na NVIDIA o valor é lido na placa, e a folga de 1,5% evita largar um overclock bom por causa do calor de um momento.
         public static Juizo Avaliar(bool amd, Teste fabrica, Teste t)
         {
             if (t.Codigo == 1 || t.Codigo == 2) return Juizo.Errou;
             if (t.Codigo != 0) return amd ? Juizo.SemProva : Juizo.Fica;
             if (fabrica == null || fabrica.Codigo != 0) return amd ? Juizo.SemProva : Juizo.Fica;
-            if ((fabrica.Calculo > 0 && t.Calculo > 0 && t.Calculo < fabrica.Calculo * 0.985) || (fabrica.Banda > 0 && t.Banda > 0 && t.Banda < fabrica.Banda * 0.985)) return Juizo.Lenta;
+            double piso = amd ? 0.992 : 0.985;
+            if ((fabrica.Calculo > 0 && t.Calculo > 0 && t.Calculo < fabrica.Calculo * piso) || (fabrica.Banda > 0 && t.Banda > 0 && t.Banda < fabrica.Banda * piso)) return Juizo.Lenta;
             return !amd || Subiu(fabrica, t) ? Juizo.Fica : Juizo.Igual;
         }
         // Sobe, mede e desce até a placa ficar firme e mais rápida. Devolve o degrau em que ficou (0 = fábrica) e o motivo.
@@ -287,6 +289,7 @@ namespace REIOtimizador
             return fez;
         }
 
+        static int Adiadas() { int n = 0; try { string f = Path.Combine(Core.Base, "overclock_adiado.txt"); if (File.Exists(f)) int.TryParse(File.ReadAllText(f), out n); } catch { } return n; }
         // quantas vezes seguidas o teste foi adiado por ter algo em tela cheia
         static int Adiou(bool zerar = false)
         {
@@ -299,24 +302,32 @@ namespace REIOtimizador
             int qn, qm; bool gravou = Afterburner.ValoresGravados(out qn, out qm), amd = qn == 0 && qm == 0; // Radeon: não há leitura do valor na placa
             bool tem = Core.TemTool("REI_OcTeste.exe"), cheia = Calma.TelaCheia();
             // na Radeon, overclock sem prova não fica esperando para sempre
-            string semProva = !amd ? null : !tem ? "a ferramenta que testa a placa não está no lugar" : cheia && Adiou() >= 3 ? "não deu para testar em 3 inicializações do Windows" : null;
+            string semProva = !amd ? null : !tem ? "a ferramenta que testa a placa não está no lugar" : (cheia ? Adiou() : Adiadas()) >= 3 ? "não deu para testar em 3 inicializações do Windows" : null;
             if (semProva != null)
             {
-                Core.Log("overclock: " + semProva + "; sem prova ele não fica"); Afterburner.Fechar(); Afterburner.MudarDegrau(degrau, 0); Anotar(0); Adiou(true); NaoServe(semProva + ", e sem prova o overclock não fica"); Afterburner.Abrir(); return 1;
+                Core.Log("overclock: " + semProva + "; sem prova ele não fica"); Afterburner.Fechar(); Afterburner.MudarDegrau(degrau, 0); Afterburner.EnergiaDeFabrica(); Anotar(0); Adiou(true); NaoServe(semProva + ", e sem prova o overclock não fica"); Afterburner.Abrir(); return 1;
             }
             if (!Afterburner.Rodando || cheia || !tem) return 0;
             if (gravou && Entrou(qn, qm, 5) == false) return 0; // ainda não entrou: testaria a placa de fábrica
-            Adiou(true); Teste fabrica = null;
+            Teste fabrica = null;
+            // a pessoa abriu um jogo no meio do teste: ele derrubaria o FPS dela e a conta sairia errada. Fica para o próximo logon; na Radeon, na terceira vez, o overclock sai
+            Func<bool> largar = () =>
+            {
+                if (Testes.Cancelado) { AnotarSemTeste(degrau); return true; }
+                if (!Calma.TelaCheia()) return false;
+                AnotarSemTeste(degrau); Core.Log("overclock: um jogo abriu no meio do teste; fica para o próximo logon"); Adiou(); return true;
+            };
             // de fábrica primeiro, com a placa mais fria: se ela perde velocidade ao esquentar, quem sai prejudicado é o overclock, nunca a fábrica
-            if (amd) { fabrica = Afterburner.FabricaDaRadeon(); if (Testes.Cancelado) { AnotarSemTeste(degrau); return 0; } Thread.Sleep(9000); }
+            if (amd) { fabrica = Afterburner.FabricaDaRadeon(); if (largar()) return 0; Thread.Sleep(9000); if (largar()) return 0; }
             Core.Log("overclock: ficou sem teste da última vez; testando agora (30 s)");
             AnotarTeste(degrau); DateTime inicio = DateTime.Now; var t = Testar(30);
-            if (Testes.Cancelado) { AnotarSemTeste(degrau); return 0; } // a pessoa parou: fica para o próximo logon
             if (Quedas(inicio) > 0) t.Codigo = 2;
+            if ((Testes.Cancelado || (t.Codigo != 1 && t.Codigo != 2)) && largar()) return 0; // conta errada ou driver caído vale mesmo com jogo aberto
+            Adiou(true);
             var n = Avaliar(amd, fabrica, t);
             if (n == Juizo.Fica) { Anotar(degrau); Core.Log(t.Codigo == 0 ? "overclock: placa firme" : "overclock: não deu para testar nesta placa; o Guardião vigia as quedas do driver"); return 0; }
             int novo = n == Juizo.SemProva ? 0 : n == Juizo.Igual ? (degrau > 50 ? 50 : 0) : Abaixo(degrau); Core.Log("overclock: " + (n == Juizo.Errou ? "a placa não ficou firme em " + degrau + "%" : n == Juizo.Lenta ? "a placa ficou mais lenta que de fábrica" : n == Juizo.Igual ? "a placa não ficou mais rápida que de fábrica" : "não deu para comparar com a velocidade de fábrica") + "; baixando para " + novo + "%");
-            Thread.Sleep(5000); Afterburner.Fechar(); Afterburner.MudarDegrau(degrau, novo); if (novo == 0 && (n == Juizo.Errou || n == Juizo.Lenta)) Afterburner.EnergiaDeFabrica();
+            Thread.Sleep(5000); Afterburner.Fechar(); Afterburner.MudarDegrau(degrau, novo); if (novo == 0) Afterburner.EnergiaDeFabrica(); // sem overclock, a energia extra só esquenta
             if (novo > 0) AnotarSemTeste(novo); else { Anotar(0); NaoServe(n == Juizo.Errou ? "a placa não ficou firme" : n == Juizo.Lenta ? "a placa ficou mais lenta que de fábrica" : n == Juizo.Igual ? "a placa não ficou mais rápida que de fábrica" : "não deu para comparar com a velocidade de fábrica"); }
             Afterburner.Abrir(); return 1;
         }

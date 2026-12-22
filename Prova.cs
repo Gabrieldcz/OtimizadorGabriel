@@ -154,7 +154,8 @@ namespace REIOtimizador
             {
                 if (Core.Simular || !File.Exists(Arq) || Process.GetProcessesByName("OtimizadorGabriel").Length > 1) return; // o app está aberto, talvez testando agora
                 var d = Core.LerJson<Dictionary<string, string>>(Arq); string id, on; if (d == null || !d.TryGetValue("id", out id) || !d.TryGetValue("ligada", out on) || on != "0") return;
-                if (!Core.Backup.Any(m => m.Item == id)) return; Core.Log("guardião: teste interrompido de \"" + id + "\": voltando ao que era"); Reverter.Item(id);
+                bool regra = Otim.TirarRegra(id), valores = Core.Backup.Any(m => m.Item == id); if (!regra && !valores) return;
+                Core.Log("guardião: teste interrompido de \"" + id + "\": voltando ao que era"); if (valores) Reverter.Item(id);
             }
             catch (Exception e) { Core.Log("aviso: prova interrompida: " + e.Message); }
         }

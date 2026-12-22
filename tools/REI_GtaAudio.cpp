@@ -65,7 +65,12 @@ static std::wstring marca() { return pasta() + L"gta_limite.txt"; }
 static bool marcado() { return GetFileAttributesW(marca().c_str()) != INVALID_FILE_ATTRIBUTES; }
 static void limite_tira(const char* porque) { // so tira o que esta ferramenta pos, e devolve o que havia (nada, ou "sem limite" escrito)
     if (!marcado()) return; std::string a = nvidia(L"get 0x10835002"); if (a.find("0x10835002=") == std::string::npos) { diz("o driver nao respondeu: a marca do limite fica, e o app confere de novo no proximo logon"); return; } FILE* f = _wfopen(marca().c_str(), L"r"); int c = f ? fgetc(f) : 0; if (f) fclose(f);
-    if (a.find("=0xAA ") != std::string::npos) nvidia(c == '0' ? L"ensure 0x10835002=0x0" : L"reset 0x10835002"); DeleteFileW(marca().c_str()); diz("limite de 170 FPS fora (%s)", porque);
+    if (a.find("=0xAA ") != std::string::npos) {
+        nvidia(c == '0' ? L"ensure 0x10835002=0x0" : L"reset 0x10835002"); a = nvidia(L"get 0x10835002");
+        // sem a marca, o app acharia que o limite e da pessoa e ele ficaria preso: ela so sai depois de o driver confirmar
+        if (a.find("0x10835002=") == std::string::npos || a.find("=0xAA ") != std::string::npos) { diz("o driver nao confirmou a saida do limite: a marca fica, e o app confere de novo no proximo logon"); return; }
+    }
+    DeleteFileW(marca().c_str()); diz("limite de 170 FPS fora (%s)", porque);
 }
 // O driver le o perfil quando o jogo nasce: posto 4 s depois nao valeu (medido). Por isso o ajustador chama esta ferramenta ja no GTA5_BE.exe, o iniciador do BattlEye.
 // devolve true quando o jogo que abriu e o modo historia (BattlEye desligado): ai quem chamou segue para o conserto do som
@@ -75,7 +80,7 @@ static bool limite_poe() {
     std::string a = nvidia(L"get 0x10835002"); bool meu = marcado() && a.find("=0xAA ") != std::string::npos;
     bool zero = a.find("=0x0 ") != std::string::npos;
     if (!meu && !zero && a.find("PADRAO_DO_DRIVER") == std::string::npos) { diz(a.empty() || a.find("ERRO") != std::string::npos ? "sem driver da NVIDIA: nada a fazer com o BattlEye ligado" : "ja existe um limite de FPS para o GTA: fica o da pessoa"); sem = true; }
-    if (!meu && !sem) { FILE* f = _wfopen(marca().c_str(), L"w"); if (!f) return false; fputs(zero ? "0" : "padrao", f); fclose(f); nvidia(L"ensure 0x10835002=0xAA"); a = nvidia(L"get 0x10835002"); if (a.find("=0xAA ") == std::string::npos) { diz("o driver nao aceitou o limite"); DeleteFileW(marca().c_str()); sem = true; } }
+    if (!meu && !sem) { FILE* f = _wfopen(marca().c_str(), L"w"); if (!f) return false; fputs(zero ? "0" : "padrao", f); fclose(f); nvidia(L"ensure 0x10835002=0xAA"); a = nvidia(L"get 0x10835002"); if (a.find("0x10835002=") == std::string::npos) { diz("o driver nao respondeu depois de por o limite: a marca fica para conferir"); } else if (a.find("=0xAA ") == std::string::npos) { diz("o driver nao aceitou o limite"); DeleteFileW(marca().c_str()); sem = true; } }
     if (!sem) diz("BattlEye ligado: limite de 170 FPS no driver enquanto o GTA V estiver aberto%s", ja && !meu ? " (o jogo ja estava aberto: pode so valer na proxima)" : "");
     for (bool abriu = false;;) { // fechou e abriu de novo em seguida: o limite continua la, sem correr contra o jogo novo
         DWORD pid = 0; for (int sem = 0; sem < 15 && !(pid = acha(L"GTA5.exe")); Sleep(1000)) sem = acha(L"GTA5_BE.exe") ? 0 : sem + 1;

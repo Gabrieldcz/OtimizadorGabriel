@@ -359,7 +359,8 @@ namespace REIOtimizador
             finally { try { if (File.Exists(arquivo) && File.Exists(tmp)) File.Delete(tmp); } catch { } } // o novo só sai se houver um no lugar
         }
         public static byte[] Bytes(string texto, Encoding enc) { return enc.GetPreamble().Concat(enc.GetBytes(texto)).ToArray(); }
-        public static void GravarSeguro(string arquivo, string conteudo)
+        // false = não gravou: quem ia mexer em algo que depende desta anotação não mexe
+        public static bool GravarSeguro(string arquivo, string conteudo)
         {
             lock (lkArq)
             {
@@ -369,11 +370,14 @@ namespace REIOtimizador
                     using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write)) { var b = Bytes(conteudo, Encoding.UTF8); fs.Write(b, 0, b.Length); fs.Flush(true); }
                     if (File.Exists(arquivo)) File.Replace(tmp, arquivo, arquivo + ".bak", true);
                     else File.Move(tmp, arquivo);
+                    return true;
                 }
                 catch (Exception e)
                 {
-                    try { File.WriteAllText(arquivo, conteudo, Encoding.UTF8); } catch { }
+                    int erro = System.Runtime.InteropServices.Marshal.GetHRForException(e) & 0xFFFF; bool cheio = erro == 112 || erro == 39, foi = false; // disco cheio: escrever por cima zeraria o arquivo bom
+                    if (!cheio) try { File.WriteAllText(arquivo, conteudo, Encoding.UTF8); foi = true; } catch { }
                     Log("aviso: gravação segura de " + Path.GetFileName(arquivo) + " falhou (" + e.Message + ")");
+                    return foi;
                 }
             }
         }
@@ -1126,6 +1130,8 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
 
         // só a linha da NVIDIA conta: o resto é assunto da janela do app
         public static bool IniVelho() { string ini = Core.Tool("REI_GameTuner.ini"); if (TotalRegras == 0 || !File.Exists(ini)) return false; Func<string, string> nv = s => Regex.Match(s, "(?m)^@nvidia=.*$").Value.Trim(); string a = File.ReadAllText(ini); return nv(a) != nv(TextoIni()); }
+        // teste interrompido: a opção que vive no ajustador sai dele já no logon, sem esperar o app abrir
+        internal static bool TirarRegra(string id) { if (!Regras.Remove(id)) return false; try { AtualizarTuner(null); } catch (Exception e) { Core.Log("   aviso: " + e.Message); } return true; }
         static void TarefaTuner(string id) { Core.Tarefa(id, "OtimizadorGabriel_GameTuner", Core.Tool("REI_GameTuner.exe"), "", 15, "Prioridade/afinidade do jogo e do Discord"); }
 
         internal static string HwDaTarefa(string xml) { return Regex.Match(xml, @"[A-Za-z]:\\[^""&<]*HWiNFO64\.exe", RegexOptions.IgnoreCase).Value; }
@@ -1517,8 +1523,10 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
             NvidiaExtra.AplicarDrs(id, DRS.Select((x, n) => new[] { x[0], x[1], nomes[n] }).ToList());
         }
 
-        // Medido em 22/12/2026 no CS2 preso em 4 núcleos: em prioridade Alta o 1% low caía de uns 145 para 128 em 11 de 36 medições com a placa no limite (Normal: 1 de 48),
-        // e com programas pesando no fundo ele ficava 13% menor, com 2% menos FPS. No FiveM, no mesmo aperto, foi o contrário (Alta 60 FPS, Normal 57). Por isso a escolha é por jogo.
+        // Medido em 22/12/2026 no CS2 preso em 4 núcleos. Com a placa no limite, em prioridade Alta o 1% low caía de uns 145 para 128 em 11 de 36 medições (Normal ou Acima do normal: 1 de 48).
+        // Com programas pesando no fundo e o ajustador parado, duas sessões, Normal contra Alta: +2,1% de FPS (19 de 19 blocos); o 1% low subiu na média, mas varia demais para dar número.
+        // Empate com 6 e 8 núcleos e com 4 núcleos e 8 threads. Falta um processador de 4 threads de verdade.
+        // No FiveM, no mesmo aperto, foi o contrário (Alta 60 FPS, Normal 57). Por isso a escolha é por jogo.
         internal static string Prioridade(string exe, Analise an) { return "cs2.exe".Equals(exe, StringComparison.OrdinalIgnoreCase) && an != null && an.Threads > 0 && an.Threads <= CS2_NORMAL_ATE ? "2" : "3"; }
         internal const int CS2_NORMAL_ATE = 4; // threads
         static string NomePrioridade(string exe) { return Prioridade(exe, An) == "2" ? "normal" : "high"; }
@@ -1528,7 +1536,17 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
             var m = Core.Backup.FirstOrDefault(x => x.Tipo == "reg" && x.Nome == "CpuPriorityClass" && (x.Alvo ?? "").EndsWith(@"\cs2.exe\PerfOptions", StringComparison.OrdinalIgnoreCase));
             if (An == null || An.Threads <= 0 || m == null || m.DaPessoa || m.Depois == Prioridade("cs2.exe", An)) return false;
             Core.Log("prioridade do CS2 neste processador (" + An.Threads + " threads): " + (Prioridade("cs2.exe", An) == "2" ? "normal, porque a alta derruba o 1% low" : "alta"));
-            Core.SetReg(m.Item, "HKLM", m.Alvo.Substring(5), "CpuPriorityClass", "DWord", Prioridade("cs2.exe", An), false); return true;
+            string p = m.Alvo.Substring(5), era = m.Depois, novo = Prioridade("cs2.exe", An), k, v;
+            if (!Core.Simular)
+            {
+                bool ex = Core.RegGet("HKLM", p, "CpuPriorityClass", out k, out v);
+                if (ex && Reverter.MesmoValor(k, v, novo)) { m.Depois = novo; Core.SalvarBackup(); return true; }
+                if (!ex || !Reverter.MesmoValor(k, v, era)) return false; // mudado ou apagado fora do app: quem decide é o Guardião
+            }
+            Core.SetReg(m.Item, "HKLM", p, "CpuPriorityClass", "DWord", novo, false); if (Core.Simular) return true;
+            // o Windows recusou: o valor anotado continua sendo o que está lá, senão o desfazer acharia que foi a pessoa
+            if (!Core.RegGet("HKLM", p, "CpuPriorityClass", out k, out v) || !Reverter.MesmoValor(k, v, novo)) { m.Depois = era; Core.SalvarBackup(); Core.Log("aviso: o Windows não deixou trocar a prioridade do CS2; tento de novo na próxima vez"); return false; }
+            return true;
         }
 
         public static void Jogo(string id)
@@ -2437,6 +2455,9 @@ $r -join ','", 70000).Trim();
             File.WriteAllText(Path.Combine(Core.Base, "guardiao_ultimo.txt"), DateTime.Now.ToString("s") + " | corrigidos=" + fix + nota, Encoding.UTF8);
         }
 
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern ulong GetTickCount64();
+        // o Windows anota o desligamento errado logo depois de ligar
+        internal static Func<bool> DesligouErrado = () => { int t, v, s; OcSeguro.Desligou(DateTime.Now.AddMilliseconds(-(double)GetTickCount64()).AddMinutes(-2), out t, out v, out s); return t > 0; };
         static string MarcaArq { get { return Path.Combine(Core.Base, "guardiao_sistema.txt"); } }
         // versão do Windows e dos drivers de vídeo
         static string MarcaDoSistema()
@@ -2596,6 +2617,8 @@ $r -join ','", 70000).Trim();
             string marca = MarcaDoSistema(), antes = null; try { if (File.Exists(MarcaArq)) antes = File.ReadAllText(MarcaArq); } catch { }
             bool sistema = antes != marca; SistemaMudou = sistema;
             if (sistema) Core.Log("guardião: o Windows ou o driver de vídeo foi atualizado desde a última vez; conferindo tudo");
+            // o PC desligou errado antes deste logon: o Windows guarda o registro com atraso, e o que o app tinha acabado de gravar pode ter voltado ao original sem ninguém mexer
+            var caiu = new Lazy<bool>(() => { bool c = DesligouErrado(); if (c) Core.Log("guardião: o PC desligou errado antes deste logon; o que voltou ao original é reposto"); return c; });
             foreach (var m in Core.Backup)
             {
                 bool atualizou = sistema || m.Refazer;
@@ -2642,10 +2665,10 @@ $r -join ','", 70000).Trim();
                         // serviço, placa ou Steam que não existe mais: gravar recriaria uma chave fantasma
                         if (!ex && Regex.IsMatch(p, @"(?i)^SYSTEM\\CurrentControlSet\\(Services\\[^\\]+$|Control\\Class\\|Enum\\)|^Software\\Valve\\Steam$"))
                             using (var pai = Core.Root(h).OpenSubKey(p)) if (pai == null) continue;
-                        if (!ex && !atualizou && (p.EndsWith("UserGpuPreferences", StringComparison.OrdinalIgnoreCase) || Regex.IsMatch(p, @"(?i)(^|\\)Policies\\"))) { m.DaPessoa = largou = true; Core.Log("guardião: " + m.Nome + " foi apagado fora do app; ficou como está"); continue; }
+                        if (!ex && !atualizou && !caiu.Value && (p.EndsWith("UserGpuPreferences", StringComparison.OrdinalIgnoreCase) || Regex.IsMatch(p, @"(?i)(^|\\)Policies\\"))) { m.DaPessoa = largou = true; Core.Log("guardião: " + m.Nome + " foi apagado fora do app; ficou como está"); continue; }
                         // o valor não existia antes do app e sumiu sem o Windows nem o driver mudarem: alguém o apagou, e isso é voltar ao original. Nas chaves de placa e serviço quem apaga costuma ser a reinstalação do driver
-                        if (!ex && !atualizou && !m.Existia && !Regex.IsMatch(p, @"(?i)^SYSTEM\\CurrentControlSet\\(Services|Control\\Class|Enum)\\")) { m.DaPessoa = largou = true; Core.Log("guardião: " + m.Alvo + "\\" + m.Nome + " foi apagado fora do app; ficou como está"); continue; }
-                        if (ex && !atualizou && !MesmoValor(k, v, m.Depois)) { m.DaPessoa = largou = true; Core.Log("guardião: " + m.Alvo + "\\" + m.Nome + " foi mudado fora do app; ficou como está"); continue; }
+                        if (!ex && !atualizou && !m.Existia && !Regex.IsMatch(p, @"(?i)^SYSTEM\\CurrentControlSet\\(Services|Control\\Class|Control\\GraphicsDrivers|Enum)(\\|$)") && !caiu.Value) { m.DaPessoa = largou = true; Core.Log("guardião: " + m.Alvo + "\\" + m.Nome + " foi apagado fora do app; ficou como está"); continue; }
+                        if (ex && !atualizou && !MesmoValor(k, v, m.Depois) && !(m.Existia && MesmoValor(k, v, m.Antes) && caiu.Value)) { m.DaPessoa = largou = true; Core.Log("guardião: " + m.Alvo + "\\" + m.Nome + " foi mudado fora do app; ficou como está"); continue; }
                         if (!ex || !MesmoValor(k, v, m.Depois)) { Core.RegSetRaw(h, p, m.Nome, ex ? k : (m.Kind ?? "DWord"), m.Depois); fix++; Core.Log("guardião: corrigido " + m.Alvo + "\\" + m.Nome); }
                     }
                     else if (m.Tipo == "power_ativo")

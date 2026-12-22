@@ -100,6 +100,8 @@ namespace REIOtimizador
                 string agora = Core.Run(Core.Tool("REI_NvDrs.exe"), "app GTA5.exe get 0x10835002", 20000);
                 if (!agora.Contains("0x10835002=")) { Core.Log("   aviso: o driver da NVIDIA não respondeu; o limite do GTA V fica para conferir na próxima vez"); return; }
                 if (agora.Contains("=0xAA ")) Core.Run(Core.Tool("REI_NvDrs.exe"), "app GTA5.exe " + (zero ? "ensure 0x10835002=0x0" : "reset 0x10835002"), 20000);
+                agora = Core.Run(Core.Tool("REI_NvDrs.exe"), "app GTA5.exe get 0x10835002", 20000);
+                if (!agora.Contains("0x10835002=") || agora.Contains("=0xAA ")) { Core.Log("   aviso: o driver da NVIDIA não confirmou a saída do limite do GTA V; confiro de novo na próxima vez"); return; }
                 System.IO.File.Delete(marca); Core.Log("   limite de 170 FPS do GTA V tirado do driver");
             }
             catch (Exception e) { Core.Log("   aviso: limite do GTA V: " + e.Message); }

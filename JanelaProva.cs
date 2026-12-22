@@ -59,8 +59,18 @@ namespace REIOtimizador
                 if (completo && !Testes.Cancelado) { var de = lista.Where(i => um.ContainsKey(i.Id) && (um[i.Id].Resultado == Prova.R.Ajuda || um[i.Id].Resultado == Prova.R.Atrapalha)).ToList(); if (de.Count > 0) dois = ProvarNoCs2(de, "conferindo com o jogo reaberto"); }
             }
             finally { Aviso(""); }
-            if (um.Count == 0) return Testes.Cancelado ? "Teste cancelado. As opções ficaram como estavam." : "Não deu para testar no CS2. O motivo está em Backup e registro.";
             var frases = new List<string>(); var mudadas = new List<string>(); int ajudou = 0, mexeu = 0;
+            // fora o que o resultado mandou mudar, tudo tem que estar como a pessoa deixou. Vale também para o teste cancelado
+            Action conferir = () =>
+            {
+                var trocadas = lista.Where(i => !mudadas.Contains(i.Id) && est.Ativos.Contains(i.Id) != era[i.Id]).ToList(); if (trocadas.Count == 0) return;
+                mexeu++; frases.Add("Atenção: " + string.Join(", ", trocadas.Select(i => "\"" + i.Titulo + "\" ficou " + (era[i.Id] ? "desligada" : "ligada"))) + " e não voltou ao que era. Mude no cartão."); Core.Log("prova: " + frases[frases.Count - 1]);
+            };
+            if (um.Count == 0)
+            {
+                conferir(); if (mexeu > 0) UI(AtualizarTela); string fora = mexeu > 0 ? frases[0] : "";
+                return Testes.Cancelado ? "Teste cancelado. " + (fora == "" ? "As opções ficaram como estavam." : fora) : ("Não deu para testar no CS2. O motivo está em Backup e registro. " + fora).Trim();
+            }
             foreach (var it in lista.Where(i => um.ContainsKey(i.Id)))
             {
                 var l = um[it.Id]; Prova.Laudo b; bool conf = dois != null && dois.TryGetValue(it.Id, out b); b = conf ? dois[it.Id] : null;
@@ -79,9 +89,7 @@ namespace REIOtimizador
                 }
                 Core.Log("prova: " + f); frases.Add(f);
             }
-            // fora o que o resultado mandou mudar, tudo tem que estar como a pessoa deixou
-            var trocadas = lista.Where(i => !mudadas.Contains(i.Id) && est.Ativos.Contains(i.Id) != era[i.Id]).ToList();
-            if (trocadas.Count > 0) { mexeu++; frases.Add("Atenção: " + string.Join(", ", trocadas.Select(i => "\"" + i.Titulo + "\" ficou " + (era[i.Id] ? "desligada" : "ligada"))) + " e não voltou ao que era. Mude no cartão."); Core.Log("prova: " + frases[frases.Count - 1]); }
+            conferir();
             if (mexeu > 0) Desfez(); UI(AtualizarTela);
             return (lista.Count > 1 ? "Testei " + frases.Count + (completo ? " ajustes, " + ajudou + (ajudou == 1 ? " ajudou" : " ajudaram") + " neste PC.\n" : " ajustes, só uma vez cada.\n") : "") + string.Join("\n", frases);
         }

@@ -685,7 +685,7 @@ namespace REIOtimizador
             var v = Core.Backup.Where(x => x.Tipo == "ini" && x.Item == "afterburneroc" && Regex.IsMatch(x.Nome, @"^Startup\|(Core|Mem)Clk$") && File.Exists(x.Alvo)).Select(x => new[] { x.Alvo, x.Nome.Substring(8), LerIni(x.Alvo, "Startup", x.Nome.Substring(8)), LerIni(x.Alvo, "Defaults", x.Nome.Substring(8)) }).Where(x => !string.IsNullOrEmpty(x[2]) && !string.IsNullOrEmpty(x[3])).ToList();
             if (v.Count == 0) return null;
             Core.Log("   medindo a placa como veio de fábrica (" + MEDE_FABRICA + " s)…");
-            try { Core.GravarSeguro(ArqFabrica, Core.Json.Serialize(v)); } catch { return null; } // sem anotar, não mexe: PC desligado no meio ficaria de fábrica com o cartão dizendo outra coisa
+            if (!Core.GravarSeguro(ArqFabrica, Core.Json.Serialize(v))) return null; // sem anotar, não mexe: PC desligado no meio ficaria de fábrica com o cartão dizendo outra coisa
             try
             {
                 Fechar(); foreach (var x in v) GravarIni(x[0], "Startup", x[1], x[3]);
@@ -739,11 +739,11 @@ namespace REIOtimizador
                 if (t.Codigo != 0 && t.Codigo != 1 && t.Codigo != 2 && (fabrica != null || OcSeguro.Quedas(inicio) > 0)) t.Codigo = 2;
                 return t;
             }, (de, para) => { Thread.Sleep(OcSeguro.Quedas(inicio) > 0 ? 8000 : 1000); Fechar(); MudarDegrau(de, para); }, s => Core.Log("   " + s), out motivo, out parou);
-            if (amd && parou == OcSeguro.SEM_TESTE) { Fechar(); MudarDegrau(degrau, 0); OcSeguro.Anotar(0); Abrir(); throw new Otim.NaoServe("a ferramenta que testa a placa não está no lugar, e sem prova o overclock não fica"); }
+            if (amd && parou == OcSeguro.SEM_TESTE) { Fechar(); MudarDegrau(degrau, 0); EnergiaDeFabrica(); OcSeguro.Anotar(0); Abrir(); throw new Otim.NaoServe("a ferramenta que testa a placa não está no lugar, e sem prova o overclock não fica"); }
             if (parou != 0) { OcSeguro.AnotarSemTeste(degrau); Core.Log(parou == OcSeguro.PAROU ? "   teste interrompido: o Guardião termina quando o Windows iniciar" : "   falta o teste de estabilidade: o Guardião faz quando o Windows iniciar e o valor estiver na placa"); return; }
             OcSeguro.Anotar(degrau); OcSeguro.AnotarRegra();
-            if (degrau == 0 && !motivo.Contains("mais rápida") && !motivo.Contains("comparar")) { Fechar(); EnergiaDeFabrica(); } // errou, caiu ou ficou mais lenta: a energia extra só esquenta
-            if (degrau == 0) { Abrir(); throw new Otim.NaoServe(motivo + "; ela ficou nos valores de fábrica"); }
+            if (degrau == 0) { Fechar(); EnergiaDeFabrica(); Abrir(); // sem overclock, a energia extra só esquenta
+                throw new Otim.NaoServe(motivo + "; ela ficou nos valores de fábrica"); }
         }
     }
 }

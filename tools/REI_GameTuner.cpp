@@ -696,7 +696,7 @@ static void privilegio() {
 int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     HANDLE mtx = CreateMutexW(nullptr, TRUE, L"Global\\REI_GameTuner_Singleton" SUF);
     if (!mtx || GetLastError() == ERROR_ALREADY_EXISTS) return 0;
-    // o freio precisa agir mesmo com a CPU toda ocupada pelo jogo (ele acorda a cada 2 s e trabalha menos de 1 ms). O jogo roda em prioridade Alta:
+    // o freio precisa agir mesmo com a CPU toda ocupada pelo jogo (ele acorda a cada 2 s e trabalha menos de 1 ms). Quase todo jogo roda em prioridade Alta:
     // em Normal, num processador de 4 threads cheio, o ajustador ficava sem vez e o respiro da fila da placa (15 ms) podia esticar no meio da partida
     SetPriorityClass(GetCurrentProcess(), HIGH_PRIORITY_CLASS);
     HANDLE sair = CreateEventW(nullptr, TRUE, FALSE, L"Global\\REI_GameTuner_Sair" SUF);
