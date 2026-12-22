@@ -14,13 +14,14 @@ namespace REIOtimizador
         {
             public bool Leu;                      // false: o PowerShell não respondeu, então aparelhos e serviços ficam sem conferir
             public bool Internet;
+            public bool SoBasico;                 // driver trocado neste grupo: até reiniciar, tela e placa podem estranhar sem ser defeito
             public HashSet<string> Defeitos = new HashSet<string>(StringComparer.OrdinalIgnoreCase); // aparelhos de vídeo, som, rede e tela com erro
             public HashSet<string> Servicos = new HashSet<string>(StringComparer.OrdinalIgnoreCase); // dos que importam, os que estão rodando
             public Dictionary<string, int> Hz = new Dictionary<string, int>();
             public double Dpc = double.NaN;       // ms de interrupção de driver em 5 s
         }
         // o que muda de propósito em cada grupo já é conferido por Reler(); aqui é o que não pode parar de jeito nenhum
-        static readonly string[] SERVICOS = { "WinDefend", "MpsSvc", "BFE", "Audiosrv", "AudioEndpointBuilder", "Dhcp", "Dnscache", "nsi", "NlaSvc", "netprofm", "WlanSvc", "Winmgmt", "CryptSvc", "Schedule", "ProfSvc", "UserManager",
+        static readonly string[] SERVICOS = { "WinDefend", "MpsSvc", "BFE", "Audiosrv", "AudioEndpointBuilder", "Dhcp", "Dnscache", "nsi", "WlanSvc", "Winmgmt", "CryptSvc", "Schedule", "ProfSvc", "UserManager",
             "NVDisplay.ContainerLocalSystem", "AMD External Events Utility", "vgc", "avast! Antivirus", "AVG Antivirus", "bdservicehost", "ekrn", "AVP21.3", "MBAMService" };
 
         static bool Conecta(string host, int porta)
@@ -66,10 +67,10 @@ namespace REIOtimizador
             if (antes.Internet && !agora.Internet) r.Add("a internet parou de responder");
             if (antes.Leu && agora.Leu)
             {
-                foreach (var d in agora.Defeitos.Where(x => !antes.Defeitos.Contains(x))) r.Add(d + " ficou com erro no Windows");
-                foreach (var s in antes.Servicos.Where(x => !agora.Servicos.Contains(x) && !deProposito(x))) r.Add("o serviço " + s + " parou");
+                if (!antes.SoBasico) foreach (var d in agora.Defeitos.Where(x => !antes.Defeitos.Contains(x))) r.Add(d + " ficou com erro no Windows");
+                foreach (var s in antes.Servicos.Where(x => !agora.Servicos.Contains(x) && !deProposito(x) && !(antes.SoBasico && (x.StartsWith("NVDisplay") || x.StartsWith("AMD External"))))) r.Add("o serviço " + s + " parou");
             }
-            foreach (var h in antes.Hz) { int hz; if (agora.Hz.TryGetValue(h.Key, out hz) && hz > 0 && hz < h.Value - 1) r.Add("o monitor caiu de " + h.Value + " para " + hz + " Hz"); }
+            if (!antes.SoBasico) foreach (var h in antes.Hz) { int hz; if (agora.Hz.TryGetValue(h.Key, out hz) && hz > 0 && hz < h.Value - 1) r.Add("o monitor caiu de " + h.Value + " para " + hz + " Hz"); }
             return r;
         }
         // interrupções: uma medida só engana. Tem que dobrar, custar mais de 1% de um núcleo e repetir na hora
@@ -84,18 +85,24 @@ namespace REIOtimizador
         // confere um grupo que acabou de ser aplicado. "base" é a foto de antes dele; sai com a foto nova quando está tudo certo
         public static Fim Conferir(ref Foto foto, Passos p, out string motivo)
         {
-            motivo = null; var agora = p.Tirar(); var q = Quebrou(foto, agora, p.DeProposito); bool pesou = Pesou(foto.Dpc, agora.Dpc);
-            if (q.Count == 0 && !pesou) { if (double.IsNaN(agora.Dpc)) agora.Dpc = foto.Dpc; foto = agora; return Fim.Certo; }
+            motivo = null; var agora = p.Tirar(); var q = Quebrou(foto, agora, p.DeProposito); if (foto.SoBasico) foto.Dpc = double.NaN; bool pesou = Pesou(foto.Dpc, agora.Dpc);
+            if (q.Count == 0 && !pesou) { Herdar(foto, agora); foto = agora; return Fim.Certo; }
             if (p.Parar()) return Fim.Cancelado;
             agora = p.Tirar(); q = Quebrou(foto, agora, p.DeProposito); pesou = Pesou(foto.Dpc, agora.Dpc); // de novo, na hora: soluço não conta
-            if (q.Count == 0 && !pesou) { foto = agora; return Fim.Certo; }
+            if (q.Count == 0 && !pesou) { Herdar(foto, agora); foto = agora; return Fim.Certo; }
             if (pesou) q.Add("os drivers passaram a interromper o processador muito mais (" + foto.Dpc.ToString("F0") + " para " + agora.Dpc.ToString("F0") + " ms em 5 s)");
             motivo = string.Join("; ", q); p.Log("conferência: " + motivo + ". Voltando este grupo.");
             bool voltou = p.Desfazer(); var depois = p.Tirar();
             bool resolveu = Quebrou(foto, depois, p.DeProposito).Count == 0 && !Pesou(foto.Dpc, depois.Dpc);
-            if (resolveu) { foto = depois; return Fim.Desfeito; } // voltou a funcionar: a culpa é de alguém deste grupo, e Achar() descobre quem
+            Herdar(foto, depois); if (resolveu) { foto = depois; return Fim.Desfeito; } // voltou a funcionar: a culpa é de alguém deste grupo, e Achar() descobre quem
             p.Log("conferência: voltar o grupo não resolveu" + (voltou ? "" : ", e parte dele não voltou") + ". O problema pode ser de fora do app, ou só sumir depois de reiniciar.");
             foto = depois; return Fim.NaoFoiOApp;
+        }
+        // o que não deu para ler agora continua valendo o da foto anterior: senão um serviço parado passaria a ser o normal
+        static void Herdar(Foto velha, Foto nova)
+        {
+            if (double.IsNaN(nova.Dpc) && !velha.SoBasico) nova.Dpc = velha.Dpc; if (nova.Leu || !velha.Leu) return;
+            nova.Leu = true; nova.Servicos = velha.Servicos; nova.Defeitos = velha.Defeitos;
         }
         // o PC continua como na foto? Na dúvida confere duas vezes
         static bool Bem(Foto foto, Passos p)
@@ -104,9 +111,11 @@ namespace REIOtimizador
             return false;
         }
         // o grupo já voltou e o PC funciona: liga de novo pela metade até sobrar só quem causou. O resto do grupo fica ligado
-        public static void Achar(List<string> grupo, Foto foto, Passos p, Action<string> ligar, Action<string> desligar, Action<string> culpado)
+        public static void Achar(List<string> grupo, Foto foto, Passos p, Action<string> ligar, Action<string> desligar, Action<string> culpado, bool visto = false)
         {
-            if (grupo.Count == 1) { culpado(grupo[0]); return; }
+            if (grupo.Count == 0) return;
+            // uma opção só: liga de novo e só acusa se o defeito voltar (o roteador pode ter reiniciado bem nessa hora)
+            if (grupo.Count == 1) { if (!visto) { if (p.Parar()) return; ligar(grupo[0]); if (Bem(foto, p)) return; desligar(grupo[0]); } culpado(grupo[0]); return; }
             int m = grupo.Count / 2;
             foreach (var parte in new[] { grupo.Take(m).ToList(), grupo.Skip(m).ToList() })
             {
@@ -114,7 +123,7 @@ namespace REIOtimizador
                 foreach (var x in parte) ligar(x);
                 if (Bem(foto, p)) continue;
                 foreach (var x in Enumerable.Reverse(parte)) desligar(x);
-                Achar(parte, foto, p, ligar, desligar, culpado);
+                Achar(parte, foto, p, ligar, desligar, culpado, true);
             }
         }
     }

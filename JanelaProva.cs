@@ -13,11 +13,14 @@ namespace REIOtimizador
         static readonly string[] TESTAVEIS = { "cs2nucleos", "freiofundo", "energia", "prioridade", "modoenergia", "medirjogo" };
         bool Testavel(Item it) { return TESTAVEIS.Contains(it.Id) && it.Motivo == null && !it.Reboot && temCs2; }
         bool temCs2;
+        // o teste liga e desliga de verdade: por cima de um valor que a pessoa escolheu depois, ele se perderia
+        static bool MudadaPelaPessoa(string id) { return Core.Backup.ToList().Any(m => m.DaPessoa && (m.Item == id || (m.Tambem != null && m.Tambem.Contains(id)))); }
         const double MIN_ITEM = 4.5, MIN_ABRIR = 3.5; // minutos por opção e por abertura do jogo
 
         void TestarCartao(CartaoOtim c)
         {
             if (ocupado || an == null || est == null) return; var it = c.It;
+            if (MudadaPelaPessoa(it.Id)) { Avisar("Você mudou parte de \"" + it.Titulo + "\" fora do app. Para não perder a sua escolha, não testo. Se quiser testar, desligue e ligue de novo no cartão."); return; }
             if (Core.Simular) { Avisar("[simulação] testaria \"" + it.Titulo + "\" no CS2."); return; }
             var r = MessageBox.Show(this, "O app abre o CS2 sozinho num mapa com bots e mede \"" + it.Titulo + "\" ligada e desligada, alternando 8 vezes.\n\nSim: teste completo, com o jogo aberto duas vezes (uns " + (int)Math.Ceiling(2 * (MIN_ITEM + MIN_ABRIR)) + " minutos). Só ele pode dizer \"ajuda\".\nNão: teste rápido, uma vez (uns " + (int)Math.Ceiling(MIN_ITEM + MIN_ABRIR) + " minutos).\n\nNão use o PC enquanto isso. No fim a opção fica do jeito que está agora. Só desligo se ela atrapalhar no teste completo.",
                 "Testar neste PC", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
@@ -26,7 +29,7 @@ namespace REIOtimizador
 
         void AjusteFino()
         {
-            if (ocupado || an == null || est == null) return; var l = TESTAVEIS.Select(id => itens.FirstOrDefault(i => i.Id == id)).Where(i => i != null && Testavel(i) && !Piora.Tem(i.Id)).ToList();
+            if (ocupado || an == null || est == null) return; var l = TESTAVEIS.Select(id => itens.FirstOrDefault(i => i.Id == id)).Where(i => i != null && Testavel(i) && !Piora.Tem(i.Id) && !MudadaPelaPessoa(i.Id)).ToList();
             if (l.Count == 0) { Avisar(temCs2 ? "Nenhuma opção para testar neste PC." : "O ajuste fino usa o CS2, que não está neste PC."); return; }
             if (Core.Simular) { Avisar("[simulação] testaria no CS2: " + string.Join(", ", l.Select(i => i.Titulo)) + "."); return; }
             int completo = (int)Math.Ceiling(l.Count * MIN_ITEM + MIN_ABRIR + 2 * MIN_ITEM + MIN_ABRIR), rapido = (int)Math.Ceiling(Math.Min(2, l.Count) * MIN_ITEM + MIN_ABRIR);
@@ -57,7 +60,7 @@ namespace REIOtimizador
             }
             finally { Aviso(""); }
             if (um.Count == 0) return Testes.Cancelado ? "Teste cancelado. As opções ficaram como estavam." : "Não deu para testar no CS2. O motivo está em Backup e registro.";
-            var frases = new List<string>(); int ajudou = 0, mexeu = 0;
+            var frases = new List<string>(); var mudadas = new List<string>(); int ajudou = 0, mexeu = 0;
             foreach (var it in lista.Where(i => um.ContainsKey(i.Id)))
             {
                 var l = um[it.Id]; Prova.Laudo b; bool conf = dois != null && dois.TryGetValue(it.Id, out b); b = conf ? dois[it.Id] : null;
@@ -66,16 +69,19 @@ namespace REIOtimizador
                 if (completo && Testes.Cancelado && !conf && l.Resultado != Prova.R.Igual) f += " Cancelado antes de conferir: nada mudou.";
                 if (conf && fim.Resultado == Prova.R.Atrapalha)
                 {
-                    Piora.Marcar(it.Id, "no teste do CS2 neste PC o FPS ficou " + Math.Abs(fim.Ganho).ToString("0.0") + "% " + (fim.Ganho < 0 ? "menor" : "maior, mas com quedas piores"));
+                    Piora.Marcar(it.Id, fim.PorQueda == null ? "no teste do CS2 neste PC o FPS ficou " + Math.Abs(fim.Ganho).ToString("0.0") + "% menor" : "no teste do CS2 neste PC as quedas pioraram: " + fim.PorQueda + " " + Math.Abs(fim.Caiu).ToString("0.0") + "% menor"); mudadas.Add(it.Id);
                     if (era[it.Id]) { Core.Log("> Desligar: " + it.Titulo + " (atrapalha neste PC)"); f += Otim.Desativar(it) ? " Desliguei." : " Tentei desligar, mas parte não voltou."; mexeu++; }
                 }
                 else if (conf && fim.Resultado == Prova.R.Ajuda)
                 {
                     ajudou++; if (est.Piorou != null && est.Piorou.Remove(it.Id)) Core.SalvarEstado(est);
-                    if (!era[it.Id]) { if (!mudar) f += " Vale a pena ligar."; else { Core.Log("> Ativar: " + it.Titulo + " (ajuda neste PC)"); f += Otim.Ativar(it) ? " Liguei." : " Tentei ligar, mas não deu."; mexeu++; } }
+                    if (!era[it.Id]) { if (!mudar) f += " Vale a pena ligar."; else { Core.Log("> Ativar: " + it.Titulo + " (ajuda neste PC)"); f += Otim.Ativar(it) ? " Liguei." : " Tentei ligar, mas não deu."; mexeu++; mudadas.Add(it.Id); } }
                 }
                 Core.Log("prova: " + f); frases.Add(f);
             }
+            // fora o que o resultado mandou mudar, tudo tem que estar como a pessoa deixou
+            var trocadas = lista.Where(i => !mudadas.Contains(i.Id) && est.Ativos.Contains(i.Id) != era[i.Id]).ToList();
+            if (trocadas.Count > 0) { mexeu++; frases.Add("Atenção: " + string.Join(", ", trocadas.Select(i => "\"" + i.Titulo + "\" ficou " + (era[i.Id] ? "desligada" : "ligada"))) + " e não voltou ao que era. Mude no cartão."); Core.Log("prova: " + frases[frases.Count - 1]); }
             if (mexeu > 0) Desfez(); UI(AtualizarTela);
             return (lista.Count > 1 ? "Testei " + frases.Count + (completo ? " ajustes, " + ajudou + (ajudou == 1 ? " ajudou" : " ajudaram") + " neste PC.\n" : " ajustes, só uma vez cada.\n") : "") + string.Join("\n", frases);
         }
@@ -101,13 +107,13 @@ namespace REIOtimizador
                 Status(rotulo + " — aquecendo (duas medições que não contam)…", -1); medir("aquecendo"); medir("aquecendo");
                 foreach (var x in lista)
                 {
-                    if (parar()) break; var it = x; bool era = est.Ativos.Contains(it.Id); Prova.Anotar(it.Id, era); Prova.Laudo l;
+                    if (parar()) break; var it = x; bool era = est.Ativos.Contains(it.Id); string marca; if (est.Piorou == null || !est.Piorou.TryGetValue(it.Id, out marca)) marca = null; Prova.Anotar(it.Id, era, marca); Prova.Laudo l;
                     try
                     {
                         l = Prova.Medir(new Prova.Candidato { Id = it.Id, Nome = "\"" + it.Titulo + "\"", ComNoFim = era, Com = () => est.Ativos.Contains(it.Id) || Otim.Ativar(it) && Assentar(), Sem = () => !est.Ativos.Contains(it.Id) || Otim.Desativar(it) && Assentar() },
                             () => medir(it.Titulo + (est.Ativos.Contains(it.Id) ? ": ligada" : ": desligada")), parar, e => Status(rotulo + " — " + e, -1));
                     }
-                    finally { if (est.Ativos.Contains(it.Id) == era) Prova.Limpar(); }
+                    finally { if (marca != null) { est.Piorou[it.Id] = marca; Core.SalvarEstado(est); } if (est.Ativos.Contains(it.Id) == era) Prova.Limpar(); } // só o teste completo tira a marca de "não ajudou neste PC"
                     if (l == null) { Core.Log("prova: \"" + it.Titulo + "\" sem resultado (cancelado, jogo fechado ou opção que não trocou)"); continue; }
                     Core.Log("prova: " + Prova.Frase(it.Titulo, l, false) + " [" + l.Pares + " pares, erro " + l.Erro.ToString("0.0") + "%]"); r[it.Id] = l;
                 }

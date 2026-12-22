@@ -32,7 +32,7 @@ namespace REIOtimizador
         public static string Frase(List<Linha> l)
         {
             if (l.Count == 0) return "Nenhuma opção ligada."; int c = l.Count(x => x.S == Situacao.Certo), d = l.Count(x => x.S == Situacao.Desfeito), n = l.Count(x => x.S == Situacao.NaoConferido), p = l.Count(x => x.S == Situacao.DaPessoa);
-            return c + " de " + l.Count + " opções conferidas e valendo" + (d > 0 ? ", " + d + " desfeita(s) pelo Windows ou por outro programa" : "") + (p > 0 ? ", " + p + " que você mudou depois" : "") + (n > 0 ? ", " + n + " que não dá para conferir" : "") + ".";
+            return c + " de " + l.Count + " opções conferidas e valendo" + (d > 0 ? ", " + d + " diferente(s) do que o app deixou (mudou por fora: o Windows, outro programa ou você)" : "") + (p > 0 ? ", " + p + " que você mudou depois" : "") + (n > 0 ? ", " + n + " que não dá para conferir" : "") + ".";
         }
 
         public static List<Linha> Agora(Estado est)
@@ -80,6 +80,18 @@ namespace REIOtimizador
             s = Regex.Replace(s, @"(?i)\bS-1-5-21(-\d+){3,4}\b", "(conta)");
             s = Regex.Replace(s, @"\b7656119\d{10}\b", "(conta Steam)");
             foreach (var n in new[] { maquina, usuario }) if (!string.IsNullOrEmpty(n) && n.Length >= 3) s = Regex.Replace(s, @"(?i)(?<![\p{L}\d])" + Regex.Escape(n) + @"(?![\p{L}\d])", "(nome)");
+            return s;
+        }
+        // quem mais usa este PC: o nome das outras contas também é dado pessoal
+        public static List<string> Contas()
+        {
+            var r = new List<string>(); try { foreach (var d in System.IO.Directory.GetDirectories(System.IO.Path.GetDirectoryName(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)))) r.Add(System.IO.Path.GetFileName(d)); } catch { }
+            return r.Where(x => x.Length >= 3 && !new[] { "Public", "Default", "All Users", "Default User" }.Contains(x, StringComparer.OrdinalIgnoreCase)).ToList();
+        }
+        public static string Limpar(string s, IEnumerable<string> nomes)
+        {
+            s = Regex.Replace(s ?? "", @"(?i)\bda conta .+? deste PC", "de outra conta deste PC");
+            foreach (var n in nomes.Where(x => !string.IsNullOrEmpty(x) && x.Length >= 3).OrderByDescending(x => x.Length)) s = Regex.Replace(s, @"(?i)(?<![\p{L}\d])" + Regex.Escape(n) + @"(?![\p{L}\d])", "(nome)");
             return s;
         }
         // versão de driver tem 4 números como um endereço: endereço é só 1 a 255, e driver passa disso

@@ -57,6 +57,14 @@ namespace REIOtimizador
 
         // Segundo em que os quadros não chegaram inteiros: 100 quadros de no máximo 5 ms cobrem meio segundo, então faltou metade. Com o PC no limite o Windows atrasa ou perde a entrega.
         // Sem quadro nenhum só é travada de verdade se o quadro seguinte mostrar o buraco, ou se o Windows registrou queda do driver de vídeo ali perto (o jogo pode nem voltar).
+        // o gravador se prenderia ao jogo do próprio teste: pesaria só num dos lados, e o teste com bots viraria "partida sua". Espera ele fechar o arquivo e sair
+        internal static void Parar() { System.Threading.EventWaitHandle h; try { if (System.Threading.EventWaitHandle.TryOpenExisting(@"Global\REI_Queda_Sair", out h)) using (h) h.Set(); } catch (Exception e) { Core.Log("gravação: " + e.Message); } }
+        internal static void Soltar()
+        {
+            if (Core.Simular) return; var l = System.Diagnostics.Process.GetProcessesByName("REI_Queda"); if (l.Length == 0) return;
+            Core.Log("a gravação de quedas para enquanto o app mede o jogo; clique de novo em \"Meu FPS cai do nada\" depois"); Parar();
+            foreach (var p in l) using (p) try { if (!p.WaitForExit(20000)) { p.Kill(); p.WaitForExit(3000); } } catch { }
+        }
         internal static bool[] Incompletos(Gravacao g, List<DateTime> driver)
         {
             var s = g.Segs; var r = new bool[s.Count]; var caiu = (driver ?? new List<DateTime>()).Select(x => (x - g.Inicio).TotalSeconds).ToList();
@@ -142,7 +150,8 @@ namespace REIOtimizador
             { "dwm.exe", new[] { "a área de trabalho do Windows", "Jogue em tela cheia e feche vídeos abertos no outro monitor." } },
             { "msiafterburner.exe", new[] { "o MSI Afterburner", "Feche o MSI Afterburner antes de jogar e grave de novo." } },
             { "rtss.exe", new[] { "o RivaTuner (os números na tela)", "Feche o RivaTuner antes de jogar e grave de novo." } } };
-        static string Nome(string exe) { string[] w; return DO_WINDOWS.TryGetValue(exe ?? "", out w) ? w[0] : Partidas.Nome(exe ?? ""); }
+        internal static bool DoWindows(string exe) { string[] w; return DO_WINDOWS.TryGetValue(exe ?? "", out w) && !System.Text.RegularExpressions.Regex.IsMatch(exe, "(?i)^(steam|msiafter|rtss)"); } // a pessoa não abriu: não adianta mandar fechar
+        internal static string Nome(string exe) { string[] w; return DO_WINDOWS.TryGetValue(exe ?? "", out w) ? w[0] : Partidas.Nome(exe ?? ""); }
         static string Frase(Evento e, bool oc)
         {
             string c = e.Livre >= 0 ? " (sobravam " + (int)e.Livre + " MB)" : "", t = e.Temp > 0 ? " (" + e.Temp.ToString("0") + " graus)" : "";

@@ -238,7 +238,7 @@ namespace REIOtimizador
         // Primeira coisa do Guardião, antes de o Afterburner abrir (ele espera 90 s): se o PC caiu, o degrau baixa antes de o overclock voltar para a placa.
         public static int BaixarSeCaiu()
         {
-            int degrau; DateTime desde;
+            int degrau; DateTime desde; Afterburner.PerfilInterrompido();
             if (!LerNota(out degrau, out desde) || !Core.Backup.Any(m => m.Tipo == "ini" && m.Item == "afterburneroc")) return 0;
             if (Trocada()) return 0;
             int quedas = Quedas(desde), fez = 0, total, video, segurados; Desligou(desde, out total, out video, out segurados);
@@ -287,22 +287,36 @@ namespace REIOtimizador
             return fez;
         }
 
+        // quantas vezes seguidas o teste foi adiado por ter algo em tela cheia
+        static int Adiou(bool zerar = false)
+        {
+            string f = Path.Combine(Core.Base, "overclock_adiado.txt"); int n = 0; try { if (zerar) File.Delete(f); else { if (File.Exists(f)) int.TryParse(File.ReadAllText(f), out n); File.WriteAllText(f, (++n).ToString()); } } catch { } return n;
+        }
         // overclock gravado sem teste: agora que está valendo na placa, testa; se errar, desce e testa de novo no próximo logon
         static int Provar(int degrau)
         {
-            if (!SemTeste() || Testes.Cancelado || !Afterburner.Rodando || Calma.TelaCheia() || !Core.TemTool("REI_OcTeste.exe")) return 0;
-            int qn, qm; if (Afterburner.ValoresGravados(out qn, out qm) && Entrou(qn, qm, 5) == false) return 0; // ainda não entrou: testaria a placa de fábrica
-            if (qn == 0 && qm == 0) Thread.Sleep(9000); // Radeon: não há leitura; dá tempo de o Afterburner aplicar
+            if (!SemTeste() || Testes.Cancelado) return 0;
+            int qn, qm; bool gravou = Afterburner.ValoresGravados(out qn, out qm), amd = qn == 0 && qm == 0; // Radeon: não há leitura do valor na placa
+            bool tem = Core.TemTool("REI_OcTeste.exe"), cheia = Calma.TelaCheia();
+            // na Radeon, overclock sem prova não fica esperando para sempre
+            string semProva = !amd ? null : !tem ? "a ferramenta que testa a placa não está no lugar" : cheia && Adiou() >= 3 ? "não deu para testar em 3 inicializações do Windows" : null;
+            if (semProva != null)
+            {
+                Core.Log("overclock: " + semProva + "; sem prova ele não fica"); Afterburner.Fechar(); Afterburner.MudarDegrau(degrau, 0); Anotar(0); Adiou(true); NaoServe(semProva + ", e sem prova o overclock não fica"); Afterburner.Abrir(); return 1;
+            }
+            if (!Afterburner.Rodando || cheia || !tem) return 0;
+            if (gravou && Entrou(qn, qm, 5) == false) return 0; // ainda não entrou: testaria a placa de fábrica
+            Adiou(true); Teste fabrica = null;
+            // de fábrica primeiro, com a placa mais fria: se ela perde velocidade ao esquentar, quem sai prejudicado é o overclock, nunca a fábrica
+            if (amd) { fabrica = Afterburner.FabricaDaRadeon(); if (Testes.Cancelado) { AnotarSemTeste(degrau); return 0; } Thread.Sleep(9000); }
             Core.Log("overclock: ficou sem teste da última vez; testando agora (30 s)");
             AnotarTeste(degrau); DateTime inicio = DateTime.Now; var t = Testar(30);
             if (Testes.Cancelado) { AnotarSemTeste(degrau); return 0; } // a pessoa parou: fica para o próximo logon
             if (Quedas(inicio) > 0) t.Codigo = 2;
-            bool amd = qn == 0 && qm == 0; Teste fabrica = null;
-            if (amd && t.Codigo == 0) { fabrica = Afterburner.FabricaDaRadeon(); if (Testes.Cancelado) { AnotarSemTeste(degrau); return 0; } } // na hora: outro driver ou outra temperatura enganaria
             var n = Avaliar(amd, fabrica, t);
             if (n == Juizo.Fica) { Anotar(degrau); Core.Log(t.Codigo == 0 ? "overclock: placa firme" : "overclock: não deu para testar nesta placa; o Guardião vigia as quedas do driver"); return 0; }
             int novo = n == Juizo.SemProva ? 0 : n == Juizo.Igual ? (degrau > 50 ? 50 : 0) : Abaixo(degrau); Core.Log("overclock: " + (n == Juizo.Errou ? "a placa não ficou firme em " + degrau + "%" : n == Juizo.Lenta ? "a placa ficou mais lenta que de fábrica" : n == Juizo.Igual ? "a placa não ficou mais rápida que de fábrica" : "não deu para comparar com a velocidade de fábrica") + "; baixando para " + novo + "%");
-            Thread.Sleep(5000); Afterburner.Fechar(); Afterburner.MudarDegrau(degrau, novo);
+            Thread.Sleep(5000); Afterburner.Fechar(); Afterburner.MudarDegrau(degrau, novo); if (novo == 0 && (n == Juizo.Errou || n == Juizo.Lenta)) Afterburner.EnergiaDeFabrica();
             if (novo > 0) AnotarSemTeste(novo); else { Anotar(0); NaoServe(n == Juizo.Errou ? "a placa não ficou firme" : n == Juizo.Lenta ? "a placa ficou mais lenta que de fábrica" : n == Juizo.Igual ? "a placa não ficou mais rápida que de fábrica" : "não deu para comparar com a velocidade de fábrica"); }
             Afterburner.Abrir(); return 1;
         }

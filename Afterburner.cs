@@ -685,13 +685,26 @@ namespace REIOtimizador
             var v = Core.Backup.Where(x => x.Tipo == "ini" && x.Item == "afterburneroc" && Regex.IsMatch(x.Nome, @"^Startup\|(Core|Mem)Clk$") && File.Exists(x.Alvo)).Select(x => new[] { x.Alvo, x.Nome.Substring(8), LerIni(x.Alvo, "Startup", x.Nome.Substring(8)), LerIni(x.Alvo, "Defaults", x.Nome.Substring(8)) }).Where(x => !string.IsNullOrEmpty(x[2]) && !string.IsNullOrEmpty(x[3])).ToList();
             if (v.Count == 0) return null;
             Core.Log("   medindo a placa como veio de fábrica (" + MEDE_FABRICA + " s)…");
+            try { Core.GravarSeguro(ArqFabrica, Core.Json.Serialize(v)); } catch { return null; } // sem anotar, não mexe: PC desligado no meio ficaria de fábrica com o cartão dizendo outra coisa
             try
             {
                 Fechar(); foreach (var x in v) GravarIni(x[0], "Startup", x[1], x[3]);
                 Abrir(); Thread.Sleep(9000);
                 var t = OcSeguro.Testar(MEDE_FABRICA); return t.Codigo == 0 ? t : null;
             }
-            finally { Fechar(); foreach (var x in v) GravarIni(x[0], "Startup", x[1], x[2]); Abrir(); }
+            finally { Fechar(); foreach (var x in v) GravarIni(x[0], "Startup", x[1], x[2]); try { File.Delete(ArqFabrica); } catch { } Abrir(); }
+        }
+        static string ArqFabrica { get { return Path.Combine(Core.Base, "oc_medindo_fabrica.json"); } }
+        // o PC desligou enquanto a placa era medida de fábrica: o perfil volta ao que era
+        internal static void PerfilInterrompido()
+        {
+            try
+            {
+                if (Core.Simular || !File.Exists(ArqFabrica)) return; var v = Core.LerJson<List<string[]>>(ArqFabrica);
+                if (v != null && Core.Backup.Any(m => m.Tipo == "ini" && m.Item == "afterburneroc")) { foreach (var x in v.Where(x => x != null && x.Length == 4 && File.Exists(x[0]))) GravarIni(x[0], "Startup", x[1], x[2]); Core.Log("overclock: a medição de fábrica tinha parado no meio; perfil de volta"); }
+                File.Delete(ArqFabrica);
+            }
+            catch (Exception e) { Core.Log("aviso: perfil do overclock: " + e.Message); }
         }
         const int MEDE_FABRICA = 25; // quase o mesmo tempo do teste com overclock: 8 s de placa fria contra 30 s de placa quente faria o overclock parecer pior do que é
 
@@ -726,8 +739,10 @@ namespace REIOtimizador
                 if (t.Codigo != 0 && t.Codigo != 1 && t.Codigo != 2 && (fabrica != null || OcSeguro.Quedas(inicio) > 0)) t.Codigo = 2;
                 return t;
             }, (de, para) => { Thread.Sleep(OcSeguro.Quedas(inicio) > 0 ? 8000 : 1000); Fechar(); MudarDegrau(de, para); }, s => Core.Log("   " + s), out motivo, out parou);
+            if (amd && parou == OcSeguro.SEM_TESTE) { Fechar(); MudarDegrau(degrau, 0); OcSeguro.Anotar(0); Abrir(); throw new Otim.NaoServe("a ferramenta que testa a placa não está no lugar, e sem prova o overclock não fica"); }
             if (parou != 0) { OcSeguro.AnotarSemTeste(degrau); Core.Log(parou == OcSeguro.PAROU ? "   teste interrompido: o Guardião termina quando o Windows iniciar" : "   falta o teste de estabilidade: o Guardião faz quando o Windows iniciar e o valor estiver na placa"); return; }
             OcSeguro.Anotar(degrau); OcSeguro.AnotarRegra();
+            if (degrau == 0 && !motivo.Contains("mais rápida") && !motivo.Contains("comparar")) { Fechar(); EnergiaDeFabrica(); } // errou, caiu ou ficou mais lenta: a energia extra só esquenta
             if (degrau == 0) { Abrir(); throw new Otim.NaoServe(motivo + "; ela ficou nos valores de fábrica"); }
         }
     }

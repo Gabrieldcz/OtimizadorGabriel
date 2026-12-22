@@ -113,10 +113,10 @@ static Leitura placa_le(KMT h) {
 typedef LONG (WINAPI* FSis)(ULONG, void*, ULONG, ULONG*);
 struct ProcInfo { ULONG prox, threads; LARGE_INTEGER r1[3], criado, usuario, kernel; UNICODE_STRING nome; LONG base; HANDLE pid, pai; ULONG handles, sessao; ULONG_PTR dir; SIZE_T vm[2]; ULONG falhas; SIZE_T ws[10]; LARGE_INTEGER io[6]; };
 struct Pp { ULONGLONG cpu, io, criado; };
-struct Quem { std::wstring cpu, disco; double cpuPct = 0, discoMB = 0, jogo = 0; bool vivo = false; };
+struct Quem { std::wstring cpu, disco; double cpuPct = 0, discoMB = 0, jogo = 0; bool vivo = false, leu = false; };
 static FSis g_sis; static std::vector<char> g_pb(1 << 20); static std::map<DWORD, Pp> g_ant; static int64_t g_antT = 0;
 static Quem processos(DWORD jogo, int cpus) {
-    Quem q; ULONG n = 0; LONG st; while ((st = g_sis(5, g_pb.data(), (ULONG)g_pb.size(), &n)) == (LONG)0xC0000004) g_pb.resize(n + (1 << 18)); if (st) return q;
+    Quem q; ULONG n = 0; LONG st; while ((st = g_sis(5, g_pb.data(), (ULONG)g_pb.size(), &n)) == (LONG)0xC0000004) g_pb.resize(n + (1 << 18)); if (st) return q; q.leu = true;
     int64_t t = agora(); double dt = g_antT ? (t - g_antT) / g_freq : 0; std::map<DWORD, Pp> novo; std::map<std::wstring, std::pair<double, double>> por; DWORD eu = GetCurrentProcessId();
     for (char* p = g_pb.data();;) {
         auto i = (ProcInfo*)p; DWORD pid = (DWORD)(ULONG_PTR)i->pid;
@@ -176,7 +176,7 @@ int main() {
     std::wstring tmp = saida + L".tmp"; FILE* out = _wfopen(tmp.c_str(), L"wb"); if (!out) { e.fecha(); return 2; }
     SYSTEMTIME ini; GetLocalTime(&ini); fprintf(out, "#jogo=%s;inicio=%04d-%02d-%02dT%02d:%02d:%02d;cpus=%d\n", utf8(exe).c_str(), ini.wYear, ini.wMonth, ini.wDay, ini.wHour, ini.wMinute, ini.wSecond, cpus);
     fprintf(out, "s,fps,pior_ms,frente,gpu_jogo,gpu_total,clock,clock_max,mem_clock,temp,energia,cpu,cpu_perf,cpu_jogo,ram_livre_mb,paginas_s,disco_ocupado,disco_ms,dpc,quem_cpu,quem_cpu_pct,quem_disco,quem_disco_mb\n");
-    std::vector<Linha> fila; KMT ad = 0; LUID luid{}, luidAd{}; FILETIME i0{}, k0{}, u0{}; GetSystemTimes(&i0, &k0, &u0); processos(pid, cpus); int gravados = 0, comQuadro = 0; int64_t prox = g_t0; bool fechou = false;
+    std::vector<Linha> fila; KMT ad = 0; LUID luid{}, luidAd{}; FILETIME i0{}, k0{}, u0{}; GetSystemTimes(&i0, &k0, &u0); processos(pid, cpus); int gravados = 0, comQuadro = 0; long dxgi = 0; int64_t prox = g_t0; bool fechou = false;
     auto u = [](const FILETIME& x) { return ((ULONGLONG)x.dwHighDateTime << 32) | x.dwLowDateTime; };
     auto grava = [&](int ate) { while (!fila.empty() && fila.front().s <= ate && (g_ate > fila.front().s + 1 || fila.front().s <= ate - 27 || ate > INT_MAX - 20)) { Linha l = fila.front(); fila.erase(fila.begin()); Seg q; { std::lock_guard<std::mutex> t(g_mtx); int w = g_tot[0] >= g_tot[1] ? 0 : 1; auto x = g_seg[w].find(l.s); if (x != g_seg[w].end()) q = x->second; for (int k = 0; k < 2; k++) g_seg[k].erase(g_seg[k].begin(), g_seg[k].lower_bound(l.s - 5)); }
             fprintf(out, "%d,%d,%.1f,%d,%.0f,%.0f,%.0f,%.0f,%.0f,%.1f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%.1f,%.1f,%s,%.0f,%s,%.1f\n", l.s, q.n, q.pior, l.frente ? 1 : 0, l.usoJogo, l.usoTotal, l.g.clock, l.g.clockMax, l.g.mem, l.g.temp, l.g.energia, l.cpu, l.perf, l.jogo, l.livre, l.pag, l.disco, l.lat, l.dpc, utf8(l.q.cpu).c_str(), l.q.cpuPct, utf8(l.q.disco).c_str(), l.q.discoMB); gravados++; if (q.n) comQuadro++; } fflush(out); };
@@ -187,9 +187,10 @@ int main() {
         l.perf = Contas::le(c.perf); l.pag = Contas::le(c.pag); double oc = Contas::le(c.livre); l.disco = oc < 0 ? -1 : (std::max)(0.0, 100 - oc); double lt = Contas::le(c.lat); l.lat = lt < 0 ? -1 : lt * 1000; l.dpc = Contas::le(c.dpc); c.placa(pid, l.usoJogo, l.usoTotal, luid);
         if (temPlaca && (luid.LowPart || luid.HighPart) && (!ad || luid.LowPart != luidAd.LowPart || luid.HighPart != luidAd.HighPart)) { if (ad) { AdFecha x{ad}; kFecha(&x); } AdLuid a{luid, 0}; ad = kAbre(&a) == 0 ? a.h : 0; luidAd = luid; }
         l.g = placa_le(ad); FILETIME i1, k1, u1; GetSystemTimes(&i1, &k1, &u1); ULONGLONG dt = u(k1) + u(u1) - u(k0) - u(u0), di = u(i1) - u(i0); l.cpu = dt ? 100.0 * (dt - di) / dt : 0; i0 = i1; k0 = k1; u0 = u1;
-        MEMORYSTATUSEX m{}; m.dwLength = sizeof m; GlobalMemoryStatusEx(&m); l.livre = m.ullAvailPhys / 1048576.0; bool vivo = l.q.vivo; if (hj && WaitForSingleObject(hj, 0) == WAIT_OBJECT_0) vivo = false;
+        MEMORYSTATUSEX m{}; m.dwLength = sizeof m; GlobalMemoryStatusEx(&m); l.livre = m.ullAvailPhys / 1048576.0; bool vivo = l.q.vivo || !l.q.leu; if (hj && WaitForSingleObject(hj, 0) == WAIT_OBJECT_0) vivo = false;
         if (!fila.empty() && fila.back().s >= l.s) l.s = fila.back().s + 1; fila.push_back(l); grava(l.s - 3); // o segundo so fecha quando os quadros ja passaram dele (ou 30 s depois, se nao veio quadro nenhum: menu, minimizado)
-        if (s == 12 && !g_tot[0] && !e.kernel) { e.kernel = true; e.liga(G_DXGKRNL, {184}, 0x1ull, 0); } // Vulkan e OpenGL nao passam pelo DXGI
+        // Vulkan e OpenGL nao passam pelo DXGI, mas podem soltar um ou outro quadro por ele: vale o ritmo, com o jogo na frente e a placa trabalhando
+        if (s && s % 12 == 0) { long t = g_tot[0]; if (!e.kernel && l.frente && l.usoJogo > 15 && t - dxgi < 12) { e.kernel = true; e.liga(G_DXGKRNL, {184}, 0x1ull, 0); } dxgi = t; }
         if (!vivo || fechou) break;
     }
     Sleep(1200); e.fecha(); grava(INT_MAX - 10); if (ad) { AdFecha x{ad}; kFecha(&x); } fclose(out);

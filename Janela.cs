@@ -573,13 +573,14 @@ namespace REIOtimizador
             if (umClique && mede && jt == null && jogoF10 == null && !UsarCs2(ref jt)) return;
             Rodar("Aplicando " + pend.Count + " otimização(ões)…", () =>
             {
+                if (est.Caca != null) { est.Caca = null; Core.SalvarEstado(est); Core.Log("a procura que tinha parado no meio foi encerrada: o pacote vai ser aplicado e medido de novo"); }
                 semTeste = null; antesOk = false; bool mexeu = false, mede2 = pend.Any(x => Catalogo.EhDriver(x.Id));
                 if (mede && !TesteAntes(jt, jogoF10 != null)) return fechando ? null : SEM_ANTES;
                 GarantirPonto(false);
                 bool reboot = false, releia = false, driver = DriverSemReiniciar(), radeon = SemPerfilRadeon(); var ruins = new List<string>(); var fora = new List<string>(); var adiados = new List<string>(); int total = pend.Count;
                 // de poucas em poucas, a pessoa vê na hora se algo quebrou; no 1 clique são dezenas de uma vez, então o app confere depois de cada grupo
-                Meio.Foto foto = null; var novas = new List<Item>(); string quebrou = "", q1;
-                if (!Core.Simular && captura == null && umClique && pend.Count(x => !x.Acao && !est.Ativos.Contains(x.Id)) >= 5) { Status("Conferindo como o PC está antes de começar…", -1); foto = Meio.Tirar(4, true); }
+                Meio.Foto foto = null; soltos.Clear(); comecou = null; var novas = new List<Item>(); string quebrou = "", q1;
+                if (!Core.Simular && captura == null && umClique && pend.Count(x => !x.Acao && !est.Ativos.Contains(x.Id)) >= 5) { Status("Conferindo como o PC está antes de começar…", -1); foto = Meio.Tirar(4, true); comecou = foto; }
                 for (int i = 0; i < pend.Count && !fechando; i++)
                 {
                     if (i > 0 && pend[i].Categoria != pend[i - 1].Categoria && (q1 = ConferirGrupo(ref foto, novas, pend[i - 1].Categoria)) != null) quebrou += q1;
@@ -605,6 +606,7 @@ namespace REIOtimizador
                     UI(AtualizarTela);
                 }
                 if (!fechando && pend.Count > 0 && (q1 = ConferirGrupo(ref foto, novas, pend[pend.Count - 1].Categoria)) != null) quebrou += q1;
+                if (!fechando && (q1 = TentarDeNovo()) != null) quebrou += q1;
                 if (releia) Reanalisar();
                 string faltou = driver ? Pendurar(adiados, radeon) : null;
                 string ciclo = FimDoCiclo(), fim = faltou != null ? (semTeste ?? "") + " Reinicie o PC: o app abre sozinho, termina " + faltou + (est.Fase == "aguardando_reboot" ? " e faz o teste DEPOIS." : ".") : ciclo.Length > 0 && semTeste == null ? ciclo : (reboot ? " Algumas valem depois de reiniciar." : "") + ciclo;
@@ -1147,7 +1149,7 @@ namespace REIOtimizador
         // espera o PC ficar quieto, mede e guarda. null = deu certo; "" = a pessoa cancelou; texto = por que não deu
         string Medicao(bool antes, string jogo, bool f10)
         {
-            string fase = antes ? "ANTES" : "DEPOIS";
+            string fase = antes ? "ANTES" : "DEPOIS"; Queda.Soltar();
             if (!Core.TemTool("REI_Bench.exe") && !Core.TemTool("REI_DpcIsr.exe")) { Core.Log("aviso: as ferramentas de teste não estão em " + Core.Bin); return SEM_MEDIDA; } // sem fazer ninguém esperar à toa
             UI(() => { btnCancelar.Enabled = true; btnCancelar.Visible = true; });
             Aviso("TESTE " + fase + ": não use o PC até ele terminar (de 1 a 3 minutos; com muita coisa abrindo, até " + (antes ? "6" : "13") + "). O app espera o PC ficar quieto e mede 3 vezes." + (jogo != null ? " Depois vem o teste do jogo." : ""));
@@ -1283,15 +1285,18 @@ namespace REIOtimizador
                 if (!fechando && !Testes.Cancelado) OcSeguro.Vigiar();
             }
             catch (Exception e) { Core.Log("aviso: conferência antes do teste: " + e.Message); }
-            string r; Cs2Bench.ComCalor = true; try { r = Medicao(false, jogo, Num(est.JogoAntes, "auto_cs2") != 1); } finally { Cs2Bench.ComCalor = false; }
+            string r; Cs2Bench.ComCalor = true; bool procurou = false; try { r = Medicao(false, jogo, Num(est.JogoAntes, "auto_cs2") != 1); } finally { Cs2Bench.ComCalor = false; }
             if (r == "" && fechando) return null; // fechou no meio: na próxima vez que entrar no Windows, tenta de novo
+            // o ANTES tem jogo e o DEPOIS não: o Windows foi medido, mas quem diz se piorou é o jogo. O ciclo continua aberto e o app tenta de novo
+            if (r == null && est.JogoAntes.Count > 0 && est.JogoDepois.Count == 0 && est.TestesTentados < 3)
+                return (jogo == null ? "O jogo do teste ANTES não está mais neste PC" : Path.GetFileNameWithoutExtension(jogo) + " não rodou agora (Steam fechada, atualizando ou sem responder)") + ", então ainda não dá para dizer se melhorou. O app tenta de novo na próxima vez que abrir, ou clique em Medir DEPOIS.";
             bool pior = false; string fim = r == null ? Veredicto(out pior) : null;
             // no CS2 o app mede sozinho: confirmou que piorou, já procura o culpado. O ciclo só encerra no fim, para o app reabrir se o PC reiniciar no meio
-            if (pior && Num(est.JogoAntes, "auto_cs2") == 1 && Num(est.JogoDepois, "auto_cs2") == 1 && !Bateria2()) { fim = Procurar(true); if (fim == null) return null; pior = false; }
-            if (r == null) fim = Esfriar() + fim;
+            if (pior && Num(est.JogoAntes, "auto_cs2") == 1 && Num(est.JogoDepois, "auto_cs2") == 1 && !Bateria2()) { fim = Procurar(true); if (fim == null) return null; pior = false; procurou = true; }
+            if (r == null && !procurou) fim = Esfriar(Cs2Bench.Calor(est.JogoDepois)) + fim;
             if (!fechando && fim != null && !Core.Simular) { Status("Vendo quem gasta processador com o PC parado (20 s)…", -1); string quem = Parado.Medir(20, () => Testes.Cancelado || fechando, itens); if (quem != null) fim += " " + quem;
                 if (Travadas.Driver != null) fim += " " + Travadas.Driver; Status("Testando a rede até o roteador…", -1); string rede = Travadas.MedirRede(() => Testes.Cancelado || fechando); if (rede != null) fim += " " + rede; }
-            if (!fechando) fim = fim == null ? null : fim + " " + ConferirValendo();
+            if (!fechando) fim = fim == null ? null : fim + " " + ConferirValendo(true);
             EncerrarCiclo();
             if (r == "") return "Teste DEPOIS cancelado. As otimizações continuam ligadas, e dá para medir em Medir DEPOIS.";
             if (r != null) return "As otimizações estão ligadas, mas o teste DEPOIS não rodou (quase sempre é o antivírus que apagou as ferramentas). Veja Backup e registro.";
@@ -1376,7 +1381,8 @@ namespace REIOtimizador
                 Linhas("DESDE O PRIMEIRO TESTE (" + DataCurta(est.PrimeiroData) + ")", MetJogo, est.JogoPrimeiro, est.JogoDepois);
             Linhas("SISTEMA", MetSis, est.SistemaAntes, est.SistemaDepois);
             foreach (var r in Ressalvas()) lvRes.Items.Add(new ListViewItem(new[] { "   " + r, "", "", "" }) { ForeColor = Tema.Amarelo });
-            if (est.SistemaDepois.Count > 0 && ligar == null) ligar = DiaADia.Frase(est.Data) ?? ""; // lê o registro do Windows uma vez por ciclo
+            // lê o registro do Windows uma vez por ciclo, fora da tela: num HD isso pode levar segundos
+            if (est.SistemaDepois.Count > 0 && ligar == null) { ligar = ""; string q = est.Data; if (captura != null) ligar = DiaADia.Frase(q) ?? ""; else System.Threading.ThreadPool.QueueUserWorkItem(z => { string t = DiaADia.Frase(q); if (!string.IsNullOrEmpty(t)) UI(() => { if (est.Data == q) { ligar = t; MostrarResultados(); } }); }); }
             if (est.SistemaDepois.Count > 0 && !string.IsNullOrEmpty(ligar)) lvRes.Items.Add(new ListViewItem(new[] { "   " + ligar, "", "", "" }) { ForeColor = Tema.Suave });
             string calor = Cs2Bench.Calor(est.JogoDepois); if (calor != null) lvRes.Items.Add(new ListViewItem(new[] { "   " + char.ToUpper(calor[0]) + calor.Substring(1), "", "", "" }) { ForeColor = Tema.Amarelo });
             if (lvRes.Items.Count == 0) lvRes.Items.Add(new ListViewItem(new[] { "Nenhuma medição ainda. O teste ANTES roda sozinho na primeira otimização.", "", "", "" }) { ForeColor = Tema.Suave });
@@ -1546,6 +1552,7 @@ namespace REIOtimizador
                             return TesteFinal();
                         }, false, true);
                     }
+                    else if (!Core.Simular && captura == null && est.Caca != null && est.Caca.Parada) { Ir("teste"); Avisar("A procura do que piorou está parada no meio. Para continuar, clique em Achar o que piorou."); }
                     else if (!Core.Simular && captura == null && est.Caca != null) { Ir("teste"); Rodar("Continuando a procura do que piorou…", () => Procurar(false), false, true); }
                     else if (faltaTerminar && !est.ReinicioPendente) Rodar("Terminando o que faltava…", Terminar, true);
                     else if (faltaTerminar) Status("Reinicie o PC para o app terminar: " + string.Join(" e ", est.Pendentes.Select(x => x == "afterburneroc" ? "overclock" : x == "amddriver" ? "painel da AMD" : "perfil da Radeon")) + ".", -2);

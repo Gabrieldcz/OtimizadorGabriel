@@ -16,7 +16,7 @@ namespace REIOtimizador
             new[] { "nvlddmkm", "driver da NVIDIA", "Atualize pelo cartão do driver de vídeo e tire o overclock se a placa tiver" },
             new[] { "amdkmdag atikmdag amdkmdap", "driver da Radeon", "Atualize pelo cartão do driver de vídeo e tire o overclock se a placa tiver" },
             new[] { "igdkmd", "driver do vídeo Intel", "Atualize o driver de vídeo no site do fabricante do PC" },
-            new[] { "rt640 rt68 rtcx e1d e1r e2f i225 igc bcm57 l1c l2c ndis tcpip", "driver da rede com fio", "Atualize o driver de rede no site da placa-mãe ou do notebook" },
+            new[] { "rt640 rt68 rtcx e1d e1r e2f i225 igc bcm57 l1c l2c", "driver da rede com fio", "Atualize o driver de rede no site da placa-mãe ou do notebook" },
             new[] { "netw netwtw rtwlan rtl8 mtkwl qcwlan athw bcmwl", "driver do Wi-Fi", "Atualize o driver de Wi-Fi no site do fabricante, ou jogue no cabo" },
             new[] { "hdaudbus portcls rtkvhd64 usbaudio ksthunk", "driver do som", "Atualize o driver de som no site da placa-mãe ou do notebook" },
             new[] { "storport stornvme storahci iastor rcraid", "driver do disco", "Veja a saúde do disco e troque o cabo SATA se for disco com cabo" },

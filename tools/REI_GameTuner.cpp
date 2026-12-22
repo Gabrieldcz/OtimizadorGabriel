@@ -70,7 +70,21 @@ static wchar_t minuscula(wchar_t c) { return c < 128 ? (wchar_t)towlower((wint_t
 static std::wstring lower(std::wstring s) { for (auto& c : s) c = minuscula(c); return s; }
 static std::string narrow(const std::wstring& w) { std::string s; for (wchar_t c : w) s += (c < 128 ? (char)c : '?'); return s; }
 
+struct Era { ULONGLONG nasc = 0; DWORD_PTR aff = 0, pos = 0; DWORD classe = 0, prio = 0; }; // como o jogo estava antes de a regra mexer nele
+static std::map<DWORD, Era> g_era;
 static ULONGLONG nascimento(HANDLE h) { FILETIME a, b, c, d; if (!GetProcessTimes(h, &a, &b, &c, &d)) return 0; return ((ULONGLONG)a.dwHighDateTime << 32) | a.dwLowDateTime; }
+// regra desligada com o jogo aberto: os nucleos e a prioridade voltam ao que eram, se ninguem mexeu neles depois
+static void regra_soltar() {
+    for (auto& kv : g_era) {
+        HANDLE h = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, kv.first); if (!h) continue; const Era& e = kv.second;
+        if (nascimento(h) == e.nasc) {
+            DWORD_PTR pm = 0, sm = 0; if (e.pos && e.aff && GetProcessAffinityMask(h, &pm, &sm) && pm == e.pos && pm != e.aff) SetProcessAffinityMask(h, e.aff);
+            if (e.prio && e.classe && GetPriorityClass(h) == e.prio && e.prio != e.classe) SetPriorityClass(h, e.classe);
+        }
+        CloseHandle(h);
+    }
+    g_era.clear();
+}
 
 // programas que moram na pasta de jogos da Steam e nao sao jogo
 static const std::set<std::wstring> NAO_JOGO = { L"obs64.exe", L"obs32.exe", L"blender.exe", L"soundpad.exe", L"aseprite.exe", L"krita.exe", L"losslessscaling.exe", L"vtube studio.exe", L"voicemod.exe", L"sharex.exe", L"rainmeter.exe",
@@ -733,6 +747,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
                 hp = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
                 if (!hp) { recusas[pid]++; continue; }
                 bool first = tuned.insert(pid).second;
+                Era& era = g_era[pid]; { ULONGLONG n = nascimento(hp); if (era.nasc != n) { era = Era{}; era.nasc = n; DWORD_PTR pm = 0, sm = 0; if (GetProcessAffinityMask(hp, &pm, &sm)) era.aff = pm; era.classe = GetPriorityClass(hp); } if (r.prio) era.prio = r.prio; if (r.aff) { DWORD_PTR pm = 0, sm = 0; if (GetProcessAffinityMask(hp, &pm, &sm)) era.pos = r.aff & sm; } }
                 if (r.prio && GetPriorityClass(hp) != r.prio) { BOOL ok = SetPriorityClass(hp, r.prio); if (!ok) recusas[pid]++; if (first || !ok) logf("%s pid=%lu prioridade -> %s", narrow(r.exe).c_str(), pid, ok ? "OK" : "FALHOU"); }
                 if (r.aff) { DWORD_PTR pm = 0, sm = 0; if (GetProcessAffinityMask(hp, &pm, &sm) && pm != (r.aff & sm)) { BOOL ok = SetProcessAffinityMask(hp, r.aff & sm); if (!ok) recusas[pid]++; logf("%s pid=%lu afinidade 0x%llX -> 0x%llX %s", narrow(r.exe).c_str(), pid, (unsigned long long)pm, (unsigned long long)(r.aff & sm), ok ? "OK" : "FALHOU"); } }
                 CloseHandle(hp);
@@ -760,10 +775,11 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
             }
         }
         for (auto it = tuned.begin(); it != tuned.end();) { if (!alive.count(*it)) it = tuned.erase(it); else ++it; }
+        for (auto it = g_era.begin(); it != g_era.end();) { if (!alive.count(it->first)) it = g_era.erase(it); else ++it; }
         for (auto it = recusas.begin(); it != recusas.end();) { if (!alive.count(it->first)) it = recusas.erase(it); else ++it; }
         primeira = false;
         // o app pede para sair por este evento: antes de fechar, devolve a prioridade de quem estava freado
         if (!sair) Sleep(2000);
-        else if (WaitForSingleObject(sair, 2000) == WAIT_OBJECT_0) { soltar(ntset); fila_soltar(); wifi_soltar(); tela_volta("ajustador encerrado"); ses_fechar(); logf("REI_GameTuner encerrado pelo app"); return 0; }
+        else if (WaitForSingleObject(sair, 2000) == WAIT_OBJECT_0) { regra_soltar(); soltar(ntset); fila_soltar(); wifi_soltar(); tela_volta("ajustador encerrado"); ses_fechar(); logf("REI_GameTuner encerrado pelo app"); return 0; }
     }
 }

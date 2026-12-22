@@ -1156,7 +1156,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
                         if (Regras[k].Any(r => r.Contains(";affinity=")))
                             Regras[k] = Regras[k].Select(r => Regex.Replace(r, ";affinity=0x[0-9A-Fa-f]+", "")).Where(r => !Regex.IsMatch(r, "^[^;@]+;priority=high$")).ToList();
                 if (Regras.ContainsKey("cs2nucleos")) Regras["cs2nucleos"] = MotivoNucleos(An) != null ? new List<string>() : new List<string> { string.Format("cs2.exe;priority=high;affinity=0x{0:X}", MascaraNucleos(An.Threads, An.Nucleos, Est.GpuIrqCpu)) }; // trocou o processador: a conta é refeita
-                if (TotalRegras == 0 || (antes == Core.Json.Serialize(Regras) && File.Exists(ini) && File.ReadAllText(ini) == TextoIni())) return;
+                if ((TotalRegras == 0 && antes == Core.Json.Serialize(Regras)) || (antes == Core.Json.Serialize(Regras) && File.Exists(ini) && File.ReadAllText(ini) == TextoIni())) return;
                 foreach (var id in Regras.Keys.Where(k => !tinham.Contains(k)).ToList()) TarefaTuner(id); // item que não usava o ajustador passa a usar: a tarefa de logon fica no nome dele também
                 AtualizarTuner(null); Core.Log("ajustador atualizado com as listas desta versão");
             }
@@ -2570,7 +2570,7 @@ $r -join ','", 70000).Trim();
         {
             Core.CarregarBackup(); int fix = 0; bool largou = false;
             try { fix += OcSeguro.BaixarSeCaiu(); } catch (Exception e) { Core.Log("guardião: overclock: " + e.Message); }
-            Cs2Bench.DevolverPendente();
+            Cs2Bench.DevolverPendente(); Prova.DevolverNoLogon();
             try { PcFraco.GtaLimiteSobrou(); } catch (Exception e) { Core.Log("guardião: limite do GTA V: " + e.Message); }
             Aposentar();
             // O guardião existe porque atualização do Windows e do driver desfaz ajuste. Fora isso, quem mudou um valor foi a pessoa, nas Configurações: fica como ela deixou.
@@ -2749,7 +2749,9 @@ $r -join ','", 70000).Trim();
             Core.Simular = args.Contains("--simular");
             var pt = args.FirstOrDefault(x => x.StartsWith("--pcteste=")); if (pt != null && Core.Simular) Analisador.PcTeste = pt.Substring(10);
             // a simulação usa uma pasta própria: senão o backup e as "ativas" simuladas apareceriam no modo real
-            if (Core.Simular) { Core.Base = Path.Combine(Core.Base, "simulacao"); Core.Bin = Path.Combine(Core.Base, "bin"); }
+            // --sim=nome: cada PC de teste na sua pasta, para vários autotestes rodarem ao mesmo tempo
+            string sim = Regex.Replace((args.FirstOrDefault(x => x.StartsWith("--sim=")) ?? "").Replace("--sim=", ""), @"[^A-Za-z0-9_]", "");
+            if (Core.Simular) { Core.Base = Path.Combine(Core.Base, "simulacao", sim); Core.Bin = Path.Combine(Core.Base, "bin"); }
             try { Directory.CreateDirectory(Core.Base); } catch { }
             if (!Core.Simular) ProtegerPasta(@"C:\ProgramData\OtimizadorGabriel");
             // nenhum erro inesperado vira a janela de exceção do .NET: vai para o log e o app segue
@@ -2774,7 +2776,7 @@ $r -join ','", 70000).Trim();
             if (args.Length == 0 && AbrirMaisNova()) return 0;
             // uma janela só: duas abertas ao mesmo tempo gravariam o mesmo backup uma por cima da outra
             bool nova;
-            using (var unico = new Mutex(true, @"Global\OtimizadorGabriel_Janela" + (Core.Simular ? "_sim" : ""), out nova))
+            using (var unico = new Mutex(true, @"Global\OtimizadorGabriel_Janela" + (Core.Simular ? "_sim" + sim : ""), out nova))
             {
                 if (!nova) { TrazerParaFrente(); return 0; }
                 // o guardião pode estar pondo jogos novos no backup neste momento: espera ele gravar antes de a janela ler (até 2 min)

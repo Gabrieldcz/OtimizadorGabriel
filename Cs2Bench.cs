@@ -104,17 +104,68 @@ namespace REIOtimizador
             return antes;
         }
         static string ArqLimites { get { return System.IO.Path.Combine(Core.Base, "cs2_limites.json"); } }
+        // o mesmo na Radeon: Chill, limite de FPS, V-Sync e Enhanced Sync. Sem isto o ANTES sairia preso e o DEPOIS solto, um ganho que não existe
+        static string ArqLimitesAmd { get { return System.IO.Path.Combine(Core.Base, "cs2_limites_amd.json"); } }
+        // linhas da ferramenta: placa|nome|opção|valor. Devolve o que precisa sair, na ordem em que tem que voltar
+        internal static List<string[]> LimitesRadeon(string saida)
+        {
+            var l = (saida ?? "").Split('\n').Select(x => x.Trim().Split('|')).Where(x => x.Length == 4).ToList(); var r = new List<string[]>(); int v;
+            foreach (var k in new[] { "esync", "chill", "teto" }) foreach (var x in l.Where(x => x[2] == k && int.TryParse(x[3], out v) && v != 0)) r.Add(new[] { x[0], k, x[3] });
+            foreach (var x in l.Where(x => x[2] == "vsync" && int.TryParse(x[3], out v) && (v >= 2 || r.Any(y => y[0] == x[0] && y[1] == "esync")))) r.Add(new[] { x[0], "vsync", x[3] }); // sem o Enhanced Sync, o driver religa o V-Sync guardado
+            return r;
+        }
+        static List<string[]> TirarLimitesRadeon()
+        {
+            var nada = new List<string[]>(); if (Core.Simular || Otim.An == null || !Otim.An.Amd || !Core.TemTool("REI_Radeon.exe")) return nada;
+            var antes = LimitesRadeon(Core.Run(Core.Tool("REI_Radeon.exe"), "ler", 20000)); if (Core.Codigo != 0 || antes.Count == 0) return nada;
+            try { Core.GravarSeguro(ArqLimitesAmd, Core.Json.Serialize(antes)); } catch { return nada; }
+            Core.Log("teste do CS2: tirando por enquanto o limite de FPS/V-Sync do driver da Radeon (" + string.Join(", ", antes.Select(x => x[1] + "=" + x[2])) + ")");
+            foreach (var x in antes) Core.Run(Core.Tool("REI_Radeon.exe"), "por \"" + x[0] + "\" " + x[1] + " " + (x[1] == "vsync" ? "1" : "0"), 20000);
+            return antes;
+        }
+        static void VoltarLimitesRadeon(List<string[]> antes)
+        {
+            if (antes == null || antes.Count == 0) return; int falhou = 0;
+            foreach (var x in antes) { Core.Run(Core.Tool("REI_Radeon.exe"), "por \"" + x[0] + "\" " + x[1] + " " + x[2], 20000); if (Core.Codigo != 0) falhou++; }
+            if (falhou > 0) { Core.Log("teste do CS2: o driver da Radeon não respondeu; o seu limite de FPS/V-Sync volta na próxima vez que o app abrir"); return; }
+            try { System.IO.File.Delete(ArqLimitesAmd); } catch { } Core.Log("teste do CS2: limite do driver da Radeon de volta");
+        }
+
+        // fps_max e engine_no_focus_sleep ficam salvos na config do jogo. CS2 fechado no meio do teste: o valor da pessoa volta direto no arquivo
+        static string ArqConsole { get { return System.IO.Path.Combine(Core.Base, "cs2_console.json"); } }
+        internal static string PorNoArquivo(string texto, string nome, string valor) { return System.Text.RegularExpressions.Regex.Replace(texto, "(?m)(^\\s*\"" + nome + "\"\\s+\")0(\")", m => m.Groups[1].Value + valor + m.Groups[2].Value); }
+        internal static int VoltarNosArquivos(IEnumerable<string> arquivos, Dictionary<string, string> v)
+        {
+            DateTime q; string s; int n = 0; if (!v.TryGetValue("quando", out s) || !DateTime.TryParse(s, null, System.Globalization.DateTimeStyles.RoundtripKind, out q)) return 0;
+            foreach (var f in arquivos)
+            {
+                if (System.IO.File.GetLastWriteTime(f) < q) continue; // conta que não abriu o jogo durante o teste: o 0 dela é escolha dela
+                byte[] b = System.IO.File.ReadAllBytes(f); string t = Encoding.UTF8.GetString(b), novo = t;
+                foreach (var k in new[] { "fps_max", "engine_no_focus_sleep" }) if (v.TryGetValue(k, out s) && s != null && s != "0" && System.Text.RegularExpressions.Regex.IsMatch(s, @"^\d+(\.\d+)?$")) novo = PorNoArquivo(novo, k, s);
+                if (novo != t && Encoding.UTF8.GetBytes(t).SequenceEqual(b)) { System.IO.File.WriteAllBytes(f, Encoding.UTF8.GetBytes(novo)); n++; }
+            }
+            return n;
+        }
+        static void DevolverConsole()
+        {
+            if (Core.Simular || !System.IO.File.Exists(ArqConsole) || Process.GetProcessesByName("cs2").Length > 0) return;
+            var v = Core.LerJson<Dictionary<string, string>>(ArqConsole); string steam = Steam(), u = steam == null ? null : System.IO.Path.Combine(System.IO.Path.GetDirectoryName(steam), "userdata");
+            if (v != null && u != null && System.IO.Directory.Exists(u) && VoltarNosArquivos(System.IO.Directory.GetDirectories(u).Select(x => System.IO.Path.Combine(x, @"730\local\cfg\cs2_machine_convars.vcfg")).Where(System.IO.File.Exists), v) > 0) Core.Log("teste do CS2: o jogo fechou antes da hora; o seu limite de FPS voltou na config dele");
+            System.IO.File.Delete(ArqConsole);
+        }
         // teste interrompido por queda de luz ou app fechado à força: o limite da pessoa volta na próxima abertura (ou no logon)
         public static void DevolverPendente()
         {
             try
             {
-                if (Core.Simular || !System.IO.File.Exists(ArqLimites)) return;
+                if (Core.Simular) return; DevolverConsole();
+                if (System.IO.File.Exists(ArqLimitesAmd) && Core.TemTool("REI_Radeon.exe")) { var la = Core.LerJson<List<string[]>>(ArqLimitesAmd); if (la == null || la.Count == 0) System.IO.File.Delete(ArqLimitesAmd); else VoltarLimitesRadeon(la); }
+                if (!System.IO.File.Exists(ArqLimites)) return;
                 if (!Core.TemTool("REI_NvDrs.exe")) return;
                 var antes = Core.LerJson<Dictionary<string, string>>(ArqLimites);
                 if (antes == null || antes.Count == 0) System.IO.File.Delete(ArqLimites); else VoltarLimitesNvidia(antes);
             }
-            catch (Exception e) { Core.Log("aviso: limite do driver NVIDIA: " + e.Message); }
+            catch (Exception e) { Core.Log("aviso: limite de FPS da pessoa: " + e.Message); }
         }
         static void VoltarLimitesNvidia(Dictionary<string, string> antes)
         {
@@ -169,17 +220,17 @@ namespace REIOtimizador
         // uma abertura do CS2 na cena do teste. Dispose fecha o jogo e devolve o fps_max e o limite do driver da pessoa
         public sealed class Sessao : IDisposable
         {
-            Console2 nc; bool conectou; DateTime inicio = DateTime.Now.AddSeconds(-2); Dictionary<string, string> limites; string fpsAntes, sonoAntes; Action<string> etapa = s => { }, aviso = s => { };
+            Console2 nc; bool conectou; DateTime inicio = DateTime.Now.AddSeconds(-2); Dictionary<string, string> limites; List<string[]> limitesAmd; string fpsAntes, sonoAntes; Action<string> etapa = s => { }, aviso = s => { };
             // false = não deu (o motivo vai para o registro) ou cancelou; mesmo assim chame Dispose
             public bool Abrir(string fase, string texto, Action<string> et, Action<string> av)
             {
-                etapa = et; aviso = av; string steam = Steam();
+                etapa = et; aviso = av; string steam = Steam(); Queda.Soltar(); try { DevolverConsole(); } catch (Exception e) { Core.Log("aviso: config do CS2: " + e.Message); }
                 if (steam == null) { Core.Log("teste automático do CS2: Steam não encontrada; usando o modo F10"); return false; }
                 if (Process.GetProcessesByName("cs2").Length > 0) { aviso("Feche o CS2 para o app abrir e medir do jeito certo (ele já está aberto)."); Thread.Sleep(6000); Core.Log("teste automático do CS2: o jogo já estava aberto"); return false; }
                 aviso(texto);
                 etapa("Abrindo o CS2 pela Steam (" + fase + ")…");
                 if (!GarantirSteam(steam)) { Core.Log("teste automático do CS2: a Steam não abriu"); return false; }
-                limites = TirarLimitesNvidia();
+                limites = TirarLimitesNvidia(); limitesAmd = TirarLimitesRadeon();
                 inicio = DateTime.Now.AddSeconds(-2);
                 Process.Start(new ProcessStartInfo(steam, "-applaunch 730 -insecure -novid -netconport " + PORTA + " +map de_mirage") { UseShellExecute = false });
                 nc = new Console2();
@@ -196,6 +247,7 @@ namespace REIOtimizador
                 // fps_max e engine_no_focus_sleep ficam salvos na config do jogo: guarda o valor da pessoa e devolve no fim
                 fpsAntes = Valor(nc, "fps_max"); sonoAntes = Valor(nc, "engine_no_focus_sleep"); Core.Log("CS2: fps_max da pessoa = " + (fpsAntes ?? "?") + ", engine_no_focus_sleep = " + (sonoAntes ?? "?") + " (voltam no fim)");
                 if (fpsAntes == null || sonoAntes == null) { Core.Log("teste automático do CS2: o console não disse o limite de FPS da pessoa; sem isso não dá para devolver, então não mexi"); return false; }
+                try { Core.GravarSeguro(ArqConsole, Core.Json.Serialize(new Dictionary<string, string> { { "fps_max", fpsAntes }, { "engine_no_focus_sleep", sonoAntes }, { "quando", inicio.ToString("o") } })); } catch { Core.Log("teste automático do CS2: não deu para anotar o limite de FPS da pessoa, então não mexi"); return false; }
                 foreach (var c in new[] { "fps_max 0", "engine_no_focus_sleep 0", "sv_cheats 1", "mp_warmup_end", "mp_ignore_round_win_conditions 1", "mp_roundtime 60", "mp_freezetime 0",
                                           "mp_autoteambalance 0", "mp_limitteams 0", "bot_quota_mode normal", "bot_quota 10", "bot_difficulty 2",
                                           "mp_respawn_on_death_ct 1", "mp_respawn_on_death_t 1", "mp_respawn_immunitytime 0", "jointeam 3 1" }) nc.Enviar(c);
@@ -221,7 +273,7 @@ namespace REIOtimizador
                 if (conectou && fpsAntes != null) nc.Enviar("fps_max " + fpsAntes);
                 if (conectou && sonoAntes != null) nc.Enviar("engine_no_focus_sleep " + sonoAntes);
                 if (nc != null) Fechar(nc, conectou, inicio);
-                VoltarLimitesNvidia(limites);
+                VoltarLimitesNvidia(limites); VoltarLimitesRadeon(limitesAmd); try { DevolverConsole(); } catch (Exception e) { Core.Log("aviso: config do CS2: " + e.Message); }
                 aviso("");
             }
         }

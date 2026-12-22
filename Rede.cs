@@ -12,10 +12,12 @@ namespace REIOtimizador
 
     public class Caca // procura em andamento, gravada antes de cada passo: se o app fechar no meio, a próxima abertura continua daqui
     {
-        public string Etapa = "repetir"; // repetir | grupo | confirmar | devolver | apertar | marcar | tudo
+        public string Etapa = "repetir"; // repetir | grupo | confirmar | devolver | apertar | contraprova | marcar | tudo
         public int Grupo, Volta, Medidas, Retomadas;
         public List<string> Desligadas = new List<string>(), Soltas = new List<string>(); // Soltas: religadas neste passo, para voltar a desligar se piorar
         public Dictionary<string, double> Ruim = new Dictionary<string, double>(), Boa = new Dictionary<string, double>();
+        public List<string> Perdidas = new List<string>(); // religar falhou: a pessoa precisa saber
+        public bool Parada; public string Calor; // Parada: a pessoa mandou parar, só continua pelo botão. Calor: o que o DEPOIS viu da placa quente, que as repetições não medem
         public string Data; // do ANTES em que a procura começou: teste novo, procura nova
     }
 
@@ -125,10 +127,10 @@ namespace REIOtimizador
             public Func<string, Dictionary<string, double>> Medir;
             public Func<string, bool> Ativa, Ligar, Desligar;
             public Func<string, string> Nome;
-            public Func<bool> Fechando, DesfazerTudo;
+            public Func<bool> Fechando, DesfazerTudo, Desligar_tudo; // Desligar_tudo: a pessoa parou no meio; true = sai tudo que é suspeito, false = continua outra hora
             public Action Salvar;
         }
-        public class Fim { public string Texto; public bool Terminou; public List<string> Culpados = new List<string>(); } // Terminou = false: continua na próxima abertura
+        public class Fim { public string Texto; public bool Terminou; public List<string> Culpados = new List<string>(); } // Terminou = false: continua depois; com texto, parou por um motivo que a pessoa precisa saber
 
         static List<string> DoGrupo(Caca c, Meios m, int g) { return GRUPOS[g].Where(x => c.Desligadas.Contains(x) || m.Ativa(x)).ToList(); }
         static bool Desliga(Caca c, Meios m, IEnumerable<string> ids)
@@ -141,7 +143,7 @@ namespace REIOtimizador
         }
         static void Liga(Caca c, Meios m, IEnumerable<string> ids)
         {
-            foreach (var x in ids.ToList()) { if (!m.Ativa(x)) m.Ligar(x); c.Desligadas.Remove(x); m.Salvar(); }
+            foreach (var x in ids.ToList()) { if (!m.Ativa(x) && !m.Ligar(x)) { if (!c.Perdidas.Contains(x)) c.Perdidas.Add(x); } else c.Perdidas.Remove(x); c.Desligadas.Remove(x); m.Salvar(); }
         }
 
         // Continua a procura de onde parou. e.JogoAntes = referência; o DEPOIS só muda para uma medição do estado em que o PC ficou.
@@ -154,18 +156,19 @@ namespace REIOtimizador
             {
                 if (m.Fechando()) { m.Salvar(); return fim; }
                 m.Salvar();
+                if (c.Etapa == "marcar" && c.Desligadas.Count == 0) c.Etapa = "tudo"; // a culpada não quis desligar: volta tudo
                 if (c.Etapa == "marcar")
                 {
                     foreach (var x in c.Desligadas) { Piora.Marcar(e, x, "o teste do jogo ficou " + (ruim ?? "pior") + " com ela ligada", pc, DateTime.Now); fim.Culpados.Add(x); }
                     e.JogoDepois = c.Boa; e.Caca = null; m.Salvar(); fim.Terminou = true;
                     string agora; var v = Julgar(e.JogoAntes, e.JogoDepois, out agora);
-                    fim.Texto = "Ficou " + (ruim ?? "pior") + " por causa de " + Juntar(c.Desligadas.Select(m.Nome)) + ". Já desliguei, e " + (c.Desligadas.Count == 1 ? "ela não volta" : "elas não voltam") + " no 1 clique deste PC. " + (v == Veredito.Melhorou ? "O resto ficou ligado: " + agora + " que antes." : "O resto ficou ligado e o jogo voltou ao normal.");
+                    fim.Texto = "Ficou " + (ruim ?? "pior") + " por causa de " + Juntar(c.Desligadas.Select(m.Nome)) + ". Já desliguei, e " + (c.Desligadas.Count == 1 ? "ela não volta" : "elas não voltam") + " no 1 clique deste PC. " + (v == Veredito.Melhorou ? "O resto ficou ligado: " + agora + " que antes." : "O resto ficou ligado e o jogo voltou ao normal.") + Faltou(c, m, c.Desligadas);
                     return fim;
                 }
                 if (c.Etapa == "tudo")
                 {
-                    Piora.Marcar(e, Piora.PACOTE, "o jogo ficou " + (ruim ?? "pior") + " e o culpado não apareceu", pc, DateTime.Now); e.Caca = null; m.Salvar();
-                    bool ok = m.DesfazerTudo(); fim.Terminou = true;
+                    Piora.Marcar(e, Piora.PACOTE, "o jogo ficou " + (ruim ?? "pior") + " e o culpado não apareceu", pc, DateTime.Now); m.Salvar();
+                    bool ok = m.DesfazerTudo(); e.Caca = null; m.Salvar(); fim.Terminou = true; // só depois: PC desligado no meio do desfazer continua daqui
                     fim.Texto = "O jogo ficou " + (ruim ?? "pior") + " e não achei qual opção causou. " + (ok ? "Voltei tudo ao original. Reinicie o PC para valer." : "Voltei quase tudo ao original; o que faltou está em Backup e registro. Reinicie o PC.");
                     return fim;
                 }
@@ -177,18 +180,24 @@ namespace REIOtimizador
                 else if (c.Etapa == "devolver")
                 {
                     // mais de um culpado: os grupos de antes voltam um por vez, e só fica fora o que piora
-                    if (c.Volta >= c.Grupo) { c.Soltas.Clear(); c.Etapa = "marcar"; continue; }
+                    if (c.Volta >= c.Grupo) { c.Soltas.Clear(); c.Etapa = "contraprova"; continue; }
                     var voltam = GRUPOS[c.Volta].Where(x => c.Desligadas.Contains(x) || c.Soltas.Contains(x)).ToList(); if (voltam.Count == 0) { c.Volta++; continue; }
                     c.Soltas = voltam; Liga(c, m, voltam);
                 }
                 else if (c.Etapa == "confirmar" || c.Etapa == "apertar") Liga(c, m, c.Soltas);
-                var antes = c.Desligadas.ToList(); string oque = c.Etapa == "repetir" ? "repetindo o teste para ter certeza" : c.Etapa == "grupo" ? "testando sem " + Juntar(antes.Select(m.Nome)) : c.Etapa == "confirmar" || c.Etapa == "devolver" ? "confirmando" : "vendo se é só \"" + m.Nome(antes[0]) + "\"";
+                else if (c.Etapa == "contraprova")
+                {
+                    // melhorou sem ela, mas o PC pode ter melhorado sozinho nesse tempo: liga de novo e só acusa se piorar outra vez
+                    c.Soltas = c.Soltas.Union(c.Desligadas).ToList(); m.Salvar(); Liga(c, m, c.Soltas);
+                    if (c.Soltas.Any(x => !m.Ativa(x))) { Desliga(c, m, c.Soltas); foreach (var x in c.Soltas) c.Perdidas.Remove(x); c.Soltas.Clear(); c.Etapa = "marcar"; continue; } // não ligou de novo: não dá para tirar a dúvida
+                }
+                var antes = c.Desligadas.ToList(); string oque = c.Etapa == "repetir" ? "repetindo o teste para ter certeza" : c.Etapa == "grupo" ? "testando sem " + Juntar(antes.Select(m.Nome)) : c.Etapa == "confirmar" || c.Etapa == "devolver" ? "confirmando" : c.Etapa == "contraprova" ? "ligando de novo para tirar a dúvida" : "vendo se é só \"" + m.Nome(antes[0]) + "\"";
                 var d = m.Medir(oque); c.Medidas++;
                 // resultado em cima do muro: mede de novo, no mesmo estado, e vale a média das duas
                 if (d != null && Bom(N(d, "avg_fps")) && !m.Fechando() && Duvida(e.JogoAntes, c, d)) { var d2 = m.Medir(oque + " (de novo, ficou em dúvida)"); c.Medidas++; d = d2 == null || !Bom(N(d2, "avg_fps")) ? d2 : Media(d, d2); }
-                if (d == null) { m.Salvar(); if (m.Fechando()) return fim; return Desistir(e, m, "você cancelou a procura", ruim); }
+                if (d == null) { m.Salvar(); if (m.Fechando()) return fim; if (c.Etapa != "repetir" && m.Desligar_tudo != null && !m.Desligar_tudo()) return Pausar(c, m, true, ruim); return Desistir(e, m, "você cancelou a procura", ruim); }
                 var ver = Julgar(e.JogoAntes, d);
-                if (ver == Veredito.SemJogo || ver == Veredito.NaoCompara) return Desistir(e, m, "o teste do jogo não rodou", ruim);
+                if (ver == Veredito.SemJogo || ver == Veredito.NaoCompara) return c.Etapa == "repetir" || c.Retomadas >= 3 ? Desistir(e, m, "o teste do jogo não rodou", ruim) : Pausar(c, m, false, ruim);
                 if (c.Etapa == "repetir")
                 {
                     if (ver != Veredito.Piorou) { e.JogoDepois = d; e.Caca = null; m.Salvar(); fim.Terminou = true; fim.Texto = "O primeiro teste saiu pior, mas não se repetiu: era variação do momento. " + (ver == Veredito.Melhorou ? "O jogo ficou melhor que antes." : "O jogo ficou igual a antes."); return fim; }
@@ -198,12 +207,18 @@ namespace REIOtimizador
                 if (c.Etapa == "grupo") { if (bom) { c.Boa = d; c.Soltas = c.Desligadas.Where(x => !GRUPOS[c.Grupo].Contains(x)).ToList(); c.Etapa = "confirmar"; } else c.Grupo++; }
                 else if (c.Etapa == "confirmar")
                 {
-                    if (bom) { c.Boa = d; c.Soltas = c.Desligadas.Skip(1).ToList(); c.Etapa = c.Soltas.Count == 0 ? "marcar" : "apertar"; }
+                    if (bom) { c.Boa = d; c.Soltas = c.Desligadas.Skip(1).ToList(); c.Etapa = c.Soltas.Count == 0 ? "contraprova" : "apertar"; }
                     else if (c.Soltas.Count == 0) { c.Etapa = "grupo"; c.Grupo++; } // só o mesmo grupo, medido de novo, e desta vez ruim: não era ele
                     else { Desliga(c, m, c.Soltas); c.Soltas.Clear(); c.Etapa = "devolver"; c.Volta = 0; }
                 }
                 else if (c.Etapa == "devolver") { if (bom) c.Boa = d; else Desliga(c, m, c.Soltas); c.Soltas.Clear(); c.Volta++; }
-                else if (c.Etapa == "apertar") { if (bom) c.Boa = d; else Desliga(c, m, c.Soltas); c.Etapa = "marcar"; }
+                else if (c.Etapa == "apertar") { if (bom) c.Boa = d; else Desliga(c, m, c.Soltas); c.Soltas.Clear(); c.Etapa = "contraprova"; }
+                else if (c.Etapa == "contraprova")
+                {
+                    if (!bom) { Desliga(c, m, c.Soltas); c.Soltas.Clear(); c.Etapa = "marcar"; continue; }
+                    e.JogoDepois = d; e.Caca = null; m.Salvar(); fim.Terminou = true;
+                    fim.Texto = "O jogo saiu pior em dois testes, mas voltou ao normal com tudo ligado de novo: não era nenhuma opção, e sim alguma coisa daquele momento." + Faltou(c, m, new List<string>()); return fim;
+                }
             }
         }
         static string Juntar(IEnumerable<string> l) { var x = l.Select(s => "\"" + s + "\"").ToList(); return x.Count == 0 ? "nada" : x.Count == 1 ? x[0] : string.Join(", ", x.Take(x.Count - 1)) + " e " + x.Last(); }
@@ -211,8 +226,18 @@ namespace REIOtimizador
         static bool Duvida(Dictionary<string, double> antes, Caca c, Dictionary<string, double> d)
         {
             double p = Passou(antes, d);
+            if (c.Etapa == "contraprova") return Resolveu(antes, c.Ruim, d); // para inocentar, precisa sair bom duas vezes
             return c.Etapa == "repetir" ? p <= 1 : // saiu pior uma vez e agora não: desempata com mais uma
                 !Resolveu(antes, c.Ruim, d) && p < Passou(antes, c.Ruim) * 0.6;
+        }
+
+        static string Faltou(Caca c, Meios m, List<string> culpadas) { var l = c.Perdidas.Where(x => !culpadas.Contains(x) && !m.Ativa(x)).ToList(); return l.Count == 0 ? "" : " Não consegui ligar de novo " + Juntar(l.Select(m.Nome)) + ": ligue no cartão."; }
+
+        // parou no meio, mas dá para continuar: guarda onde estava. O que está desligado agora continua desligado até lá
+        static Fim Pausar(Caca c, Meios m, bool pessoa, string ruim)
+        {
+            c.Parada = pessoa; m.Salvar(); var fora = c.Desligadas.Where(x => !m.Ativa(x)).ToList();
+            return new Fim { Texto = "O jogo ficou " + (ruim ?? "pior") + " e a procura parou no meio, " + (pessoa ? "a seu pedido" : "porque o teste do jogo não rodou") + "." + (fora.Count > 0 ? " Por enquanto, " + Juntar(fora.Select(m.Nome)) + (fora.Count == 1 ? " fica desligada." : " ficam desligadas.") : "") + (pessoa ? " Para continuar, clique em \"Achar o que piorou\"." : " O app continua quando abrir de novo, ou clique em \"Achar o que piorou\".") };
         }
 
         // Sem prova de quem foi, o PC não fica como estava: sai tudo que pode ter piorado, sem culpar ninguém
@@ -220,7 +245,7 @@ namespace REIOtimizador
         {
             var c = e.Caca; if (c.Etapa == "repetir") { e.Caca = null; m.Salvar(); return new Fim { Terminou = true, Texto = "O jogo ficou " + (ruim ?? "pior") + " no teste, mas " + porque + " antes de confirmar. Para procurar o que causou, use \"Achar o que piorou\" na página do teste." }; }
             // já tinha achado um estado bom: volta para ele. Senão, sai tudo que é suspeito
-            if (c.Boa.Count > 0 && (c.Etapa == "confirmar" || c.Etapa == "devolver" || c.Etapa == "apertar")) { Desliga(c, m, c.Soltas); e.JogoDepois = c.Boa; }
+            if (c.Boa.Count > 0 && (c.Etapa == "confirmar" || c.Etapa == "devolver" || c.Etapa == "apertar" || c.Etapa == "contraprova")) { Desliga(c, m, c.Soltas); e.JogoDepois = c.Boa; }
             else foreach (var g in GRUPOS) Desliga(c, m, g.Where(m.Ativa));
             var l = c.Desligadas.ToList(); e.Caca = null; m.Salvar();
             return new Fim { Terminou = true, Texto = "O jogo ficou " + (ruim ?? "pior") + " e " + porque + " antes de achar o culpado. Por segurança, desliguei " + (l.Count == 1 ? "a opção que pode" : "as " + l.Count + " opções que podem") + " ter causado isso." };
