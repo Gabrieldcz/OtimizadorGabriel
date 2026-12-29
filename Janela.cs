@@ -1286,7 +1286,8 @@ namespace REIOtimizador
             UI(() =>
             {
                 bool on = !string.IsNullOrEmpty(t); lblAviso.Text = t; lblAviso.Visible = on;
-                nova.Texto("rodaAvisoTexto", t); nova.Ver("rodaAviso", on);
+                if (!on && avisoTrava) Aviso1(); else { nova.Texto("rodaAvisoTexto", t + (on && avisoTrava && Trava.Ligada ? " Para cancelar, segure Esc por 3 segundos." : "")); nova.Ver("rodaAviso", on); }
+                if (avisoTrava) { if (Trava.Ligada) nova.Ver("btnCancelarNovo", false); else MostrarCancelar(); } // com a trava em pausa, cancela pelo botão
                 if (on) { if (avancado && atual != "teste") Ir("teste"); lblAviso.BringToFront(); System.Media.SystemSounds.Exclamation.Play(); }
                 if (avancado) LayoutTeste();
             });
@@ -1498,7 +1499,7 @@ namespace REIOtimizador
                 // com o teste DEPOIS por fazer, a tarefa fica até ele terminar: nem desligar no meio nem a Inicialização rápida (que não reinicia de verdade) fazem o teste se perder
                 bool esperando = est.Fase == "aguardando_reboot"; if (esperando && !TemAntes) { EncerrarCiclo(); esperando = false; }
                 if (esperando && captura == null && est.TestesTentados >= 3 && est.Caca == null) { est.Travou = !Core.Simular && est.Ativos.Count > 0; EncerrarCiclo(); esperando = false; Core.Log("aviso: o teste DEPOIS não terminou em 3 tentativas; dá para medir em Resultados"); }
-                if (!Core.Simular && captura == null) Fundo.Limpar(!esperando);
+                if (!Core.Simular && captura == null) { if (!esperando && Fundo.Recente) try { Fundo.Reabrir(); } catch (Exception e) { Core.Log("reabrir: " + e.Message); } Fundo.Limpar(!esperando); }
                 bool temTarefa = !Core.Simular && Reverter.TarefaExiste("OtimizadorGabriel_Continuar");
                 // Inicialização rápida: o PC "liga" sem reiniciar. O app avisa até 3 vezes; depois para de abrir sozinho, e o teste sai na próxima vez que for aberto com o PC reiniciado
                 bool cansou = false; if (esperando && continuar && !Core.Simular && captura == null && FaltaReiniciar()) { est.SemReinicio++; Core.SalvarEstado(est); cansou = est.SemReinicio >= 3; }

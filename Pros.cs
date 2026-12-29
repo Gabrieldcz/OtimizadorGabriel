@@ -117,41 +117,46 @@ namespace REIOtimizador
             string d = Pasta(); if (d == null) throw new Exception("abra o CS2 uma vez nesta conta da Steam, para ele criar a configuração, e tente de novo");
             var todos = Originais(); Dictionary<string, string> orig; if (!todos.TryGetValue(d, out orig)) orig = new Dictionary<string, string>(); orig = new Dictionary<string, string>(orig, StringComparer.OrdinalIgnoreCase);
             var textos = new Dictionary<string, string>(); var cods = new Dictionary<string, Encoding>(); foreach (var f in new[] { USUARIO, MAQUINA }) { Encoding e; string c = Path.Combine(d, f); if (!File.Exists(c)) continue; textos[f] = ConfigJogos.Ler(c, out e); cods[f] = e; }
-            int dpi; string dx; if (!escolha.TryGetValue(DPI, out dx) || !int.TryParse(dx, out dpi)) dpi = 800; bool aberto = Aberto; var velhos = new Dictionary<string, string>(textos); var linhas = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); var doPro = new List<string>(); int n = 0;
+            int dpi; string dx; if (!escolha.TryGetValue(DPI, out dx) || !int.TryParse(dx, out dpi)) dpi = 800; bool aberto = Aberto; var velhos = new Dictionary<string, string>(textos); var linhas = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); var doPro = new List<string>(); var sai = new List<string>(); int n = 0;
             foreach (var parte in PARTES)
             {
                 string id; if (!escolha.TryGetValue(parte, out id)) continue; var j = id == MINHA ? null : Achar(id); var quer = j == null ? null : Valores(id, parte, dpi); if (id != MINHA && quer == null) continue; if (!textos.ContainsKey(Do(parte))) throw new Exception("abra o CS2 uma vez nesta conta da Steam, para ele criar a configuração, e tente de novo");
                 foreach (var c in PODE[parte])
                 {
                     string s = textos[Do(parte)], novo = null, era;
-                    if (j == null) { if (!orig.TryGetValue(c, out era)) continue; novo = era; if (!aberto) orig.Remove(c); } // sem original guardado, já é o da pessoa
+                    if (j == null) { if (!orig.TryGetValue(c, out era)) continue; novo = era; if (!aberto) sai.Add(c); } // sem original guardado, já é o da pessoa
                     else { if (!orig.ContainsKey(c)) orig[c] = Valor(s, c); if (!quer.TryGetValue(c, out novo)) novo = orig[c]; }
                     textos[Do(parte)] = Por(s, c, novo); if (novo != null) linhas[c] = novo; if (j != null) doPro.Add(c); if (textos[Do(parte)] != s) n++;
                 }
                 if (j != null) Core.Log("CS2: " + NOMES[Array.IndexOf(PARTES, parte)].ToLower() + " de " + j.nome); else Core.Log("CS2: " + NOMES[Array.IndexOf(PARTES, parte)].ToLower() + " como estava antes");
             }
             if (Core.Simular) return "Simulação: nada foi gravado.";
-            if (orig.Count > 0) todos[d] = orig; else todos.Remove(d); Core.GravarSeguro(ArqOriginal, Core.Json.Serialize(todos)); // primeiro o original, depois a troca
+            // primeiro o original, depois a troca; e o original só sai da lista depois que o arquivo do jogo voltou a ele
+            if (orig.Count > 0) { todos[d] = orig; if (!Core.GravarSeguro(ArqOriginal, Core.Json.Serialize(todos))) throw new Exception("o Windows não deixou guardar a sua configuração atual, então nada foi trocado"); }
             if (!aberto) foreach (var f in textos.Keys.ToList()) if (textos[f] != velhos[f]) ConfigJogos.Gravar(Path.Combine(d, f), textos[f], cods[f]);
-            var es = Escolhas(); es[d] = escolha; Core.GravarSeguro(ArqEscolha, Core.Json.Serialize(es)); Cfg(linhas, doPro);
+            if (sai.Count > 0) { foreach (var c in sai) orig.Remove(c); if (orig.Count > 0) todos[d] = orig; else todos.Remove(d); Core.GravarSeguro(ArqOriginal, Core.Json.Serialize(todos)); }
+            var es = Escolhas(); es[d] = escolha; Core.GravarSeguro(ArqEscolha, Core.Json.Serialize(es)); bool briga = Cfg(linhas, doPro);
             if (aberto) return "O CS2 está aberto. Para valer agora, digite exec gabriel no console do jogo. Se preferir, feche o jogo e clique em Aplicar de novo.";
-            return n == 0 ? "Já estava assim." : "Pronto. Vale na próxima vez que você abrir o CS2.";
+            return n == 0 ? "Já estava assim." : "Pronto. Vale na próxima vez que você abrir o CS2." + (briga && Contas() > 1 ? "\n\nO seu autoexec.cfg já definia parte disso, e ele é o mesmo para todas as contas da Steam deste PC. Essa parte vale nas outras contas também, até você voltar à sua." : "");
         }
 
         // gabriel.cfg = para usar com o jogo aberto. O que o autoexec da própria pessoa define venceria a escolha a cada abertura: só isso é repetido no fim dele
-        static void Cfg(Dictionary<string, string> v, List<string> doPro)
+        static int Contas() { try { return Directory.GetDirectories(Path.GetFullPath(Path.Combine(Pasta(), @"..\..\..\.."))).Count(c => File.Exists(Path.Combine(c, @"730\local\cfg\" + USUARIO))); } catch { return 1; } }
+        static bool Cfg(Dictionary<string, string> v, List<string> doPro)
         {
-            var linhas = v.Select(x => x.Key + " \"" + x.Value + "\"").ToList();
+            bool brigou = false; var linhas = v.Select(x => x.Key + " \"" + x.Value + "\"").ToList();
             foreach (var pasta in Cfgs())
                 try
                 {
                     File.WriteAllText(Path.Combine(pasta, CFG), "// Escolha feita no Otimizador Gabriel. No console do CS2: exec gabriel\r\n" + string.Join("\r\n", linhas) + "\r\n", new UTF8Encoding(false));
                     string ae = Path.Combine(pasta, "autoexec.cfg"); if (!File.Exists(ae)) continue; Encoding e; string s = ConfigJogos.Ler(ae, out e), dela = SemBloco(s); var defs = Otim.CvarsCs2(dela);
                     var briga = v.Where(x => doPro.Contains(x.Key) && defs.ContainsKey(x.Key)).Select(x => x.Key + " \"" + x.Value + "\"").ToList();
-                    string r = briga.Count == 0 ? dela : dela + (dela == "" || dela.EndsWith("\n") ? "" : "\r\n") + INI + "\r\n" + string.Join("\r\n", briga) + "\r\n" + FIM + "\r\n"; if (r != s) File.WriteAllText(ae, r, e);
+                    string r = briga.Count == 0 ? dela : dela + (dela == "" || dela.EndsWith("\n") ? "" : "\r\n") + INI + "\r\n" + string.Join("\r\n", briga) + "\r\n" + FIM + "\r\n"; if (r != s) ConfigJogos.Gravar(ae, r, e);
+                    if (briga.Count > 0) brigou = true;
                     if (briga.Count > 0) Core.Log("   o seu autoexec.cfg já definia parte disso: a escolha foi posta no fim dele e sai quando você voltar ao seu");
                 }
                 catch (Exception e) { Core.Log("aviso: CS2: " + e.Message); }
+            return brigou;
         }
         static string SemBloco(string s) { int i = s.IndexOf(INI, StringComparison.Ordinal); if (i < 0) return s; int f = s.IndexOf(FIM, i, StringComparison.Ordinal); f = f < 0 ? s.Length : f + FIM.Length; while (f < s.Length && (s[f] == '\r' || s[f] == '\n')) f++; return s.Substring(0, i) + s.Substring(f); }
 
@@ -166,7 +171,7 @@ namespace REIOtimizador
                 foreach (var parte in PARTES.Where(p => Do(p) == f)) foreach (var n in PODE[parte]) { string v; if (new Dictionary<string, string>(conta.Value, StringComparer.OrdinalIgnoreCase).TryGetValue(n, out v)) s = Por(s, n, v); }
                 if (s != o) ConfigJogos.Gravar(c, s, e);
             }
-            foreach (var pasta in Cfgs()) try { File.Delete(Path.Combine(pasta, CFG)); string ae = Path.Combine(pasta, "autoexec.cfg"); if (File.Exists(ae)) { Encoding e; string s = ConfigJogos.Ler(ae, out e), r = SemBloco(s); if (r != s) File.WriteAllText(ae, r, e); } } catch (Exception e) { Core.Log("aviso: CS2: " + e.Message); }
+            foreach (var pasta in Cfgs()) try { File.Delete(Path.Combine(pasta, CFG)); string ae = Path.Combine(pasta, "autoexec.cfg"); if (File.Exists(ae)) { Encoding e; string s = ConfigJogos.Ler(ae, out e), r = SemBloco(s); if (r != s) ConfigJogos.Gravar(ae, r, e); } } catch (Exception e) { Core.Log("aviso: CS2: " + e.Message); }
             foreach (var a in new[] { ArqEscolha, ArqOriginal }) { File.Delete(a); File.Delete(a + ".bak"); } Core.Log("CS2: mira, radar, HUD, posição da arma e sensibilidade voltaram ao que eram"); return "A sua configuração voltou.";
         }
     }

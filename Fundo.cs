@@ -8,6 +8,7 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using Microsoft.Win32;
 
@@ -20,6 +21,7 @@ namespace REIOtimizador
         [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
         [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h, out int pid);
         [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr h);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
         [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
         [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, int c);
         [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, int m, IntPtr a, IntPtr b);
@@ -39,7 +41,7 @@ namespace REIOtimizador
 
         public class Programa
         {
-            public string Nome, Exe, Caminho, Aumid; public bool Visivel, Navegador, Conhecido, Fica, EmChamada, SoChamada; // SoChamada = fecharia, se não fosse o microfone
+            public string Nome, Exe, Caminho, Aumid; public bool Visivel, Navegador, Conhecido, Console, Fica, EmChamada, SoChamada; // SoChamada = fecharia, se não fosse o microfone
             public readonly List<int> Pids = new List<int>(); public readonly List<long> Inicios = new List<long>(); public readonly List<IntPtr> Janelas = new List<IntPtr>();
         }
 
@@ -47,7 +49,7 @@ namespace REIOtimizador
         // rodam escondidos perto do relógio: fecham mesmo sem janela na tela
         static readonly HashSet<string> CONHECIDO = Lista("onedrive dropbox googledrivefs ms-teams slack telegram|creative cloud|qbittorrent utorrent discord spotify whatsapp whatsapp.root signal zoom");
         // fechar tiraria da pessoa um trabalho em andamento sem perguntar (terminal, máquina virtual, editor com programa rodando), ou mexeria em algo que o jogo ou o PC usa
-        static readonly HashSet<string> FICA = Lista("windowsterminal cmd powershell powershell_ise pwsh conhost openconsole wezterm-gui alacritty mintty putty code cursor windsurf devenv idea64 pycharm64 webstorm64 rider64 studio64 claude codex orca|docker desktop|vmware vmware-vmx vmplayer virtualbox virtualboxvm vmconnect mstsc anydesk teamviewer rustdesk parsecd sunshine moonlight handbrake|adobe media encoder|resolve blender");
+        static readonly HashSet<string> FICA = Lista("windowsterminal cmd powershell powershell_ise pwsh conhost openconsole wezterm-gui alacritty mintty putty code cursor windsurf devenv idea64 pycharm64 webstorm64 rider64 studio64 claude codex orca|docker desktop|vmware vmware-vmx vmplayer virtualbox virtualboxvm vmconnect mstsc anydesk teamviewer rustdesk parsecd sunshine moonlight handbrake java javaw|adobe media encoder|resolve blender");
         static readonly HashSet<string> SISTEMA = Lista("steam steamwebhelper steamservice gameoverlayui explorer msiafterburner rtss rtsshooksloader64 hwinfo64|nvidia app|nvidia overlay|nvcontainer radeonsoftware amdrssrcext lghub lghub_agent icue signalrgb ctfmon textinputhost otimizadorgabriel");
         static HashSet<string> Lista(string s) { return new HashSet<string>(s.Split('|').SelectMany(p => p.Contains(" ") && NomeComEspaco(p) ? new[] { p } : p.Split(' ')), StringComparer.OrdinalIgnoreCase); }
         static bool NomeComEspaco(string p) { return p == "creative cloud" || p == "docker desktop" || p == "adobe media encoder" || p == "nvidia app" || p == "nvidia overlay"; }
@@ -55,10 +57,10 @@ namespace REIOtimizador
         // ------------------------------------------------------------ o que está aberto
         public static List<Programa> Abertos(Func<int, bool> so = null)
         {
-            var vis = new Dictionary<int, List<IntPtr>>(); var com = new HashSet<int>();
-            EnumWindows((h, x) => { int pid; GetWindowThreadProcessId(h, out pid); com.Add(pid); if (NaBarra(h)) { List<IntPtr> l; if (!vis.TryGetValue(pid, out l)) vis[pid] = l = new List<IntPtr>(); l.Add(h); } return true; }, IntPtr.Zero);
+            var vis = new Dictionary<int, List<IntPtr>>(); var com = new HashSet<int>(); var consoles = new HashSet<int>();
+            EnumWindows((h, x) => { int pid; GetWindowThreadProcessId(h, out pid); com.Add(pid); if (NaBarra(h)) { var cl = new StringBuilder(64); GetClassName(h, cl, 64); if (cl.ToString() == "ConsoleWindowClass") consoles.Add(pid); List<IntPtr> l; if (!vis.TryGetValue(pid, out l)) vis[pid] = l = new List<IntPtr>(); l.Add(h); } return true; }, IntPtr.Zero);
             var r = new Dictionary<string, Programa>(StringComparer.OrdinalIgnoreCase); int eu, sessao; using (var p = Process.GetCurrentProcess()) { eu = p.Id; sessao = p.SessionId; }
-            string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows) + "\\"; var usando = NoMicrofone();
+            string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows) + "\\"; var usando = NoMicrofone(); var jogos = Jogados();
             foreach (int pid in com)
             {
                 if (pid == eu || pid == 0 || (so != null && !so(pid))) continue; int s; try { using (var p = Process.GetProcessById(pid)) s = p.SessionId; } catch { continue; } if (s != sessao) continue;
@@ -66,11 +68,13 @@ namespace REIOtimizador
                 string exe = Path.GetFileNameWithoutExtension(c); bool nav = NAVEGADOR.Contains(exe), con = nav || CONHECIDO.Contains(exe), v = vis.ContainsKey(pid);
                 if (SISTEMA.Contains(exe) || (c.StartsWith(win, StringComparison.OrdinalIgnoreCase) && !FICA.Contains(exe)) || (!v && !con) || exe.StartsWith("REI_", StringComparison.OrdinalIgnoreCase)) continue;
                 Programa g; if (!r.TryGetValue(c, out g)) r[c] = g = new Programa { Exe = exe, Caminho = c, Aumid = a, Nome = NomeDe(c, exe), Navegador = nav, Conhecido = con };
-                g.Pids.Add(pid); g.Inicios.Add(ini); if (v) { g.Visivel = true; g.Janelas.AddRange(vis[pid]); }
+                // janela preta: o Windows diz que o dono é o programa de dentro (python, ffmpeg, servidor), e fechar encerra na hora
+                g.Pids.Add(pid); g.Inicios.Add(ini); if (consoles.Contains(pid)) g.Console = true; if (v) { g.Visivel = true; g.Janelas.AddRange(vis[pid]); }
             }
-            foreach (var g in r.Values) { g.EmChamada = usando.Contains(g.Exe); g.SoChamada = !(FICA.Contains(g.Exe) || EhJogo(g.Caminho) || (g.Navegador && Baixando())); g.Fica = !g.SoChamada || (ManterChamada && g.EmChamada); }
+            foreach (var g in r.Values) { g.EmChamada = usando.Contains(g.Exe) || (g.Aumid != null && usando.Contains("pacote:" + g.Aumid.Split('!')[0])); g.SoChamada = !(g.Console || FICA.Contains(g.Exe) || EhJogo(g.Caminho) || (!DaLista(g) && jogos.Contains(g.Caminho)) || (g.Navegador && Baixando())); g.Fica = !g.SoChamada || (ManterChamada && g.EmChamada); }
             return r.Values.OrderByDescending(g => g.Visivel).ThenBy(g => g.Nome).ToList();
         }
+        static bool DaLista(Programa g) { return g.Navegador || g.Conhecido; }
         // janela que aparece na barra de tarefas
         static bool NaBarra(IntPtr h)
         {
@@ -96,17 +100,26 @@ namespace REIOtimizador
             string n = null; try { n = (FileVersionInfo.GetVersionInfo(c).FileDescription ?? "").Trim(); } catch { }
             if (string.IsNullOrEmpty(n) || n.Length > 32) n = exe; return n.Replace(" Browser", "").Replace("Google ", "").Replace("Microsoft ", "");
         }
-        static bool EhJogo(string c) { return new[] { "\\steamapps\\common\\", "\\Epic Games\\", "\\Riot Games\\", "\\XboxGames\\", "\\Rockstar Games\\", "\\FiveM\\" }.Any(x => c.IndexOf(x, StringComparison.OrdinalIgnoreCase) >= 0) && c.IndexOf("Launcher", StringComparison.OrdinalIgnoreCase) < 0; }
+        static bool EhJogo(string c) { return new[] { "\\steamapps\\common\\", "\\Epic Games\\", "\\Riot Games\\", "\\XboxGames\\", "\\Rockstar Games\\", "\\FiveM\\", "\\Roblox\\", "\\EA Games\\", "\\Electronic Arts\\", "\\Ubisoft Game Launcher\\games\\", "\\GOG Galaxy\\Games\\", "\\GOG Games\\" }.Any(x => c.IndexOf(x, StringComparison.OrdinalIgnoreCase) >= 0) && Path.GetFileName(c).IndexOf("Launcher", StringComparison.OrdinalIgnoreCase) < 0 && c.IndexOf("\\Launcher\\", StringComparison.OrdinalIgnoreCase) < 0; }
+        // os jogos que a Barra de Jogo do Windows já reconheceu neste PC, de qualquer loja
+        static HashSet<string> Jogados()
+        {
+            var r = new HashSet<string>(StringComparer.OrdinalIgnoreCase); try { using (var k = Registry.CurrentUser.OpenSubKey(@"System\GameConfigStore\Children")) if (k != null) foreach (var n in k.GetSubKeyNames()) using (var s = k.OpenSubKey(n)) { var c = s == null ? null : s.GetValue("MatchedExeFullPath") as string; if (!string.IsNullOrEmpty(c)) r.Add(c); } } catch { } return r;
+        }
         // download em andamento: fechar o navegador perderia o arquivo
         static bool Baixando()
         {
-            try
-            {
-                string d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
-                return Directory.Exists(d) && new DirectoryInfo(d).EnumerateFiles().Any(f => (f.Extension.Equals(".crdownload", StringComparison.OrdinalIgnoreCase) || f.Extension.Equals(".part", StringComparison.OrdinalIgnoreCase)) && (DateTime.Now - f.LastWriteTime).TotalSeconds < 60);
-            }
-            catch { return false; }
+            var pastas = new HashSet<string>(StringComparer.OrdinalIgnoreCase); Action<string> mais = p => { try { if (!string.IsNullOrEmpty(p)) pastas.Add(Environment.ExpandEnvironmentVariables(p)); } catch { } };
+            mais(@"%USERPROFILE%\Downloads"); try { using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders")) if (k != null) mais(k.GetValue("{374DE290-123F-4565-9164-39C4925E467B}") as string); } catch { }
+            // a pasta que a pessoa escolheu no navegador
+            foreach (var u in new[] { @"%LOCALAPPDATA%\Google\Chrome\User Data", @"%LOCALAPPDATA%\BraveSoftware\Brave-Browser\User Data", @"%LOCALAPPDATA%\Microsoft\Edge\User Data", @"%LOCALAPPDATA%\Vivaldi\User Data", @"%APPDATA%\Opera Software" })
+                try { string b = Environment.ExpandEnvironmentVariables(u); if (Directory.Exists(b)) foreach (var d in Directory.GetDirectories(b)) { string f = Path.Combine(d, "Preferences"); if (!File.Exists(f)) continue; string s; using (var a = new StreamReader(new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))) s = a.ReadToEnd(); foreach (Match m in Regex.Matches(s, "\"default_directory\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"")) mais(m.Groups[1].Value.Replace("\\\\", "\\").Replace("\\/", "/")); } } catch { }
+            // aberto por outro programa = ainda baixando. A hora do arquivo não serve: o Windows só a atualiza quando ele é fechado
+            foreach (var p in pastas) try { if (Directory.Exists(p)) foreach (var f in Directory.GetFiles(p)) { string x = Path.GetExtension(f).ToLowerInvariant(); if ((x == ".crdownload" || x == ".opdownload" || x == ".part") && EmUso(f)) return true; } } catch { }
+            return false;
         }
+
+        static bool EmUso(string f) { try { using (File.Open(f, FileMode.Open, FileAccess.Read, FileShare.None)) { } return false; } catch (FileNotFoundException) { return false; } catch (IOException) { return true; } catch { return false; } }
 
         // quem está com o microfone aberto agora: numa chamada, fechar derruba a conversa
         public static bool ManterChamada = true;
@@ -115,9 +128,12 @@ namespace REIOtimizador
             var r = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             try
             {
+                Func<RegistryKey, bool> agora = s => s != null && Convert.ToInt64(s.GetValue("LastUsedTimeStart") ?? 0L) > 0 && Convert.ToInt64(s.GetValue("LastUsedTimeStop") ?? 1L) == 0;
+                using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone")) // apps da Store: WhatsApp, Teams novo
+                    if (k != null) foreach (var n in k.GetSubKeyNames()) if (n != "NonPackaged") using (var s = k.OpenSubKey(n)) if (agora(s)) r.Add("pacote:" + n);
                 using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone\NonPackaged"))
                     if (k != null) foreach (var n in k.GetSubKeyNames()) using (var s = k.OpenSubKey(n))
-                        if (s != null && Convert.ToInt64(s.GetValue("LastUsedTimeStart") ?? 0L) > 0 && Convert.ToInt64(s.GetValue("LastUsedTimeStop") ?? 1L) == 0) { string e = Path.GetFileNameWithoutExtension(n.Substring(n.LastIndexOf('#') + 1)); if (Process.GetProcessesByName(e).Length > 0) r.Add(e); }
+                        if (agora(s)) { string e = Path.GetFileNameWithoutExtension(n.Substring(n.LastIndexOf('#') + 1)); if (Process.GetProcessesByName(e).Length > 0) r.Add(e); }
             }
             catch { }
             return r;
@@ -143,7 +159,7 @@ namespace REIOtimizador
                 if (s > 8 && resta.Count > 0) status("Responda na janela de " + Nomes(resta) + " (salvar ou fechar). O teste segue em " + Math.Max(0, (int)(8 + espera - s)) + " s…");
                 Thread.Sleep(250);
             }
-            foreach (var p in alvo) if (Acabou(p)) r.Fechados.Add(p); else { Esquecer(p); if (NaTela(p)) r.Ficaram.Add(p); } // sem janela, mas ainda rodando perto do relógio: não precisa reabrir
+            foreach (var p in alvo) if (Acabou(p)) r.Fechados.Add(p); else if (NaTela(p)) { Esquecer(p); r.Ficaram.Add(p); } // sem janela, mas ainda rodando: ou está perto do relógio, ou demora a fechar. Fica na lista, e o Reabrir pula o que continua aberto
             Core.Log("Antes do teste: " + (r.Fechados.Count == 0 ? "nada para fechar" : "fechados " + Nomes(r.Fechados)) + (r.Ficaram.Count == 0 ? "" : "; continuam abertos " + Nomes(r.Ficaram)));
             return r;
         }
@@ -179,6 +195,8 @@ namespace REIOtimizador
         static void Guardar(Programa p) { if (p.Navegador && !p.Visivel) return; lock (trava) { var l = Guardados(); if (!l.Any(x => x.EndsWith("|" + p.Caminho, StringComparison.OrdinalIgnoreCase))) { l.Add((p.Navegador ? "n" : "p") + "|" + p.Aumid + "|" + p.Caminho); Gravar(l); } } }
         static void Esquecer(Programa p) { lock (trava) Gravar(Guardados().Where(x => !x.EndsWith("|" + p.Caminho, StringComparison.OrdinalIgnoreCase)).ToList()); }
         public static bool TemParaReabrir { get { lock (trava) return Guardados().Count > 0; } }
+        // o app caiu ou foi encerrado no meio do teste agora há pouco: os programas ainda fazem falta
+        public static bool Recente { get { try { return File.Exists(Arq) && (DateTime.Now - File.GetLastWriteTime(Arq)).TotalMinutes < 30; } catch { return false; } } }
         // lista de uma vez que o app não terminou: depois de um dia, reabrir seria estranho
         public static void Limpar(bool tudo) { lock (trava) try { if (File.Exists(Arq) && (tudo || (DateTime.Now - File.GetLastWriteTime(Arq)).TotalHours > 24)) File.Delete(Arq); } catch { } }
 

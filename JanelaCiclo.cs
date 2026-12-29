@@ -28,6 +28,7 @@ namespace REIOtimizador
         {
             Medindo(antes ? "Preparando o PC" : "Preparando o segundo teste", 1); Status("Vendo o que está aberto…", -1); Fundo.ManterChamada = !(antes && derrubaChamada);
             var l = Fundo.Abertos(); var some = l.Where(p => p.Visivel && !p.Fica).ToList(); Func<bool> para = () => Testes.Cancelado || fechando;
+            if (!antes && some.Count > 0) UI(NaFrente);
             // voltou do reinício: a pessoa pode já ter aberto algo e começado a usar
             if (!antes) for (int s = 15; s > 0 && some.Count > 0 && !para(); s--) { Status("Salve o que estiver fazendo: " + Fundo.Nomes(some) + (some.Count == 1 ? " fecha" : " fecham") + " em " + s + " s…", -1); Thread.Sleep(1000); }
             if (para()) return;
@@ -37,8 +38,13 @@ namespace REIOtimizador
             for (int s = 20; antes && s > 0 && !para(); s--) { var a = r.Ficaram.Where(Fundo.Aberto).ToList(); if (a.Count == 0) break; Status("Continua aberto: " + Fundo.Nomes(a) + ". Se puder, feche agora. O teste começa em " + s + " s…", -1); Thread.Sleep(1000); }
         }
 
+        // traz o app para a frente: a pessoa pode estar em outro programa quando algo importante vai acontecer
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool FlashWindow(IntPtr h, bool inverte);
+        void NaFrente() { if (Core.Simular || captura != null) return; if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; TopMost = true; TopMost = false; Activate(); FlashWindow(Handle, true); System.Media.SystemSounds.Exclamation.Play(); }
+
         void Travar()
         {
+            var ch = Fundo.Abertos().Where(p => p.EmChamada).ToList(); if (ch.Count > 0) { Feito("Mouse e teclado livres por causa da chamada em " + Fundo.Nomes(ch)); return; } // travado, não daria para ficar no mudo nem desligar
             Trava.Ligar(() => UI(Cancelar), falta => UI(() => { if (falta > 0) nova.Texto("rodaAvisoTexto", "Continue segurando Esc para cancelar: " + falta + "…"); else Aviso1(); }));
             avisoTrava = true; UI(Aviso1);
         }
@@ -59,9 +65,15 @@ namespace REIOtimizador
         const int ESPERA_REINICIO = 30; System.Windows.Forms.Timer contagem; int faltam;
         void ContarReinicio()
         {
-            faltam = ESPERA_REINICIO; Conta(); if (Core.Simular || captura != null) return;
-            if (contagem == null) { contagem = new System.Windows.Forms.Timer { Interval = 1000 }; contagem.Tick += (s, e) => { if (nova.Pagina != "reiniciar" || avancado) { contagem.Stop(); return; } faltam--; Conta(); if (faltam <= 0) { contagem.Stop(); Reiniciar(false); } }; }
+            faltam = ESPERA_REINICIO; Conta(); if (Core.Simular || captura != null) return; NaFrente(); if (NaoReiniciaSozinho()) return;
+            if (contagem == null) { contagem = new System.Windows.Forms.Timer { Interval = 1000 }; contagem.Tick += (s, e) => { if (nova.Pagina != "reiniciar" || avancado) { contagem.Stop(); return; } faltam--; Conta(); if (faltam <= 0) { contagem.Stop(); if (!NaoReiniciaSozinho()) Reiniciar(false); } }; }
             contagem.Stop(); contagem.Start();
+        }
+        // reiniciar encerra sem perguntar o que o app não fecha sozinho (terminal, máquina virtual, render, jogo, download, chamada): aí quem decide a hora é a pessoa
+        bool NaoReiniciaSozinho()
+        {
+            var l = Fundo.Abertos().Where(p => (p.Fica && p.Visivel) || p.EmChamada).ToList(); if (l.Count == 0) return false;
+            Core.Log("reinício: esperando a pessoa por causa de " + Fundo.Nomes(l)); nova.Texto("reiniciaConta", Fundo.Nomes(l) + (l.Count == 1 ? " continua aberto" : " continuam abertos") + ". Termine lá e clique em Reiniciar agora."); nova.Arco2(0); return true;
         }
         void Conta() { nova.Texto("reiniciaConta", faltam > 0 ? "O PC reinicia sozinho em " + faltam + " s" : "Reiniciando…"); nova.Arco2((double)faltam / ESPERA_REINICIO); }
         void Adiar()

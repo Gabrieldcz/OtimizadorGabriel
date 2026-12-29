@@ -2816,6 +2816,7 @@ $r -join ','", 70000).Trim();
             if (args.Contains("--guardiao")) { try { Core.ExtrairFerramentas(); Reverter.Guardiao(); } catch (Exception e) { Core.Log("guardião: " + e.Message); } return 0; }
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
             Application.ThreadException += (s, e) => Core.Log("ERRO na interface (ignorado): " + e.Exception.Message + " | " + e.Exception.StackTrace);
+            int errosTela = 0; System.Windows.Threading.Dispatcher.CurrentDispatcher.UnhandledException += (s, e) => { e.Handled = true; if (errosTela++ < 50) Core.Log("ERRO na tela nova (ignorado): " + e.Exception.Message + " | " + e.Exception.StackTrace); };
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             if (!EhAdmin())

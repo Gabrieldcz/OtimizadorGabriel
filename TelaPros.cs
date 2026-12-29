@@ -130,9 +130,10 @@ namespace REIOtimizador
         {
             foreach (var v in vagas) if (parte == null || v.Parte == parte) { if (id != Pros.MINHA && Pros.Valores(id, v.Parte, Dpi) == null) continue; escolha[v.Parte] = id; Encher(v, id); Piscar(v); } Situacao();
         }
+        public bool ProsPendente { get; private set; } // escolheu e ainda não aplicou
         void Situacao()
         {
-            Selos(); bool mudou = Pros.PARTES.Any(p => escolha[p] != aplicada[p]) || escolha["mouse"] != Pros.MINHA && escolha[Pros.DPI] != aplicada[Pros.DPI]; Pode("btnProsAplicar", mudou); Pode("btnProsVoltar", mudou || Pros.Mexeu);
+            Selos(); bool mudou = ProsPendente = Pros.PARTES.Any(p => escolha[p] != aplicada[p]) || escolha["mouse"] != Pros.MINHA && escolha[Pros.DPI] != aplicada[Pros.DPI]; Pode("btnProsAplicar", mudou); Pode("btnProsVoltar", mudou || Pros.Mexeu);
             Texto("prosNota", mudou ? "Prévia aproximada. Nada muda no jogo até você aplicar." : Pros.Mexeu ? "A sua config original está guardada. Um clique devolve." : "A sua config fica guardada antes da primeira troca.");
         }
         void Piscar(Vaga v) { if (!Animado) return; var b = new SolidColorBrush(Color.FromRgb(0xFF, 0x7A, 0x1A)); v.Fora.BorderBrush = b; var fim = v; var a = new ColorAnimation(Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF), Dur(0.9)); a.Completed += (s, e) => { if (ReferenceEquals(fim.Fora.BorderBrush, b)) fim.Fora.BorderBrush = P("#1FFFFFFF"); }; b.BeginAnimation(SolidColorBrush.ColorProperty, a); }

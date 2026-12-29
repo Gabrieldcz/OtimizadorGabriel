@@ -76,7 +76,7 @@ namespace REIOtimizador
                 case "limpar": if (Livre()) AcaoPagina(true, Catalogo.LIMP); break;
                 case "apps": if (!Livre()) break; if (linhasDeb.Any(x => x.App.Sugerido && !x.App.Feito)) RemoverSugeridos(); else Avancado("apps"); break;
                 case "inicializacao": Avancado("inicializacao"); break;
-                case "avancado": Avancado(Catalogo.GPU); break;
+                case "avancado": if (Livre()) Avancado(Catalogo.GPU); break;
                 case "desfazer": DesfazerTudo(); break;
                 case "ponto": CriarPonto(); break;
                 case "valendo": Valer(); break;
@@ -87,14 +87,14 @@ namespace REIOtimizador
                 case "novosnao": DispensarNovos(); break;
                 case "registro": nova.Ir(c); var t = nova.Achar<System.Windows.Controls.TextBox>("registroTexto"); t.Text = txtLog.Text; t.ScrollToEnd(); AtualizarBackupInfo(); break;
                 case "resultados": nova.Ir(c); AtualizarResultados(true); break;
-                case "pros": nova.Ir(c); nova.AbrirPros(Pros.Escolha()); NaRede(() => Cena.AtualizarPros(), (mudou, erro) => { if (mudou && nova.Pagina == "pros") nova.AbrirPros(Pros.Escolha()); }); break;
+                case "pros": nova.Ir(c); nova.AbrirPros(Pros.Escolha()); NaRede(() => Cena.AtualizarPros(), (mudou, erro) => { if (mudou && nova.Pagina == "pros" && !nova.ProsPendente) nova.AbrirPros(Pros.Escolha()); }); break;
                 case "verpro": Comando("pros"); var pj = Pros.Achar(v); if (pj != null) nova.Detalhe(pj); break;
                 case "prosaplicar": case "prosvoltar": ConfigPros(c == "prosaplicar"); break;
                 case "ranking": nova.Ir(c); VerRanking(nova.AbaRank); break;
                 case "rank": if (nova.Pagina == "ranking" && nova.AbaRank != v) nova.MostrarRanking(v, null); break;
                 case "noticias": nova.Ir(c); VerNoticias(); break;
                 case "not": if (nova.Pagina == "noticias" && nova.AbaNot != v) nova.MostrarNoticias(v, null); break;
-                case "ler": if (Cena.Confiavel(v)) Abrir(v); break;
+                case "ler": if (Cena.Confiavel(v)) Abrir(new Uri(v).AbsoluteUri); break;
                 default: nova.Ir(c); break;
             }
         }
@@ -180,7 +180,8 @@ namespace REIOtimizador
 
         // ------------------------------------------------------------ tela de trabalho
         void VisualComecou(string status)
-        { Cena.Parar = true; 
+        {
+            Cena.Parar = true;
             trabalho = Regex.Replace(status, "…$", ""); comecouEm = DateTime.Now; relogio.Start(); if (avancado) return;
             if (nova.Pagina != "rodando") voltarPara = nova.Pagina; nova.Texto("rodaTexto", ""); nova.Ver("rodaAviso", false); mostraAntes = false; nova.Ver("rodaAntes", false); nova.LimparFeitos(); nova.Dicas = Dicas(); nova.Ir("rodando"); nova.ComecarDicas(); nova.Titulo(trabalho); nova.Barra(0, 0); MostrarTempo(); Passo();
         }
@@ -211,7 +212,8 @@ namespace REIOtimizador
 
         // para onde ir quando o trabalho termina, e como contar o que aconteceu
         void VisualTerminou(string fim)
-        { Cena.Parar = false; 
+        {
+            Cena.Parar = false;
             string onde = abrirFim; abrirFim = null; bool passos = noCiclo; noCiclo = false; relogio.Stop(); progresso = -1; if (avancado) { pedirReinicio = false; Notificar(fim, onde != null); return; }
             if (onde == "resultados") { achados = fim; achadosDe = est.Data; try { if (!Core.Simular) File.WriteAllText(ArqAchados, (est.Data ?? "") + "\n" + fim); } catch { } nova.Ir("resultados"); if (passos) { nova.Largo(true); Passo(); } AtualizarResultados(true); return; }
             if (pedirReinicio) { pedirReinicio = false; nova.Texto("reiniciaTitulo", fim != null && fim.StartsWith("Parte") ? "Quase tudo aplicado. Falta reiniciar" : "Tudo aplicado. Falta reiniciar"); nova.Texto("reiniciaTexto", (fim != null && fim.StartsWith("Parte") ? fim + "\n\n" : "") + "Quando o PC voltar, o app abre sozinho, espera o Windows terminar de carregar, mede de novo e reabre os seus programas. Salve o que estiver aberto antes."); nova.Texto("reiniciaAntes", mostraAntes ? "Antes: " + Num(est.JogoAntes, "avg_fps").ToString("F0") + " FPS, 1% low de " + Num(est.JogoAntes, "one_pct_low_fps").ToString("F0") : ""); nova.Ver("reiniciaAntes", mostraAntes); nova.Ir("reiniciar"); Passo(); ContarReinicio(); return; }
