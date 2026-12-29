@@ -52,6 +52,7 @@ namespace REIOtimizador
                 case "maximizar": AlternarMaximizar(); break;
                 case "fecharaviso": nova.FecharAviso(); break;
                 case "versao": case "github": Abrir(c == "versao" && linkVersao != null ? linkVersao : "https://github.com/Gabrieldcz/OtimizadorGabriel" + (c == "versao" ? "/releases" : "")); break;
+                case "creditos": Abrir("https://github.com/Gabrieldcz/OtimizadorGabriel/blob/main/fotos/CREDITOS.txt"); break;
                 case "cancelar": Cancelar(); break;
                 case "nivel":
                     if (v != "") { nivelEscolhido = int.Parse(v); break; }

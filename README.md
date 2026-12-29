@@ -10,8 +10,15 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 - **As opções soltas saíram da frente.** Você responde a duas perguntas e o app faz o resto:
   1. **Quantos ajustes você quer?** Poucas, Médias, Recomendadas ou Todas. Cada cartão diz quantos ajustes serve para aquele PC.
   2. **Como você quer a imagem do CS2?** Equilibrado, Competitivo ou FPS máximo.
-- **Um clique em "Começar" faz o ciclo inteiro**: o app abre o CS2, mede o seu FPS, mostra o número, aplica, pede para reiniciar, abre sozinho, mede de novo no mesmo caminho e mostra os dois lado a lado. Reiniciar continua sendo decisão sua.
+- **Um clique em "Começar" faz o ciclo inteiro**: o app fecha os programas abertos, abre o CS2, mede o seu FPS, mostra o número, aplica, reinicia o PC, mede de novo e mostra os dois lado a lado. No fim, abre de novo o que tinha fechado.
 VOO
+- **Os dois testes nas mesmas condições.** Os mesmos programas fechados, o mesmo caminho no mapa. Se algo ficou aberto em um e não no outro, o app avisa no resultado.
+- **Mouse e teclado ficam travados durante o teste**, para nada mudar o número. Segurar Esc por 3 segundos cancela. Se o app fechar, a trava sai junto.
+- **O PC reinicia sozinho 30 segundos depois de aplicar.** Dá para adiar com um clique.
+- **Tela de espera animada**, com o que o app está fazendo e dicas de CS2.
+- **Config dos pros**: arraste o jogador até a parte que você quer copiar (mira, radar, HUD, posição da arma ou sensibilidade) e veja a prévia antes de aplicar. São 31 jogadores, como FalleN, donk, ZywOo, KSCERATO, m0NESY e s1mple. A sensibilidade é convertida para o DPI do seu mouse. A sua config fica guardada e volta com um clique.
+- **Ranking** dos times (o oficial da Valve, mundo e Américas) e dos jogadores (Top 20 da HLTV), que se atualiza sozinho.
+- **Notícias** da HLTV, da Dust2 Brasil e das atualizações do jogo.
 - **Trocar para uma intensidade menor** pergunta se você quer desligar o que ficou de fora. Cada ajuste volta ao valor original.
 - **Queda de FPS**, **Ajuste fino**, **Limpeza**, **Resultados** e **Voltar ao original** têm uma tela cada, com um botão principal.
 - As animações param quando o app está minimizado, atrás de outra janela ou medindo. Dá para desligar em Ajustes.
@@ -20,9 +27,9 @@ VOO
 
 ![Intensidade](docs/intensidade.jpg)
 
-As otimizações são as mesmas da 6.3, então o FPS não muda só por atualizar. O app foi de 4 para 7,5 MB por causa das imagens e da fonte.
+As otimizações são as mesmas da 6.3, então o FPS não muda só por atualizar. O app foi de 4 para 8 MB por causa das imagens e da fonte.
 
-As imagens do Counter-Strike 2 são © Valve Corporation, da página do jogo na Steam. Este app é independente e não tem ligação com a Valve. Fonte Inter (licença OFL) e ícones Phosphor (licença MIT), com as licenças na pasta `fontes`.
+As imagens do Counter-Strike 2 são © Valve Corporation, da página do jogo na Steam. Escudos, autógrafos e mapas são lidos do CS2 instalado no seu PC. As fotos dos jogadores vêm do Wikimedia Commons, com autor e licença em [`fotos/CREDITOS.txt`](fotos/CREDITOS.txt). Este app é independente: não tem ligação com a Valve, com a HLTV, com os times nem com os jogadores. Fonte Inter (licença OFL) e ícones Phosphor (licença MIT), com as licenças na pasta `fontes`.
 
 ## Versão 7.0
 

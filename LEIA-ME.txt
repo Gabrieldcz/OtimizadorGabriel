@@ -3,8 +3,9 @@ Analisa o PC, mede o desempenho, otimiza e mede de novo pra mostrar o ganho.
 Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
 Versão 8.0: você escolhe quantos ajustes quer (Poucas, Médias, Recomendadas
-ou Todas) e como quer a imagem do CS2. Um clique em "Começar" e o app mede,
-aplica, pede para reiniciar, mede de novo e mostra a diferença.
+ou Todas) e como quer a imagem do CS2. Um clique em "Começar" e o app fecha
+os programas abertos, mede, aplica, reinicia o PC, mede de novo, mostra a
+diferença e abre de novo o que fechou. Salve o que estiver fazendo antes.
 
 Quem quiser escolher um por um: Ajustes > Opções avançadas. Lá, cada
 otimização tem um interruptor (igual ao do Windows 11): ligou, aplica na
@@ -18,11 +19,21 @@ Novidades da 8.0:
   botão principal em cada página.
 - As opções soltas saíram da frente. Você decide a intensidade e a imagem.
 - O número do teste inicial aparece antes de aplicar.
-VOO- Trocar para uma intensidade menor devolve o que ficou de fora.
+VOO- Os dois testes rodam nas mesmas condições: os mesmos programas fechados e
+  o mesmo caminho no mapa.
+- Mouse e teclado ficam travados durante o teste. Segurar Esc por 3 segundos
+  cancela. Se o app fechar, a trava sai junto.
+- O PC reinicia sozinho 30 segundos depois de aplicar. Dá para adiar.
+- "Config dos pros": arraste o jogador até a parte que você quer copiar
+  (mira, radar, HUD, posição da arma ou sensibilidade). A sua config fica
+  guardada e volta com um clique.
+- Ranking dos times e dos jogadores, e notícias de CS2, sempre atualizados.
+- Trocar para uma intensidade menor devolve o que ficou de fora.
 - As animações param com o app minimizado, atrás de outra janela ou medindo.
 - As otimizações são as da 6.3: o FPS não muda só por atualizar.
 - Imagens do Counter-Strike 2: © Valve Corporation. App independente, sem
-  ligação com a Valve. Fonte Inter: © The Inter Project Authors, licença
+  ligação com a Valve, a HLTV, os times ou os jogadores. Fotos dos jogadores:
+  Wikimedia Commons, com autor e licença em fotos/CREDITOS.txt, no GitHub. Fonte Inter: © The Inter Project Authors, licença
   SIL OFL 1.1 (openfontlicense.org). Ícones Phosphor: licença MIT.
 
 Novidades da 7.0:
@@ -607,8 +618,9 @@ Destaques:
   O original é guardado e volta no "Desfazer tudo". Se não carregar sozinho,
   adicione  +exec autoexec  nas opções de inicialização do CS2 na Steam.
 
-Reinício: o app NUNCA reinicia sozinho. As otimizações que só valem depois de
-reiniciar têm o selo REINÍCIO; quando você ativa uma delas, aparece uma faixa
+Reinício: pelo botão "Começar", o PC reinicia sozinho 30 segundos depois de
+aplicar, e dá para adiar. Ligando um por um nas Opções avançadas, o app nunca
+reinicia sozinho. As otimizações que só valem depois de reiniciar têm o selo REINÍCIO; quando você ativa uma delas, aparece uma faixa
 no topo com o botão "Reiniciar agora" — reinicie quando quiser.
 
 Em PC FRACO (pouca RAM, sem SSD, poucos núcleos ou vídeo integrado) o app
