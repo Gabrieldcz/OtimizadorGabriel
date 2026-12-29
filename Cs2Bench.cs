@@ -1,4 +1,4 @@
-// Teste de FPS automático no CS2: abre o jogo pela Steam com o console de rede (-netconport), entra no Mirage com bots,
+﻿// Teste de FPS automático no CS2: abre o jogo pela Steam com o console de rede (-netconport), entra no Mirage com bots,
 // prende a câmera num ponto fixo e grava 3 trechos de 25 s com o REI_FrameCap. Sem F10 e sem clique.
 // É o mesmo método usado nos testes A/B do Otimizador (cena fixa, ruído de ~1,6% no FPS médio).
 using System;
@@ -17,6 +17,11 @@ namespace REIOtimizador
     {
         const int PORTA = 2121;
         const string POS = "setpos -1776 -1800 -202", ANG = "setang 0 90 0";
+
+        // trajeto do voo no Mirage: x, y, z, olhar para cima/baixo, direção e segundos em cada trecho
+        public static double[][] Rota = {
+            new[] { 1100, -400, -40, 5, 200, 4.0 }, new[] { 350, -1500, -20, 5, 215, 4.0 }, new[] { -300, -2000, -20, 5, 170, 4.0 },
+            new[] { 350, -650, -40, 3, 180, 5.0 }, new[] { -2100, -500, -40, 3, 85, 4.0 }, new[] { -1000, 650, 60, 5, 185, 4.0 } };
 
         public static bool EhCs2(string exe) { return string.Equals(Path.GetFileName(exe ?? ""), "cs2.exe", StringComparison.OrdinalIgnoreCase); }
 
@@ -51,6 +56,7 @@ namespace REIOtimizador
                 return false;
             }
             void Ler() { var b = new byte[65536]; try { while (vivo) { int n = s.Read(b, 0, b.Length); if (n <= 0) break; lock (buf) buf.Append(Encoding.UTF8.GetString(b, 0, n)); } } catch { } }
+            public void Rapido(string cmd) { try { var d = Encoding.UTF8.GetBytes(cmd + "\n"); s.Write(d, 0, d.Length); s.Flush(); } catch { } }
             public void Enviar(string cmd) { try { var d = Encoding.UTF8.GetBytes(cmd + "\n"); s.Write(d, 0, d.Length); s.Flush(); } catch { } Thread.Sleep(250); }
             public string Texto() { lock (buf) return buf.ToString(); }
             public void Dispose() { vivo = false; try { c.Close(); } catch { } }
@@ -266,6 +272,20 @@ namespace REIOtimizador
                 bool ok = v == "1" || "true".Equals(v, StringComparison.OrdinalIgnoreCase); if (!ok) { Core.Log("teste do CS2: os bots não pararam (" + (v ?? "sem resposta") + "); medindo com eles andando"); nc.Enviar("bot_stop 0"); } return ok;
             }
             public void Descongelar() { nc.Enviar("bot_stop 0"); }
+            // o voo de benchmark: a câmera atravessa o mapa em noclip, sempre pelo mesmo caminho e com os bots parados. null = não gravou
+            public Dictionary<string, object> Voar(string nome)
+            {
+                double total = Rota.Sum(x => x[5]); int seg = (int)Math.Floor(total) - 2; string jf = Path.Combine(Core.Base, "cs2_" + nome + ".json"); try { if (File.Exists(jf)) File.Delete(jf); } catch { }
+                nc.Enviar("noclip 1"); nc.Rapido(Ponto(Rota[0])); Thread.Sleep(2500); // o primeiro quadro já com o lugar carregado
+                var grava = new Thread(() => { try { Testes.Gravador("REI_FrameCap.exe", "--process cs2.exe --duration " + seg + " --warmup 0 --wait 10 --json \"" + jf + "\"", (seg + 95) * 1000); } catch (Exception e) { Core.Log("voo do CS2: " + e.Message); } }) { IsBackground = true }; grava.Start();
+                var w = Stopwatch.StartNew(); double fim = 0; nc.Rapido("+forward");
+                foreach (var x in Rota) { if (Testes.Cancelado) break; nc.Rapido(Ponto(x)); fim += x[5]; while (w.Elapsed.TotalSeconds < fim && !Testes.Cancelado) Thread.Sleep(10); }
+                nc.Rapido("-forward"); grava.Join((seg + 100) * 1000); nc.Enviar("noclip 0"); nc.Enviar(POS); nc.Enviar(ANG);
+                if (!File.Exists(jf)) return null; try { return Core.Json.Deserialize<Dictionary<string, object>>(File.ReadAllText(jf)); } catch { return null; }
+            }
+            static string Ponto(double[] x) { var c = System.Globalization.CultureInfo.InvariantCulture; return string.Format(c, "setpos_exact {0} {1} {2};setang_exact {3} {4} 0", x[0], x[1], x[2], x[3], x[4]); }
+            // um comando no console do jogo e o que ele respondeu
+            public string Dizer(string cmd, int ms = 700) { int ini = nc.Texto().Length; nc.Enviar(cmd); Thread.Sleep(ms); string t = nc.Texto(); return t.Length > ini ? t.Substring(ini) : ""; }
             // um trecho com a câmera no ponto fixo. null = não gravou
             public Dictionary<string, object> Trecho(string nome, int seg)
             {
@@ -288,13 +308,14 @@ namespace REIOtimizador
         }
 
         // devolve as métricas no mesmo formato do teste manual (com "auto_cs2" = 1); null = não deu (aí o app cai no modo F10)
-        // cena_cs2 = 2: o FPS médio é o da cena com bots parados, e o da cena com eles lutando fica em fps_lutando.
+        // cena_cs2 = 3: o FPS médio é o do voo pelo mapa; 2 (até a 7.0, ou se o voo não gravar): o da câmera parada. Nos dois os bots ficam parados, e o FPS com eles lutando fica em fps_lutando.
         // Um teste de versão antiga só tem a cena da luta: aí os dois lados são comparados nela
-        internal static bool CenaParada(Dictionary<string, double> d) { double v; return d != null && d.TryGetValue("cena_cs2", out v) && v == 2; }
+        static int Cena(Dictionary<string, double> d) { double v; return d != null && d.TryGetValue("cena_cs2", out v) ? (int)v : 0; }
+        internal static bool CenaParada(Dictionary<string, double> d) { return Cena(d) >= 2; }
         internal static void MesmaCena(ref Dictionary<string, double> a, ref Dictionary<string, double> d)
         {
-            if (a == null || d == null || a.Count == 0 || d.Count == 0 || CenaParada(a) == CenaParada(d)) return;
-            if (CenaParada(a)) a = Lutando(a); else d = Lutando(d);
+            if (a == null || d == null || a.Count == 0 || d.Count == 0 || Cena(a) == Cena(d)) return;
+            if (CenaParada(a)) a = Lutando(a); if (CenaParada(d)) d = Lutando(d);
         }
         static Dictionary<string, double> Lutando(Dictionary<string, double> x)
         {
@@ -327,8 +348,18 @@ namespace REIOtimizador
                 foreach (var kv in acc) { res[kv.Key] = kv.Value.Average(); res[kv.Key + "__r"] = kv.Value.Max() - kv.Value.Min(); }
                 if (res.ContainsKey("avg_fps") && s.Congelar())
                 {
-                    var fps = new List<double>(); for (int i = 1; i <= 3 && !Testes.Cancelado; i++) { etapa(string.Format("Medindo o CS2 ({0}, bots parados {1}/3)…", fase, i)); var d = s.Trecho(fase + "_parado_" + i, 12); double v = d == null ? double.NaN : Core.D(d, "avg_fps"); if (!double.IsNaN(v) && v > 0) fps.Add(v); }
-                    if (fps.Count == 3) { res["fps_lutando"] = res["avg_fps"]; res["fps_lutando__r"] = res["avg_fps__r"]; res["avg_fps"] = fps.Average(); res["avg_fps__r"] = fps.Max() - fps.Min(); res["cena_cs2"] = 2; Core.Log("CS2 com os bots parados: " + string.Join(" / ", fps.Select(x => x.ToString("F1"))) + " FPS"); }
+                    var fps = new List<double>(); int cena = 3;
+                    for (int i = 0; i <= 3 && !Testes.Cancelado; i++) // o primeiro voo só carrega o mapa inteiro na memória e não conta
+                    {
+                        etapa(i == 0 ? string.Format("Voando pelo mapa ({0}, aquecendo)…", fase) : string.Format("Voando pelo mapa ({0}, volta {1}/3)…", fase, i)); var d = s.Voar(fase + "_voo_" + i);
+                        double v = d == null ? double.NaN : Core.D(d, "avg_fps"); if (i > 0 && !double.IsNaN(v) && v > 0) fps.Add(v);
+                    }
+                    if (fps.Count < 3 && !Testes.Cancelado)
+                    {
+                        Core.Log("CS2: o voo não gravou; medindo com a câmera parada"); fps.Clear(); cena = 2;
+                        for (int i = 1; i <= 3 && !Testes.Cancelado; i++) { etapa(string.Format("Medindo o CS2 ({0}, bots parados {1}/3)…", fase, i)); var d = s.Trecho(fase + "_parado_" + i, 12); double v = d == null ? double.NaN : Core.D(d, "avg_fps"); if (!double.IsNaN(v) && v > 0) fps.Add(v); }
+                    }
+                    if (fps.Count == 3) { res["fps_lutando"] = res["avg_fps"]; res["fps_lutando__r"] = res["avg_fps__r"]; res["avg_fps"] = fps.Average(); res["avg_fps__r"] = fps.Max() - fps.Min(); res["cena_cs2"] = cena; Core.Log("CS2 " + (cena == 3 ? "no voo pelo mapa: " : "com os bots parados: ") + string.Join(" / ", fps.Select(x => x.ToString("F1"))) + " FPS"); }
                 }
                 if (Testes.Cancelado) return null; s.Descongelar(); // a placa quente é lida com os bots lutando, como a fria
                 if (!double.IsNaN(usoGpu)) { res["gpu_uso_pct"] = usoGpu; Core.Log(string.Format("CS2: placa de vídeo em {0:F0}% de uso durante a medição", usoGpu)); }

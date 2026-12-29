@@ -1,4 +1,4 @@
-// Exame de saúde: problemas que seguram qualquer PC e que nenhum ajuste do Windows resolve (calor, disco com erro, memória instável,
+﻿// Exame de saúde: problemas que seguram qualquer PC e que nenhum ajuste do Windows resolve (calor, disco com erro, memória instável,
 // disco cheio). Só lê o registro de eventos e o espaço livre; não muda nada. Tudo que ele sugere é de graça.
 using System;
 using System.Collections.Generic;
@@ -114,7 +114,7 @@ namespace REIOtimizador
             ver("GTA V", () =>
             {
                 if (!an.Fraco && ConfigJogos.TemGtaLegacy() && Otim.Est != null && !Otim.Est.Ativos.Contains("gtasom"))
-                    r.Add("Você tem o GTA V Legacy. Neste PC ele pode passar de uns 150 FPS, e aí o motor de som do jogo trava a tela por instantes. Ligue \"GTA V: sem a travada do som\" em GPU & Jogos.");
+                    r.Add("Você tem o GTA V Legacy. Neste PC ele pode passar de uns 150 FPS, e aí o motor de som do jogo trava a tela por instantes. Ligue \"GTA V: sem a travada do som\" em Ajustes > Opções avançadas > GPU & Jogos.");
             });
             ver("anti-cheat", () => // instalado depois: na hora de ligar o cartão o app já recusa
             {

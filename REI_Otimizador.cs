@@ -1,4 +1,4 @@
-// Otimizador Gabriel 4.0 — motor: analisa o PC, mede, aplica cada otimização com backup e desfaz uma a uma ou tudo.
+﻿// Otimizador Gabriel 4.0 — motor: analisa o PC, mede, aplica cada otimização com backup e desfaz uma a uma ou tudo.
 // C# 5 / .NET Framework 4.8 (vem em todo Windows 10/11). Ferramentas nativas embutidas como recursos.
 // Argumentos: --guardiao (reaplica em silêncio no logon) | --continuar (pós-reinício) | --simular (não altera nada)
 using System;
@@ -783,7 +783,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             if (a.Incerto.Count > 0) Core.Log("aviso: a análise não confirmou: " + string.Join(", ", a.Incerto) + ". As otimizações que dependem disso ficam desligadas.");
             a.Redes = L("redes"); a.EthernetAtiva = B("ethernet"); a.WifiTem = B("wifi"); a.Discord = B("discord"); a.HwinfoExe = HwSeguro(S("hwinfo")); a.SteamPath = S("steam");
             if (Regex.IsMatch(a.GpuNome ?? "", "(?i)Basic Display|V[ií]deo B[aá]sic"))
-                a.Recomendacoes.Add("A placa de vídeo está SEM DRIVER: o Windows usa um vídeo básico e nenhum jogo roda bem assim. Ligue o item do driver mais novo da sua placa, na página GPU & Jogos.");
+                a.Recomendacoes.Add("A placa de vídeo está SEM DRIVER: o Windows usa um vídeo básico e nenhum jogo roda bem assim. Ligue o item do driver mais novo da sua placa, em Ajustes > Opções avançadas > GPU & Jogos.");
             // recomendações que só a BIOS resolve (o app não mexe em BIOS)
             if (!a.Notebook && ((tipo == "DDR4" && a.RamMHz > 0 && a.RamMHz <= 2666) || (tipo == "DDR5" && a.RamMHz > 0 && a.RamMHz <= 4800))) // notebook não tem XMP: é a velocidade do pente
                 a.Recomendacoes.Add(string.Format("RAM a {0} MT/s: provavelmente o XMP/EXPO está DESLIGADO na BIOS. Ligar costuma dar o maior ganho de FPS mínimo que existe.", a.RamMHz));
@@ -869,13 +869,13 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             }
             a.GpuIntegrada = gpuIntegrada && a.Gpus < 2;
             a.Fraco = a.RamGB <= 8 || !a.DiscoSsd || a.Threads <= 4 || gpuIntegrada;
-            if (a.Fraco) a.Recomendacoes.Add("Este PC ganha mais com o app do que um PC forte: o botão Recomendado já vem com os ajustes que aliviam o processador, a memória e o disco dele.");
+            if (a.Fraco) a.Recomendacoes.Add("Este PC ganha mais com o app do que um PC forte: as Recomendadas já vêm com os ajustes que aliviam o processador, a memória e o disco dele.");
             if (!a.Notebook && !a.Incerto.Contains("notebook") && !gpuIntegrada) a.Recomendacoes.AddRange(Saude.Montagem(gn, S("telaEm"), S("pistas")));
             // PC de mesa com o vídeo do processador ligado à toa (monitor já na placa de vídeo): só recomenda, quem mexe na BIOS é a pessoa
             if (!a.Notebook && !a.Incerto.Contains("notebook") && !gpuIntegrada && S("igpu") != "" && S("telaEm") == "")
                 a.Recomendacoes.Add("O vídeo integrado do processador (" + S("igpu") + ") está ligado, mas o monitor está na placa de vídeo (" + gn + "). Ele não ajuda no jogo, separa um pedaço da RAM para ele e o Windows pode mandar programas para ele. "
                     + "Na BIOS (tecla Del ou F2 ao ligar o PC), deixe 'Init Display First' (ou 'Primary Display') em PEG/PCIe e desligue o 'Internal Graphics' (ou 'iGPU'). Só deixe ligado se usa um segundo monitor nele ou o Quick Sync para gravar. "
-                    + "Enquanto isso, 'Jogos na placa de vídeo dedicada' (página GPU & Jogos) já põe jogos e emuladores na placa."); 
+                    + "Enquanto isso, 'Jogos na placa de vídeo dedicada' (em Ajustes > Opções avançadas > GPU & Jogos) já põe jogos e emuladores na placa."); 
             Core.Log("Placa de vídeo: pistas PCIe " + (S("pistas") == "" ? "não lidas" : S("pistas")) + (S("telaEm") == "" ? "" : ", monitor em " + S("telaEm")));
             string noHd = PcFraco.JogosNoHd(a);
             if (noHd != null) a.Recomendacoes.Add(noHd);

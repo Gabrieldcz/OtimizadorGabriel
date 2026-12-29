@@ -10,3 +10,4 @@ dist/
 *.jks
 .vs/
 .vscode/
+visual.g.resources

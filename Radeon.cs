@@ -1,4 +1,4 @@
-// Placa AMD: opções do Radeon Software que prendem ou pesam no FPS, pela API oficial da AMD (ferramenta REI_Radeon, em tools/).
+﻿// Placa AMD: opções do Radeon Software que prendem ou pesam no FPS, pela API oficial da AMD (ferramenta REI_Radeon, em tools/).
 // O valor de antes de cada opção fica guardado e volta ao desligar; cada mudança é relida do driver.
 using System;
 using System.Collections.Generic;
@@ -18,7 +18,7 @@ namespace REIOtimizador
             // o caminho muda conforme o item "AMD: driver mais novo" vale ou não neste PC
             if (AmdExtra.SemDriver(an)) return "a AMD não lança mais driver para esta placa, e o que está instalado não tem a interface que o app usa";
             if (an.Notebook) return "o driver AMD deste notebook é antigo e não tem a interface que o app usa: atualize pelo site do fabricante do notebook e abra o app de novo";
-            return "o driver AMD deste PC é antigo e não tem a interface que o app usa: ative 'AMD: driver mais novo' (página GPU & Jogos), reinicie e abra o app de novo";
+            return "o driver AMD deste PC é antigo e não tem a interface que o app usa: ative 'AMD: driver mais novo' (em Ajustes > Opções avançadas > GPU & Jogos), reinicie e abra o app de novo";
         }
 
         static readonly Dictionary<string, string> NOME = new Dictionary<string, string> {

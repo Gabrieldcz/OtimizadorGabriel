@@ -522,6 +522,14 @@ namespace REIOtimizador
             return todos.Where(i => i.Motivo == null && !i.Acao && i.Id != "jogo" && !Arriscado(i.Id) && (i.Marcado ?? true)).ToList();
         }
 
+        // os quatro botões de intensidade, cada um com tudo do anterior: 0 = poucas (só energia e placa de vídeo, sem driver nem overclock),
+        // 1 = médias (mais rede, mouse, som e USB), 2 = recomendadas (tudo que faz sentido para o PC), 3 = todas (e o que muda a aparência do Windows)
+        public static List<Item> DoNivel(List<Item> todos, int n)
+        {
+            if (n >= 3) return todos.Where(i => i.Motivo == null && UmClique(i)).ToList(); var r = Recomendados(todos); if (n == 2) return r;
+            return r.Where(i => i.Id == "residentes" || i.Categoria == ENE || i.Categoria == GPU || (n == 1 && (i.Categoria == RED || i.Categoria == PER))).Where(i => n > 0 || (!EhDriver(i.Id) && !i.Id.StartsWith("afterburner"))).ToList();
+        }
+
         // nunca entram num botão de 1 clique (Recomendado, Só jogos, Máximo), só ligando um por um:
         // nvidiamax: no CS2 deixou o 0,1% low 9% pior; gsync: limita o FPS 3 abaixo da taxa do monitor de propósito;
         // nvidiadlss: o modelo transformer é mais pesado que o antigo, então no mesmo modo de DLSS o FPS cai;

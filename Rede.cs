@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -178,7 +178,7 @@ namespace REIOtimizador
                 {
                     Piora.Marcar(e, Piora.PACOTE, "o jogo ficou " + (ruim ?? "pior") + " e o culpado não apareceu", pc, DateTime.Now); m.Salvar();
                     bool ok = m.DesfazerTudo(); e.Caca = null; m.Salvar(); fim.Terminou = true; // só depois: PC desligado no meio do desfazer continua daqui
-                    fim.Texto = "O jogo ficou " + (ruim ?? "pior") + " e não achei qual opção causou. " + (ok ? "Voltei tudo ao original. Reinicie o PC para valer." : "Voltei quase tudo ao original; o que faltou está em Backup e registro. Reinicie o PC.");
+                    fim.Texto = "O jogo ficou " + (ruim ?? "pior") + " e não achei qual opção causou. " + (ok ? "Voltei tudo ao original. Reinicie o PC para valer." : "Voltei quase tudo ao original; o que faltou está em \"O que o app fez\". Reinicie o PC.");
                     return fim;
                 }
                 if (c.Etapa == "grupo")
@@ -252,7 +252,7 @@ namespace REIOtimizador
         // Sem prova de quem foi, o PC não fica como estava: sai tudo que pode ter piorado, sem culpar ninguém
         static Fim Desistir(Estado e, Meios m, string porque, string ruim)
         {
-            var c = e.Caca; if (c.Etapa == "repetir") { e.Caca = null; m.Salvar(); return new Fim { Terminou = true, Texto = "O jogo ficou " + (ruim ?? "pior") + " no teste, mas " + porque + " antes de confirmar. Para procurar o que causou, use \"Achar o que piorou\" na página do teste." }; }
+            var c = e.Caca; if (c.Etapa == "repetir") { e.Caca = null; m.Salvar(); return new Fim { Terminou = true, Texto = "O jogo ficou " + (ruim ?? "pior") + " no teste, mas " + porque + " antes de confirmar. Para procurar o que causou, use \"Achar o que piorou\" em Resultados." }; }
             // já tinha achado um estado bom: volta para ele. Senão, sai tudo que é suspeito
             if (c.Boa.Count > 0 && (c.Etapa == "confirmar" || c.Etapa == "devolver" || c.Etapa == "apertar" || c.Etapa == "contraprova")) { Desliga(c, m, c.Soltas); e.JogoDepois = c.Boa; }
             else foreach (var g in GRUPOS) Desliga(c, m, g.Where(m.Ativa));

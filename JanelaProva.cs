@@ -51,15 +51,15 @@ namespace REIOtimizador
         string Provar(List<Item> lista, bool completo, bool mudar)
         {
             string porque = NaoPodeProvar(); if (porque != null) return porque;
-            UI(() => { btnCancelar.Enabled = true; btnCancelar.Visible = true; });
+            UI(() => PodeCancelar(true));
             var era = lista.ToDictionary(i => i.Id, i => est.Ativos.Contains(i.Id)); Dictionary<string, Prova.Laudo> um, dois = null;
             try
             {
                 um = ProvarNoCs2(lista, completo ? "primeira passada" : "teste rápido");
                 if (completo && !Testes.Cancelado) { var de = lista.Where(i => um.ContainsKey(i.Id) && (um[i.Id].Resultado == Prova.R.Ajuda || um[i.Id].Resultado == Prova.R.Atrapalha)).ToList(); if (de.Count > 0) dois = ProvarNoCs2(de, "conferindo com o jogo reaberto"); }
             }
-            finally { Aviso(""); }
-            abrirFim = um.Count > 0; var frases = new List<string>(); var mudadas = new List<string>(); int ajudou = 0, mexeu = 0;
+            finally { Aviso(""); Medindo(null); }
+            abrirFim = um.Count > 0 ? "texto" : null; var frases = new List<string>(); var mudadas = new List<string>(); int ajudou = 0, mexeu = 0;
             // fora o que o resultado mandou mudar, tudo tem que estar como a pessoa deixou. Vale também para o teste cancelado
             Action conferir = () =>
             {
@@ -69,7 +69,7 @@ namespace REIOtimizador
             if (um.Count == 0)
             {
                 conferir(); if (mexeu > 0) UI(AtualizarTela); string fora = mexeu > 0 ? frases[0] : "";
-                return Testes.Cancelado ? "Teste cancelado. " + (fora == "" ? "As opções ficaram como estavam." : fora) : ("Não deu para testar no CS2. O motivo está em Backup e registro. " + fora).Trim();
+                return Testes.Cancelado ? "Teste cancelado. " + (fora == "" ? "As opções ficaram como estavam." : fora) : ("Não deu para testar no CS2. O motivo está em \"O que o app fez\". " + fora).Trim();
             }
             foreach (var it in lista.Where(i => um.ContainsKey(i.Id)))
             {
@@ -99,7 +99,7 @@ namespace REIOtimizador
         // uma abertura do jogo: aquece, joga fora as duas primeiras medições e compara cada opção. No fim de cada uma, ela volta ao que era
         Dictionary<string, Prova.Laudo> ProvarNoCs2(List<Item> lista, string rotulo)
         {
-            var r = new Dictionary<string, Prova.Laudo>();
+            var r = new Dictionary<string, Prova.Laudo>(); Medindo("Testando no CS2", (int)Math.Ceiling(lista.Count * MIN_ITEM + MIN_ABRIR));
             Calma.Esperar(double.NaN, 180, true, e => Status(rotulo + " — " + e, -1), () => Testes.Cancelado); if (Testes.Cancelado) return r;
             var s = new Cs2Bench.Sessao(); Func<bool> parar = () => Testes.Cancelado || fechando || Process.GetProcessesByName("cs2").Length == 0;
             try

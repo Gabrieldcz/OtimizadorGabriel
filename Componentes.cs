@@ -1,4 +1,4 @@
-// Componentes visuais da interface: tudo desenhado à mão no tema escuro com laranja.
+﻿// Componentes visuais da interface: tudo desenhado à mão no tema escuro com laranja.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -415,50 +415,6 @@ namespace REIOtimizador
         }
     }
 
-    // botão grande da tela inicial: ícone, título e uma linha explicando
-    public class Bloco : Desenhado
-    {
-        public string Icone, Descricao;
-        public bool Principal;
-        public Bloco(string titulo, string descricao, string icone, bool principal)
-        {
-            Text = titulo; Descricao = descricao; Icone = icone; Principal = principal; Cursor = Cursors.Hand;
-            Size = new Size(Tema.P(210), Tema.P(96));
-        }
-        // altura que cabe o título e a descrição inteira nesta largura
-        public int AlturaPara(int largura)
-        {
-            int pad = Tema.P(16), x = pad + (Tema.TemIcones && !string.IsNullOrEmpty(Icone) ? Tema.P(44) : 0);
-            var t = TextRenderer.MeasureText(Descricao ?? "", Tema.Pequena, new Size(Math.Max(10, largura - x - pad), 2000), TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
-            return pad * 2 + Tema.P(26) + t.Height + Tema.P(2);
-        }
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            var g = Preparar(e);
-            var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
-            Color fundo = Tema.Misturar(Principal && Enabled ? Tema.Misturar(Tema.Painel, Tema.Destaque, 0.10f) : Tema.Painel, Tema.PainelHover, hv * 0.8f);
-            Color borda = Principal && Enabled ? Tema.Misturar(Tema.Accent2, Tema.Destaque, 0.35f + hv * 0.65f) : Tema.Misturar(Tema.Linha, Tema.Destaque, hv);
-            Color tit = Enabled ? Tema.Texto : Tema.Suave, sub = Principal && Enabled ? Tema.Misturar(Tema.Suave, Tema.Texto, 0.35f) : Tema.Suave;
-            Tema.Caixa(g, r, fundo, borda, Tema.P(12));
-            int pad = Tema.P(16), x = pad;
-            if (Tema.TemIcones && !string.IsNullOrEmpty(Icone))
-            {
-                TextRenderer.DrawText(g, Icone, Tema.IconeG, new Rectangle(pad, pad, Tema.P(34), Tema.P(34)), Enabled ? Tema.Destaque : Tema.Suave, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
-                x += Tema.P(44);
-            }
-            // seta que aparece no hover logo depois do título (só se couber; nunca em cima da descrição)
-            int wTit = TextRenderer.MeasureText(Text, Tema.CorpoB, Size.Empty, TextFormatFlags.NoPadding).Width;
-            int xSeta = x + wTit + Tema.P(6);
-            if (Tema.TemIcones && hv > 0 && Enabled && xSeta + Tema.P(18) <= Width - pad)
-            {
-                Color seta = Tema.Misturar(fundo, Tema.Destaque, hv); // o texto do GDI não tem transparência: a cor é misturada com o fundo
-                TextRenderer.DrawText(g, "", Tema.Icone, new Rectangle(xSeta + (int)(Tema.P(4) * hv), pad, Tema.P(18), Tema.P(24)), seta, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter);
-            }
-            Tema.Texto1(g, Text, Tema.CorpoB, new Rectangle(x, pad, Width - x - pad, Tema.P(24)), tit, TextFormatFlags.VerticalCenter);
-            TextRenderer.DrawText(g, Descricao ?? "", Tema.Pequena, new Rectangle(x, pad + Tema.P(26), Width - x - pad, Height - pad * 2 - Tema.P(26)), sub, TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
-        }
-    }
-
     // painel com cantos arredondados (fundo dos grupos de informação)
     public class Cartao : Panel
     {
@@ -477,23 +433,6 @@ namespace REIOtimizador
             Tema.Caixa(g, r, Tema.Painel, Tema.Linha, Tema.P(12));
             if (!string.IsNullOrEmpty(Titulo))
                 TextRenderer.DrawText(g, Titulo.ToUpperInvariant(), Tema.PequenaB, new Rectangle(Tema.P(16), Tema.P(12), Width - Tema.P(32), Tema.P(18)), Tema.Suave, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
-        }
-    }
-
-    // linhas "chave  valor" (ficha do PC)
-    public class Ficha : Desenhado
-    {
-        public string[][] Linhas = new string[0][];
-        public int LarguraChave = 76;
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            var g = Preparar(e); int y = 0, h = Tema.P(22);
-            foreach (var l in Linhas)
-            {
-                Tema.Texto1(g, l[0], Tema.Pequena, new Rectangle(0, y, Tema.P(LarguraChave), h), Tema.Suave, TextFormatFlags.VerticalCenter);
-                Tema.Texto1(g, l[1], Tema.Corpo, new Rectangle(Tema.P(LarguraChave), y, Width - Tema.P(LarguraChave), h), l.Length > 2 ? Tema.Destaque : Tema.Texto, TextFormatFlags.VerticalCenter);
-                y += h;
-            }
         }
     }
 
@@ -516,92 +455,6 @@ namespace REIOtimizador
             }
         }
         protected override void Dispose(bool d) { if (d) tm.Dispose(); base.Dispose(d); }
-    }
-
-    // medidor circular (270°) do nível de otimização, com o número no meio; o arco anda até o valor
-    public class Medidor : Desenhado
-    {
-        float alvo, atual;
-        public string Rotulo = "otimizado";
-        public float Valor { get { return alvo; } set { alvo = Math.Max(0, Math.Min(1, value)); Animar(); } }
-        protected override bool Animacao()
-        {
-            bool a = base.Animacao();
-            bool b = Rumo(ref atual, alvo, Math.Max(0.004f, Math.Abs(alvo - atual) * 0.12f));
-            return a || b;
-        }
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            var g = Preparar(e);
-            float lado = Math.Min(Width, Height), esp = Tema.P(12);
-            var r = new RectangleF((Width - lado) / 2f + esp / 2 + 1, (Height - lado) / 2f + esp / 2 + 1, lado - esp - 2, lado - esp - 2);
-            using (var pen = new Pen(Tema.Trilho, esp) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawArc(pen, r, 135, 270);
-            if (atual > 0.002f)
-            {
-                Color fim = atual >= 0.999f ? Tema.Verde : Tema.DestaqueHover;
-                using (var br = new LinearGradientBrush(new RectangleF(r.X - esp, r.Y - esp, r.Width + 2 * esp, r.Height + 2 * esp), Tema.Destaque, fim, 0f))
-                using (var pen = new Pen(br, esp) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-                    g.DrawArc(pen, r, 135, 270 * atual);
-            }
-            string num = ((int)Math.Round(atual * 100)) + "%";
-            var tam = TextRenderer.MeasureText(num, Tema.Grande);
-            int yc = Height / 2 - Tema.P(6);
-            TextRenderer.DrawText(g, num, Tema.Grande, new Rectangle(0, yc - tam.Height / 2, Width, tam.Height), Tema.Texto, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
-            TextRenderer.DrawText(g, Rotulo, Tema.Pequena, new Rectangle(0, yc + tam.Height / 2, Width, Tema.P(18)), Tema.Suave, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
-        }
-    }
-
-    // bloco do monitor ao vivo: nome, valor atual e o gráfico dos últimos 60 segundos
-    public class Grafico : Desenhado
-    {
-        public string Titulo, Icone, Valor = "–", Detalhe = "";
-        public bool SemDados;
-        readonly float[] hist = new float[60];
-        int n;
-        public Grafico(string titulo, string icone) { Titulo = titulo; Icone = icone; }
-        public void Adicionar(float v)
-        {
-            Array.Copy(hist, 1, hist, 0, hist.Length - 1);
-            hist[hist.Length - 1] = Math.Max(0, Math.Min(100, v));
-            if (n < hist.Length) n++;
-            Invalidate();
-        }
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            var g = Preparar(e);
-            int pad = Tema.P(14);
-            var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
-            Tema.Caixa(g, r, Tema.Painel, Tema.Linha, Tema.P(12));
-            int x = pad;
-            if (Tema.TemIcones && !string.IsNullOrEmpty(Icone))
-            {
-                TextRenderer.DrawText(g, Icone, Tema.Icone, new Rectangle(x, pad - Tema.P(1), Tema.P(20), Tema.P(20)), Tema.Destaque, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
-                x += Tema.P(26);
-            }
-            Tema.Texto1(g, Titulo, Tema.PequenaB, new Rectangle(x, pad + Tema.P(1), Width - x - pad - Tema.P(80), Tema.P(18)), Tema.Suave);
-            TextRenderer.DrawText(g, SemDados ? "–" : Valor, Tema.Valor, new Rectangle(Width - pad - Tema.P(120), pad - Tema.P(6), Tema.P(120), Tema.P(32)), Tema.Texto, TextFormatFlags.Right | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
-            Tema.Texto1(g, Detalhe, Tema.Pequena, new Rectangle(pad, pad + Tema.P(24), Width - 2 * pad, Tema.P(17)), Tema.Suave);
-
-            // área do gráfico
-            var ra = new RectangleF(pad, pad + Tema.P(46), Width - 2 * pad, Height - pad * 2 - Tema.P(46));
-            if (ra.Height < 6) return;
-            using (var pen = new Pen(Tema.Linha) { DashStyle = DashStyle.Dot })
-                g.DrawLine(pen, ra.Left, ra.Top + ra.Height / 2, ra.Right, ra.Top + ra.Height / 2);
-            if (SemDados || n < 2)
-            {
-                if (SemDados) TextRenderer.DrawText(g, "o Windows não informa este dado", Tema.Pequena, Rectangle.Round(ra), Tema.Suave, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-                return;
-            }
-            var pts = new List<PointF>();
-            float passo = ra.Width / (hist.Length - 1);
-            for (int i = hist.Length - n; i < hist.Length; i++) pts.Add(new PointF(ra.Left + i * passo, ra.Bottom - ra.Height * hist[i] / 100f));
-            var area = new List<PointF>(pts) { new PointF(pts[pts.Count - 1].X, ra.Bottom), new PointF(pts[0].X, ra.Bottom) };
-            using (var br = new LinearGradientBrush(new RectangleF(ra.X, ra.Y - 1, ra.Width, ra.Height + 2), Color.FromArgb(120, Tema.Destaque), Color.FromArgb(0, Tema.Destaque), 90f))
-                g.FillPolygon(br, area.ToArray());
-            using (var pen = new Pen(Tema.Destaque, Math.Max(1.5f, Tema.E * 1.6f)) { LineJoin = LineJoin.Round }) g.DrawLines(pen, pts.ToArray());
-            var ult = pts[pts.Count - 1];
-            using (var b = new SolidBrush(Tema.DestaqueHover)) g.FillEllipse(b, ult.X - Tema.P(3), ult.Y - Tema.P(3), Tema.P(6), Tema.P(6));
-        }
     }
 
     // aviso que desliza no canto de baixo ao terminar uma ação e some sozinho (parado com o mouse em cima)
@@ -740,93 +593,4 @@ namespace REIOtimizador
         }
     }
 
-    // cartão "Nível de otimização" desenhado por inteiro (nada sobreposto): anel, contador e avisos com bolinha colorida
-    public class PainelNivel : Desenhado
-    {
-        float alvo, atual;
-        public string Contador = "–";
-        public List<KeyValuePair<string, Color>> Avisos = new List<KeyValuePair<string, Color>>();
-        public float Valor { get { return alvo; } set { alvo = Math.Max(0, Math.Min(1, value)); Animar(); } }
-        protected override bool Animacao()
-        {
-            bool a = base.Animacao();
-            bool b = Rumo(ref atual, alvo, Math.Max(0.004f, Math.Abs(alvo - atual) * 0.12f));
-            return a || b;
-        }
-        int Lado { get { return Tema.P(132); } }
-        const TextFormatFlags QUEBRA = TextFormatFlags.WordBreak | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
-        public int AlturaPara(int largura)
-        {
-            int h = Lado + Tema.P(4) + Tema.P(24) + Tema.P(8);
-            foreach (var av in Avisos) h += TextRenderer.MeasureText(av.Key, Tema.Pequena, new Size(Math.Max(10, largura - Tema.P(18)), 2000), QUEBRA).Height + Tema.P(7);
-            return h;
-        }
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            var g = Preparar(e);
-            float lado = Lado, esp = Tema.P(11);
-            var r = new RectangleF((Width - lado) / 2f + esp / 2, esp / 2, lado - esp, lado - esp);
-            using (var pen = new Pen(Tema.Trilho, esp) { StartCap = LineCap.Round, EndCap = LineCap.Round }) g.DrawArc(pen, r, 135, 270);
-            if (atual > 0.002f)
-            {
-                Color fim = atual >= 0.999f ? Tema.Verde : Tema.DestaqueHover;
-                using (var br = new LinearGradientBrush(new RectangleF(r.X - esp, r.Y - esp, r.Width + 2 * esp, r.Height + 2 * esp), Tema.Destaque, fim, 0f))
-                using (var pen = new Pen(br, esp) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-                    g.DrawArc(pen, r, 135, 270 * atual);
-            }
-            string num = ((int)Math.Round(atual * 100)) + "%";
-            var tam = TextRenderer.MeasureText(num, Tema.Grande, Size.Empty, TextFormatFlags.NoPadding);
-            int cy = (int)(r.Y + r.Height / 2) - Tema.P(6);
-            TextRenderer.DrawText(g, num, Tema.Grande, new Rectangle(0, cy - tam.Height / 2, Width, tam.Height), Tema.Texto, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
-            TextRenderer.DrawText(g, "otimizado", Tema.Pequena, new Rectangle(0, cy + tam.Height / 2 + Tema.P(2), Width, Tema.P(18)), Tema.Suave, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
-            int y = (int)lado + Tema.P(4);
-            Tema.Texto1(g, Contador, Tema.CorpoB, new Rectangle(0, y, Width, Tema.P(24)), Tema.Texto, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-            y += Tema.P(24) + Tema.P(8);
-            foreach (var av in Avisos)
-            {
-                int d = Tema.P(7);
-                using (var b = new SolidBrush(av.Value)) g.FillEllipse(b, Tema.P(2), y + Tema.P(5), d, d);
-                var rt = new Rectangle(Tema.P(18), y, Width - Tema.P(18), 2000);
-                int h = TextRenderer.MeasureText(av.Key, Tema.Pequena, new Size(rt.Width, 2000), QUEBRA).Height;
-                TextRenderer.DrawText(g, av.Key, Tema.Pequena, new Rectangle(rt.X, y, rt.Width, h), Tema.Misturar(Tema.Suave, Tema.Texto, 0.25f), QUEBRA);
-                y += h + Tema.P(7);
-            }
-        }
-    }
-
-    // cartão "Seu PC": cada peça numa ficha com ícone, nome da peça, valor e detalhe (2 colunas quando cabe)
-    public class FichaPc : Desenhado
-    {
-        public class Peca { public string Icone, Nome, Valor, Detalhe; public Color? Cor; }
-        public List<Peca> Pecas = new List<Peca>();
-        public int Colunas { get { return Width >= Tema.P(560) ? 2 : 1; } }
-        public int AlturaLinha { get { return Tema.P(64); } }
-        public int AlturaPara(int largura)
-        {
-            int cols = largura >= Tema.P(560) ? 2 : 1;
-            return (Pecas.Count + cols - 1) / cols * AlturaLinha;
-        }
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            var g = Preparar(e);
-            int cols = Colunas, gap = Tema.P(20), cw = (Width - gap * (cols - 1)) / cols, rh = AlturaLinha, ti = Tema.P(32);
-            for (int i = 0; i < Pecas.Count; i++)
-            {
-                var p = Pecas[i];
-                int x = (i % cols) * (cw + gap), y = (i / cols) * rh;
-                if (i / cols > 0) using (var pen = new Pen(Tema.Misturar(Tema.Painel, Tema.Linha, 0.7f))) g.DrawLine(pen, x, y, x + cw, y);
-                Color cor = p.Cor ?? Tema.Destaque;
-                var ri = new RectangleF(x, y + Tema.P(10), ti, ti);
-                using (var pa = Tema.Arredondado(ri, Tema.P(8))) using (var b = new SolidBrush(Tema.Misturar(Tema.Painel, cor, 0.14f))) g.FillPath(b, pa);
-                if (Tema.TemIcones && !string.IsNullOrEmpty(p.Icone))
-                    TextRenderer.DrawText(g, p.Icone, Tema.Icone, Rectangle.Round(ri), cor, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
-                int xt = x + ti + Tema.P(12), wt = x + cw - xt, yt = y + Tema.P(7);
-                // nome da peça, valor em destaque e o detalhe numa linha própria (nada disputa espaço)
-                Tema.Texto1(g, p.Nome.ToUpperInvariant(), Tema.PequenaB, new Rectangle(xt, yt, wt, Tema.P(16)), Tema.Suave, TextFormatFlags.VerticalCenter);
-                Tema.Texto1(g, p.Valor, Tema.CorpoB, new Rectangle(xt, yt + Tema.P(16), wt, Tema.P(22)), p.Cor ?? Tema.Texto, TextFormatFlags.VerticalCenter);
-                if (!string.IsNullOrEmpty(p.Detalhe))
-                    Tema.Texto1(g, p.Detalhe, Tema.Pequena, new Rectangle(xt, yt + Tema.P(38), wt, Tema.P(17)), Tema.Suave, TextFormatFlags.VerticalCenter);
-            }
-        }
-    }
 }
