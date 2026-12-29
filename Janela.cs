@@ -15,11 +15,12 @@ namespace REIOtimizador
 {
     public partial class Janela : Form
     {
-        public const string Versao = "6.3";
+        public const string Versao = "7.0";
 
         Analise an; Estado est; List<Item> itens = new List<Item>();
         bool continuar, ocupado, pontoFeito;
         readonly string captura; // modo de conferência visual: salva cada página em PNG e fecha (só com --simular)
+        readonly bool semCs2, comTeste, trocaPerfil; // com --captura: PC sem o jogo, e um resultado de exemplo na tela
         readonly bool autoteste; // com --captura: liga e desfaz cada otimização pelo mesmo caminho dos botões
 
         // estrutura
@@ -45,6 +46,8 @@ namespace REIOtimizador
 
         static readonly string[][] Paginas = {
             new[] { "inicio", "Início", "", "Visão geral do PC e otimização com 1 clique." },
+            new[] { "cs2", "FPS no CS2", "\uE945", "Escolha um perfil, e o app mede o ganho no seu PC." },
+            new[] { "teste", "Teste de desempenho", "", "Mede antes e depois para mostrar o ganho real." },
             new[] { Catalogo.ENE, Catalogo.ENE, "", "Plano de energia, timer e prioridade de CPU." },
             new[] { Catalogo.GPU, Catalogo.GPU, "", "Placa de vídeo, tela cheia e jogos." },
             new[] { Catalogo.RED, Catalogo.RED, "", "Menos atraso no jogo online." },
@@ -55,7 +58,6 @@ namespace REIOtimizador
             new[] { Catalogo.LIMP, Catalogo.LIMP, "", "Apaga arquivos inúteis. Não tem desfazer." },
             new[] { "inicializacao", "Inicialização", "", "Programas que abrem sozinhos com o Windows." },
             new[] { "apps", "Remover bloatware", "", "Apps e programas que vêm de fábrica ou entram sozinhos e quase ninguém usa." },
-            new[] { "teste", "Teste de desempenho", "", "Mede antes e depois para mostrar o ganho real." },
             new[] { "busca", "Busca", "", "Otimizações de todas as categorias que combinam com o que você digitou." },
             new[] { "registro", "Backup e registro", "", "Desfazer tudo, ponto de restauração e o que o app fez." } };
 
@@ -64,7 +66,7 @@ namespace REIOtimizador
             continuar = args.Contains("--continuar");
             var cap = args.FirstOrDefault(a => a.StartsWith("--captura="));
             if (cap != null && Core.Simular) captura = cap.Substring(10).Trim('"');
-            autoteste = captura != null && args.Contains("--autoteste");
+            autoteste = captura != null && args.Contains("--autoteste"); semCs2 = captura != null && args.Contains("--semcs2"); comTeste = captura != null && args.Contains("--comteste"); trocaPerfil = captura != null && args.Contains("--trocaperfil");
             // conferência visual em outra escala de tela: --escala=1.5 (só com --captura)
             var esc = captura == null ? null : args.FirstOrDefault(a => a.StartsWith("--escala="));
             float fe;
@@ -96,7 +98,8 @@ namespace REIOtimizador
             MontarRegistro();
             MontarInicializacao();
             MontarDebloat();
-            MontarBusca(Tema.P(80));
+            MontarBusca(Tema.P(78));
+            MontarCs2();
             Ir("inicio");
 
             Core.Progresso = (t, pct) =>
@@ -180,11 +183,12 @@ namespace REIOtimizador
             lateral.Controls.AddRange(new Control[] { logo, nome, lblVersao });
             lateral.Paint += (s, e) => { using (var p = new Pen(Tema.Linha)) e.Graphics.DrawLine(p, lateral.Width - 1, 0, lateral.Width - 1, lateral.Height); };
 
-            int y = Tema.P(128); // em cima fica a busca
+            MontarJogar(Tema.P(122)); // em cima fica a busca
+            int y = 0; Action<string> grupo = t => { var tm = new TituloMenu(t) { Width = lateral.Width - 1 }; lateral.Controls.Add(tm); itensMenu.Add(tm); };
             foreach (var pg in Paginas)
             {
                 if (pg[0] == "busca") continue; // a busca não tem item no menu: abre ao digitar
-                if (pg[0] == "inicializacao") { y += Tema.P(10); var sep = new Panel { BackColor = Tema.Linha, Location = new Point(Tema.P(22), y), Size = new Size(lateral.Width - Tema.P(44), 1) }; lateral.Controls.Add(sep); itensMenu.Add(sep); y += Tema.P(11); }
+                if (pg[0] == Catalogo.ENE) grupo("OTIMIZAÇÕES"); else if (pg[0] == "inicializacao") grupo("FERRAMENTAS");
                 var mi = new ItemMenu(pg[1], pg[2]) { Location = new Point(0, y), Width = lateral.Width - 1 };
                 string id = pg[0]; mi.Click += (s, e) => Ir(id);
                 menu[id] = mi; lateral.Controls.Add(mi); itensMenu.Add(mi); y += mi.Height;
@@ -342,7 +346,7 @@ namespace REIOtimizador
             gRam = new Grafico("Memória RAM", "");
             gGpu = new Grafico("Placa de vídeo", "");
 
-            lblUmClique = Rotulo("OTIMIZAR COM 1 CLIQUE  ·  MEDE ANTES E, DEPOIS DE REINICIAR, MEDE DE NOVO", Tema.PequenaB, Tema.Suave);
+            lblUmClique = Rotulo("TODOS OS JOGOS, COM 1 CLIQUE  ·  MEDE ANTES E, DEPOIS DE REINICIAR, MEDE DE NOVO", Tema.PequenaB, Tema.Suave);
             bRecomendado = new Bloco("Recomendado", "Liga tudo que é seguro e faz sentido para este PC, com o driver de vídeo mais novo e o overclock da placa.", "", true);
             bJogos = new Bloco("Só jogos", "Energia, GPU, rede e periféricos, mais o guardião que mantém tudo aplicado. Não mexe no resto do Windows.", "", false);
             bMaximo = new Bloco("Máximo", "O Recomendado e mais o visual simples do Windows e os navegadores leves, que mudam a aparência. Em PC fraco, os dois são iguais.", "", false);
@@ -361,24 +365,27 @@ namespace REIOtimizador
             lblBios = Rotulo("", Tema.Corpo, Tema.Destaque, false); lblBios.Location = new Point(Tema.P(16), Tema.P(36));
             cBios.Controls.Add(lblBios);
 
+            MontarHeroi(p);
             p.Controls.AddRange(new Control[] { cSit, cPc, lblAoVivo, gCpu, gRam, gGpu, lblUmClique, bRecomendado, bJogos, bMaximo, bCompleta, cBios });
             p.Resize += (s, e) => LayoutInicio();
         }
 
-        // menu: itens de 40 px; em tela pequena (ou escala grande) encolhem até 22 px para tudo caber sem sobrepor
-        readonly List<Control> itensMenu = new List<Control>();
+        // menu: itens de 36 px; em tela pequena (ou escala grande) os títulos dos grupos viram um risco e os itens encolhem até 22 px, para tudo caber sem sobrepor
+        readonly List<Control> itensMenu = new List<Control>(); readonly HashSet<string> semMenu = new HashSet<string>(); // semMenu: páginas que não servem para este PC
         void LayoutMenu()
         {
             if (itensMenu.Count == 0) return;
-            int topo = Tema.P(128), livre = lateral.ClientSize.Height - topo - (Core.Simular ? Tema.P(72) : Tema.P(12));
-            int n = itensMenu.Count(c => c is ItemMenu), seps = itensMenu.Count - n;
-            int h = Tema.P(40), sepH = Tema.P(21);
-            if (n * h + seps * sepH > livre) { sepH = Tema.P(9); h = Math.Max(Tema.P(22), (livre - seps * sepH) / Math.Max(1, n)); }
+            var fora = semMenu.Select(x => (Control)menu[x]).ToList();
+            int topo = temCs2 ? Tema.P(174) : Tema.P(122), livre = lateral.ClientSize.Height - topo - (Core.Simular ? Tema.P(66) : Tema.P(10));
+            int n = itensMenu.Count(c => c is ItemMenu && !fora.Contains(c)), grupos = itensMenu.Count(c => c is TituloMenu);
+            int h = Tema.P(36), hg = Tema.P(30);
+            if (n * h + grupos * hg > livre) h = Math.Max(Tema.P(30), (livre - grupos * hg) / Math.Max(1, n));
+            if (n * h + grupos * hg > livre) { hg = Tema.P(9); h = Math.Max(Tema.P(22), (livre - grupos * hg) / Math.Max(1, n)); }
             int y = topo;
             foreach (var c in itensMenu)
             {
-                if (c is ItemMenu) { c.SetBounds(0, y, lateral.Width - 1, h); y += h; }
-                else { c.SetBounds(Tema.P(22), y + (sepH - 1) / 2, lateral.Width - Tema.P(44), 1); y += sepH; }
+                if (fora.Contains(c)) continue;
+                int hc = c is TituloMenu ? hg : h; c.SetBounds(0, y, lateral.Width - 1, hc); y += hc;
             }
         }
 
@@ -388,6 +395,15 @@ namespace REIOtimizador
             int x0 = p.Padding.Left, w = p.ClientSize.Width - p.Padding.Horizontal, gap = Tema.P(16);
             if (w < 100) return;
             int oy = p.AutoScrollPosition.Y, y = p.Padding.Top + oy;
+            y += LayoutHeroi(x0, y, w) + Tema.P(22);
+            lblUmClique.Location = new Point(x0, y); y += Tema.P(24);
+            var bs = new[] { bRecomendado, bJogos, bMaximo, bCompleta };
+            // 4 lado a lado; se ficarem estreitos demais (tela pequena ou escala grande), 2 x 2
+            int colsB = (w - gap * 3) / 4 >= Tema.P(200) ? 4 : 2;
+            int bw = (w - gap * (colsB - 1)) / colsB, bh = Math.Max(Tema.P(96), bs.Max(b => b.AlturaPara(bw)));
+            for (int i = 0; i < 4; i++) bs[i].SetBounds(x0 + (i % colsB) * (bw + gap), y + (i / colsB) * (bh + gap), bw, bh);
+            y += (4 / colsB) * (bh + gap) - gap + Tema.P(22);
+
             int wSit = Math.Max(Tema.P(250), w * 30 / 100), wPc = w - wSit - gap;
             // os dois cartões do topo têm a altura do que tiver mais conteúdo (nada é cortado)
             int hTopo = Math.Max(Tema.P(250), Tema.P(40) + Tema.P(16) + Math.Max(nivel.AlturaPara(wSit - Tema.P(32)), fichaPc.AlturaPara(wPc - Tema.P(32))));
@@ -396,14 +412,6 @@ namespace REIOtimizador
             cPc.SetBounds(x0 + wSit + gap, y, wPc, hTopo);
             fichaPc.Size = new Size(wPc - Tema.P(32), hTopo - Tema.P(40) - Tema.P(12));
             y += hTopo + Tema.P(22);
-
-            lblUmClique.Location = new Point(x0, y); y += Tema.P(24);
-            var bs = new[] { bRecomendado, bJogos, bMaximo, bCompleta };
-            // 4 lado a lado; se ficarem estreitos demais (tela pequena ou escala grande), 2 x 2
-            int colsB = (w - gap * 3) / 4 >= Tema.P(200) ? 4 : 2;
-            int bw = (w - gap * (colsB - 1)) / colsB, bh = Math.Max(Tema.P(96), bs.Max(b => b.AlturaPara(bw)));
-            for (int i = 0; i < 4; i++) bs[i].SetBounds(x0 + (i % colsB) * (bw + gap), y + (i / colsB) * (bh + gap), bw, bh);
-            y += (4 / colsB) * (bh + gap) - gap + Tema.P(22);
 
             lblAoVivo.Location = new Point(x0, y); y += Tema.P(24);
             var gs = new[] { gCpu, gRam, gGpu };
@@ -446,7 +454,7 @@ namespace REIOtimizador
         void MontarCartoes()
         {
             foreach (var c in cartoes) c.Dispose();
-            cartoes.Clear(); try { temCs2 = Core.Simular || Cs2Bench.Exe() != null; } catch { temCs2 = false; }
+            cartoes.Clear(); try { temCs2 = !semCs2 && (Core.Simular || Cs2Bench.Exe() != null); } catch { temCs2 = false; } MostrarCs2(); MontarCartoesCs2();
             foreach (var cat in Catalogo.Ordem)
             {
                 var p = paginas[cat];
@@ -565,12 +573,13 @@ namespace REIOtimizador
             return true;
         }
 
-        void AtivarVarios(List<Item> lista, string nome, string jogoF10 = null)
+        void AtivarVarios(List<Item> lista, string nome, string jogoF10 = null, List<Item> tirar = null)
         {
             if (ocupado || an == null) return;
             if (!Catalogo.Ordem.Contains(nome) && !AceitaPacote()) return;
             var pend = lista.Where(i => i.Motivo == null && (i.Acao || !est.Ativos.Contains(i.Id) || Catalogo.PorJogo(i.Id) || Incompleta(i.Id))).ToList();
-            if (pend.Count == 0) { Avisar("Tudo de \"" + nome + "\" já está ativo."); return; }
+            if (tirar != null && tirar.Count == 0) tirar = null;
+            if (pend.Count == 0 && tirar == null) { Avisar("Tudo de \"" + nome + "\" já está ativo."); return; }
             string jt = jogoF10 ?? JogoSozinho(); bool mede = pend.Any(x => !x.Acao && (novidades != null || (!Catalogo.EhDriver(x.Id) && VaiMexer(x.Id)))), umClique = !Catalogo.Ordem.Contains(nome); // tudo já ligado e nenhum jogo novo: não há o que medir
             bool pior0 = umClique && mede && !Core.Simular && captura == null && Pior();
             if (pior0)
@@ -585,7 +594,8 @@ namespace REIOtimizador
             {
                 if (est.Caca != null) { est.Caca = null; Core.SalvarEstado(est); Core.Log("a procura que tinha parado no meio foi encerrada: o pacote vai ser aplicado e medido de novo"); }
                 semTeste = null; antesOk = false; bool mexeu = false, mede2 = pend.Any(x => Catalogo.EhDriver(x.Id));
-                if (mede && !TesteAntes(jt, jogoF10 != null)) return fechando ? null : SEM_ANTES;
+                string preso = tirar == null ? "" : TirarImagem(tirar); if (fechando) return null;
+                if (mede && !TesteAntes(jt, jogoF10 != null)) return fechando ? null : tirar == null ? SEM_ANTES : "Teste cancelado: a imagem do CS2 já voltou ao que era antes do perfil mais leve, e mais nada foi mudado." + preso;
                 GarantirPonto(false);
                 bool reboot = false, releia = false, driver = DriverSemReiniciar(), radeon = SemPerfilRadeon(); var ruins = new List<string>(); var fora = new List<string>(); var adiados = new List<string>(); int total = pend.Count;
                 // de poucas em poucas, a pessoa vê na hora se algo quebrou; no 1 clique são dezenas de uma vez, então o app confere depois de cada grupo
@@ -621,7 +631,7 @@ namespace REIOtimizador
                 string faltou = driver ? Pendurar(adiados, radeon) : null;
                 string ciclo = FimDoCiclo(), fim = faltou != null ? (semTeste ?? "") + " Reinicie o PC: o app abre sozinho, termina " + faltou + (est.Fase == "aguardando_reboot" ? " e faz o teste DEPOIS." : ".") : ciclo.Length > 0 && semTeste == null ? ciclo : (reboot ? " Algumas valem depois de reiniciar." : "") + ciclo;
                 if (fora.Count > 0) fim = " Testada e desligada, porque não ajuda neste PC: " + string.Join(", ", fora) + "." + fim;
-                fim = quebrou + fim;
+                fim = preso + quebrou + fim; if (tirar != null && !mexeu && ruins.Count == 0) return (preso != "" ? "Parte do perfil anterior não saiu." : "Perfil trocado: a imagem do CS2 voltou.") + fim;
                 if (umClique && mexeu && !Core.Simular && !fechando && est.Fase == "aguardando_reboot" && FaltaReiniciar())
                     UI(() =>
                     {
@@ -1347,7 +1357,7 @@ namespace REIOtimizador
             if (!fechando && fim != null && !Core.Simular) { Status("Vendo quem gasta processador com o PC parado (20 s)…", -1); string quem = Parado.Medir(20, () => Testes.Cancelado || fechando, itens); if (quem != null) fim += " " + quem;
                 if (Travadas.Driver != null) fim += " " + Travadas.Driver; Status("Testando a rede até o roteador…", -1); string rede = Travadas.MedirRede(() => Testes.Cancelado || fechando); if (rede != null) fim += " " + rede; }
             if (!fechando) fim = fim == null ? null : fim + " " + ConferirValendo(true);
-            EncerrarCiclo();
+            EncerrarCiclo(); if (r == null && !pior && !procurou && temCs2 && Cs2Bench.EhCs2(est.JogoTeste) && est.JogoDepois.Count > 0) irNoFim = "cs2"; // os números lado a lado; quando piora, quem ajuda é a página do teste
             if (r == "") return "Teste DEPOIS cancelado. As otimizações continuam ligadas, e dá para medir em Medir DEPOIS.";
             if (r != null) return "As otimizações estão ligadas, mas o teste DEPOIS não rodou (quase sempre é o antivírus que apagou as ferramentas). Veja Backup e registro.";
             return fim + (pior ? " Clique em \"Achar o que piorou\" para o app descobrir o que causou." : "");
@@ -1730,7 +1740,7 @@ namespace REIOtimizador
         {
             if (est == null) return;
             bool altura = false; var mexidos = new HashSet<string>(); try { foreach (var m in Core.Backup.ToList()) if (m.DaPessoa && m.Item != null) mexidos.Add(m.Item); } catch { }
-            foreach (var c in cartoes.Concat(cartoesBusca))
+            foreach (var c in cartoes.Concat(cartoesBusca).Concat(cartoesCs2))
             {
                 string falha; est.Falhas.TryGetValue(c.It.Id, out falha); if (falha == null && Core.SoDeOutraConta(c.It.Id)) falha = "ligada por outra conta deste PC: use o 1 clique para valer também nesta"; if (c.Falha != falha) { c.Falha = falha; altura = true; }
                 string pior = Piora.Motivo(c.It.Id); if (c.Pior != pior) { c.Pior = pior; altura = true; }
@@ -1739,7 +1749,7 @@ namespace REIOtimizador
                 if (c.It.Id == "jogo" && c.Ativo && !string.IsNullOrEmpty(est.JogoExe)) c.Info = Path.GetFileName(est.JogoExe);
                 c.Invalidate();
             }
-            if (altura) { if (Catalogo.Ordem.Contains(atual)) LayoutCartoes(atual); else if (atual == "busca") LayoutBusca(); }
+            if (altura) { if (Catalogo.Ordem.Contains(atual)) LayoutCartoes(atual); else if (atual == "busca") LayoutBusca(); LayoutCs2(); }
             foreach (var cat in Catalogo.Ordem)
             {
                 var daCat = itens.Where(i => i.Categoria == cat && i.Motivo == null && (i.Acao || Conta(i))).ToList();
@@ -1770,12 +1780,14 @@ namespace REIOtimizador
             foreach (var b in new Control[] { btnAcaoA, btnAcaoB, bRecomendado, bJogos, bMaximo, bCompleta, btnAntes, btnDepois, btnDesfazerTudo, btnPonto, btnValendo, btnReiniciar, btnNovos, btnDepoisNovos })
                 b.Enabled = !ocupado && an != null;
             if (atual == "registro") AtualizarBackupInfo();
+            AtualizarCs2();
         }
 
         // ============================================================ execução em segundo plano
         // roda uma tarefa fora da tela (a janela não trava); trabalho devolve a mensagem final
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint f);
         void Rodar(string status, Func<string> trabalho, bool alteraPc) { Rodar(status, trabalho, alteraPc, false); }
+        string irNoFim; // página que abre quando a tarefa termina
         void LerNovidades() { try { novidades = an == null || est == null ? null : Otim.Novidades(); } catch { novidades = null; } }
         void Rodar(string status, Func<string> trabalho, bool alteraPc, bool cancelavel)
         {
@@ -1793,7 +1805,7 @@ namespace REIOtimizador
                     LerNovidades();
                     if (fechando) UI(() => { ocupado = false; Close(); });
                     if (Testes.Cancelado) fim = fim ?? "Teste cancelado. Nada do que foi medido nesta rodada foi salvo.";
-                    UI(() => { ocupado = false; btnCancelar.Visible = false; AtualizarTela(); if (atual == "apps") AtualizarDebloat(); CarregarApps(); Status(fim ?? "Pronto.", -2); bool abrir = abrirFim; abrirFim = false; Notificar(fim, abrir); });
+                    UI(() => { ocupado = false; btnCancelar.Visible = false; if (irNoFim != null) { Ir(irNoFim); irNoFim = null; } AtualizarTela(); if (atual == "apps") AtualizarDebloat(); CarregarApps(); Status(fim ?? "Pronto.", -2); bool abrir = abrirFim; abrirFim = false; Notificar(fim, abrir); });
                 }
             }) { IsBackground = true }.Start();
         }
@@ -1931,11 +1943,24 @@ namespace REIOtimizador
         }
 
         // conferência visual (só --simular --captura=pasta): salva cada página em PNG e fecha
+        // o menu e a página, sem a barra de título que o DrawToBitmap da janela desenha por cima
+        Bitmap Foto()
+        {
+            var b = new Bitmap(ClientSize.Width, ClientSize.Height);
+            lateral.DrawToBitmap(b, lateral.Bounds); principal.DrawToBitmap(b, principal.Bounds); return b;
+        }
         void Capturar()
         {
             try
             {
                 Directory.CreateDirectory(captura);
+                if (comTeste) Invoke(new Action(() =>
+                {   // números inventados, só para conferir o desenho da tela: nunca são gravados
+                    est.JogoTeste = @"C:\exemplo\cs2.exe"; est.Data = DateTime.Now.ToString("s"); est.Fase = "concluido"; est.Ativos.AddRange(Catalogo.Recomendados(itens).Select(i => i.Id)); est.Ativos.Add("cs2leve");
+                    est.JogoAntes = new Dictionary<string, double> { { "avg_fps", 111 }, { "one_pct_low_fps", 55 }, { "auto_cs2", 1 } };
+                    est.JogoDepois = new Dictionary<string, double> { { "avg_fps", 122 }, { "one_pct_low_fps", 56 }, { "one_pct_low_fps__r", 3 }, { "auto_cs2", 1 } };
+                    MostrarResultados(); AtualizarTela(); CopiarImagem();
+                }));
                 var rel = new StringBuilder();
                 if (autoteste)
                 {
@@ -1964,6 +1989,7 @@ namespace REIOtimizador
                     rel.AppendLine("ativas=" + est.Ativos.Count + " de " + lig.Count(i => !i.Acao) + " | backup=" + Core.Backup.Count + " | regras=" + Otim.TotalRegras);
                     Invoke(new Action(AtualizarTela));
                 }
+                if (trocaPerfil) TestarPerfis(rel);
                 // alguns segundos para o monitor ao vivo ter gráfico, e um aviso de exemplo na primeira página
                 Thread.Sleep(6000);
                 Invoke(new Action(() => Notificar("Ativado: Plano de energia máximo.")));
@@ -1981,17 +2007,18 @@ namespace REIOtimizador
                     Thread.Sleep(700);
                     Invoke(new Action(() =>
                     {
-                        using (var bmp = new Bitmap(Width, Height))
+                        using (var bmp = Foto())
                         {
-                            DrawToBitmap(bmp, new Rectangle(0, 0, Width, Height));
                             bmp.Save(Path.Combine(captura, Array.IndexOf(Paginas, pg).ToString("00") + "_" + new string(id.Where(char.IsLetterOrDigit).ToArray()) + ".png"));
                         }
                     }));
+                    if (id != "inicio" && id != "cs2") continue;
+                    Invoke(new Action(() => { var pn = paginas[id]; if (!pn.VerticalScroll.Visible) return; pn.AutoScrollPosition = new Point(0, 99999); using (var bmp = Foto()) bmp.Save(Path.Combine(captura, id + "_fim.png")); pn.AutoScrollPosition = Point.Empty; }));
                 }
                 // a busca, como se tivesse digitado
                 Invoke(new Action(() => txtBusca.Text = "skyrim"));
                 Thread.Sleep(700);
-                Invoke(new Action(() => { using (var bmp = new Bitmap(Width, Height)) { DrawToBitmap(bmp, new Rectangle(0, 0, Width, Height)); bmp.Save(Path.Combine(captura, "99_busca.png")); } txtBusca.Text = ""; }));
+                Invoke(new Action(() => { using (var bmp = Foto()) bmp.Save(Path.Combine(captura, "99_busca.png")); txtBusca.Text = ""; }));
                 if (autoteste)
                 {
                     foreach (var it in itens.Where(i => est.Ativos.Contains(i.Id)).ToList()) { Otim.Desativar(it); rel.AppendLine("desfeito " + it.Id); }

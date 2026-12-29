@@ -11,16 +11,16 @@ namespace REIOtimizador
     // cores, fontes e escala (DPI) num lugar só
     public static class Tema
     {
-        public static readonly Color Fundo = Color.FromArgb(18, 18, 22), Lateral = Color.FromArgb(23, 23, 29), Painel = Color.FromArgb(30, 30, 38),
-            PainelHover = Color.FromArgb(36, 36, 46), Texto = Color.FromArgb(235, 235, 240), Suave = Color.FromArgb(150, 150, 165),
+        public static readonly Color Fundo = Color.FromArgb(10, 10, 12), Lateral = Color.FromArgb(14, 14, 17), Painel = Color.FromArgb(21, 21, 25),
+            PainelHover = Color.FromArgb(28, 28, 33), Texto = Color.FromArgb(235, 235, 240), Suave = Color.FromArgb(150, 150, 165),
             Destaque = Color.FromArgb(255, 122, 26), DestaqueHover = Color.FromArgb(255, 146, 64), Verde = Color.FromArgb(70, 200, 120),
-            Vermelho = Color.FromArgb(235, 85, 85), Linha = Color.FromArgb(46, 46, 58), Accent2 = Color.FromArgb(120, 70, 20),
-            Trilho = Color.FromArgb(44, 44, 54), Amarelo = Color.FromArgb(255, 214, 0);
+            Vermelho = Color.FromArgb(235, 85, 85), Linha = Color.FromArgb(41, 41, 48), Accent2 = Color.FromArgb(120, 70, 20),
+            Trilho = Color.FromArgb(37, 37, 44), Amarelo = Color.FromArgb(255, 214, 0);
 
         public static float E = 1f; // fator de escala do monitor (1 = 96 DPI)
         public static int P(int v) { return (int)Math.Round(v * E); }
 
-        public static Font TituloCartaoMenor, TituloCartaoMinimo, Titulo, Subtitulo, Corpo, CorpoB, Pequena, PequenaB, Botao, Grande, Valor, Mono, Icone, IconeG;
+        public static Font TituloCartaoMenor, TituloCartaoMinimo, Titulo, Subtitulo, Corpo, CorpoB, Pequena, PequenaB, Botao, Grande, Valor, Mono, Icone, IconeG, IconeP, Heroi, Numero;
         public static bool TemIcones;
 
         public static void Iniciar(float dpi, float fonte = 1f) // fonte != 1 só na conferência visual (simula outra escala de tela)
@@ -38,11 +38,14 @@ namespace REIOtimizador
             Grande = new Font("Segoe UI Semibold", 26f * fonte);
             Valor = new Font("Segoe UI Semibold", 15f * fonte);
             Mono = new Font("Consolas", 8.75f * fonte);
+            Heroi = new Font("Segoe UI Semibold", 19f * fonte);
+            Numero = new Font("Segoe UI Semibold", 21f * fonte);
             // ícones do próprio Windows 10/11 (Segoe MDL2 Assets); sem a fonte, a interface segue sem ícones
             using (var fs = new InstalledFontCollection())
                 foreach (var f in fs.Families) if (f.Name == "Segoe MDL2 Assets") TemIcones = true;
             Icone = new Font(TemIcones ? "Segoe MDL2 Assets" : "Segoe UI", 12f * fonte);
             IconeG = new Font(TemIcones ? "Segoe MDL2 Assets" : "Segoe UI", 20f * fonte);
+            IconeP = new Font(TemIcones ? "Segoe MDL2 Assets" : "Segoe UI", 8.5f * fonte);
         }
 
         public static GraphicsPath Arredondado(RectangleF r, float rad)
@@ -52,6 +55,28 @@ namespace REIOtimizador
             p.AddArc(r.X, r.Y, d, d, 180, 90); p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
             p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
             p.CloseFigure(); return p;
+        }
+
+        // caixa padrão do app: fundo, borda fina e um fio de luz na borda de cima
+        public static void Caixa(Graphics g, RectangleF r, Color fundo, Color borda, float raio)
+        {
+            using (var p = Arredondado(r, raio))
+            {
+                using (var b = new SolidBrush(fundo)) g.FillPath(b, p);
+                using (var pen = new Pen(borda)) g.DrawPath(pen, p);
+            }
+            if (r.Width > raio * 2 + 2) using (var pen = new Pen(Color.FromArgb(18, 255, 255, 255))) g.DrawLine(pen, r.X + raio, r.Y + 1, r.Right - raio, r.Y + 1);
+        }
+
+        // mancha de luz laranja que some para os lados
+        public static void Brilho(Graphics g, RectangleF area, float cx, float cy, float raio, int forca)
+        {
+            if (raio < 2) return;
+            using (var p = new GraphicsPath())
+            {
+                p.AddEllipse(area.X + cx - raio, area.Y + cy - raio * 0.6f, raio * 2, raio * 1.2f);
+                using (var b = new PathGradientBrush(p) { CenterColor = Color.FromArgb(forca, Destaque), SurroundColors = new[] { Color.FromArgb(0, Destaque) } }) g.FillPath(b, p);
+            }
         }
 
         public static void Texto1(Graphics g, string t, Font f, Rectangle r, Color c, TextFormatFlags extra = 0)
@@ -213,7 +238,7 @@ namespace REIOtimizador
             var r = new RectangleF(Tema.P(10), 2, Width - Tema.P(20), Height - 4);
             if (sel || hv > 0)
             {
-                Color f = sel ? Tema.Painel : Color.FromArgb((int)(255 * hv), Tema.Misturar(Tema.Lateral, Tema.Painel, 0.6f));
+                Color f = sel ? Tema.PainelHover : Color.FromArgb((int)(255 * hv), Tema.Misturar(Tema.Lateral, Tema.Painel, 0.6f));
                 using (var p = Tema.Arredondado(r, Tema.P(6))) using (var b = new SolidBrush(f)) g.FillPath(b, p);
             }
             if (sel) using (var b = new SolidBrush(Tema.Destaque)) using (var p = Tema.Arredondado(new RectangleF(Tema.P(10), Height / 2f - Tema.P(9), Tema.P(3), Tema.P(18)), 1.5f)) g.FillPath(b, p);
@@ -316,11 +341,7 @@ namespace REIOtimizador
             var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
             Color bordaBase = Tema.Misturar(Tema.Linha, Tema.Misturar(Tema.Linha, Tema.Verde, 0.45f), It.Acao || Indisponivel ? 0 : pe);
             Color borda = Tema.Misturar(bordaBase, Tema.Misturar(Tema.Linha, Tema.Destaque, 0.6f), hv);
-            using (var p = Tema.Arredondado(r, Tema.P(10)))
-            {
-                using (var b = new SolidBrush(Tema.Misturar(Tema.Painel, Tema.PainelHover, hv))) g.FillPath(b, p);
-                using (var pen = new Pen(borda)) g.DrawPath(pen, p);
-            }
+            Tema.Caixa(g, r, Tema.Misturar(Tema.Painel, Tema.PainelHover, hv), borda, Tema.P(12));
 
             // ícone da categoria num quadrado que esquenta quando a otimização está ligada
             var ri = new RectangleF(pad, pad, Tema.P(36), Tema.P(36));
@@ -415,19 +436,14 @@ namespace REIOtimizador
         {
             var g = Preparar(e);
             var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
-            Color fundo = Principal ? (Enabled ? Tema.Misturar(Tema.Destaque, Tema.DestaqueHover, hv) : Tema.Trilho) : Tema.Misturar(Tema.Painel, Tema.PainelHover, hv);
-            Color borda = Principal ? fundo : Tema.Misturar(Tema.Linha, Tema.Destaque, hv);
-            Color tit = Principal && Enabled ? Color.Black : Enabled ? Tema.Texto : Tema.Suave;
-            Color sub = Principal && Enabled ? Color.FromArgb(70, 35, 5) : Tema.Suave;
-            using (var p = Tema.Arredondado(r, Tema.P(10)))
-            {
-                using (var b = new SolidBrush(fundo)) g.FillPath(b, p);
-                using (var pen = new Pen(borda)) g.DrawPath(pen, p);
-            }
+            Color fundo = Tema.Misturar(Principal && Enabled ? Tema.Misturar(Tema.Painel, Tema.Destaque, 0.10f) : Tema.Painel, Tema.PainelHover, hv * 0.8f);
+            Color borda = Principal && Enabled ? Tema.Misturar(Tema.Accent2, Tema.Destaque, 0.35f + hv * 0.65f) : Tema.Misturar(Tema.Linha, Tema.Destaque, hv);
+            Color tit = Enabled ? Tema.Texto : Tema.Suave, sub = Principal && Enabled ? Tema.Misturar(Tema.Suave, Tema.Texto, 0.35f) : Tema.Suave;
+            Tema.Caixa(g, r, fundo, borda, Tema.P(12));
             int pad = Tema.P(16), x = pad;
             if (Tema.TemIcones && !string.IsNullOrEmpty(Icone))
             {
-                TextRenderer.DrawText(g, Icone, Tema.IconeG, new Rectangle(pad, pad, Tema.P(34), Tema.P(34)), Principal && Enabled ? Color.Black : Enabled ? Tema.Destaque : Tema.Suave, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+                TextRenderer.DrawText(g, Icone, Tema.IconeG, new Rectangle(pad, pad, Tema.P(34), Tema.P(34)), Enabled ? Tema.Destaque : Tema.Suave, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
                 x += Tema.P(44);
             }
             // seta que aparece no hover logo depois do título (só se couber; nunca em cima da descrição)
@@ -435,7 +451,7 @@ namespace REIOtimizador
             int xSeta = x + wTit + Tema.P(6);
             if (Tema.TemIcones && hv > 0 && Enabled && xSeta + Tema.P(18) <= Width - pad)
             {
-                Color seta = Tema.Misturar(fundo, Principal ? Color.Black : Tema.Destaque, hv); // o texto do GDI não tem transparência: a cor é misturada com o fundo
+                Color seta = Tema.Misturar(fundo, Tema.Destaque, hv); // o texto do GDI não tem transparência: a cor é misturada com o fundo
                 TextRenderer.DrawText(g, "", Tema.Icone, new Rectangle(xSeta + (int)(Tema.P(4) * hv), pad, Tema.P(18), Tema.P(24)), seta, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter);
             }
             Tema.Texto1(g, Text, Tema.CorpoB, new Rectangle(x, pad, Width - x - pad, Tema.P(24)), tit, TextFormatFlags.VerticalCenter);
@@ -458,11 +474,7 @@ namespace REIOtimizador
             var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias;
             using (var b = new SolidBrush(Parent != null ? Parent.BackColor : Tema.Fundo)) g.FillRectangle(b, ClientRectangle);
             var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
-            using (var p = Tema.Arredondado(r, Tema.P(8)))
-            {
-                using (var b = new SolidBrush(Tema.Painel)) g.FillPath(b, p);
-                using (var pen = new Pen(Tema.Linha)) g.DrawPath(pen, p);
-            }
+            Tema.Caixa(g, r, Tema.Painel, Tema.Linha, Tema.P(12));
             if (!string.IsNullOrEmpty(Titulo))
                 TextRenderer.DrawText(g, Titulo.ToUpperInvariant(), Tema.PequenaB, new Rectangle(Tema.P(16), Tema.P(12), Width - Tema.P(32), Tema.P(18)), Tema.Suave, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
         }
@@ -559,11 +571,7 @@ namespace REIOtimizador
             var g = Preparar(e);
             int pad = Tema.P(14);
             var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
-            using (var p = Tema.Arredondado(r, Tema.P(10)))
-            {
-                using (var b = new SolidBrush(Tema.Painel)) g.FillPath(b, p);
-                using (var pen = new Pen(Tema.Linha)) g.DrawPath(pen, p);
-            }
+            Tema.Caixa(g, r, Tema.Painel, Tema.Linha, Tema.P(12));
             int x = pad;
             if (Tema.TemIcones && !string.IsNullOrEmpty(Icone))
             {
@@ -577,7 +585,7 @@ namespace REIOtimizador
             // área do gráfico
             var ra = new RectangleF(pad, pad + Tema.P(46), Width - 2 * pad, Height - pad * 2 - Tema.P(46));
             if (ra.Height < 6) return;
-            using (var pen = new Pen(Color.FromArgb(38, 38, 48)) { DashStyle = DashStyle.Dot })
+            using (var pen = new Pen(Tema.Linha) { DashStyle = DashStyle.Dot })
                 g.DrawLine(pen, ra.Left, ra.Top + ra.Height / 2, ra.Right, ra.Top + ra.Height / 2);
             if (SemDados || n < 2)
             {
