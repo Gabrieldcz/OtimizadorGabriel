@@ -2,6 +2,22 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
+## Versão 7.0
+
+**App novo por fora, com o CS2 na frente**
+- **"FPS no CS2"**: você escolhe um perfil, e o app mede o seu FPS, aplica, pede para reiniciar e mede de novo sozinho. No fim, os dois números ficam lado a lado.
+  - **Equilibrado**: a imagem do CS2 fica como você deixou. Entram só os ajustes do Windows, da placa de vídeo e do jogo.
+  - **Competitivo**: o Equilibrado e mais a imagem leve (sombras, texturas e efeitos no baixo). A resolução fica a sua.
+  - **FPS máximo**: o Competitivo em 1280x960.
+- Trocar para um perfil de imagem mais bonita devolve a imagem antes do teste. Assim o app não confunde a imagem melhor com piora de FPS.
+- Os ajustes do CS2 também aparecem juntos nessa página, um interruptor para cada um.
+- **"Jogar CS2"** no menu abre o jogo pela Steam, sem administrador. Abrir direto pela Steam dá no mesmo: os ajustes valem dos dois jeitos.
+- **"Copiar imagem"** monta uma imagem com o seu FPS antes e depois, para colar no Discord. Só mostra o que foi medido no seu PC, e diferença dentro da variação normal aparece como "igual".
+- Início com o seu resultado em destaque, menu separado em grupos e tema mais escuro.
+- Quem não tem o CS2 não vê nada disso: o Início fala de todos os jogos. Recomendado, Só jogos, Máximo e Completa continuam iguais.
+
+Esta versão muda a cara e o caminho do app. As otimizações são as mesmas da 6.3, então o FPS não muda só por atualizar.
+
 ## Versão 6.3
 
 **Se o teste mostrar o jogo pior, o app desfaz**
