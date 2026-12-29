@@ -11,11 +11,11 @@ namespace REIOtimizador
     // cores, fontes e escala (DPI) num lugar só
     public static class Tema
     {
-        public static readonly Color Fundo = Color.FromArgb(10, 10, 12), Lateral = Color.FromArgb(14, 14, 17), Painel = Color.FromArgb(21, 21, 25),
-            PainelHover = Color.FromArgb(28, 28, 33), Texto = Color.FromArgb(235, 235, 240), Suave = Color.FromArgb(150, 150, 165),
+        public static readonly Color Fundo = Color.FromArgb(17, 17, 19), Lateral = Color.FromArgb(28, 28, 31), Painel = Color.FromArgb(24, 24, 27),
+            PainelHover = Color.FromArgb(32, 32, 35), Texto = Color.FromArgb(235, 235, 236), Suave = Color.FromArgb(160, 160, 167),
             Destaque = Color.FromArgb(255, 122, 26), DestaqueHover = Color.FromArgb(255, 146, 64), Verde = Color.FromArgb(70, 200, 120),
-            Vermelho = Color.FromArgb(235, 85, 85), Linha = Color.FromArgb(41, 41, 48), Accent2 = Color.FromArgb(120, 70, 20),
-            Trilho = Color.FromArgb(37, 37, 44), Amarelo = Color.FromArgb(255, 214, 0);
+            Vermelho = Color.FromArgb(235, 85, 85), Linha = Color.FromArgb(45, 45, 49), Accent2 = Color.FromArgb(120, 70, 20),
+            Trilho = Color.FromArgb(42, 42, 46), Amarelo = Color.FromArgb(255, 214, 0);
 
         public static float E = 1f; // fator de escala do monitor (1 = 96 DPI)
         public static int P(int v) { return (int)Math.Round(v * E); }

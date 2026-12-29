@@ -65,7 +65,8 @@ namespace REIOtimizador
                 case "semjogo": Comecar("sem"); break;
                 case "jogar": JogarCs2(); break;
                 case "reiniciar": Reiniciar(); break;
-                case "reiniciarja": Reiniciar(false); break;
+                case "reiniciarja": if (contagem != null) contagem.Stop(); Reiniciar(false); break;
+                case "adiar": Adiar(); break;
                 case "gravar": Queda1(); break;
                 case "achar": AcharOQuePiorou(); break;
                 case "finocomecar": AjusteFino(); break;
@@ -85,9 +86,41 @@ namespace REIOtimizador
                 case "novosnao": DispensarNovos(); break;
                 case "registro": nova.Ir(c); var t = nova.Achar<System.Windows.Controls.TextBox>("registroTexto"); t.Text = txtLog.Text; t.ScrollToEnd(); AtualizarBackupInfo(); break;
                 case "resultados": nova.Ir(c); AtualizarResultados(true); break;
+                case "pros": nova.Ir(c); nova.AbrirPros(Pros.Escolha()); NaRede(() => Cena.AtualizarPros(), (mudou, erro) => { if (mudou && nova.Pagina == "pros") nova.AbrirPros(Pros.Escolha()); }); break;
+                case "verpro": Comando("pros"); var pj = Pros.Achar(v); if (pj != null) nova.Detalhe(pj); break;
+                case "prosaplicar": case "prosvoltar": ConfigPros(c == "prosaplicar"); break;
+                case "ranking": nova.Ir(c); VerRanking(nova.AbaRank); break;
+                case "rank": if (nova.Pagina == "ranking" && nova.AbaRank != v) nova.MostrarRanking(v, null); break;
+                case "noticias": nova.Ir(c); VerNoticias(); break;
+                case "not": if (nova.Pagina == "noticias" && nova.AbaNot != v) nova.MostrarNoticias(v, null); break;
+                case "ler": if (Cena.Confiavel(v)) Abrir(v); break;
                 default: nova.Ir(c); break;
             }
         }
+        // ------------------------------------------------------------ páginas de CS2
+        // busca na internet fora da tela; nunca durante um teste
+        bool naRede; void NaRede(Func<bool> f, Action<bool, bool> fim)
+        {
+            if (naRede || ocupado || semRede) { fim(false, semRede); return; } naRede = true;
+            new System.Threading.Thread(() => { bool r = false, erro = false; try { r = f(); } catch (Exception e) { erro = true; Core.Log("aviso: internet: " + e.Message); } UI(() => { naRede = false; fim(r, erro); }); }) { IsBackground = true }.Start();
+        }
+        static readonly bool semRede = Environment.GetCommandLineArgs().Contains("--semrede");
+        void VerRanking(string aba)
+        {
+            bool vazio = Cena.Tudo.times.Count == 0; nova.MostrarRanking(aba, vazio && aba == null ? "Buscando o ranking oficial…" : null);
+            NaRede(() => { Cena.AtualizarTimes(); Cena.AtualizarNoticias(); return true; }, (ok, erro) => { if (nova.Pagina == "ranking") nova.MostrarRanking(nova.AbaRank, erro ? Cena.Tudo.times.Count == 0 ? "Sem internet agora. O ranking aparece quando ela voltar." : "Sem internet agora. Este é o último ranking que o app viu." : null); });
+        }
+        void VerNoticias()
+        {
+            nova.MostrarNoticias(null, Cena.Tudo.noticias.Count == 0 ? "Buscando as notícias…" : null); int falhou = 0;
+            NaRede(() => { falhou = Cena.AtualizarNoticias().Count; return true; }, (ok, erro) => { if (nova.Pagina == "noticias") nova.MostrarNoticias(null, erro || falhou == 3 ? Cena.Tudo.noticias.Count == 0 ? "Sem internet agora. As notícias aparecem quando ela voltar." : "Sem internet agora. Estas são as últimas que o app viu." : null); });
+        }
+        void ConfigPros(bool aplicar)
+        {
+            if (!Livre()) return; string m; try { m = aplicar ? Pros.Aplicar(nova.EscolhaPros) : Pros.Voltar(); } catch (Exception e) { Core.Log("aviso: config dos profissionais: " + e.Message); MessageBox.Show(this, "Não deu para gravar: " + e.Message + ".", "Config dos pros", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            nova.AbrirPros(Pros.Escolha()); if (m.Length > 90) MessageBox.Show(this, m, "Config dos pros", MessageBoxButtons.OK, MessageBoxIcon.Information); else Notificar(m);
+        }
+
         bool Livre() { if (ocupado) Avisar("Ainda não: o app está no meio de uma tarefa. Espere ela terminar."); else if (!pronto) Avisar("Ainda não: o app está lendo as peças do PC. Leva alguns segundos."); return !ocupado && pronto; }
         static void Abrir(string o) { try { Process.Start("explorer.exe", "\"" + o + "\""); } catch { } } // pelo Explorer: o navegador abre sem administrador
 
@@ -112,16 +145,17 @@ namespace REIOtimizador
         {
             int q = Catalogo.DoNivel(itens, nivelEscolhido).Count(i => !IMAGEM_CS2.Contains(i.Id)); bool guardado = est != null && AntesBom(null);
             nova.Texto("confirmaTexto", NIVEIS[nivelEscolhido] + "  ·  " + q + " ajustes" + (temCs2 ? "  ·  imagem " + IMAGENS[imagemEscolhida] : ""));
-            nova.Texto("conf_d1", guardado ? "O teste de antes já está guardado e continua valendo." : temCs2 ? "O CS2 abre sozinho, o app mede o FPS e fecha o jogo. Uns 4 minutos." : "Processador, memória e Windows. De 1 a 3 minutos.");
+            nova.Texto("conf_d1", guardado ? "O teste de antes já está guardado e continua valendo." : temCs2 ? "Fecha os programas abertos, abre o CS2 e mede o seu FPS. O mouse e o teclado ficam travados. Uns 5 minutos." : "Fecha os programas abertos e mede com o mouse e o teclado travados. De 1 a 3 minutos.");
             nova.Texto("conf_d2", "Tudo que muda fica guardado com o valor original, para você poder voltar atrás.");
-            nova.Texto("conf_d4", temCs2 ? "O app abre sozinho e repete o teste na mesma cena. Uns 6 minutos." : "O app abre sozinho e repete o teste. De 1 a 4 minutos.");
-            nova.Texto("confirmaTempo", temCs2 ? "Uns 10 minutos de teste" : "Uns 5 minutos de teste"); nova.Texto("confirmaNota", "Mais o tempo de aplicar e de reiniciar. Não use o PC enquanto ele mede."); nova.Ver("btnSemJogo", temCs2);
+            nova.Texto("conf_d4", temCs2 ? "O app abre sozinho, repete o teste no mesmo caminho e reabre os seus programas. Uns 8 minutos." : "O app abre sozinho, repete o teste e reabre os seus programas. De 1 a 4 minutos.");
+            nova.Texto("confirmaTempo", temCs2 ? "Uns 13 minutos de teste" : "Uns 5 minutos de teste"); nova.Texto("confirmaNota", "Salve o que estiver fazendo antes de começar. Depois do clique, não precisa mexer em mais nada."); nova.Ver("btnSemJogo", temCs2);
         }
 
+        string modoTeste = "cs2";
         // modo: cs2 = o app abre o jogo sozinho; outro = a pessoa joga e aperta F10; sem = mede só o Windows
         void Comecar(string modo)
         {
-            if (!Livre()) return; string f10 = null;
+            if (!Livre()) return; string f10 = null; modoTeste = modo; if (!PerguntarChamada()) return;
                 if (modo == "outro")
                 {
                     string x = EscolherExe("Escolha o .exe do jogo para medir o FPS"); if (x == null) return;
@@ -140,14 +174,14 @@ namespace REIOtimizador
         {
             if (!Livre()) return;
             if (JogoDoTeste() == null) { string j = est.JogoAntes.Count > 0 && est.JogoTeste != null && File.Exists(est.JogoTeste) ? est.JogoTeste : null; if (j == null && temCs2) try { j = Cs2Bench.Exe(); } catch { } txtJogo.Text = j ?? ""; }
-            Medir(!(TemAntes && est.Ativos.Count > 0));
+            Medir(!(TemAntes && (est.Ativos.Count > 0 || est.Fase == "aguardando_reboot")));
         }
 
         // ------------------------------------------------------------ tela de trabalho
         void VisualComecou(string status)
-        {
+        { Cena.Parar = true; 
             trabalho = Regex.Replace(status, "…$", ""); comecouEm = DateTime.Now; relogio.Start(); if (avancado) return;
-            if (nova.Pagina != "rodando") voltarPara = nova.Pagina; nova.Texto("rodaTexto", ""); nova.Ver("rodaAviso", false); mostraAntes = false; nova.Ver("rodaAntes", false); nova.Ir("rodando"); nova.Titulo(trabalho); nova.Barra(0, 0); MostrarTempo(); Passo();
+            if (nova.Pagina != "rodando") voltarPara = nova.Pagina; nova.Texto("rodaTexto", ""); nova.Ver("rodaAviso", false); mostraAntes = false; nova.Ver("rodaAntes", false); nova.LimparFeitos(); nova.Dicas = Dicas(); nova.Ir("rodando"); nova.ComecarDicas(); nova.Titulo(trabalho); nova.Barra(0, 0); MostrarTempo(); Passo();
         }
         void VisualStatus(string t, int pct)
         {
@@ -159,27 +193,27 @@ namespace REIOtimizador
         // enquanto mede, a barra segue o tempo que o teste costuma levar; fora isso, só anda quando o app sabe quanto falta
         void MostrarTempo()
         {
-            if (!ocupado) { relogio.Stop(); return; } if (medindo != null && GetForegroundWindow() != Handle && captura == null) return; var dur = DateTime.Now - (medindo != null ? mediuEm : comecouEm); string t = (int)dur.TotalMinutes + ":" + dur.Seconds.ToString("00");
-            nova.Texto("rodaTempo", medindo != null ? t + " de uns " + medidaMin + " minutos  ·  as animações param enquanto o app mede" : t); nova.Barra(medindo != null ? -1 : progresso, medindo == null ? 0 : Math.Min(0.96, dur.TotalMinutes / medidaMin));
+            if (!ocupado) { relogio.Stop(); return; } if (medindo != null && GetForegroundWindow() != Handle && captura == null) return; nova.Tique(); var dur = DateTime.Now - (medindo != null ? mediuEm : comecouEm); string t = (int)dur.TotalMinutes + ":" + dur.Seconds.ToString("00");
+            nova.Texto("rodaTempo", medindo != null ? t + " de uns " + medidaMin + " minutos" : t); nova.Barra(medindo != null ? -1 : progresso, medindo == null ? 0 : Math.Min(0.96, dur.TotalMinutes / medidaMin));
         }
         // chamado pela medição, de fora da tela
-        void Medindo(string t, int minutos = 3) { medindo = t; medidaMin = minutos; mediuEm = DateTime.Now; UI(() => { nova.Animacoes(mede: t != null); if (t != null) nova.Titulo(t); if (nova.Pagina == "rodando") Passo(); }); }
+        void Medindo(string t, int minutos = 3) { medindo = t; medidaMin = minutos; mediuEm = DateTime.Now; UI(() => { if (t != null) nova.Titulo(t); if (nova.Pagina == "rodando") Passo(); }); }
 
         // o número do teste inicial aparece assim que sai, e fica na tela enquanto o app aplica
         bool mostraAntes;
         void MostrarInicial()
         {
             double f = Num(est.JogoAntes, "avg_fps"), l = Num(est.JogoAntes, "one_pct_low_fps"); if (double.IsNaN(f) || avancado) return; mostraAntes = true; nova.Ver("rodaAviso", false);
-            nova.Titulo("Teste inicial concluído"); nova.Texto("rodaTexto", "Agora o app aplica os ajustes. Depois de reiniciar, ele repete o mesmo teste e mostra a diferença."); nova.Texto("rodaTempo", ""); nova.Barra(0, 0);
-            nova.Texto("rodaAntesNome", "Seu FPS " + (Cs2Bench.EhCs2(est.JogoTeste) ? "no CS2" : "em " + Path.GetFileNameWithoutExtension(est.JogoTeste ?? "jogo")) + " antes dos ajustes"); nova.Ver("rodaAntes", true); nova.Contar("rodaAntesFps", f); nova.Contar("rodaAntesLow", l);
+            nova.Titulo("Teste inicial concluído"); nova.Texto("rodaTexto", "Agora o app aplica os ajustes, reinicia o PC, repete o mesmo teste e mostra a diferença."); nova.Texto("rodaTempo", ""); nova.Barra(0, 0);
+            nova.Texto("rodaAntesNome", "Seu FPS " + (Cs2Bench.EhCs2(est.JogoTeste) ? "no CS2" : "em " + Path.GetFileNameWithoutExtension(est.JogoTeste ?? "jogo")) + " antes dos ajustes"); nova.Ver("rodaAntes", true); nova.Ver("feitos", false); nova.Contar("rodaAntesFps", f); nova.Contar("rodaAntesLow", l);
         }
 
         // para onde ir quando o trabalho termina, e como contar o que aconteceu
         void VisualTerminou(string fim)
-        {
+        { Cena.Parar = false; 
             string onde = abrirFim; abrirFim = null; bool passos = noCiclo; noCiclo = false; relogio.Stop(); progresso = -1; if (avancado) { pedirReinicio = false; Notificar(fim, onde != null); return; }
             if (onde == "resultados") { achados = fim; achadosDe = est.Data; try { if (!Core.Simular) File.WriteAllText(ArqAchados, (est.Data ?? "") + "\n" + fim); } catch { } nova.Ir("resultados"); if (passos) { nova.Largo(true); Passo(); } AtualizarResultados(true); return; }
-            if (pedirReinicio) { pedirReinicio = false; nova.Texto("reiniciaTitulo", fim != null && fim.StartsWith("Parte") ? "Quase tudo aplicado. Falta reiniciar" : "Tudo aplicado. Falta reiniciar"); nova.Texto("reiniciaTexto", (fim != null && fim.StartsWith("Parte") ? fim + "\n\n" : "") + "Quando o PC voltar, o app abre sozinho, espera o Windows terminar de carregar e mede de novo. Salve o que estiver aberto antes."); nova.Texto("reiniciaAntes", mostraAntes ? "Antes: " + Num(est.JogoAntes, "avg_fps").ToString("F0") + " FPS, 1% low de " + Num(est.JogoAntes, "one_pct_low_fps").ToString("F0") : ""); nova.Ver("reiniciaAntes", mostraAntes); nova.Ir("reiniciar"); Passo(); return; }
+            if (pedirReinicio) { pedirReinicio = false; nova.Texto("reiniciaTitulo", fim != null && fim.StartsWith("Parte") ? "Quase tudo aplicado. Falta reiniciar" : "Tudo aplicado. Falta reiniciar"); nova.Texto("reiniciaTexto", (fim != null && fim.StartsWith("Parte") ? fim + "\n\n" : "") + "Quando o PC voltar, o app abre sozinho, espera o Windows terminar de carregar, mede de novo e reabre os seus programas. Salve o que estiver aberto antes."); nova.Texto("reiniciaAntes", mostraAntes ? "Antes: " + Num(est.JogoAntes, "avg_fps").ToString("F0") + " FPS, 1% low de " + Num(est.JogoAntes, "one_pct_low_fps").ToString("F0") : ""); nova.Ver("reiniciaAntes", mostraAntes); nova.Ir("reiniciar"); Passo(); ContarReinicio(); return; }
             nova.Ir(voltarPara == "nivel" || voltarPara == "imagem" || voltarPara == "confirmar" || voltarPara == "reiniciar" || voltarPara == "rodando" ? "inicio" : voltarPara); if (nova.Pagina == "resultados") AtualizarResultados(true);
             if (fim != null && (onde == "texto" || fim.Length > 230)) MessageBox.Show(this, fim, onde == "texto" ? "Resultado do teste" : "Pronto", MessageBoxButtons.OK, MessageBoxIcon.Information); else Notificar(fim);
         }
@@ -194,7 +228,7 @@ namespace REIOtimizador
             for (int n = 3; n >= 0; n--)
             {
                 var l = Catalogo.DoNivel(itens, n).Where(i => !IMAGEM_CS2.Contains(i.Id)).ToList(); int tem = l.Count(i => est.Ativos.Contains(i.Id)), dif = l.Count - tem + todos.Count(i => est.Ativos.Contains(i.Id) && !l.Contains(i));
-                if (l.Count > 0 && tem >= l.Count * 0.9 && dif < erro) { melhor = n; erro = dif; }
+                if (l.Count > 0 && dif < erro) { melhor = tem >= l.Count * 0.6 ? n : -1; erro = dif; }
             }
             return melhor;
         }
@@ -204,7 +238,7 @@ namespace REIOtimizador
         {
             if (nova == null) return; bool livre = pronto && !ocupado;
             foreach (var b in new[] { "btnHeroi", "btnHeroi2", "btnNivelOk", "btnComecar", "btnOutroJogo", "btnSemJogo", "btnMedirNovo", "btnVazio", "btnVazio2", "btnAcharNovo", "btnAcharQueda", "btnFinoNovo", "limpa1", "limpa2", "limpa3", "btnDesfazerNovo", "btnPontoNovo", "btnValendoNovo", "btnNovosSim", "btnNovosNao", "btnReiniciarFaixa", "btnReiniciarJa" }) nova.Pode(b, livre);
-            nova.Pode("btnJogar", !ocupado); nova.Pode("btnGravar", pronto && (!ocupado || gravador != null)); nova.Ver("blocoJogar", temCs2);
+            nova.Pode("btnJogar", !ocupado); nova.Pode("btnGravar", pronto && (!ocupado || gravador != null)); nova.Ver("blocoJogar", temCs2); nova.Ver("blocoCs", temCs2);
             if (!pronto) return;
             // Início
             bool falta = FaltaReiniciar(), esperando = est.Fase == "aguardando_reboot"; var d = Dados(); int total = itens.Count(i => !i.Acao && i.Motivo == null && Conta(i)), ativas = itens.Count(i => !i.Acao && i.Motivo == null && Conta(i) && est.Ativos.Contains(i.Id)), nv = NivelAtual();
@@ -264,12 +298,19 @@ namespace REIOtimizador
         void CapturarNova()
         {
             Action<string> foto = n => { System.Threading.Thread.Sleep(1300); Invoke(new Action(() => nova.Salvar(Path.Combine(captura, n + ".png")))); };
-            System.Threading.Thread.Sleep(2500); foto("01_inicio"); Invoke(new Action(() => nova.Achar<System.Windows.Controls.ScrollViewer>("rolagem").ScrollToEnd())); foto("01_inicio_fim");
+            System.Threading.Thread.Sleep(2500); bool soCs = Environment.GetCommandLineArgs().Contains("--socs2"); if (soCs) goto cs; foto("01_inicio"); Invoke(new Action(() => nova.Achar<System.Windows.Controls.ScrollViewer>("rolagem").ScrollToEnd())); foto("01_inicio_fim");
             string[] botoes = { "nivel", "continuar", "continuar", "resultados", "quedas", "fino", "limpeza", "original", "registro", "ajustes" };
             for (int i = 0; i < botoes.Length; i++) { string c = botoes[i]; if (i == 2 && !temCs2) continue; Invoke(new Action(() => Comando(c))); if (c == "resultados") System.Threading.Thread.Sleep(2500); string pagina = ""; Invoke(new Action(() => pagina = nova.Pagina)); foto((i + 2).ToString("00") + "_" + pagina); }
-            Invoke(new Action(() => { nova.Ir("inicio"); Notificar("Ativado: Plano de energia máximo."); })); foto("20_aviso"); Invoke(new Action(() => { nova.FecharAviso(); noCiclo = ocupado = true; VisualComecou("Aplicando 60 otimizações…"); PodeCancelar(true); VisualStatus("Aplicando (23/60): Perfil de FPS da placa de vídeo", 38); })); foto("21_rodando");
-            Invoke(new Action(() => { Medindo("Medindo como está agora", 4); nova.Ver("rodaAviso", true); nova.Texto("rodaAvisoTexto", "TESTE ANTES: não use o PC até ele terminar (de 1 a 3 minutos; com muita coisa abrindo, até 6). O app espera o PC ficar quieto e mede 3 vezes. Depois vem o teste do jogo."); VisualStatus("ANTES — medindo a memória (2 de 3)…", -1); })); foto("22_medindo");
-            Invoke(new Action(() => { Medindo(null); if (est.JogoAntes.Count > 0) MostrarInicial(); })); System.Threading.Thread.Sleep(2500); foto("22b_inicial");
+            cs: if (temCs2)
+            {
+                Invoke(new Action(() => Comando("pros"))); System.Threading.Thread.Sleep(3000); foto("13_pros"); Invoke(new Action(() => nova.FotoDoArrasto("donk", "mira"))); foto("13_pros_arrasto"); Invoke(new Action(() => { nova.FotoSolta(); nova.FotoDoArrasto("fallen", "radar"); nova.FotoSolta(); nova.FotoDoArrasto("kscerato", "mouse"); nova.FotoSolta(); nova.Detalhe(Pros.Achar("biguzera")); })); foto("13_pros_escolhido");
+                Invoke(new Action(() => Comando("ranking"))); System.Threading.Thread.Sleep(4000); foto("14_ranking"); Invoke(new Action(() => nova.MostrarRanking("americas", null))); foto("14_ranking_americas"); foreach (var t in Cena.Jogadores()) { int an_ = t.ano; Invoke(new Action(() => nova.MostrarRanking(an_.ToString(), null))); foto("14_jogadores_" + an_); }
+                Invoke(new Action(() => Comando("noticias"))); System.Threading.Thread.Sleep(2500); foto("15_noticias"); Invoke(new Action(() => nova.Achar<System.Windows.Controls.ScrollViewer>("rolagem").ScrollToVerticalOffset(520))); foto("15_noticias_meio");
+            }
+            if (soCs) return;
+            Invoke(new Action(() => { nova.Ir("inicio"); Notificar("Ativado: Plano de energia máximo."); })); foto("20_aviso"); Invoke(new Action(() => { nova.FecharAviso(); noCiclo = ocupado = true; VisualComecou("Aplicando 60 otimizações…"); PodeCancelar(true); VisualStatus("Aplicando (23/60): Perfil de FPS da placa de vídeo", 38); nova.Feito("Brave, Discord e Spotify fechados"); nova.Feito("PC quieto, pronto para medir"); nova.Feito("FPS medido"); })); foto("21_rodando"); Invoke(new Action(() => nova.ProximaDica())); System.Threading.Thread.Sleep(1500); foto("21b_dica");
+            Invoke(new Action(() => { Medindo("Medindo como está agora", 4); nova.Ver("rodaAviso", true); avisoTrava = true; Aviso1(); nova.Animacoes(mede: true); VisualStatus("ANTES — medindo a memória (2 de 3)…", -1); })); foto("22_medindo");
+            Invoke(new Action(() => { Medindo(null); Destravar(); nova.Animacoes(mede: false); if (est.JogoAntes.Count > 0) MostrarInicial(); })); System.Threading.Thread.Sleep(2500); foto("22b_inicial");
             Invoke(new Action(() => { noCiclo = pedirReinicio = true; ocupado = false; PodeCancelar(false); VisualTerminou("60 de 60 aplicada(s)."); })); foto("23_reiniciar");
             int k = 24; Action<string, string, MessageBoxButtons, MessageBoxIcon> pergunta = (tit, msg, b, ic) =>
             {

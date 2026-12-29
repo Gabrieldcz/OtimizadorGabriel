@@ -235,13 +235,15 @@ namespace REIOtimizador
                 if (Process.GetProcessesByName("cs2").Length > 0) { aviso("Feche o CS2 para o app abrir e medir do jeito certo (ele já está aberto)."); Thread.Sleep(6000); Core.Log("teste automático do CS2: o jogo já estava aberto"); return false; }
                 aviso(texto);
                 etapa("Abrindo o CS2 pela Steam (" + fase + ")…");
+                if (Process.GetProcessesByName("steam").Length == 0) Trava.Pausar(); // ela pode pedir a senha
                 if (!GarantirSteam(steam)) { Core.Log("teste automático do CS2: a Steam não abriu"); return false; }
                 limites = TirarLimitesNvidia(); limitesAmd = TirarLimitesRadeon();
                 inicio = DateTime.Now.AddSeconds(-2);
                 Process.Start(new ProcessStartInfo(steam, "-applaunch 730 -insecure -novid -netconport " + PORTA + " +map de_mirage") { UseShellExecute = false });
                 nc = new Console2();
-                if (!nc.Conectar(180)) { Core.Log("teste automático do CS2: o console do jogo não respondeu"); return false; }
-                conectou = true;
+                var pergunta = new System.Threading.Timer(x => { if (!conectou && Trava.Ligada) { Trava.Pausar(); aviso("O CS2 está demorando a abrir. Se a Steam mostrou uma pergunta, responda nela. O teste continua sozinho."); } }, null, 60000, -1);
+                bool ligou; using (pergunta) ligou = nc.Conectar(180); if (ligou) { conectou = true; Trava.Retomar(); aviso(texto); }
+                if (!ligou) { Core.Log("teste automático do CS2: o console do jogo não respondeu"); return false; }
                 etapa("Carregando o mapa…");
                 var fim = DateTime.Now.AddSeconds(240);
                 while (!nc.Texto().Contains("CSGO_GAME_UI_STATE_INGAME"))

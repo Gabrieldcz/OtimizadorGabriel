@@ -21,8 +21,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyDescription("Analisa, mede, otimiza e mede de novo o PC para jogos. Com backup e desfazer.")]
 [assembly: System.Reflection.AssemblyCompany("Gabriel")]
 [assembly: System.Reflection.AssemblyCopyright("Gabriel 2026")]
-[assembly: System.Reflection.AssemblyVersion("7.0.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("7.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("8.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("8.0.0.0")]
 
 namespace REIOtimizador
 {
@@ -1016,7 +1016,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
                 var auto = Cs2Bench.Medir(fase, etapa, aviso);
                 if (auto != null || Cancelado || !f10) return auto ?? new Dictionary<string, double>(); // sem F10 no teste obrigatório: ele não pode ficar parado esperando a pessoa
                 aviso("O teste automático do CS2 não deu certo (o motivo está no registro). Segue no modo F10: atenção, ANTES e DEPOIS só se comparam se os dois forem do mesmo jeito.");
-                Thread.Sleep(8000);
+                Trava.Soltar(); Thread.Sleep(8000);
             }
             for (int rod = 1; rod <= 2 && !Cancelado; rod++)
             {

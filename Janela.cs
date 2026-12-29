@@ -534,14 +534,13 @@ namespace REIOtimizador
                     UI(AtualizarTela);
                 }
                 if (!fechando && pend.Count > 0 && (q1 = ConferirGrupo(ref foto, novas, pend[pend.Count - 1].Categoria)) != null) quebrou += q1;
-                if (!fechando && (q1 = TentarDeNovo()) != null) quebrou += q1;
+                if (!fechando && (q1 = TentarDeNovo()) != null) quebrou += q1; if (total > ruins.Count) Feito((total - ruins.Count) + (total - ruins.Count == 1 ? " ajuste aplicado" : " ajustes aplicados"));
                 if (releia) Reanalisar();
                 string faltou = driver ? Pendurar(adiados, radeon) : null;
                 string ciclo = FimDoCiclo(), fim = faltou != null ? (semTeste ?? "") + " Reinicie o PC: o app abre sozinho, termina " + faltou + (est.Fase == "aguardando_reboot" ? " e faz o teste DEPOIS." : ".") : ciclo.Length > 0 && semTeste == null ? ciclo : (reboot ? " Algumas valem depois de reiniciar." : "") + ciclo;
                 if (fora.Count > 0) fim = " Testada e desligada, porque não ajuda neste PC: " + string.Join(", ", fora) + "." + fim;
+                if (umClique && !Core.Simular && !fechando && est.Fase == "aguardando_reboot" && FaltaReiniciar() && (mexeu || tirar != null)) pedirReinicio = true;
                 fim = preso + quebrou + fim; if (tirar != null && !mexeu && ruins.Count == 0) return (preso != "" ? "Parte da escolha anterior não saiu." : "Escolha trocada: o que não faz parte dela voltou ao original.") + fim;
-                if (umClique && mexeu && !Core.Simular && !fechando && est.Fase == "aguardando_reboot" && FaltaReiniciar())
-                    pedirReinicio = true;
                 if (ruins.Count > 0) return "Parte não aplicou (" + ruins.Count + " de " + total + "): " + string.Join(", ", ruins.Take(3)) + (ruins.Count > 3 ? " e mais " + (ruins.Count - 3) : "") + ". O motivo está em \"O que o app fez\"." + fim;
                 if (nome == Catalogo.LIMP) return "Limpeza feita: " + total + " de " + total + ". Quanto cada uma liberou está em \"O que o app fez\".";
                 if (mede2 && Testes.Cancelado && !fechando) { if (!mexeu) return SEM_ANTES; fim = " O driver novo não foi instalado: o teste ANTES dele foi cancelado." + fim; }
@@ -951,6 +950,7 @@ namespace REIOtimizador
                 UI(() =>
                 {
                     ocupado = false; if (fechando) { Close(); return; }
+                    if (!avancado && nova.Pagina == "rodando") nova.Ir("inicio"); AtualizarVisual(); // clicou em Voltar antes de terminar
                     l.Ocupada = false; l.Atualizar(); AtualizarApps();
                     Notificar(ok ? (ligar ? "Vai abrir com o Windows: " : "Não abre mais com o Windows: ") + l.App.Nome + "." : "Não deu para mudar " + l.App.Nome + ". Veja o motivo em \"O que o app fez\".");
                 });
@@ -1079,11 +1079,12 @@ namespace REIOtimizador
             string fase = antes ? "ANTES" : "DEPOIS"; Queda.Soltar(); Travadas.Driver = null; string pc = PcAgora(); // antes do jogo, que pode trocar a resolução da tela
             if (!Core.TemTool("REI_Bench.exe") && !Core.TemTool("REI_DpcIsr.exe")) { Core.Log("aviso: as ferramentas de teste não estão em " + Core.Bin); return SEM_MEDIDA; } // sem fazer ninguém esperar à toa
             Medindo(antes ? "Medindo como está agora" : "Medindo o resultado", (antes ? 2 : 3) + (jogo == null ? 0 : f10 ? 4 : antes ? 2 : 3));
-            try { return Medicao1(antes, jogo, f10, fase, pc); } finally { Medindo(null); }
+            try { return Medicao1(antes, jogo, f10, fase, pc); } finally { Destravar(); Quieto(false); Medindo(null); }
         }
         string Medicao1(bool antes, string jogo, bool f10, string fase, string pc)
         {
-            UI(() => PodeCancelar(true));
+            UI(() => PodeCancelar(true)); bool isolado = Isolado(antes); string titulo = medindo; int minutos = medidaMin;
+            if (isolado) { FecharTudo(antes); if (Testes.Cancelado) return ""; Medindo(titulo, minutos); }
             Aviso("TESTE " + fase + ": não use o PC até ele terminar (de 1 a 3 minutos; com muita coisa abrindo, até " + (antes ? "6" : "13") + "). O app espera o PC ficar quieto e mede 3 vezes." + (jogo != null ? " Depois vem o teste do jogo." : ""));
             if ((antes ? an.Notebook : Num(est.SistemaAntes, "bateria") == 0) && Jogos.NaBateria())
             {
@@ -1091,13 +1092,17 @@ namespace REIOtimizador
                 for (int t = 0; t < (antes ? 240 : 1200) && Jogos.NaBateria() && !Testes.Cancelado; t++) { if (t % 20 == 0) Status("Esperando o carregador para fazer o teste justo…", -1); Thread.Sleep(250); }
                 if (!Testes.Cancelado) Aviso("TESTE " + fase + ": não use o PC até ele terminar (de 1 a 3 minutos).");
             }
+            if (isolado && !Testes.Cancelado) Travar();
             var c = Calma.Esperar(antes ? double.NaN : Num(est.SistemaAntes, "cpu_fundo"), antes ? 180 : 600, !antes, e => Status(fase + " — " + e, -1), () => Testes.Cancelado);
             if (!Testes.Cancelado) Core.Log("Teste " + fase + ": " + (c.Assentou ? "PC quieto" : "o PC não ficou quieto") + " depois de " + c.Segundos + " s (processador em " + c.Cpu.ToString("F0") + "%, disco em " + c.Disco.ToString("F0") + "%)");
+            var fundo = isolado && !Testes.Cancelado ? Fundo.Retrato(3) : null; if (!Testes.Cancelado) { Feito("PC quieto, pronto para medir"); Quieto(true); }
             var sis = Testes.Cancelado ? new Dictionary<string, double>() : Testes.Sistema(e => Status(fase + " — " + e, -1), est);
+            if (sis.Count > 0 && !Testes.Cancelado) Feito("Processador, memória e Windows medidos"); if (jogo != null && !Cs2Bench.EhCs2(jogo)) Destravar(); // neste jogo quem joga é a pessoa
             var jg = jogo != null && !Testes.Cancelado ? Testes.Jogo(jogo, fase, e => Status(e, -1), Aviso, f10) : new Dictionary<string, double>();
             Aviso("");
             if (Testes.Cancelado) return "";
             if (sis.Count == 0 && jg.Count == 0) return SEM_MEDIDA;
+            if (jg.Count > 0) Feito("FPS medido"); if (fundo != null) Fundo.Anotar(sis, fundo);
             sis["ocupado"] = c.Assentou ? 0 : 1; sis["bateria"] = Jogos.NaBateria() ? 1 : 0; if (!double.IsNaN(c.Cpu)) sis["cpu_fundo"] = c.Cpu;
             if (antes && est.ReinicioPendente && MesmoBoot(est.BootRef)) sis["reinicio"] = 1;
             // o ANTES de quando nada do app estava ligado fica guardado à parte: medir de novo depois de otimizado não apaga o começo verdadeiro
@@ -1132,13 +1137,13 @@ namespace REIOtimizador
             if (!PrecisaAntes(est, DateTime.Now, jogo))
             {
                 if (f10 && jogo != null && !MesmoJogo(est, jogo)) semTeste = " O FPS de " + Path.GetFileName(jogo) + " não entra nesta comparação: o teste ANTES já tinha sido feito " + (est.JogoAntes.Count == 0 ? "sem jogo." : "com " + Path.GetFileName(est.JogoTeste ?? "outro jogo") + ".");
-                antesOk = true; return !fechando;
+                antesOk = true; UI(() => PodeCancelar(false)); return !fechando;
             }
             if (AntesBom(jogo))
             {
                 if (jogo != null && !MesmoJogo(est, jogo)) semTeste = " O FPS de " + Path.GetFileNameWithoutExtension(jogo) + " não entra nesta comparação: ela continua com " + Path.GetFileNameWithoutExtension(est.JogoTeste ?? "o outro jogo") + ", que tinha ficado pior.";
                 if (est.AntesQuando == null) est.AntesQuando = est.Data ?? DateTime.Now.ToString("s"); // estado antigo sem data: passa a contar os 14 dias daqui
-                antesOk = true; Core.Log("o último DEPOIS saiu pior ou não terminou: o ANTES de " + DataCurta(est.AntesQuando ?? est.Data) + " continua sendo a referência, para a piora não sumir da comparação"); return !fechando;
+                antesOk = true; UI(() => PodeCancelar(false)); Core.Log("o último DEPOIS saiu pior ou não terminou: o ANTES de " + DataCurta(est.AntesQuando ?? est.Data) + " continua sendo a referência, para a piora não sumir da comparação"); return !fechando;
             }
             string volta = atual, r; bool parou;
             // cancelou a pergunta: a comparação que estava guardada volta para o lugar
@@ -1250,6 +1255,7 @@ namespace REIOtimizador
             // no CS2 o app mede sozinho: confirmou que piorou, já procura o culpado. O ciclo só encerra no fim, para o app reabrir se o PC reiniciar no meio
             // placa, processador ou resolução diferente do ANTES: o número pode ter mudado por isso, e o app não procura culpado nem desfaz nada sozinho
             if (outroPc && fim != null && est.JogoDepois.Count > 0) { pior = false; fim += " A placa, o processador ou a resolução da tela mudou desde o teste ANTES, então esta comparação pode não valer."; }
+            if (pior && Num(est.SistemaAntes, "reinicio") == 1) { pior = false; fim += " O teste de antes foi feito com mudanças ainda esperando o PC reiniciar, então esta piora pode não ser dos ajustes. Meça de novo para confirmar."; }
             if (pior && Num(est.JogoAntes, "auto_cs2") == 1 && Num(est.JogoDepois, "auto_cs2") == 1 && !Bateria2()) { fim = Procurar(true); if (fim == null) return null; pior = false; procurou = true; }
             if (r == null && !procurou) fim = Esfriar(Cs2Bench.Calor(est.JogoDepois)) + fim;
             if (!fechando && fim != null && !Core.Simular) { Status("Vendo quem gasta processador com o PC parado (20 s)…", -1); string quem = Parado.Medir(20, () => Testes.Cancelado || fechando, itens); if (quem != null) fim += " " + quem;
@@ -1271,6 +1277,7 @@ namespace REIOtimizador
             if (Num(est.SistemaAntes, "ocupado") == 1) l.Add("No ANTES o PC estava ocupado (processador em " + Num(est.SistemaAntes, "cpu_fundo").ToString("F0") + "%): parte do ganho pode ser só isso");
             if (Num(est.SistemaDepois, "ocupado") == 1) l.Add("No DEPOIS o PC estava ocupado (processador em " + Num(est.SistemaDepois, "cpu_fundo").ToString("F0") + "%): o resultado pode estar pior do que é");
             if (!double.IsNaN(a) && !double.IsNaN(d) && a != d) l.Add("Um teste foi na bateria e o outro na tomada: a comparação não vale");
+            string f = Fundo.Diferenca(est.SistemaAntes, est.SistemaDepois); if (f != null) l.Add(f);
             return l;
         }
 
@@ -1421,12 +1428,13 @@ namespace REIOtimizador
             {
                 if (Core.Simular) Core.Log("[simulação] desfazer não executado");
                 else { Reverter.OutraConta = null; Reverter.Tudo(); Otim.ZerarRegras(); }
+                bool pros = false; if (!Core.Simular && Pros.Mexeu) try { pros = Pros.Aberto; Pros.Voltar(); } catch (Exception e) { pros = true; Core.Log("aviso: config dos pros: " + e.Message); }
                 est = Core.CarregarEstado(); Otim.Est = est;
                 if (!Core.Simular) MarcarReinicio();
                 if (!Core.Simular && Reverter.UltimasFalhas > 0 && Jogos.NaBateria() && Core.Backup.Any(m => m.Nome == Jogos.MODO_NOME)) return "O modo de energia só volta com o notebook na tomada. Ligue o carregador e clique em Desfazer tudo de novo.";
                 if (!Core.Simular && Reverter.UltimasFalhas > 0 && Reverter.OutraConta != null) return "Parte das mudanças é da conta " + Reverter.OutraConta + " deste PC. Entre nela, abra o app e clique em Desfazer tudo por lá. O resto foi desfeito.";
                 if (!Core.Simular && Reverter.UltimasFalhas > 0) return Reverter.UltimasFalhas + " mudança(s) não voltaram e continuam no backup. Reinicie e clique em Desfazer tudo de novo.";
-                return "Tudo desfeito. Reinicie o PC para concluir.";
+                return "Tudo desfeito. " + (pros ? "Falta a config dos pros: com o CS2 fechado, clique em Voltar à minha na página dela. " : "") + "Reinicie o PC para concluir.";
             }, false);
         }
 
@@ -1490,6 +1498,7 @@ namespace REIOtimizador
                 // com o teste DEPOIS por fazer, a tarefa fica até ele terminar: nem desligar no meio nem a Inicialização rápida (que não reinicia de verdade) fazem o teste se perder
                 bool esperando = est.Fase == "aguardando_reboot"; if (esperando && !TemAntes) { EncerrarCiclo(); esperando = false; }
                 if (esperando && captura == null && est.TestesTentados >= 3 && est.Caca == null) { est.Travou = !Core.Simular && est.Ativos.Count > 0; EncerrarCiclo(); esperando = false; Core.Log("aviso: o teste DEPOIS não terminou em 3 tentativas; dá para medir em Resultados"); }
+                if (!Core.Simular && captura == null) Fundo.Limpar(!esperando);
                 bool temTarefa = !Core.Simular && Reverter.TarefaExiste("OtimizadorGabriel_Continuar");
                 // Inicialização rápida: o PC "liga" sem reiniciar. O app avisa até 3 vezes; depois para de abrir sozinho, e o teste sai na próxima vez que for aberto com o PC reiniciado
                 bool cansou = false; if (esperando && continuar && !Core.Simular && captura == null && FaltaReiniciar()) { est.SemReinicio++; Core.SalvarEstado(est); cansou = est.SemReinicio >= 3; }
@@ -1648,6 +1657,7 @@ namespace REIOtimizador
                 catch (Exception e) { Core.Log("ERRO: " + e); fim = "Erro: " + e.Message; }
                 finally
                 {
+                    try { Destravar(); if (!pedirReinicio) ReabrirProgramas(); } catch (Exception e) { Core.Log("reabrir: " + e.Message); }
                     LerNovidades();
                     if (fechando) UI(() => { ocupado = false; Close(); });
                     if (Testes.Cancelado) fim = fim ?? "Teste cancelado. Nada do que foi medido nesta rodada foi salvo.";
@@ -1696,6 +1706,7 @@ namespace REIOtimizador
                 if (r != DialogResult.Yes) { e.Cancel = true; return; }
                 if (ocupado && !fechando) { e.Cancel = true; fechando = true; Testes.Cancelado = true; btnCancelar.Enabled = false; if (Core.Baixando) Core.PararDownload = true; new Thread(Testes.Cancelar) { IsBackground = true }.Start(); return; }
             }
+            Trava.Soltar(); if (e.CloseReason == CloseReason.UserClosing && !Core.Simular && captura == null && Fundo.TemParaReabrir) try { Fundo.Reabrir(); } catch { } // saiu sem reiniciar
             base.OnFormClosing(e);
         }
 
@@ -1782,7 +1793,7 @@ namespace REIOtimizador
                 if (a == null) return;
                 foreach (var m in mets) { double va, vd; if (a.TryGetValue(m[1], out va) && d != null && d.TryGetValue(m[1], out vd)) sb.AppendLine(string.Format("  {0,-32} {1,10:F2} -> {2,10:F2}   {3}", m[0], va, vd, (m[2] == "2" ? "" : Ganho(va, vd, m[2] == "1", Ruido(a, d, m[1]))))); }
             };
-            L(MetJogo, est.JogoAntes, est.JogoDepois); L(MetSis, est.SistemaAntes, est.SistemaDepois);
+            var ja = est.JogoAntes; var jd = est.JogoDepois; Cs2Bench.MesmaCena(ref ja, ref jd); L(MetJogo, ja, jd); L(MetSis, est.SistemaAntes, est.SistemaDepois);
             foreach (var r in Ressalvas()) sb.AppendLine("  ATENÇÃO: " + r + ".");
             string lig = est.SistemaDepois.Count > 0 ? DiaADia.Frase(est.Data) : null; if (lig != null) sb.AppendLine("  " + lig);
             return sb.ToString();

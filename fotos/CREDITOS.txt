@@ -1,0 +1,62 @@
+Fotos dos jogadores (fotos/pro_*.jpg): cortadas e reduzidas a partir dos originais no Wikimedia Commons.
+A licença de cada uma está abaixo. As CC BY-SA continuam com a mesma licença depois do corte.
+
+pro_coldzera.jpg (coldzera)
+  Autor: BLAST Premier
+  Licença: CC BY 3.0 https://creativecommons.org/licenses/by/3.0
+  Original: https://commons.wikimedia.org/wiki/File:BETWAY_AIM_CHALLENGE_COLDZERA_screenshot.jpg
+
+pro_donk.jpg (donk)
+  Autor: TS.BigFARGO
+  Licença: CC BY-SA 4.0 https://creativecommons.org/licenses/by-sa/4.0
+  Original: https://commons.wikimedia.org/wiki/File:Team_spirit_19.01.202531303_%D0%BA%D0%BE%D0%BF%D0%B8%D1%8F_(cropped).jpg
+
+pro_fallen.jpg (FalleN)
+  Autor: Esports Kingdom
+  Licença: CC BY 2.0 https://creativecommons.org/licenses/by/2.0
+  Original: https://commons.wikimedia.org/wiki/File:FalleN_IEM_Chicago_(48353708812)_(cropped).jpg
+
+pro_flamez.jpg (flameZ)
+  Autor: VaKarM.net
+  Licença: CC BY 2.0 https://creativecommons.org/licenses/by/2.0
+  Original: https://commons.wikimedia.org/wiki/File:FlameZ_2024.jpg
+
+pro_kyousuke.jpg (kyousuke)
+  Autor: Erik Shokov
+  Licença: CC BY 3.0 https://creativecommons.org/licenses/by/3.0
+  Original: https://commons.wikimedia.org/wiki/File:Kyousuke.png
+
+pro_m0nesy.jpg (m0NESY)
+  Autor: G2 Esports
+  Licença: CC BY 3.0 https://creativecommons.org/licenses/by/3.0
+  Original: https://commons.wikimedia.org/wiki/File:M0nesy.png
+
+pro_niko.jpg (NiKo)
+  Autor: G2 Esports
+  Licença: CC BY 4.0 https://creativecommons.org/licenses/by/4.0
+  Original: https://commons.wikimedia.org/wiki/File:NiKo_2022.png
+
+pro_ropz.jpg (ropz)
+  Autor: VaKarM.net
+  Licença: CC BY 2.0 https://creativecommons.org/licenses/by/2.0
+  Original: https://commons.wikimedia.org/wiki/File:Ropz_at_Blast_Paris_Major_2023_(cropped).jpg
+
+pro_s1mple.jpg (s1mple)
+  Autor: Esports Kingdom
+  Licença: CC BY 2.0 https://creativecommons.org/licenses/by/2.0
+  Original: https://commons.wikimedia.org/wiki/File:Oleksandr_s1mple_Kostyliev_(cropped).jpg
+
+pro_twistzz.jpg (Twistzz)
+  Autor: Esports Kingdom
+  Licença: CC BY 2.0 https://creativecommons.org/licenses/by/2.0
+  Original: https://commons.wikimedia.org/wiki/File:IEM_Chicago_Final_Edits-0027_Twistzz_(48353526771).jpg
+
+pro_xantares.jpg (XANTARES)
+  Autor: BIG CLAN
+  Licença: CC BY 3.0 https://creativecommons.org/licenses/by/3.0
+  Original: https://commons.wikimedia.org/wiki/File:Xantares_in_2020.jpg
+
+pro_zywoo.jpg (ZywOo)
+  Autor: VaKarM.net
+  Licença: CC BY 2.0 https://creativecommons.org/licenses/by/2.0
+  Original: https://commons.wikimedia.org/wiki/File:Zywoo_2022_(cropped).jpg

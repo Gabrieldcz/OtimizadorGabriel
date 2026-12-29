@@ -2,6 +2,28 @@
 
 Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações para jogos e mede antes e depois para mostrar o ganho real. Não instala nada.
 
+## Versão 8.0
+
+![Início](docs/inicio.jpg)
+
+**App refeito por fora, com imagem do CS2 em todas as telas**
+- **As opções soltas saíram da frente.** Você responde a duas perguntas e o app faz o resto:
+  1. **Quantos ajustes você quer?** Poucas, Médias, Recomendadas ou Todas. Cada cartão diz quantos ajustes serve para aquele PC.
+  2. **Como você quer a imagem do CS2?** Equilibrado, Competitivo ou FPS máximo.
+- **Um clique em "Começar" faz o ciclo inteiro**: o app abre o CS2, mede o seu FPS, mostra o número, aplica, pede para reiniciar, abre sozinho, mede de novo no mesmo caminho e mostra os dois lado a lado. Reiniciar continua sendo decisão sua.
+VOO
+- **Trocar para uma intensidade menor** pergunta se você quer desligar o que ficou de fora. Cada ajuste volta ao valor original.
+- **Queda de FPS**, **Ajuste fino**, **Limpeza**, **Resultados** e **Voltar ao original** têm uma tela cada, com um botão principal.
+- As animações param quando o app está minimizado, atrás de outra janela ou medindo. Dá para desligar em Ajustes.
+- Tudo cresce e encolhe com a janela, sem cortar texto em tela pequena.
+- Quem gosta de escolher um por um acha tudo em **Ajustes > Opções avançadas**: os interruptores, a busca e os testes manuais são os mesmos.
+
+![Intensidade](docs/intensidade.jpg)
+
+As otimizações são as mesmas da 6.3, então o FPS não muda só por atualizar. O app foi de 4 para 7,5 MB por causa das imagens e da fonte.
+
+As imagens do Counter-Strike 2 são © Valve Corporation, da página do jogo na Steam. Este app é independente e não tem ligação com a Valve. Fonte Inter (licença OFL) e ícones Phosphor (licença MIT), com as licenças na pasta `fontes`.
+
 ## Versão 7.0
 
 **App novo por fora, com o CS2 na frente**
@@ -578,7 +600,10 @@ Fonte em C# 5 / .NET Framework 4.8 (já vem no Windows 10/11):
 | --- | --- |
 | `REI_Otimizador.cs` | motor: análise do PC, testes, otimizações, backup, desfazer e guardião |
 | `Catalogo.cs` | lista das otimizações, com descrição e quando cada uma não se aplica |
-| `Janela.cs` | janela principal e páginas |
+| `Janela.cs` | janela, ciclo do teste e páginas das opções avançadas |
+| `visual.xaml`, `Visual.cs` | a interface: páginas, estilos e animações (WPF dentro da janela) |
+| `JanelaVisual.cs`, `JanelaCs2.cs` | ligação da interface com o motor: o passo a passo, os níveis e os resultados |
+| `fotos`, `fontes` | imagens do CS2 e fonte embutidas no executável (`tools/visual.ps1`) |
 | `Debloat.cs` | bloatware: apps, componentes e programas de fábrica (lista, remoção e volta) |
 | `Inicializacao.cs` | programas que abrem com o Windows (lista e liga/desliga) |
 | `Sensores.cs` | uso de CPU, RAM e GPU ao vivo |
@@ -595,7 +620,7 @@ Fonte em C# 5 / .NET Framework 4.8 (já vem no Windows 10/11):
 | `Extras.cs` | detecções e limpezas das funções novas da 4.9 e leitura do Resizable BAR |
 | `Cs2Bench.cs` | teste de FPS automático no CS2 (console de rede + REI_FrameCap) |
 | `UsoGpu.cs` | uso da placa de vídeo pelo contador do Windows (qualquer marca) |
-| `Componentes.cs` | botões, cartões, interruptores, gráficos, medidor, avisos e menu desenhados à mão no tema escuro |
+| `Componentes.cs` | botões, cartões, interruptores, avisos e menu das opções avançadas |
 | `tools/*.cpp` | ferramentas de medição em C++, embutidas no executável |
 
 1. Rode `tools/build_tools.cmd` (MinGW-w64 g++). Ele compila com `-static`, então as ferramentas não dependem de nenhuma DLL que só existe no PC de quem compilou.

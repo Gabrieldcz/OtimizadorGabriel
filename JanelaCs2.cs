@@ -1,4 +1,4 @@
-// O que é próprio do CS2: abrir o jogo, juntar a intensidade com a imagem escolhida, os números de antes e depois e a imagem do resultado.
+﻿// O que é próprio do CS2: abrir o jogo, juntar a intensidade com a imagem escolhida, os números de antes e depois e a imagem do resultado.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -36,21 +36,29 @@ namespace REIOtimizador
             var sobra = era > n ? Catalogo.DoNivel(itens, 3).Where(i => est.Ativos.Contains(i.Id) && !IMAGEM_CS2.Contains(i.Id) && !lista.Contains(i)).ToList() : new List<Item>();
             if (sobra.Count > 0)
             {
-                var q = MessageBox.Show(this, sobra.Count + " ajustes que estão ligados não fazem parte de \"" + NIVEIS[n] + "\".\n\nSim: desliga esses " + sobra.Count + ", volta cada um ao original e mede de novo a partir daí.\n\nNão: tudo o que já está ligado continua.\n\nCancelar: não muda nada.", "Desligar o que fica de fora?", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                var q = MessageBox.Show(this, sobra.Count + " ajustes que estão ligados não fazem parte de \"" + NIVEIS[n] + "\".\n\nSim: desliga esses " + sobra.Count + ", volta cada um ao original e mede de novo depois de reiniciar.\n\nNão: tudo o que já está ligado continua.\n\nCancelar: não muda nada.", "Desligar o que fica de fora?", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
                 if (q == DialogResult.Cancel) return; if (q == DialogResult.Yes) tirar.AddRange(sobra);
             }
+            if (tirar.Count > 0 && f10 == null && !TemPrimeiro()) txtJogo.Text = modoTeste == "cs2" && temCs2 ? Cs2Bench.Exe() ?? "" : ""; // o ciclo recomeça do zero, com a escolha de agora
             noCiclo = true; AtivarVarios(lista, NIVEIS[n], f10, tirar); if (!ocupado) noCiclo = false; // não chegou a começar
         }
 
         // Imagem mais bonita ou menos ajustes dão menos FPS de propósito. Por isso saem ANTES do teste, e a comparação guardada também:
         // senão o DEPOIS acusaria piora e o app procuraria um culpado que não existe. Devolve o que não voltou, em palavras
+        // Existindo o teste de quando nada do app estava ligado, é com ele que a escolha nova se compara
+        bool TemPrimeiro()
+        {
+            DateTime q; return (est.SistemaPrimeiro.Count > 0 || est.JogoPrimeiro.Count > 0) && (est.PrimeiroPc == null || est.PrimeiroPc == PcAgora()) && DateTime.TryParse(est.PrimeiroData, out q) && (DateTime.Now - q).TotalDays <= 14 && (est.JogoPrimeiro.Count == 0 || (est.PrimeiroJogo != null && File.Exists(est.PrimeiroJogo)));
+        }
         string Tirar(List<Item> tirar)
         {
-            string preso = "";
+            string preso = ""; bool volta = !Core.Simular && TemPrimeiro();
+            est.SistemaDepois = new Dictionary<string, double>(); est.JogoDepois = new Dictionary<string, double>();
+            est.SistemaAntes = volta ? est.SistemaPrimeiro : new Dictionary<string, double>(); est.JogoAntes = volta ? est.JogoPrimeiro : new Dictionary<string, double>(); est.Data = est.AntesQuando = volta ? est.PrimeiroData : null; if (volta) { est.JogoTeste = est.PrimeiroJogo; est.AntesPc = est.PrimeiroPc; }
+            if (est.Fase == "aguardando_reboot") EncerrarCiclo(); est.Fase = "inicio"; Core.SalvarEstado(est); if (volta) { antesOk = true; Mudou(); }
             if (!Core.Simular && tirar.Any(t => t.Reboot)) MarcarReinicio();
             foreach (var t in tirar) { if (fechando) return preso; Status("Desligando: " + t.Titulo, -1); Core.Log("> Desfazer: " + t.Titulo + " (fora da escolha nova)"); if (!Otim.Desativar(t)) preso += " \"" + t.Titulo + "\" não voltou por inteiro. " + Porque(); }
-            est.SistemaAntes = new Dictionary<string, double>(); est.JogoAntes = new Dictionary<string, double>(); est.SistemaDepois = new Dictionary<string, double>(); est.JogoDepois = new Dictionary<string, double>(); est.Data = est.AntesQuando = null;
-            if (est.Fase == "aguardando_reboot") EncerrarCiclo(); est.Fase = "inicio"; Core.SalvarEstado(est);
+            if (tirar.Any(t => t.Id.StartsWith("afterburner"))) Afterburner.Concluir();
             UI(MostrarResultados); return preso;
         }
 

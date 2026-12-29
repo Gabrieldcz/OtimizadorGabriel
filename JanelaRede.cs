@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -232,7 +232,7 @@ namespace REIOtimizador
             if (adiada != null) { string a = adiada; Pronta(); LerQuedas(a, true); return; }
             if (!Core.TemTool("REI_Queda.exe")) { Avisar("A ferramenta de gravação não está no lugar: quase sempre é o antivírus que apagou. Abra o app de novo."); return; }
             if (Core.Simular) { Avisar("[simulação] gravaria uma partida."); return; }
-            if (MessageBox.Show(this, "Clique em OK, abra o jogo e jogue normalmente, uma ou duas partidas. O app grava uma vez por segundo o FPS, a placa de vídeo, a memória e os outros programas.\n\nFechou o jogo, ele para sozinho e mostra o que derrubou o FPS. Pode minimizar ou fechar o app: o resultado aparece quando você abrir de novo.\n\nNada é enviado para a internet.", "Meu FPS cai do nada", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return;
+            if (MessageBox.Show(this, "Clique em Continuar, abra o jogo e jogue normalmente, uma ou duas partidas. O app grava uma vez por segundo o FPS, a placa de vídeo, a memória e os outros programas.\n\nFechou o jogo, ele para sozinho e mostra o que derrubou o FPS. Pode minimizar ou fechar o app: o resultado aparece quando você abrir de novo.\n\nNada é enviado para a internet.", "Meu FPS cai do nada", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return;
             try
             {
                 Directory.CreateDirectory(PastaQuedas);
