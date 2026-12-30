@@ -395,6 +395,8 @@ namespace REIOtimizador
 
         // devolve as métricas no mesmo formato do teste manual (com "auto_cs2" = 1); null = não deu (aí o app cai no modo F10)
         // cena_cs2 = 4: o mapa de benchmark. Até a 7.0 era o Mirage com bots (2 = FPS médio com os bots parados; sem ela, com eles lutando), que não se compara com o mapa
+        // o FPS ao longo do voo; null = teste sem a curva (de outro jogo ou de versão antiga)
+        internal static double[] Voo(Dictionary<string, double> d) { if (d == null) return null; var l = new List<double>(); double v; while (d.TryGetValue("voo_" + l.Count.ToString("00"), out v)) l.Add(v); return l.Count >= 8 && l.Max() > 0 ? l.ToArray() : null; }
         static int Cena(Dictionary<string, double> d) { double v; return d != null && d.TryGetValue("cena_cs2", out v) ? (int)v : 0; }
         internal static bool CenaParada(Dictionary<string, double> d) { return Cena(d) >= 2; }
         internal static void MesmaCena(ref Dictionary<string, double> a, ref Dictionary<string, double> d)
@@ -416,7 +418,7 @@ namespace REIOtimizador
             try
             {
                 if (!s.Abrir(fase, "TESTE DO CS2 (" + fase + "): o CS2 abre sozinho no mapa de benchmark, e a câmera voa pela Dust 2 medindo o seu FPS. Não precisa fazer nada: o jogo fecha sozinho no fim (uns " + (3 + Math.Ceiling(Voos * 2.4)) + " minutos).", etapa, aviso, true)) return null;
-                var acc = new Dictionary<string, List<double>>(); double[] frio = null, quente = null; double usoGpu = double.NaN; bool gpuOk = false;
+                var acc = new Dictionary<string, List<double>>(); var linhas = new List<double[]>(); double[] frio = null, quente = null; double usoGpu = double.NaN; bool gpuOk = false;
                 for (int i = 0; i <= Voos && !Testes.Cancelado; i++) // o primeiro voo carrega o mapa e os shaders e não conta
                 {
                     etapa(i == 0 ? "Primeiro voo pela Dust 2, para o jogo carregar tudo…" : "Medindo o seu FPS: voo " + i + " de " + Voos + "…"); if (i == 1) { gpu = new UsoGpu(); gpuOk = gpu.Iniciar(); }
@@ -428,10 +430,12 @@ namespace REIOtimizador
                         double v = Core.D(d, k); if (double.IsNaN(v)) continue;
                         if (!acc.ContainsKey(k)) acc[k] = new List<double>(); acc[k].Add(v);
                     }
+                    object lo; if (d.TryGetValue("linha", out lo) && lo is System.Collections.IEnumerable) linhas.Add(((System.Collections.IEnumerable)lo).Cast<object>().Select(z => Convert.ToDouble(z, System.Globalization.CultureInfo.InvariantCulture)).ToArray());
                 }
                 if (gpuOk) usoGpu = gpu.Parar(); if (Testes.Cancelado || acc.Count == 0) return null; // cancelado no meio: resultado parcial não vale
                 var res = new Dictionary<string, double>();
                 foreach (var kv in acc) { res[kv.Key] = kv.Value.Average(); res[kv.Key + "__r"] = kv.Value.Max() - kv.Value.Min(); }
+                if (linhas.Count > 0) for (int k = 0; k < linhas.Min(z => z.Length); k++) res["voo_" + k.ToString("00")] = Math.Round(linhas.Average(z => z[k]), 1); // o FPS de cada 2 s do voo, para a curva da comparação
                 if (!double.IsNaN(usoGpu)) { res["gpu_uso_pct"] = usoGpu; Core.Log(string.Format("CS2: placa de vídeo em {0:F0}% de uso durante a medição", usoGpu)); }
                 res["auto_cs2"] = 1; res["cena_cs2"] = 4; if (s.Atrapalhado) res["mexeram"] = 1;
                 if (frio != null && quente != null) { res["clock_frio"] = frio[0]; res["temp_frio"] = frio[1]; res["clock_quente"] = quente[0]; res["temp_quente"] = quente[1]; Core.Log("CS2: placa de " + frio[1].ToString("F0") + " para " + quente[1].ToString("F0") + " graus, clock de " + frio[0].ToString("F0") + " para " + quente[0].ToString("F0") + " MHz no fim do teste"); }

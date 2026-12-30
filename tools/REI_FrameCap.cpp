@@ -309,7 +309,15 @@ int main(int argc, char** argv) {
     double avg1LowFt  = s1 / (double)c1;
     double avg01LowFt = s01 / (double)c01;
 
-    char buf[2048];
+    // o FPS de cada 2 segundos, para o app desenhar a curva do voo. O pedaço que sobra no fim não entra
+    std::string linha;
+    {
+        std::vector<int> q((size_t)(elapsedSec / 2.0), 0);
+        for (int64_t t : ts) { size_t k = (size_t)((double)(t - t0) / g_qpcFreq / 2.0); if (k < q.size()) q[k]++; }
+        if (q.size() >= 8 && q.size() <= 300) { linha = ",\n  \"linha\": ["; for (size_t i = 0; i < q.size(); ++i) { char x[16]; snprintf(x, sizeof(x), i ? ",%.1f" : "%.1f", q[i] / 2.0); linha += x; } linha += "]"; }
+    }
+
+    char buf[4096];
     snprintf(buf, sizeof(buf),
         "{\n"
         "  \"process\": \"%s\",\n"
@@ -327,12 +335,12 @@ int main(int argc, char** argv) {
         "  \"max_frametime_ms\": %.3f,\n"
         "  \"stutters_over_16_7ms\": %zu,\n"
         "  \"stutters_over_25ms\": %zu,\n"
-        "  \"stutters_over_50ms\": %zu\n"
-        "}\n",
+        "  \"stutters_over_50ms\": %zu"
+        "%s\n}\n",
         procName.c_str(), srcProv, n, elapsedSec,
         1000.0 / avgFt, 1000.0 / avg1LowFt, 1000.0 / avg01LowFt,
         avgFt, p50, p95, p99, p999, maxFt,
-        stut16, stut25, stut50
+        stut16, stut25, stut50, linha.c_str()
     );
 
     printf("%s", buf);
