@@ -37,10 +37,19 @@ Novidades da 8.0:
   escolhida (F8 de fábrica) para a troca valer na hora.
 - Textos revisados no app inteiro.
 - Ranking dos times e dos jogadores, e notícias de CS2, sempre atualizados.
-- "Clipes" (opcional, vem desligado): aperte F9 depois da jogada e os últimos
-  segundos do jogo viram um vídeo. Dá para escolher o tempo, a qualidade, o
-  som, a tecla e a pasta. Usa o gravador da própria placa de vídeo e custa um
-  pouco de FPS enquanto está ligado; desligado, não custa nada.
+- "Replay" (opcional, vem desligado): aperte Ctrl+Shift+F10 e os últimos
+  minutos viram um vídeo. Guarda de 30 segundos a 20 minutos, só dos jogos ou
+  da tela toda. Dá para escolher a qualidade, o som, a tecla e a pasta. Usa o
+  gravador da própria placa de vídeo e custa um pouco de FPS enquanto está
+  ligado; desligado, não custa nada.
+- Continua em segundo plano: ao fechar a janela, fica só um ícone perto do
+  relógio, com 3 MB de memória. Com um jogo na frente, ele dá a vez ao jogo e
+  à voz (GABCORD, Discord, TeamSpeak), para a chamada não travar em PC fraco.
+  Com a memória quase cheia, libera a que os programas parados seguram.
+  Para não usar: Ajustes > Continuar em segundo plano.
+- "Remover bloatware" conhece mais de 130 apps e sugere também o que você
+  nunca abriu ou não abre há mais de 60 dias. O OneDrive sem conta ligada
+  entra nos sugeridos; com conta, não.
 - App bem mais leve: fica pronto para usar em uns 2,5 segundos no PC de teste.
   A leitura das peças, que levava 7 segundos, agora leva menos de 1.
   Minimizado, usa 0% do processador e uns 10 MB de memória.

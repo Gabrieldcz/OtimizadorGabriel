@@ -61,11 +61,15 @@ namespace REIOtimizador
             int menor = nuc.Min(x => x.Key); long m = 0; foreach (var x in nuc.Where(x => x.Key == menor).OrderByDescending(x => (ulong)x.Value).Take(2)) m |= x.Value;
             return m;
         }
-        public static void FreioFundo(string id)
+        internal static string LinhaFundo()
         {
             string jogo = string.IsNullOrEmpty(Otim.Est.JogoExe) ? "" : ";jogos=" + System.IO.Path.GetFileName(Otim.Est.JogoExe).ToLowerInvariant();
             long nucleos = 0; try { nucleos = FundoPelaClasse(Nucleos(), Otim.An.Threads); } catch { } if (nucleos == 0) nucleos = NucleosDoFundo(Otim.An.Threads, Otim.An.Nucleos);
-            Otim.Regra(id, "@fundo;freio=" + string.Join(",", FUNDO) + ";placa=" + string.Join(",", SO_PLACA) + jogo + ";classe=belownormal;eco=1" + (nucleos != 0 ? string.Format(";nucleos=0x{0:X}", nucleos) : ""));
+            return "@fundo;freio=" + string.Join(",", FUNDO) + ";placa=" + string.Join(",", SO_PLACA) + jogo + ";classe=belownormal;eco=1" + (nucleos != 0 ? string.Format(";nucleos=0x{0:X}", nucleos) : "");
+        }
+        public static void FreioFundo(string id)
+        {
+            Otim.Regra(id, LinhaFundo());
             Core.Log("   com um jogo na frente, " + FUNDO.Length + " programas de fundo conhecidos cedem o processador, a placa de vídeo, o disco e a memória; saiu do jogo, tudo volta");
         }
 

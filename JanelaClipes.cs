@@ -21,8 +21,8 @@ namespace REIOtimizador
             if (clipesMudando || !Livre()) return; bool liga = !Clipes.Cfg.Ligado; clipesMudando = true; nova.EstadoClipes(true);
             new System.Threading.Thread(() =>
             {
-                string erro = null; try { if (liga) erro = Clipes.Ligar(); else Clipes.Desligar(); } catch (Exception e) { Core.Log("clipes: " + e); erro = "Não deu para " + (liga ? "ligar" : "desligar") + " os clipes: " + e.Message; try { if (liga) Clipes.Desligar(); } catch { } }
-                UI(() => { clipesMudando = false; nova.EstadoClipes(false); Notificar(erro ?? (liga ? "Clipes ligados. No jogo, aperte " + Clipes.TeclaAtual + " depois da jogada." : "Clipes desligados. Os vídeos salvos continuam na pasta.")); });
+                string erro = null; try { if (liga) erro = Clipes.Ligar(); else Clipes.Desligar(); } catch (Exception e) { Core.Log("clipes: " + e); erro = "Não deu para " + (liga ? "ligar" : "desligar") + " o replay: " + e.Message; try { if (liga) Clipes.Desligar(); } catch { } }
+                UI(() => { clipesMudando = false; nova.EstadoClipes(false); Notificar(erro ?? (liga ? "Replay ligado. Aperte " + Clipes.TeclaAtual + (Clipes.Cfg.Tela ? " quando quiser guardar o que passou." : " no jogo, depois da jogada.") : "Replay desligado. Os vídeos salvos continuam na pasta.")); });
             }) { IsBackground = true }.Start();
         }
         void PastaDosClipes(bool abrir)

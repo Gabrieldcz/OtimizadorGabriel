@@ -24,11 +24,20 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
   - O seu original fica guardado e volta com um clique.
 - **Ranking** dos times (o oficial da Valve, mundo e Américas) e dos jogadores (Top 20 da HLTV), que se atualiza sozinho, com o escudo de cada time.
 - **Notícias** da HLTV, da Dust2 Brasil e das atualizações do jogo.
-- **Clipes** (opcional, vem desligado): fez uma jogada boa, apertou a tecla (F9 de fábrica), e os últimos 15, 30, 60 ou 90 segundos do jogo viram um vídeo MP4.
+- **Replay** (opcional, vem desligado): aconteceu algo que valia guardar, apertou **Ctrl+Shift+F10**, e os últimos minutos viram um vídeo MP4.
+  - Guarda 30 segundos, 1, 2, 4, 8, 10, 15 ou 20 minutos, só dos jogos ou da tela toda.
   - Você escolhe a qualidade (720p, 1080p ou 1440p, a 60 quadros), o som (só do jogo, do PC todo ou nenhum), a tecla e a pasta. Os vídeos aparecem no app, prontos para assistir.
-  - Quem grava é o gravador da própria placa de vídeo, em um programa separado e sem administrador, que só trabalha com o jogo na frente. Nada é injetado no jogo e nada sai do PC.
-  - Gravar custa um pouco de FPS em qualquer programa. Medido no PC de teste (RTX 5070, Windows 11), em 1440p, com uma cena pesada e a placa no limite: de 274 para 264 FPS de média (-3,6%) e de 247 para 227 no 1% mais baixo (-8%). No Windows 10 deve custar mais, porque lá a imagem é copiada da tela inteira (a mesma cena perdeu 12% desse jeito). Desligado, não custa nada: nem o programa fica aberto. Durante os testes de FPS, os clipes param sozinhos.
+  - Quem grava é o gravador da própria placa de vídeo, em um programa separado e sem administrador. Nada é injetado no jogo e nada sai do PC. Tempo longo não ocupa a memória: fica num arquivo em roda no disco, de tamanho fixo, que some ao desligar. O app mostra o tamanho antes (2 minutos na qualidade normal: 371 MB).
+  - Medido no PC de teste (Ryzen 7 5700X, RTX 5070, Windows 11), na qualidade alta em 1440p: 74 MB de memória, 3% de um núcleo do processador e 0,4 segundo para salvar.
+  - Gravar custa um pouco de FPS em qualquer programa. No mesmo PC, em 1440p, com uma cena pesada e a placa no limite: de 274 para 264 FPS de média (-3,6%) e de 247 para 227 no 1% mais baixo (-8%). No Windows 10 deve custar mais, porque lá a imagem é copiada da tela inteira (a mesma cena perdeu 12% desse jeito). Desligado, não custa nada: nem o programa fica aberto. Durante os testes de FPS, o replay para sozinho.
   - Precisa de placa com gravador próprio (NVIDIA, AMD ou Intel). Sem ele, o app avisa e não liga. No Windows 10 o som é sempre o do PC todo e, com o jogo em janela, o Windows desenha uma borda amarela em volta.
+- **Continua em segundo plano**: ao fechar a janela, fica só um ícone perto do relógio, um programa separado que usa 3 MB de memória.
+  - **A voz não trava.** Com um jogo na frente, o GABCORD, o Discord, o TeamSpeak e o Mumble passam na frente do próprio jogo na fila do processador. Medido com 2 núcleos cheios: a voz atrasava mais de 20 ms em 34% das vezes, e com a troca não atrasou nenhuma.
+  - **O jogo fica com o PC.** Os programas de fundo cedem processador, placa e disco. 8 segundos depois de sair do jogo, tudo volta ao que era.
+  - **Memória quase cheia** (mais de 85%): tira dela o que os programas parados estão segurando. Não mexe no jogo, na voz, no que está na sua frente nem no que é do Windows.
+  - O ícone tem um menu: abrir o app, liberar memória agora, salvar o replay e sair. Para não usar, desligue em Ajustes > Continuar em segundo plano. **Voltar ao original** também tira.
+- **Remover bloatware conhece mais apps e sabe o que você não usa.** São mais de 130 apps na lista, com Paint 3D, Edge Game Assist e as sobras do Copilot. Teams, Outlook, To Do, Vincular ao Celular, Spotify e outros agora entram nos sugeridos, mas só se nunca foram abertos ou estão sem uso há mais de 60 dias. O que você abriu há pouco sai da sugestão.
+  - **OneDrive**: sem conta ligada, entra nos sugeridos e sai sem perguntar mais nada. Com conta, fica fora da sugestão. Se a Área de Trabalho ou os Documentos estão dentro dele, o app não oferece e explica o que fazer.
 - **App bem mais leve**: fica pronto para usar em uns 2,5 segundos no PC de teste. A leitura das peças, que levava 7 segundos, agora leva menos de 1. Minimizado, usa 0% do processador e uns 10 MB de memória. O visual é o mesmo.
 - **Trocar para uma intensidade menor** pergunta se você quer desligar o que ficou de fora. Cada ajuste volta ao valor original.
 - **Queda de FPS**, **Ajuste fino**, **Limpeza**, **Resultados** e **Voltar ao original** têm uma tela cada, com um botão principal e um quadro que mostra o que ela faz.
@@ -41,9 +50,9 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 
 ![Config dos pros](docs/pros.jpg)
 
-![Clipes](docs/clipes.jpg)
+![Replay](docs/clipes.jpg)
 
-As otimizações são as mesmas da 6.3, então o FPS não muda só por atualizar. O app foi de 4 para 8 MB por causa das imagens e da fonte.
+As otimizações são as mesmas da 6.3, então o FPS não muda só por atualizar. O app foi de 4 para 9 MB por causa das imagens, da fonte e dos programas do replay e do segundo plano.
 
 As imagens do Counter-Strike 2 são © Valve Corporation, da página do jogo na Steam. Escudos e mapas são lidos do CS2 instalado no seu PC. As fotos dos jogadores vêm do Wikimedia Commons, com autor e licença em [`fotos/CREDITOS.txt`](fotos/CREDITOS.txt). Este app é independente: não tem ligação com a Valve, com a HLTV, com os times nem com os jogadores. Fonte Inter (licença OFL) e ícones Phosphor (licença MIT), com as licenças na pasta `fontes`.
 
@@ -625,7 +634,8 @@ Fonte em C# 5 / .NET Framework 4.8 (já vem no Windows 10/11):
 | `Catalogo.cs` | lista das otimizações, com descrição e quando cada uma não se aplica |
 | `Janela.cs` | janela, ciclo do teste e páginas das opções avançadas |
 | `visual.xaml`, `Visual.cs` | a interface: páginas, estilos e animações (WPF dentro da janela) |
-| `Clipes.cs`, `JanelaClipes.cs`, `TelaClipes.cs` | clipes: ligar, ajustes, lista dos vídeos; quem grava é o `tools/REI_Clipes.cpp` |
+| `Clipes.cs`, `JanelaClipes.cs`, `TelaClipes.cs` | replay: ligar, ajustes, lista dos vídeos; quem grava é o `tools/REI_Clipes.cpp` |
+| `SegundoPlano.cs` | o que fica aberto depois de fechar a janela: voz, jogo e memória; o programa é o `tools/REI_Fundo.cpp` |
 | `Sondas.cs` | leitura direta das peças e do estado do PC, sem abrir o PowerShell |
 | `Movimento.cs` | o anel de progresso, as brasas (desenhados por uma thread própria) e as etapas da tela de trabalho |
 | `JanelaVisual.cs`, `JanelaCs2.cs` | ligação da interface com o motor: o passo a passo, os níveis e os resultados |

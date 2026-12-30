@@ -202,7 +202,7 @@ namespace REIOtimizador
                 }
                 catch (Exception ex) { Log("aviso: não extraiu " + res + ": " + ex.Message); }
             }
-            if (fechadas.Contains(Clipes.EXE) && Clipes.Cfg.Ligado) RodarTarefa(Clipes.TAREFA);
+            if (fechadas.Contains(Clipes.EXE) && Clipes.Cfg.Ligado) RodarTarefa(Clipes.TAREFA); if (fechadas.Contains(SegundoPlano.EXE)) RodarTarefa(SegundoPlano.TAREFA);
             // a versão nova volta a rodar na hora (senão ficaria parada até o próximo logon)
             if (fechadas.Count > 0)
             {
@@ -505,6 +505,7 @@ namespace REIOtimizador
             if (p.ProcessName == "REI_GameTuner")
                 try { using (var e = EventWaitHandle.OpenExisting(@"Global\REI_GameTuner_Sair")) e.Set(); if (p.WaitForExit(15000)) return; } catch { } // pode estar reabrindo um programa: morto no meio, deixaria o fundo freado
             if (p.ProcessName == "REI_Clipes" && Clipes.Sinal("Sair") && p.WaitForExit(6000)) return;
+            if (p.ProcessName == "REI_Fundo" && SegundoPlano.Sinal("Sair") && p.WaitForExit(8000)) return; // devolve a prioridade de todos antes de sair
             p.Kill(); p.WaitForExit(3000);
         }
         public static void FecharResidente(string nome)
@@ -1080,6 +1081,9 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             if (!Regras.ContainsKey(id)) Regras[id] = new List<string>();
             if (!Regras[id].Contains(r)) Regras[id].Add(r);
         }
+        // o guardião do app está com o freio dos programas de fundo. Com outro guardião aberto no lugar dele, o do app não roda e o freio fica com o segundo plano
+        public static bool FreioNoGuardiao { get { return Regras.Values.Any(l => l.Any(r => r.StartsWith("@fundo", StringComparison.Ordinal))) && !OutroGuardiao(); } }
+        static bool OutroGuardiao() { bool r = false; foreach (var p in Process.GetProcessesByName("REI_GameTuner")) { try { r |= !p.MainModule.FileName.StartsWith(Core.Bin, StringComparison.OrdinalIgnoreCase); } catch { } p.Dispose(); } return r; }
         public static int TotalRegras { get { return Regras.Values.Sum(l => l.Count); } }
         public static void ZerarRegras() { regras = new Dictionary<string, List<string>>(); foreach (var f in new[] { ArqRegras, ArqRegras + ".bak", ArqRegras + ".tmp" }) try { File.Delete(f); } catch { } if (File.Exists(ArqRegras + ".bak") || File.Exists(ArqRegras + ".tmp")) Core.GravarSeguro(ArqRegras, "{}"); } // cópia presa (antivírus): vazio no lugar, senão a cópia voltaria
 
@@ -1138,6 +1142,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
         {
             Core.GravarSeguro(ArqRegras, Core.Json.Serialize(Regras));
             if (!Core.Simular) try { File.WriteAllText(Core.Tool("REI_GameTuner.ini"), TextoIni(), new UTF8Encoding(false)); } catch (Exception e) { Core.Log("   ERRO ao gravar regras do GameTuner: " + e.Message); }
+            SegundoPlano.Avisar();
         }
         public static void AtualizarTuner(string id)
         {
@@ -1253,7 +1258,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             if (!it.Acao && Core.Negados > 0 && Parcial == null) Parcial = PARCIAL + RECUSOU + Core.Negados + (Core.Negados == 1 ? " ajuste" : " ajustes") + "; o resto está valendo";
             if (!it.Acao && Parcial != null) Est.Falhas[it.Id] = Parcial; else Est.Falhas.Remove(it.Id);
             Vivo.Empurrar(it.Id);
-            if (!it.Acao && !Est.Ativos.Contains(it.Id)) Est.Ativos.Add(it.Id);
+            if (!it.Acao && !Est.Ativos.Contains(it.Id)) Est.Ativos.Add(it.Id); SegundoPlano.Otimizou();
             Est.Piorou.Remove(it.Id); // só chega aqui marcada se a pessoa religou no cartão: vale a escolha dela
             Core.SalvarEstado(Est);
             return true;
@@ -2361,7 +2366,7 @@ $r -join ','", 70000).Trim();
             Core.CarregarBackup();
             Core.Log("=== DESFAZENDO " + Core.Backup.Count + (Core.Backup.Count == 1 ? " mudança" : " mudanças") + " ===");
             Core.FecharResidente("REI_GameTuner"); // antes de tudo: com ele vivo, o perfil da NVIDIA desfeito pareceria apagado e voltaria
-            PcFraco.GtaLimiteFora(); if (Clipes.Cfg.Ligado) Clipes.Desligar();
+            PcFraco.GtaLimiteFora(); if (Clipes.Cfg.Ligado) Clipes.Desligar(); SegundoPlano.Desligar("original");
             var falhas = new List<Mudanca>();
             for (int i = Core.Backup.Count - 1; i >= 0; i--)
             {

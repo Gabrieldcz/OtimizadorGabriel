@@ -35,6 +35,9 @@
 #include <set>
 #include <map>
 
+#ifndef REI_INI
+#define REI_INI L"REI_GameTuner.ini"
+#endif
 #ifndef SUF
 #define SUF L"" // a copia de teste usa outro nome, para rodar ao lado da de verdade
 #endif
@@ -43,7 +46,9 @@ static std::vector<Rule> g_rules;
 static std::wstring g_log = L"C:\\PC_Opt_Run\\LOGS\\REI_GameTuner" SUF L".log";
 
 static void logf(const char* fmt, ...) {
+#ifndef REI_SEM_MAIN
     CreateDirectoryW(L"C:\\PC_Opt_Run\\LOGS", nullptr);
+#endif
     WIN32_FILE_ATTRIBUTE_DATA fa; if (GetFileAttributesExW(g_log.c_str(), GetFileExInfoStandard, &fa) && fa.nFileSizeLow > 1024 * 1024) DeleteFileW(g_log.c_str());
     FILE* f = _wfopen(g_log.c_str(), L"a"); if (!f) return;
     SYSTEMTIME t; GetLocalTime(&t);
@@ -568,8 +573,8 @@ static std::wstring marca(const Rule& r) {
 
 static void load_config() {
     wchar_t path[MAX_PATH]; GetModuleFileNameW(nullptr, path, MAX_PATH);
-    std::wstring ini = path; ini = ini.substr(0, ini.find_last_of(L'\\') + 1) + L"REI_GameTuner.ini";
-    FILE* f = _wfopen(ini.c_str(), L"r, ccs=UTF-8"); if (!f) { logf("ERRO: nao achei REI_GameTuner.ini"); return; }
+    std::wstring ini = path; ini = ini.substr(0, ini.find_last_of(L'\\') + 1) + REI_INI;
+    FILE* f = _wfopen(ini.c_str(), L"r, ccs=UTF-8"); if (!f) { logf("ERRO: nao achei %s", narrow(REI_INI).c_str()); return; }
     static wchar_t line[16384];
     while (fgetws(line, 16384, f)) {
         std::wstring l = trim(line); if (l.empty() || l[0] == L'#') continue;
@@ -626,6 +631,7 @@ static void load_config() {
             logf("medidor: ligado");
             continue;
         }
+        if (l[0] == L'@') continue; // linha de outra versao ou do REI_Fundo
         Rule r; size_t p = 0; bool first = true;
         while (p <= l.size()) {
             size_t q = l.find(L';', p); std::wstring tok = trim(l.substr(p, q == std::wstring::npos ? std::wstring::npos : q - p));
@@ -708,6 +714,7 @@ static void privilegio() {
     CloseHandle(t);
 }
 
+#ifndef REI_SEM_MAIN // o REI_Fundo.cpp usa este arquivo inteiro, menos o laco
 int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     HANDLE mtx = CreateMutexW(nullptr, TRUE, L"Global\\REI_GameTuner_Singleton" SUF);
     if (!mtx || GetLastError() == ERROR_ALREADY_EXISTS) return 0;
@@ -800,3 +807,4 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
         else if (WaitForSingleObject(sair, 2000) == WAIT_OBJECT_0) { regra_soltar(); soltar(ntset); fila_soltar(); wifi_soltar(); tela_volta("ajustador encerrado"); ses_fechar(); logf("REI_GameTuner encerrado pelo app"); return 0; }
     }
 }
+#endif

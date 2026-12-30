@@ -9,6 +9,7 @@ g++ %F% REI_Bench.cpp     -o REI_Bench.exe     -ld3d11 -ldxgi -ld3dcompiler %L% 
 g++ %F% REI_DpcIsr.cpp    -o REI_DpcIsr.exe    %L% || goto erro
 g++ %F% REI_FrameCap.cpp  -o REI_FrameCap.exe  %L% || goto erro
 g++ %F% -D_WIN32_WINNT=0x0A00 REI_GameTuner.cpp -o REI_GameTuner.exe -mwindows -lshell32 %L% || goto erro
+g++ %F% -D_WIN32_WINNT=0x0A00 REI_Fundo.cpp -o REI_Fundo.exe -mwindows -lshell32 -luuid %L% || goto erro
 g++ %F% -D_WIN32_WINNT=0x0A00 REI_GtaAudio.cpp -o REI_GtaAudio.exe %L% || goto erro
 g++ %F% REI_NvDrs.cpp     -o REI_NvDrs.exe     %L% || goto erro
 g++ %F% REI_Timer05.cpp   -o REI_Timer05.exe   -mwindows -lwinmm %L% || goto erro

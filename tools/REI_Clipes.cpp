@@ -36,6 +36,7 @@
 #include <cstdarg>
 #include <cmath>
 #include <atomic>
+#include <condition_variable>
 #include <deque>
 #include <memory>
 #include <mutex>
@@ -93,16 +94,16 @@ static LONGLONG agora() { static LARGE_INTEGER f = [] { LARGE_INTEGER x; QueryPe
 
 // ---------------------------------------------------------------- o que a pessoa escolheu no app
 struct Config {
-    bool ligado = false; int seg = 30, som = 1, nivel = 1; UINT tecla = VK_F9, mod = 0; std::wstring pasta; std::set<std::wstring> jogos; std::vector<std::wstring> pastas; DWORD pausa = 0;
+    bool ligado = false, tela = false; int seg = 120, som = 1, nivel = 1; UINT tecla = VK_F10, mod = MOD_CONTROL | MOD_SHIFT; std::wstring pasta; std::set<std::wstring> jogos; std::vector<std::wstring> pastas; DWORD pausa = 0;
     void ler() {
         *this = Config(); FILE* f = _wfopen((pasta_minha() + L"REI_Clipes.ini").c_str(), L"r, ccs=UTF-8"); if (!f) return; static wchar_t l[32768];
         while (fgetws(l, 32768, f)) {
             std::wstring s = apara(l); size_t i = s.find(L'='); if (i == std::wstring::npos) continue; std::wstring k = s.substr(0, i), v = apara(s.substr(i + 1)); int n = _wtoi(v.c_str());
-            if (k == L"ligado") ligado = n == 1; else if (k == L"segundos") seg = n < 10 ? 10 : n > 120 ? 120 : n; else if (k == L"som") som = n; else if (k == L"nivel") nivel = n; else if (k == L"tecla") tecla = (UINT)n; else if (k == L"mod") mod = (UINT)n & 7; else if (k == L"pasta") pasta = v;
+            if (k == L"ligado") ligado = n == 1; else if (k == L"segundos") seg = n < 10 ? 10 : n > 1200 ? 1200 : n; else if (k == L"modo") tela = v == L"tela"; else if (k == L"som") som = n; else if (k == L"nivel") nivel = n; else if (k == L"tecla") tecla = (UINT)n; else if (k == L"mod") mod = (UINT)n & 7; else if (k == L"pasta") pasta = v;
             else if (k == L"pausa") pausa = (DWORD)_wtoi64(v.c_str()); // o app esta medindo FPS: numero do processo dele
             else if (k == L"jogos") { for (auto& x : partes(minusc(v), L',')) jogos.insert(x); } else if (k == L"pastas") { for (auto& x : partes(minusc(v), L'|')) if (x.size() > 5) pastas.push_back(x.back() == L'\\' ? x : x + L"\\"); }
         }
-        fclose(f); if (pasta.empty()) pasta = pasta_conhecida(FOLDERID_Videos) + L"\\Clipes";
+        fclose(f); if (tela && som == 1) som = 2; /* com a tela toda nao ha um programa so para ouvir */ if (pasta.empty()) pasta = pasta_conhecida(FOLDERID_Videos) + L"\\Clipes";
     }
     bool pausado() const { if (!pausa) return false; HANDLE h = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pausa); if (!h) return GetLastError() == ERROR_ACCESS_DENIED; bool vivo = WaitForSingleObject(h, 0) == WAIT_TIMEOUT; CloseHandle(h); return vivo; }
 };
@@ -151,17 +152,64 @@ static bool e_jogo(HWND w, DWORD& pid, std::wstring& exe) {
 }
 
 // ---------------------------------------------------------------- a fita: os ultimos segundos, ja comprimidos
-struct Quadro { std::vector<BYTE> b; LONGLONG t; bool chave; };
+// Replay longo (de mais de um minuto): em vez de ocupar a memoria do jogo, a fita vai para um arquivo em roda, em blocos de 1 MB. O arquivo e temporario:
+// o Windows apaga quando o gravador fecha, mesmo que ele caia. Sem passar pelo cache do Windows, que empurraria para fora os arquivos do jogo.
+struct Disco {
+    static const size_t BL = 1 << 20; struct Bloco { BYTE* p; ULONGLONG n; ~Bloco() { VirtualFree(p, 0, MEM_RELEASE); } };
+    HANDLE f = INVALID_HANDLE_VALUE, le = INVALID_HANDLE_VALUE; ULONGLONG blocos = 0, fim = 0; std::mutex m; std::condition_variable cv; std::deque<std::shared_ptr<Bloco>> fila; std::thread linha; bool acabou = false; std::atomic<bool> quebrou{ false };
+    static std::shared_ptr<Bloco> novo(ULONGLONG n) { BYTE* p = (BYTE*)VirtualAlloc(nullptr, BL, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE); return p ? std::shared_ptr<Bloco>(new Bloco{ p, n }) : nullptr; }
+    bool abrir(const std::wstring& arq, ULONGLONG bytes) {
+        blocos = bytes / BL + 4; f = CreateFileW(arq.c_str(), GENERIC_WRITE | DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_NO_BUFFERING | FILE_FLAG_DELETE_ON_CLOSE, nullptr); if (f == INVALID_HANDLE_VALUE) return false;
+        LARGE_INTEGER t; t.QuadPart = (LONGLONG)(blocos * BL); if (!SetFilePointerEx(f, t, nullptr, FILE_BEGIN) || !SetEndOfFile(f)) return false; // reserva o espaco de uma vez: se faltar, da para saber agora
+        le = CreateFileW(arq.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_NO_BUFFERING, nullptr); if (le == INVALID_HANDLE_VALUE) return false;
+        FILE_IO_PRIORITY_HINT_INFO pr{ IoPriorityHintLow }; SetFileInformationByHandle(f, FileIoPriorityHintInfo, &pr, sizeof pr); // o jogo lendo o disco passa na frente
+        linha = std::thread([this] { gravar(); }); return true;
+    }
+    static bool vai(HANDLE h, bool escreve, BYTE* p, ULONGLONG em) { OVERLAPPED o{}; o.Offset = (DWORD)em; o.OffsetHigh = (DWORD)(em >> 32); DWORD n = 0; return (escreve ? WriteFile(h, p, (DWORD)BL, &n, &o) : ReadFile(h, p, (DWORD)BL, &n, &o)) && n == BL; }
+    void gravar() {
+        std::unique_lock<std::mutex> l(m);
+        for (;;) { cv.wait(l, [&] { return acabou || (!fila.empty() && (fila.front()->n + 1) * BL <= fim); }); if (acabou) return; auto b = fila.front(); l.unlock(); bool ok = vai(f, true, b->p, b->n % blocos * BL); l.lock(); if (!ok) { quebrou = true; return; } fila.pop_front(); }
+    }
+    // devolve onde ficou; -1 = o disco nao acompanha ou deu erro
+    LONGLONG por(const void* p, size_t n) {
+        std::lock_guard<std::mutex> l(m); if (quebrou || fila.size() > 64) return -1; ULONGLONG em = fim; const BYTE* q = (const BYTE*)p;
+        while (n) { size_t o = fim % BL, k = std::min(n, BL - o); if (!o) { auto b = novo(fim / BL); if (!b) { quebrou = true; return -1; } fila.push_back(b); } memcpy(fila.back()->p + o, q, k); fim += k; q += k; n -= k; if (o + k == BL) cv.notify_one(); } return (LONGLONG)em;
+    }
+    bool vale(ULONGLONG pos) { std::lock_guard<std::mutex> l(m); return pos / BL + blocos > fim / BL + 1; } // ainda nao passaram por cima
+    struct Leitor { std::shared_ptr<Bloco> b; ULONGLONG n = ~0ull; };
+    bool ler(Leitor& c, ULONGLONG pos, void* p, size_t n) {
+        BYTE* q = (BYTE*)p;
+        while (n) {
+            ULONGLONG i = pos / BL; size_t o = pos % BL, k = std::min(n, BL - o); bool aqui = false; { std::lock_guard<std::mutex> l(m); for (auto& b : fila) if (b->n == i) { memcpy(q, b->p + o, k); aqui = true; break; } }
+            if (!aqui) { if (c.n != i) { if (!c.b && !(c.b = novo(0))) return false; c.n = ~0ull; if (!vale(i * BL) || !vai(le, false, c.b->p, i % blocos * BL) || !vale(i * BL)) return false; c.n = i; } memcpy(q, c.b->p + o, k); }
+            pos += k; q += k; n -= k;
+        }
+        return true;
+    }
+    void fechar() { { std::lock_guard<std::mutex> l(m); acabou = true; } cv.notify_all(); if (linha.joinable()) linha.join(); if (le != INVALID_HANDLE_VALUE) CloseHandle(le); if (f != INVALID_HANDLE_VALUE) CloseHandle(f); le = f = INVALID_HANDLE_VALUE; }
+};
+struct Quadro { std::vector<BYTE> b; LONGLONG t; bool chave; LONGLONG pos = -1; UINT32 n = 0; }; // b vazio = esta no disco, em pos
+struct Trecho { LONGLONG de, n, pos; }; // som no disco: a partir da amostra "de"; o que falta entre dois trechos e silencio
 struct Fita {
     std::mutex m; std::deque<std::shared_ptr<Quadro>> v; size_t bytes = 0; LONGLONG limite = 0; std::vector<BYTE> cabeca; // SPS e PPS do H.264
     std::vector<short> som; LONGLONG somFim = 0; bool temSom = false; // som em roda, 48 kHz estereo; a posicao e o proprio tempo do video
+    std::shared_ptr<Disco> disco, somDisco; std::deque<Trecho> trechos; bool pulando = false;
+    void tira() { size_t i = 1; while (i < v.size() && !v[i]->chave) i++; for (size_t k = 0; k < i && !v.empty(); k++) { bytes -= v.front()->n; v.pop_front(); } }
     void por(std::shared_ptr<Quadro> q) {
-        std::lock_guard<std::mutex> l(m); bytes += q->b.size(); v.push_back(q);
+        std::lock_guard<std::mutex> l(m); q->n = (UINT32)q->b.size();
+        if (disco) { if (pulando && !q->chave) return; q->pos = disco->por(q->b.data(), q->b.size()); pulando = q->pos < 0; if (pulando) return; q->b = std::vector<BYTE>(); } // disco atrasado: recomeca no proximo quadro completo
+        bytes += q->n; v.push_back(q);
         // sai um trecho inteiro por vez: o clipe tem que comecar num quadro completo
-        for (;;) { size_t i = 1; while (i < v.size() && !v[i]->chave) i++; if (i >= v.size() || q->t - v[i]->t < limite) break; for (size_t k = 0; k < i; k++) { bytes -= v.front()->b.size(); v.pop_front(); } }
+        for (;;) { size_t i = 1; while (i < v.size() && !v[i]->chave) i++; if (i >= v.size() || q->t - v[i]->t < limite) break; tira(); }
+        if (disco) while (v.size() > 1 && !disco->vale((ULONGLONG)v.front()->pos)) tira();
+    }
+    void porSomNoDisco(const short* s, UINT32 n, LONGLONG em) {
+        if (temSom && em < somFim + 2400) { if (somFim - em > 2400) { LONGLONG pula = somFim - em; if (pula >= n) return; if (s) s += pula * 2; n -= (UINT32)pula; } em = somFim; } if (!s) { if (temSom) somFim = em + n; return; } // silencio nao ocupa disco
+        LONGLONG pos = somDisco->por(s, (size_t)n * 4); if (pos < 0) return; if (!trechos.empty() && trechos.back().de + trechos.back().n == em && trechos.back().pos + trechos.back().n * 4 == pos) trechos.back().n += n; else trechos.push_back({ em, n, pos }); somFim = em + n; temSom = true;
+        while (trechos.size() > 1 && trechos.front().de + trechos.front().n < somFim - limite * 48 / 10000 - 480000) trechos.pop_front();
     }
     void porSom(const short* s, UINT32 n, LONGLONG t) {
-        std::lock_guard<std::mutex> l(m); if (som.empty()) return; LONGLONG cap = (LONGLONG)som.size() / 2, em = t * 48 / 10000; if (em < 0) return;
+        std::lock_guard<std::mutex> l(m); LONGLONG cap = (LONGLONG)som.size() / 2, em = t * 48 / 10000; if (em < 0) return; if (somDisco) { porSomNoDisco(s, n, em); return; } if (som.empty()) return;
         if (!temSom || llabs(em - somFim) > 2400) { if (temSom && em < somFim) { LONGLONG pula = somFim - em; if (pula >= n) return; if (s) s += pula * 2; n -= (UINT32)pula; em = somFim; } LONGLONG vazio = temSom ? (em - somFim < cap ? em - somFim : cap) : cap; for (LONGLONG k = em - vazio; k < em; k++) { LONGLONG i = ((k % cap) + cap) % cap; som[i * 2] = som[i * 2 + 1] = 0; } somFim = em; temSom = true; } // buraco (nada tocando): silencio
         for (UINT32 k = 0; k < n; k++, somFim++) { LONGLONG i = somFim % cap; som[i * 2] = s ? s[k * 2] : 0; som[i * 2 + 1] = s ? s[k * 2 + 1] : 0; }
     }
@@ -186,6 +234,12 @@ struct Gravador {
     // ponteiro do mouse: a duplicacao de tela entrega a parte
     P<ID3D11Texture2D> pont; P<ID3D11VideoProcessorInputView> vpont; UINT pW = 0, pH = 0; POINT pPos{}; bool pVe = false, pNovo = false, pMistura = false; std::vector<BYTE> pForma; DXGI_OUTDUPL_POINTER_SHAPE_INFO pInfo{};
 
+    bool tela = false; HWND fonte = nullptr; HMONITOR mon = nullptr; LONGLONG ultChave = -1; std::atomic<bool> semEspaco{ false };
+    // tela toda: com um jogo na frente grava so a janela dele, que custa bem menos FPS; fora do jogo, o monitor
+    HWND escolher() {
+        if (!tela) return alvo; static HWND ult = nullptr, res = nullptr; static ULONGLONG quando = 0; HWND f = frente(); if (f == ult && GetTickCount64() - quando < 2000) return res; ult = f; quando = GetTickCount64();
+        DWORD id = 0; std::wstring e; return res = SEM_MOLDURA() && f && e_jogo(f, id, e) && MonitorFromWindow(f, MONITOR_DEFAULTTONEAREST) == mon ? f : nullptr;
+    }
     LONGLONG tempo(LONGLONG q) const { return q - zero; }
     bool falha(const char* o, HRESULT hr) { char b[160]; snprintf(b, sizeof b, "%s (0x%08lX)", o, (unsigned long)hr); erro = b; logf("%s", b); return false; }
 
@@ -265,10 +319,18 @@ struct Gravador {
         return true;
     }
     RECT area{};
+    // ate um minuto cabe na memoria; mais que isso vai para o disco. Com pouca memoria no PC, metade disso
+    bool guardar(UINT taxa) {
+        MEMORYSTATUSEX me{ sizeof me }; GlobalMemoryStatusEx(&me); ULONGLONG video = (ULONGLONG)taxa / 8 * g_cfg.seg, som = g_cfg.som ? 192000ull * g_cfg.seg : 0; if (video < (me.ullTotalPhys > (12ull << 30) ? 130000000ull : 64000000ull)) return true;
+        SHCreateDirectoryExW(nullptr, g_cfg.pasta.c_str(), nullptr); std::wstring b = g_cfg.pasta + L"\\~replay" + std::to_wstring(GetCurrentProcessId()); ULARGE_INTEGER livre{}; GetDiskFreeSpaceExW(g_cfg.pasta.c_str(), &livre, nullptr, nullptr); ULONGLONG fv = video + video / 5 + (48ull << 20), fs = som ? som + som / 10 + (8ull << 20) : 0;
+        if (livre.QuadPart < fv + fs + video + (500ull << 20)) { semEspaco = true; logf("sem espaco: a fita pede %llu MB e o disco tem %llu MB", (fv + fs + video) >> 20, livre.QuadPart >> 20); return falha("falta espaco no disco", E_FAIL); } // a fita, o video salvo e uma folga
+        auto d = std::make_shared<Disco>(), ds = std::make_shared<Disco>(); if (!d->abrir(b + L"v.tmp", fv) || (fs && !ds->abrir(b + L"s.tmp", fs))) { HRESULT hr = HRESULT_FROM_WIN32(GetLastError()); d->fechar(); ds->fechar(); return falha("nao criou a fita no disco", hr); }
+        std::lock_guard<std::mutex> l(fita.m); fita.disco = d; if (fs) fita.somDisco = ds; std::vector<short>().swap(fita.som); logf("fita de %d s no disco: %llu MB", g_cfg.seg, (fv + fs) >> 20); return true;
+    }
     bool preparar(UINT w, UINT h) { // na primeira imagem: so ai se sabe o tamanho de verdade
         bool deitado = dup && (giro == DXGI_MODE_ROTATION_ROTATE90 || giro == DXGI_MODE_ROTATION_ROTATE270); UINT rw = deitado ? h : w, rh = deitado ? w : h; static const UINT ALT[] = { 720, 1080, 1440 }, TX[] = { 8, 16, 28 }; int n = g_cfg.nivel < 0 ? 0 : g_cfg.nivel > 2 ? 2 : g_cfg.nivel;
         outH = std::min(rh, ALT[n]); outW = (UINT)((ULONGLONG)rw * outH / rh); if (outW > 4096) { outH = (UINT)((ULONGLONG)outH * 4096 / outW); outW = 4096; } outW &= ~1u; outH &= ~1u;
-        double cheio = ALT[n] * (ALT[n] * 16.0 / 9), parte = outW * outH / cheio; UINT taxa = (UINT)(TX[n] * 1000000 * (parte < .35 ? .35 : parte > 1.4 ? 1.4 : parte)); if (!codificador(outW, outH, taxa)) return false;
+        double cheio = ALT[n] * (ALT[n] * 16.0 / 9), parte = outW * outH / cheio; UINT taxa = (UINT)(TX[n] * 1000000 * (parte < .35 ? .35 : parte > 1.4 ? 1.4 : parte)); if (!codificador(outW, outH, taxa) || !guardar(taxa)) return false;
         API(L"mfplat.dll", MFCreateDXGISurfaceBuffer); API(L"mfplat.dll", MFCreateSample); vagas.resize(8); HRESULT hr;
         for (auto& v : vagas) {
             D3D11_TEXTURE2D_DESC d{}; d.Width = outW; d.Height = outH; d.MipLevels = d.ArraySize = d.SampleDesc.Count = 1; d.Format = DXGI_FORMAT_NV12; d.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_VIDEO_ENCODER; if (FAILED(dev->CreateTexture2D(&d, nullptr, v.t.out()))) { d.BindFlags = D3D11_BIND_RENDER_TARGET; if (FAILED(hr = dev->CreateTexture2D(&d, nullptr, v.t.out()))) return falha("textura do video", hr); }
@@ -286,13 +348,19 @@ struct Gravador {
 
     // ---- de onde vem a imagem
     bool abrirTela() {
+#if defined(REI_TESTE_ALVO) && !defined(REI_TESTE_MONITOR)
+        if (!fonte) return falha("teste: o monitor nao e gravado", E_FAIL);
+#endif
         P<IDXGIOutput1> o; if (!saida || FAILED(saida.como(o))) return false; HRESULT hr = o->DuplicateOutput(dev, dup.out()); segura = false; if (FAILED(hr)) { dup.solta(); logf("duplicacao de tela recusada (0x%08lX)", (unsigned long)hr); return false; } return true;
     }
     bool abrirJanela() {
         API(L"combase.dll", RoGetActivationFactory); API(L"combase.dll", WindowsCreateStringReference); auto cria = api<HRESULT(WINAPI*)(IDXGIDevice*, IInspectable**)>(L"d3d11.dll", "CreateDirect3D11DeviceFromDXGIDevice"); if (!pRoGetActivationFactory || !pWindowsCreateStringReference || !cria) return falha("Windows sem captura de janela", E_NOTIMPL);
         auto fabrica = [&](const wchar_t* c, REFIID iid, void** p) { HSTRING_HEADER hh; HSTRING h; HRESULT hr = pWindowsCreateStringReference(c, (UINT32)wcslen(c), &hh, &h); return FAILED(hr) ? hr : pRoGetActivationFactory(h, iid, p); };
+#if defined(REI_TESTE_ALVO) && !defined(REI_TESTE_MONITOR)
+        if (!fonte) return falha("teste: o monitor nao e gravado", E_FAIL);
+#endif
         P<IGraphicsCaptureItemInterop> io; P<WGC::IGraphicsCaptureItem> item; P<WGC::IDirect3D11CaptureFramePoolStatics2> fp; P<IDXGIDevice> dx; P<IInspectable> insp; HRESULT hr;
-        if (FAILED(hr = fabrica(RuntimeClass_Windows_Graphics_Capture_GraphicsCaptureItem, __uuidof(IGraphicsCaptureItemInterop), io.outv())) || FAILED(hr = io->CreateForWindow(alvo, __uuidof(WGC::IGraphicsCaptureItem), item.outv()))) return falha("captura da janela", hr);
+        if (FAILED(hr = fabrica(RuntimeClass_Windows_Graphics_Capture_GraphicsCaptureItem, __uuidof(IGraphicsCaptureItemInterop), io.outv())) || FAILED(hr = (fonte ? io->CreateForWindow(fonte, __uuidof(WGC::IGraphicsCaptureItem), item.outv()) : io->CreateForMonitor(mon, __uuidof(WGC::IGraphicsCaptureItem), item.outv())))) return falha("captura da janela", hr);
         if (FAILED(hr = fabrica(RuntimeClass_Windows_Graphics_Capture_Direct3D11CaptureFramePool, __uuidof(WGC::IDirect3D11CaptureFramePoolStatics2), fp.outv()))) return falha("captura de janela pede Windows 10 1903", hr);
         if (!wdev && (FAILED(hr = dev.como(dx)) || FAILED(hr = cria(dx, insp.out())) || FAILED(hr = insp.como(wdev)))) return falha("captura: aparelho", hr);
         if (FAILED(hr = item->get_Size(&tamPiscina)) || FAILED(hr = fp->CreateFreeThreaded(wdev, ABI::Windows::Graphics::DirectX::DirectXPixelFormat_B8G8R8A8UIntNormalized, 2, tamPiscina, piscina.out())) || FAILED(hr = piscina->CreateCaptureSession(item, sessao.out()))) return falha("captura: sessao", hr);
@@ -337,7 +405,7 @@ struct Gravador {
             if (vpont && x1 > x0 && y1 > y0) { double e = (double)(area.right - area.left) / w; RECT o{ x0 - pPos.x, y0 - pPos.y, x1 - pPos.x, y1 - pPos.y }, d{ area.left + (LONG)(x0 * e), area.top + (LONG)(y0 * e), area.left + (LONG)std::ceil(x1 * e), area.top + (LONG)std::ceil(y1 * e) };
                 vctx->VideoProcessorSetStreamSourceRect(vproc, 1, TRUE, &o); vctx->VideoProcessorSetStreamDestRect(vproc, 1, TRUE, &d); vctx->VideoProcessorSetStreamAlpha(vproc, 1, TRUE, 1.f); s[1].Enable = TRUE; s[1].pInputSurface = vpont; n = 2; }
         }
-        HRESULT hr = vctx->VideoProcessorBlt(vproc, v->v, 0, n, s); if (FAILED(hr)) return falha("reducao da imagem", hr); v->s->SetSampleTime(quando); v->s->SetSampleDuration(PASSO); pedidos--; hr = mft->ProcessInput(0, v->s, 0); if (FAILED(hr)) return falha("codificador recusou o quadro", hr); return true;
+        HRESULT hr = vctx->VideoProcessorBlt(vproc, v->v, 0, n, s); if (FAILED(hr)) return falha("reducao da imagem", hr); v->s->SetSampleTime(quando); v->s->SetSampleDuration(PASSO); if (ultChave < 0 || quando - ultChave >= 20000000) { P<ICodecAPI> c; if (ultChave >= 0 && SUCCEEDED(mft.como(c))) poe(c, CODECAPI_AVEncVideoForceKeyFrame, 1); ultChave = quando; } pedidos--; hr = mft->ProcessInput(0, v->s, 0); if (FAILED(hr)) return falha("codificador recusou o quadro", hr); return true;
     }
 
     // ---- som
@@ -374,17 +442,19 @@ struct Gravador {
         CoInitializeEx(nullptr, COINIT_MULTITHREADED); API(L"mfplat.dll", MFStartup); API(L"mfplat.dll", MFShutdown); bool mf = pMFStartup && SUCCEEDED(pMFStartup(MF_VERSION, MFSTARTUP_LITE)); if (!mf) falha("Windows sem os recursos de midia (edicao N)", E_NOTIMPL);
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL); HANDLE rel = CreateWaitableTimerExW(nullptr, nullptr, 2 /* alta resolucao */, TIMER_ALL_ACCESS); if (!rel) rel = CreateWaitableTimerExW(nullptr, nullptr, 0, TIMER_ALL_ACCESS);
         auto dorme = [&](LONGLONG t) { LARGE_INTEGER q; q.QuadPart = -t; if (t > 0 && SetWaitableTimer(rel, &q, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(rel, 200); };
-        if (mf && aparelho(MonitorFromWindow(alvo, MONITOR_DEFAULTTONEAREST))) {
-            LONGLONG prox = agora(), ultimo = -1, caiu = 0; bool tela = cobre_tela(alvo), abriu = false, trocou = !SEM_MOLDURA(); int quedas = 0, vieram = 0; LONGLONG aberto = 0;
+        POINT z{}; mon = tela ? MonitorFromPoint(z, MONITOR_DEFAULTTOPRIMARY) : MonitorFromWindow(alvo, MONITOR_DEFAULTTONEAREST); fonte = escolher(); auto cheia = [&] { return !fonte || cobre_tela(fonte); };
+        if (mf && aparelho(mon)) {
+            LONGLONG prox = agora(), ultimo = -1, caiu = 0; bool inteira = cheia(), abriu = false, trocou = !SEM_MOLDURA(); int quedas = 0, vieram = 0; LONGLONG aberto = 0;
             while (!fim) {
-                if (frente() != alvo) { pausa(true); if (abriu) { fecharFonte(); abriu = false; } dorme(300000); prox = agora(); continue; } pausa(false); // fora do jogo nada e gravado, nem por um quadro
-                if (!abriu) { bool t = cobre_tela(alvo); if (t != tela) { quedas = 0; trocou = !SEM_MOLDURA(); } tela = t; if (tela && quedas >= 4) { trocou = !trocou; quedas = 0; }
-                    abriu = (tela && trocou && abrirTela()) || abrirJanela() || (tela && !trocou && abrirTela()); aberto = agora(); vieram = 0; if (!abriu) { if (!caiu) caiu = agora(); if (agora() - caiu > 100000000) break; dorme(5000000); continue; } }
+                if (!tela && frente() != alvo) { pausa(true); if (abriu) { fecharFonte(); abriu = false; } dorme(300000); prox = agora(); continue; } pausa(false); // fora do jogo nada e gravado, nem por um quadro
+                if (HWND q = escolher(); q != fonte) { fecharFonte(); abriu = false; fonte = q; }
+                if (!abriu) { bool t = cheia(); if (t != inteira) { quedas = 0; trocou = !SEM_MOLDURA(); } inteira = t; if (inteira && quedas >= 4) { trocou = !trocou; quedas = 0; }
+                    abriu = (inteira && trocou && abrirTela()) || abrirJanela() || (inteira && !trocou && abrirTela()); aberto = agora(); vieram = 0; if (!abriu) { if (!caiu) caiu = agora(); if (!tela && agora() - caiu > 100000000) break; dorme(5000000); continue; } }
                 LONGLONG t = agora(); if (t < prox) { dorme(prox - t); t = agora(); } prox += PASSO; if (t - prox > 1000000) prox = t + PASSO;
                 P<ID3D11Texture2D> im; UINT w = 0, h = 0; int r = 0; for (int i = 0; i < 6 && !(r = pegar(im, w, h)); i++) dorme(15000); // jogo a 60 FPS: espera o quadro dele ate 9 ms
-                if (r < 0) { fecharFonte(); abriu = false; quedas++; if (!caiu) caiu = t; if (t - caiu > 100000000) { falha("a imagem do jogo parou de chegar", E_FAIL); break; } dorme(2000000); continue; }
-                if (r > 0) vieram++; else if (tela && !trocou && !dup && vieram < 10 && t - aberto > 30000000) { trocou = true; fecharFonte(); abriu = false; continue; } // tela cheia exclusiva de verdade: a captura da janela nao recebe nada
-                if (r > 0 && frente() == alvo) {
+                if (r < 0) { fecharFonte(); abriu = false; quedas++; if (!caiu) caiu = t; if (!tela && t - caiu > 100000000) { falha("a imagem do jogo parou de chegar", E_FAIL); break; } dorme(2000000); continue; }
+                if (r > 0) vieram++; else if (fonte && inteira && !trocou && !dup && vieram < 10 && t - aberto > 30000000) { trocou = true; fecharFonte(); abriu = false; continue; } // tela cheia exclusiva de verdade: a captura da janela nao recebe nada
+                if (r > 0 && (tela || frente() == alvo)) {
                     caiu = 0; if (feitos > 600) quedas = 0; if (!zero) zero = t; LONGLONG q = (tempo(t) + PASSO / 2) / PASSO; if (q <= ultimo) q = ultimo + 1; if (q * PASSO - tempo(t) < 2 * PASSO) { ultimo = q; if (!entregar(im, w, h, q * PASSO)) break; if (!pronto) { pronto = true; erro.clear(); } }
                 }
                 fechar(quadroJanela); if (mft && !avisos()) break;
@@ -411,54 +481,64 @@ static bool indice_na_frente(const std::wstring& de, const std::wstring& para) {
     anda(anda, 8, m.size()); FILE* o = ok ? _wfopen(para.c_str(), L"wb") : nullptr; std::vector<BYTE> b(1 << 20); auto passa = [&](LONGLONG a, LONGLONG z) { _fseeki64(f, a, SEEK_SET); while (ok && a < z) { size_t n = (size_t)std::min<LONGLONG>(b.size(), z - a); ok = fread(b.data(), 1, n, f) == n && fwrite(b.data(), 1, n, o) == n; a += n; } };
     if (o) { passa(0, dados); ok = ok && fwrite(m.data(), 1, m.size(), o) == m.size(); passa(dados, ind); passa(ind + indTam, tudo); ok = fclose(o) == 0 && ok; } else ok = false; fclose(f); if (ok) DeleteFileW(de.c_str()); else if (o) DeleteFileW(para.c_str()); return ok;
 }
+// na tela toda, o video leva o nome do jogo se ele esta na frente na hora de salvar
+static std::wstring titulo_agora(Gravador& g) { if (!g.tela) return g.titulo; HWND f = frente(); DWORD p; std::wstring e; wchar_t t[256] = L""; if (f && e_jogo(f, p, e)) InternalGetWindowText(f, t, 256); return *t ? t : L"Tela"; }
 static bool salvar(Gravador& g, std::wstring& saiu) {
-    std::vector<std::shared_ptr<Quadro>> v; std::vector<short> som; std::vector<BYTE> cab; UINT w = g.outW, h = g.outH;
-    { std::lock_guard<std::mutex> l(g.fita.m); auto& f = g.fita.v; size_t i = 0; while (i < f.size() && !f[i]->chave) i++; v.assign(f.begin() + i, f.end()); cab = g.fita.cabeca; if (v.size() < 30) return false;
-      if (g.fita.temSom) { LONGLONG a = v.front()->t * 48 / 10000, b = (v.back()->t + Gravador::PASSO) * 48 / 10000, cap = (LONGLONG)g.fita.som.size() / 2; som.resize((size_t)(b - a) * 2); for (LONGLONG k = a; k < b; k++) if (k < g.fita.somFim && k >= g.fita.somFim - cap && k >= 0) { som[(k - a) * 2] = g.fita.som[(k % cap) * 2]; som[(k - a) * 2 + 1] = g.fita.som[(k % cap) * 2 + 1]; } } }
+    ULONGLONG comeco = GetTickCount64(); std::vector<std::shared_ptr<Quadro>> v; std::vector<short> som; std::vector<BYTE> cab; UINT w = g.outW, h = g.outH; std::shared_ptr<Disco> dv, ds; std::vector<Trecho> tr; LONGLONG t0, dur, a0; bool temSom;
+    { std::lock_guard<std::mutex> l(g.fita.m); auto& f = g.fita.v; size_t i = 0; while (i < f.size() && !f[i]->chave) i++; v.assign(f.begin() + i, f.end()); cab = g.fita.cabeca; if (v.size() < 30) return false; temSom = g.fita.temSom; dv = g.fita.disco; ds = g.fita.somDisco;
+      t0 = v.front()->t; LONGLONG ate = v.back()->t + Gravador::PASSO; if (g.tela && !g.parado) ate = std::max(ate, std::min(g.tempo(agora()), ate + g.fita.limite)); /* tela parada nao gera quadro: o ultimo vale ate agora */ dur = ate - t0;
+      LONGLONG a = a0 = t0 * 48 / 10000, b = ate * 48 / 10000, cap = (LONGLONG)g.fita.som.size() / 2; if (ds) tr.assign(g.fita.trechos.begin(), g.fita.trechos.end()); else if (temSom && cap) { som.resize((size_t)(b - a) * 2); for (LONGLONG k = a; k < b; k++) if (k < g.fita.somFim && k >= g.fita.somFim - cap && k >= 0) { som[(k - a) * 2] = g.fita.som[(k % cap) * 2]; som[(k - a) * 2 + 1] = g.fita.som[(k % cap) * 2 + 1]; } } }
+    const bool longo = dv != nullptr; const size_t nSom = temSom && (ds || !som.empty()) ? (size_t)(dur * 48 / 10000) : 0; Disco::Leitor lv, ls; std::vector<BYTE> bq; std::vector<short> bs; size_t it = 0;
+    auto quadro = [&](Quadro& q) -> const BYTE* { if (q.pos < 0) return q.b.data(); bq.resize(q.n); return dv->ler(lv, (ULONGLONG)q.pos, bq.data(), q.n) ? bq.data() : nullptr; };
+    auto pedaco = [&](size_t de, size_t n) -> const short* { // som: o que nao foi guardado e silencio
+        if (!ds) { if ((de + n) * 2 <= som.size()) return &som[de * 2]; bs.assign(n * 2, 0); if (de * 2 < som.size()) memcpy(bs.data(), &som[de * 2], (som.size() - de * 2) * 2); return bs.data(); }
+        bs.assign(n * 2, 0); LONGLONG a = a0 + (LONGLONG)de, b = a + (LONGLONG)n; while (it < tr.size() && tr[it].de + tr[it].n <= a) it++; for (size_t i = it; i < tr.size() && tr[i].de < b; i++) { LONGLONG x = std::max(a, tr[i].de), y = std::min(b, tr[i].de + tr[i].n); if (y > x) ds->ler(ls, (ULONGLONG)(tr[i].pos + (x - tr[i].de) * 4), &bs[(size_t)(x - a) * 2], (size_t)(y - x) * 4); } return bs.data(); };
     API(L"mfplat.dll", MFCreateAttributes); API(L"mfplat.dll", MFCreateMediaType); API(L"mfplat.dll", MFCreateSample); API(L"mfplat.dll", MFCreateMemoryBuffer); API(L"mfreadwrite.dll", MFCreateSinkWriterFromURL); if (!pMFCreateSinkWriterFromURL) { logf("sem gravador de MP4"); return false; }
-    SHCreateDirectoryExW(nullptr, g_cfg.pasta.c_str(), nullptr); SYSTEMTIME t; GetLocalTime(&t); wchar_t hora[64]; swprintf(hora, 64, L" %04d-%02d-%02d %02dh%02dm%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond); std::wstring arq = g_cfg.pasta + L"\\" + nome_limpo(g.titulo) + hora + L".mp4", tmp = arq + L".parcial";
-    P<IMFAttributes> a; pMFCreateAttributes(a.out(), 4); a->SetUINT32(MF_SINK_WRITER_DISABLE_THROTTLING, TRUE); a->SetGUID(MF_TRANSCODE_CONTAINERTYPE, MFTranscodeContainerType_MPEG4);
+    SHCreateDirectoryExW(nullptr, g_cfg.pasta.c_str(), nullptr); SYSTEMTIME t; GetLocalTime(&t); wchar_t hora[64]; swprintf(hora, 64, L" %04d-%02d-%02d %02dh%02dm%02d", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond); std::wstring arq = g_cfg.pasta + L"\\" + nome_limpo(titulo_agora(g)) + hora + L".mp4", tmp = arq + L".parcial";
+    P<IMFAttributes> a; pMFCreateAttributes(a.out(), 4); a->SetUINT32(MF_SINK_WRITER_DISABLE_THROTTLING, longo ? FALSE : TRUE); /* video longo: a escrita espera o disco, senao ele inteiro ficaria na memoria */ a->SetGUID(MF_TRANSCODE_CONTAINERTYPE, MFTranscodeContainerType_MPEG4);
     P<IMFSinkWriter> sw; HRESULT hr = pMFCreateSinkWriterFromURL(tmp.c_str(), nullptr, a, sw.out()); if (FAILED(hr)) { logf("nao criou o arquivo em %s (0x%08lX)", estreita(g_cfg.pasta).c_str(), (unsigned long)hr); return false; }
-    size_t bytes = 0; for (auto& q : v) bytes += q->b.size(); LONGLONG t0 = v.front()->t, dur = v.back()->t - t0 + Gravador::PASSO; DWORD iv = 0, is = 0; P<IMFMediaType> tv; pMFCreateMediaType(tv.out()); tv->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video); tv->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_H264); tv->SetUINT32(MF_MT_AVG_BITRATE, (UINT32)(bytes * 80000000.0 / dur));
+    unsigned long long bytes = 0; for (auto& q : v) bytes += q->n; DWORD iv = 0, is = 0; P<IMFMediaType> tv; pMFCreateMediaType(tv.out()); tv->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video); tv->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_H264); tv->SetUINT32(MF_MT_AVG_BITRATE, (UINT32)(bytes * 80000000.0 / dur));
     tv->SetUINT64(MF_MT_FRAME_SIZE, (UINT64)w << 32 | h); tv->SetUINT64(MF_MT_FRAME_RATE, (UINT64)Gravador::FPS << 32 | 1); tv->SetUINT64(MF_MT_PIXEL_ASPECT_RATIO, 1ull << 32 | 1); tv->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive); if (!cab.empty()) tv->SetBlob(MF_MT_MPEG_SEQUENCE_HEADER, cab.data(), (UINT32)cab.size());
     hr = sw->AddStream(tv, &iv); if (SUCCEEDED(hr)) hr = sw->SetInputMediaType(iv, tv, nullptr); bool comSom = false;
-    if (SUCCEEDED(hr) && !som.empty()) {
+    if (SUCCEEDED(hr) && nSom) {
         P<IMFMediaType> ta, tp; pMFCreateMediaType(ta.out()); pMFCreateMediaType(tp.out()); for (IMFMediaType* x : { ta.p, tp.p }) { x->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio); x->SetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, 48000); x->SetUINT32(MF_MT_AUDIO_NUM_CHANNELS, 2); x->SetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, 16); }
         ta->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_AAC); ta->SetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND, 20000); tp->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_PCM); tp->SetUINT32(MF_MT_AUDIO_BLOCK_ALIGNMENT, 4); tp->SetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND, 192000); tp->SetUINT32(MF_MT_ALL_SAMPLES_INDEPENDENT, TRUE);
         HRESULT h2 = sw->AddStream(ta, &is); if (SUCCEEDED(h2)) h2 = sw->SetInputMediaType(is, tp, nullptr); comSom = SUCCEEDED(h2); if (!comSom) logf("som ficou de fora (0x%08lX)", (unsigned long)h2);
     }
     auto poe = [&](DWORD i, const void* p, size_t n, LONGLONG em, LONGLONG d, bool chave) { P<IMFSample> s; P<IMFMediaBuffer> b; BYTE* q; HRESULT r; if (FAILED(r = pMFCreateSample(s.out())) || FAILED(r = pMFCreateMemoryBuffer((DWORD)n, b.out())) || FAILED(r = b->Lock(&q, nullptr, nullptr))) return r; memcpy(q, p, n); b->Unlock(); b->SetCurrentLength((DWORD)n); s->AddBuffer(b); s->SetSampleTime(em); s->SetSampleDuration(d); if (chave) s->SetUINT32(MFSampleExtension_CleanPoint, 1); return sw->WriteSample(i, s); };
     if (SUCCEEDED(hr)) hr = sw->BeginWriting(); size_t ps = 0; const size_t BL = 4800; // som em pedacos de 100 ms, intercalado com o video
-    for (size_t i = 0; SUCCEEDED(hr) && i < v.size(); i++) { LONGLONG em = v[i]->t - t0, d = (i + 1 < v.size() ? v[i + 1]->t : v[i]->t + Gravador::PASSO) - v[i]->t; while (comSom && SUCCEEDED(hr) && ps < som.size() / 2 && (LONGLONG)ps * 10000 / 48 <= em) { size_t n = std::min(BL, som.size() / 2 - ps); hr = poe(is, &som[ps * 2], n * 4, (LONGLONG)ps * 10000 / 48, (LONGLONG)n * 10000 / 48, false); ps += n; } if (SUCCEEDED(hr)) hr = poe(iv, v[i]->b.data(), v[i]->b.size(), em, d, v[i]->chave); }
-    if (SUCCEEDED(hr)) hr = sw->Finalize(); sw.solta(); if (FAILED(hr) || (!indice_na_frente(tmp, arq) && !MoveFileExW(tmp.c_str(), arq.c_str(), MOVEFILE_REPLACE_EXISTING))) { logf("nao salvou o clipe (0x%08lX)", (unsigned long)hr); DeleteFileW(tmp.c_str()); return false; }
-    logf("clipe salvo: %.1f s, %.1f MB, %zu quadros, som %s, faltaram %u de %u", dur / 1e7, bytes / 1048576.0, v.size(), comSom ? "sim" : "nao", (unsigned)g.perdidos, (unsigned)(g.feitos + g.perdidos)); saiu = arq; return true;
+    auto somAte = [&](LONGLONG em) { while (comSom && SUCCEEDED(hr) && ps < nSom && (LONGLONG)ps * 10000 / 48 <= em) { size_t n = std::min(BL, nSom - ps); hr = poe(is, pedaco(ps, n), n * 4, (LONGLONG)ps * 10000 / 48, (LONGLONG)n * 10000 / 48, false); ps += n; } };
+    for (size_t i = 0; SUCCEEDED(hr) && i < v.size(); i++) { LONGLONG em = v[i]->t - t0, d = (i + 1 < v.size() ? v[i + 1]->t - t0 : dur) - em; somAte(em); if (FAILED(hr)) break; const BYTE* q = quadro(*v[i]); if (!q) { hr = HRESULT_FROM_WIN32(ERROR_READ_FAULT); break; } hr = poe(iv, q, v[i]->n, em, d, v[i]->chave); v[i].reset(); } if (SUCCEEDED(hr)) somAte(dur);
+    size_t quadros = v.size(); if (SUCCEEDED(hr)) hr = sw->Finalize(); sw.solta(); // video grande: o indice fica no fim, para nao escrever tudo duas vezes
+    if (FAILED(hr) || ((bytes > 300000000 || !indice_na_frente(tmp, arq)) && !MoveFileExW(tmp.c_str(), arq.c_str(), MOVEFILE_REPLACE_EXISTING))) { logf("nao salvou o clipe (0x%08lX)", (unsigned long)hr); DeleteFileW(tmp.c_str()); return false; }
+    logf("clipe salvo em %.1f s: %.1f s, %.1f MB, %zu quadros, som %s, faltaram %u de %u", (GetTickCount64() - comeco) / 1000.0, dur / 1e7, bytes / 1048576.0, quadros, comSom ? "sim" : "nao", (unsigned)g.perdidos, (unsigned)(g.feitos + g.perdidos)); saiu = arq; return true;
 }
 // aviso curto no fone: duas notas subindo = salvo, uma grave = nao deu. Nada aparece por cima do jogo
-static void toque(bool ok) {
-    static std::vector<BYTE> s, n; auto faz = [](std::vector<BYTE>& o, std::vector<std::pair<double, double>> notas) { std::vector<short> a; for (auto& x : notas) { int k = (int)(x.second * 44100); for (int i = 0; i < k; i++) { double t = i / 44100.0, e = std::min(1.0, i / 300.0) * std::exp(-t * 14); a.push_back((short)(std::sin(6.283185 * x.first * t) * e * 5200)); } }
+static void toque(bool ok, bool recebi = false) {
+    static std::vector<BYTE> s, n, r1; auto faz = [](std::vector<BYTE>& o, std::vector<std::pair<double, double>> notas) { std::vector<short> a; for (auto& x : notas) { int k = (int)(x.second * 44100); for (int i = 0; i < k; i++) { double t = i / 44100.0, e = std::min(1.0, i / 300.0) * std::exp(-t * 14); a.push_back((short)(std::sin(6.283185 * x.first * t) * e * 5200)); } }
         DWORD d = (DWORD)a.size() * 2; WAVEFORMATEX w{ WAVE_FORMAT_PCM, 1, 44100, 88200, 2, 16, 0 }; auto p = [&](const void* q, size_t z) { o.insert(o.end(), (const BYTE*)q, (const BYTE*)q + z); }; DWORD r = d + 36, f = 16; p("RIFF", 4); p(&r, 4); p("WAVEfmt ", 8); p(&f, 4); p(&w, 16); p("data", 4); p(&d, 4); p(a.data(), d); };
-    if (s.empty()) { faz(s, { { 880, .09 }, { 1318.5, .22 } }); faz(n, { { 220, .25 } }); } API(L"winmm.dll", PlaySoundW); if (pPlaySoundW) pPlaySoundW((LPCWSTR)(ok ? s : n).data(), nullptr, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
+    if (s.empty()) { faz(s, { { 880, .09 }, { 1318.5, .22 } }); faz(n, { { 220, .25 } }); faz(r1, { { 880, .12 } }); } API(L"winmm.dll", PlaySoundW); if (pPlaySoundW) pPlaySoundW((LPCWSTR)(recebi ? r1 : ok ? s : n).data(), nullptr, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
 }
 
 // ---------------------------------------------------------------- processo que grava
 static Gravador* g_g; static std::atomic<bool> g_salvando{ false }; static ULONGLONG g_fora = 0; static HANDLE g_sai, g_muda, g_salva;
 static void pedir_clipe() {
-    if (g_salvando.exchange(true)) return; std::thread([] { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL); CoInitializeEx(nullptr, COINIT_MULTITHREADED); std::wstring a; bool ok = salvar(*g_g, a); toque(ok); CoUninitialize(); g_salvando = false; }).detach();
+    if (g_salvando.exchange(true)) return; std::thread([] { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL); CoInitializeEx(nullptr, COINIT_MULTITHREADED); if (g_g->fita.disco) toque(true, true); /* o video longo leva alguns segundos: avisa que a tecla valeu */ std::wstring a; bool ok = salvar(*g_g, a); toque(ok); CoUninitialize(); g_salvando = false; }).detach();
 }
-static void olhar_frente(HWND j) { static bool era = true; bool nele = frente() == g_g->alvo; if (nele == era) return; era = nele; if (nele) { g_fora = 0; RegisterHotKey(j, 1, g_cfg.mod | MOD_NOREPEAT, g_cfg.tecla); } else { g_fora = GetTickCount64(); UnregisterHotKey(j, 1); } }
+static void olhar_frente(HWND j) { if (g_g->tela) return; static bool era = true; bool nele = frente() == g_g->alvo; if (nele == era) return; era = nele; if (nele) { g_fora = 0; RegisterHotKey(j, 1, g_cfg.mod | MOD_NOREPEAT, g_cfg.tecla); } else { g_fora = GetTickCount64(); UnregisterHotKey(j, 1); } }
 static HWND g_jan; static void CALLBACK mudou_frente(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD) { olhar_frente(g_jan); }
 static int gravar(HWND alvo) {
-    Gravador g; g_g = &g; g.alvo = alvo; if (!e_jogo(alvo, g.pid, g.exe)) return 1; wchar_t t[256] = L""; InternalGetWindowText(alvo, t, 256); g.titulo = *t ? t : g.exe.substr(0, g.exe.rfind(L'.'));
-    HANDLE proc = OpenProcess(SYNCHRONIZE, FALSE, g.pid); g_jan = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr); g.janela = g_jan; g.fita.limite = (LONGLONG)g_cfg.seg * 10000000; if (g_cfg.som) g.fita.som.assign((size_t)(g_cfg.seg + 4) * 48000 * 2, 0);
+    Gravador g; g_g = &g; g.alvo = alvo; g.tela = !alvo; if (!alvo) { g.exe = L"tela.exe"; g.titulo = L"Tela"; } else { if (!e_jogo(alvo, g.pid, g.exe)) return 1; wchar_t t[256] = L""; InternalGetWindowText(alvo, t, 256); g.titulo = *t ? t : g.exe.substr(0, g.exe.rfind(L'.')); }
+    HANDLE proc = alvo ? OpenProcess(SYNCHRONIZE, FALSE, g.pid) : nullptr; g_jan = CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr); g.janela = g_jan; g.fita.limite = (LONGLONG)g_cfg.seg * 10000000; if (g_cfg.som && g_cfg.seg <= 120) g.fita.som.assign((size_t)(g_cfg.seg + 4) * 48000 * 2, 0);
     bool tecla = RegisterHotKey(g_jan, 1, g_cfg.mod | MOD_NOREPEAT, g_cfg.tecla); if (!tecla) logf("a tecla do clipe esta em uso por outro programa"); estado(tecla ? L"gravando|" + g.titulo : L"erro|tecla");
     std::thread video([&] { g.linhaVideo(); }), som; if (g_cfg.som) som = std::thread([&] { g.linhaSom(); }); HWINEVENTHOOK gancho = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, mudou_frente, 0, 0, WINEVENT_OUTOFCONTEXT); SetTimer(g_jan, 1, 2000, nullptr);
     HANDLE h[4] = { g_sai, g_muda, g_salva, proc }; DWORD n = proc ? 4 : 3; bool roda = true;
     while (roda && !g.acabou) {
-        DWORD r = MsgWaitForMultipleObjects(n, h, FALSE, INFINITE, QS_ALLINPUT); if (r == WAIT_OBJECT_0 || r == WAIT_OBJECT_0 + 1 || r == WAIT_OBJECT_0 + 3) break; if (r == WAIT_OBJECT_0 + 2) pedir_clipe();
-        MSG m; while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { if (m.message == WM_HOTKEY) pedir_clipe(); else if (m.message == WM_TIMER) { olhar_frente(g_jan); if (!IsWindow(alvo) || (g_fora && GetTickCount64() - g_fora > 60000)) roda = false; } DispatchMessageW(&m); } // um minuto fora do jogo: solta a memoria
+        DWORD r = MsgWaitForMultipleObjects(n, h, FALSE, INFINITE, QS_ALLINPUT); if (r == WAIT_OBJECT_0 || r == WAIT_OBJECT_0 + 1 || (proc && r == WAIT_OBJECT_0 + 3)) break; if (r == WAIT_OBJECT_0 + 2) pedir_clipe();
+        MSG m; while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { if (m.message == WM_HOTKEY) pedir_clipe(); else if (m.message == WM_TIMER) { olhar_frente(g_jan); if (alvo && (!IsWindow(alvo) || (g_fora && GetTickCount64() - g_fora > 60000))) roda = false; } DispatchMessageW(&m); } // um minuto fora do jogo: solta a memoria
     }
-    for (int i = 0; i < 300 && g_salvando; i++) Sleep(50); g.fim = true; if (gancho) UnhookWinEvent(gancho); video.join(); if (som.joinable()) som.join();
-    logf("parou: %u quadros, %u perdidos, %.0f MB na memoria%s%s", (unsigned)g.feitos, (unsigned)g.perdidos, g.fita.bytes / 1048576.0, g.erro.empty() ? "" : ", ", g.erro.c_str()); int cod = !g.erro.empty() && !g.pronto ? 2 : 0; ExitProcess(cod); // sai de uma vez: o driver de video demora para se desmontar, e o Windows recolhe tudo
+    for (int i = 0; i < 6000 && g_salvando; i++) Sleep(50); g.fim = true; if (gancho) UnhookWinEvent(gancho); video.join(); if (som.joinable()) som.join();
+    logf("parou: %u quadros, %u perdidos, %.0f MB na memoria%s%s", (unsigned)g.feitos, (unsigned)g.perdidos, g.fita.bytes / 1048576.0, g.erro.empty() ? "" : ", ", g.erro.c_str()); int cod = g.semEspaco ? 4 : !g.erro.empty() && !g.pronto ? 2 : 0; if (g.fita.disco) g.fita.disco->fechar(); if (g.fita.somDisco) g.fita.somDisco->fechar(); ExitProcess(cod); // sai de uma vez: o driver de video demora para se desmontar, e o Windows recolhe tudo
 }
 
 static int testar() {
@@ -471,14 +551,14 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR linha, int) {
     if (l == L"--testar") { CoInitializeEx(nullptr, COINIT_MULTITHREADED); ExitProcess(testar()); }
     g_sai = CreateEventW(nullptr, TRUE, FALSE, L"Local\\REI_Clipes_Sair" SUF); g_muda = CreateEventW(nullptr, TRUE, FALSE, L"Local\\REI_Clipes_Mudou" SUF); g_salva = CreateEventW(nullptr, FALSE, FALSE, L"Local\\REI_Clipes_Salvar" SUF); g_cfg.ler();
     if (l.rfind(L"--gravar ", 0) == 0) { CoInitializeEx(nullptr, COINIT_MULTITHREADED); return gravar((HWND)(ULONG_PTR)wcstoull(l.c_str() + 9, nullptr, 10)); }
-    HANDLE um = CreateMutexW(nullptr, TRUE, L"Local\\REI_Clipes_Unico" SUF); if (!um || GetLastError() == ERROR_ALREADY_EXISTS) return 0; ResetEvent(g_sai); ResetEvent(g_muda); if (!g_cfg.ligado) return 0; estado(L"parado"); logf("clipes ligados: ultimos %d s", g_cfg.seg);
-    wchar_t eu[MAX_PATH]; GetModuleFileNameW(nullptr, eu, MAX_PATH); HWND visto = nullptr, ruim = nullptr; HANDLE h[2] = { g_sai, g_muda };
+    HANDLE um = CreateMutexW(nullptr, TRUE, L"Local\\REI_Clipes_Unico" SUF); if (!um || GetLastError() == ERROR_ALREADY_EXISTS) return 0; ResetEvent(g_sai); ResetEvent(g_muda); if (!g_cfg.ligado) return 0; estado(L"parado"); logf("replay ligado: ultimos %d s, %s", g_cfg.seg, g_cfg.tela ? "tela toda" : "so jogos");
+    wchar_t eu[MAX_PATH]; GetModuleFileNameW(nullptr, eu, MAX_PATH); HWND visto = nullptr, ruim = nullptr; int falhas = 0; HANDLE h[2] = { g_sai, g_muda };
     SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS); SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
     for (;;) {
-        DWORD r = WaitForMultipleObjects(2, h, FALSE, visto ? 2000 : 4000); if (r == WAIT_OBJECT_0) break; if (r == WAIT_OBJECT_0 + 1) { ResetEvent(g_muda); g_cfg.ler(); ruim = nullptr; if (!g_cfg.ligado) break; }
-        DWORD pid = 0; std::wstring exe; HWND w = frente(); if (!w || w == ruim || !e_jogo(w, pid, exe) || g_cfg.pausado()) { visto = nullptr; continue; } if (w != visto) { visto = w; continue; } visto = nullptr; // duas olhadas seguidas na mesma janela: o jogo abriu mesmo
+        DWORD r = WaitForMultipleObjects(2, h, FALSE, visto ? 2000 : 4000); if (r == WAIT_OBJECT_0) break; if (r == WAIT_OBJECT_0 + 1) { ResetEvent(g_muda); g_cfg.ler(); ruim = nullptr; falhas = 0; if (!g_cfg.ligado) break; }
+        DWORD pid = 0; std::wstring exe; HWND w = nullptr; if (g_cfg.tela) { if (falhas > 2 || g_cfg.pausado()) continue; } else { w = frente(); if (!w || w == ruim || !e_jogo(w, pid, exe) || g_cfg.pausado()) { visto = nullptr; continue; } if (w != visto) { visto = w; continue; } visto = nullptr; } // duas olhadas seguidas na mesma janela: o jogo abriu mesmo
         std::wstring c = L"\"" + std::wstring(eu) + L"\" --gravar " + std::to_wstring((ULONG_PTR)w); STARTUPINFOW si{}; si.cb = sizeof si; PROCESS_INFORMATION pi{}; if (!CreateProcessW(eu, &c[0], nullptr, nullptr, FALSE, NORMAL_PRIORITY_CLASS, nullptr, nullptr, &si, &pi)) { ruim = w; continue; }
-        CloseHandle(pi.hThread); WaitForSingleObject(pi.hProcess, INFINITE); DWORD cod = 0; GetExitCodeProcess(pi.hProcess, &cod); CloseHandle(pi.hProcess); if (cod) { ruim = w; estado(L"erro|codificador"); } else estado(L"parado"); // nao insiste na mesma janela que falhou
+        CloseHandle(pi.hThread); WaitForSingleObject(pi.hProcess, INFINITE); DWORD cod = 0; GetExitCodeProcess(pi.hProcess, &cod); CloseHandle(pi.hProcess); if (cod) { ruim = w; falhas++; estado(cod == 4 ? L"erro|espaco" : L"erro|codificador"); } else { falhas = 0; estado(L"parado"); } // nao insiste na mesma janela que falhou
     }
     estado(L"desligado"); return 0;
 }

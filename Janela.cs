@@ -775,7 +775,7 @@ namespace REIOtimizador
             int resta = linhasDeb.Count(x => !x.App.Feito), sug = linhasDeb.Count(x => !x.App.Feito && x.App.Sugerido);
             lblDebInfo.Text = (resta == 0 ? "Nada desnecessário instalado. Está limpo."
                 : (resta == 1 ? "1 item que vem de fábrica ou entra sozinho" : resta + " itens que vêm de fábrica ou entram sozinhos") + " (" + (sug == 0 ? "nenhum sugerido" : sug == 1 ? "1 sugerido" : sug + " sugeridos") + " para remover). " + (resta == 1 ? "Ele ocupa espaço e pode rodar em segundo plano." : "Eles ocupam espaço, e alguns rodam em segundo plano.")) + "\n" +
-                  (Debloat.TemLoja ? "Apps voltam pela Microsoft Store e componentes pelo Windows Update, no botão Reinstalar (alguns descontinuados não existem mais lá)." : "Este Windows não tem a Microsoft Store: app removido não volta; componentes voltam pelo Windows Update, no botão Reinstalar.") + " Programas comuns abrem o próprio desinstalador.";
+                  (Debloat.TemLoja ? "Apps voltam pela Microsoft Store e componentes pelo Windows Update, no botão Reinstalar (alguns descontinuados não existem mais lá)." : "Este Windows não tem a Microsoft Store: app removido não volta; componentes voltam pelo Windows Update, no botão Reinstalar.") + " Programas comuns abrem o próprio desinstalador." + (Debloat.OneDrivePreso ? "\nO OneDrive não aparece porque a Área de Trabalho, os Documentos ou as Imagens estão dentro dele. Desligue o backup de pastas nas configurações do OneDrive e abra o app de novo." : "");
             menu["apps"].Contador = resta == 0 ? null : resta.ToString();
             menu["apps"].Invalidate();
             if (atual == "apps") btnAcaoA.Enabled = sug > 0 && !ocupado;
@@ -797,7 +797,7 @@ namespace REIOtimizador
             if (ocupado || l.Ocupada) return;
             if (l.App.Feito) { ReinstalarApp(l); return; }
             bool prog = Debloat.EhPrograma(l.App);
-            if (MessageBox.Show(this, l.App.Nome == "Microsoft OneDrive" ? "Desinstalar o OneDrive?\n\nEle sai na hora, sem perguntar mais nada, de todas as contas deste PC. Os arquivos que estão só na nuvem continuam no site do OneDrive."
+            if (MessageBox.Show(this, l.App.Nome == Debloat.ONEDRIVE ? "Desinstalar o OneDrive?\n\nEle sai na hora, sem perguntar mais nada, de todas as contas deste PC. Os arquivos que estão só na nuvem continuam no site do OneDrive."
                 : prog ? "Abrir o desinstalador de " + l.App.Nome + "?\n\n" + l.App.Origem + ".\n\nQuem remove é o próprio programa. Para voltar, só instalando de novo."
                 : "Remover " + l.App.Nome + "?\n\n" + l.App.Origem + "." + (l.App.Comando.StartsWith("copias:") ? "\n\n" + Debloat.NomesCopias() + ".\n\nAs contas novas deste PC já vêm sem eles. Para ter algum, só pela Microsoft Store." : l.App.Comando.StartsWith("appx:") && !Debloat.TemLoja ? "\n\nSem a Microsoft Store neste Windows, não tem como reinstalar." : "\n\nPara ter de volta, use o botão Reinstalar."),
                 "Remover bloatware", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
@@ -846,7 +846,11 @@ namespace REIOtimizador
         {
             var ls = linhasDeb.Where(x => x.App.Sugerido && !x.App.Feito && !x.Ocupada).ToList();
             if (ls.Count == 0 || ocupado) return;
-            if (MessageBox.Show(this, (ls.Count == 1 ? "Remover este item?" : "Remover estes " + ls.Count + " itens?") + "\n\n" + string.Join(", ", ls.Select(x => x.App.Nome)) + (ls.Any(x => x.App.Comando.StartsWith("copias:")) ? "\n\nAs cópias são de: " + Debloat.NomesCopias() + ". Elas não têm botão Reinstalar, só pela Microsoft Store." : "") + (Debloat.TemLoja ? (ls.All(x => x.App.Comando.StartsWith("copias:")) ? "" : ls.Count == 1 ? "\n\nPara ter de volta, use o botão Reinstalar." : ls.Any(x => x.App.Comando.StartsWith("copias:")) ? "\n\nPara ter algum dos outros de volta, use o botão Reinstalar dele." : "\n\nPara ter algum de volta, use o botão Reinstalar dele.") : "\n\nSem a Microsoft Store neste Windows, os apps removidos não têm como voltar."), "Remover bloatware", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            var apps = ls.Where(x => !x.App.Comando.StartsWith("copias:") && !Debloat.EhPrograma(x.App)).ToList(); string fim = "";
+            if (ls.Any(x => x.App.Comando.StartsWith("copias:"))) fim += "\n\nAs cópias são de: " + Debloat.NomesCopias() + ". Elas não têm botão Reinstalar, só pela Microsoft Store.";
+            if (ls.Any(x => Debloat.EhPrograma(x.App))) fim += "\n\nO OneDrive está sem conta neste PC. Para ter de volta, baixe no site da Microsoft.";
+            if (apps.Count > 0) fim += !Debloat.TemLoja ? "\n\nSem a Microsoft Store neste Windows, os apps removidos não têm como voltar." : apps.Count == 1 ? "\n\nPara ter " + apps[0].App.Nome + " de volta, use o botão Reinstalar." : "\n\nPara ter algum app de volta, use o botão Reinstalar dele.";
+            if (MessageBox.Show(this, (ls.Count == 1 ? "Remover este item?" : "Remover estes " + ls.Count + " itens?") + "\n\n" + string.Join(", ", ls.Select(x => x.App.Nome)) + fim, "Remover bloatware", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             RemoverApps(ls);
         }
 
@@ -1542,7 +1546,7 @@ namespace REIOtimizador
                         est.Travou = false; Core.SalvarEstado(est); if (sim) DesfazerTudo(false); // a pergunta só some depois de respondida: se o PC travar de novo com ela na tela, volta
                     }
                     if (Reverter.Devolvidos > 0 && !ocupado) Avisar("A versão nova desfez " + Reverter.Devolvidos + (Reverter.Devolvidos == 1 ? " ajuste antigo que atrapalhava" : " ajustes antigos que atrapalhavam") + ". Reinicie o PC para valer por inteiro.");
-                    AtualizarVisual(); RetomarQuedas(); OferecerProcura(); System.Threading.Tasks.Task.Delay(4000).ContinueWith(t => { Clipes.Renovar(); GC.Collect(2, GCCollectionMode.Forced, false); }); // o que só a abertura usou
+                    AtualizarVisual(); RetomarQuedas(); OferecerProcura(); System.Threading.Tasks.Task.Delay(4000).ContinueWith(t => { Clipes.Renovar(); SegundoPlano.Renovar(); GC.Collect(2, GCCollectionMode.Forced, false); }); // o que só a abertura usou
                     if (captura != null) new Thread(Capturar) { IsBackground = true }.Start();
                 });
             }
@@ -1713,7 +1717,7 @@ namespace REIOtimizador
                 if (ocupado && !fechando) { e.Cancel = true; fechando = true; Testes.Cancelado = true; btnCancelar.Enabled = false; if (Core.Baixando) Core.PararDownload = true; new Thread(Testes.Cancelar) { IsBackground = true }.Start(); return; }
             }
             Trava.Soltar(); if (e.CloseReason == CloseReason.UserClosing && !Core.Simular && captura == null && Fundo.TemParaReabrir) try { Fundo.Reabrir(); } catch { } // saiu sem reiniciar
-            base.OnFormClosing(e);
+            base.OnFormClosing(e); if (!e.Cancel && e.CloseReason == CloseReason.UserClosing && captura == null) SegundoPlano.Ficar();
         }
 
         void Status(string t, int progresso)

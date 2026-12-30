@@ -30,12 +30,14 @@ namespace REIOtimizador
             nova.Botao("btnVersao", "versão " + Versao); nova.Texto("sobreVersao", "Otimizador Gabriel " + Versao); nova.Ver("blocoJogar", false); nova.Pode("btnComecar", false);
             var chave = nova.Achar<System.Windows.Controls.CheckBox>("chaveAnim"); chave.IsChecked = !File.Exists(ArqSemAnim); nova.Animacoes(ligar: chave.IsChecked == true, olha: true);
             chave.Click += (s, e) => { bool on = chave.IsChecked == true; nova.Animacoes(ligar: on); try { if (on) File.Delete(ArqSemAnim); else File.WriteAllText(ArqSemAnim, ""); } catch { } };
+            var fundo = nova.Achar<System.Windows.Controls.CheckBox>("chaveFundo"); fundo.IsChecked = SegundoPlano.Ligado;
+            fundo.Click += (s, e) => { bool on = fundo.IsChecked == true; fundo.IsEnabled = false; new System.Threading.Thread(() => { string erro = null; try { if (on) SegundoPlano.Ligar(); else SegundoPlano.Desligar("pessoa"); } catch (Exception x) { erro = x.Message; Core.Log("segundo plano: " + x.Message); } UI(() => { fundo.IsEnabled = true; if (erro != null) { fundo.IsChecked = SegundoPlano.Ligado; Notificar("Não deu para mudar o segundo plano: " + erro); } }); }) { IsBackground = true }.Start(); };
             if (captura == null) { bool mini = false; Activated += (s, e) => Olhar(true); Deactivate += (s, e) => Olhar(false); Resize += (s, e) => { bool m = WindowState == FormWindowState.Minimized; if (m != mini) { mini = m; Olhar(GetForegroundWindow() == Handle); } }; }
             Resize += (s, e) => { nova.Maximizada = WindowState == FormWindowState.Maximized; if (captura == null && WindowState == FormWindowState.Minimized) nova.Animacoes(olha: false); };
             relogio = new System.Windows.Forms.Timer { Interval = 1000 }; relogio.Tick += (s, e) => MostrarTempo();
             btnQueda.TextChanged += (s, e) => nova.Botao("btnGravar", btnQueda.Text == QUEDA ? "Gravar minha partida" : btnQueda.Text); btnCancelar.EnabledChanged += (s, e) => MostrarCancelar();
             Cs2Bench.AoAbrir = Cs2Bench.AoFechar = () => { if (noCiclo) UI(Palco); };
-            nova.Mudou = p => naTela = p; nova.Ir("inicio"); AtualizarVisual();
+            nova.Mudou = p => { naTela = p; if (p == "ajustes") { fundo.IsChecked = SegundoPlano.Ligado; string h = SegundoPlano.Hoje(); nova.Texto("fundoHoje", h ?? ""); nova.Ver("fundoHoje", h != null && SegundoPlano.Ligado); } }; nova.Ir("inicio"); AtualizarVisual();
         }
         // Parado quando a pessoa está em outro programa ou no jogo. Aplicando ajustes não para: a tela continua à vista, e um instalador que rouba a frente por um instante a congelaria
         void Olhar(bool ativo) { if (captura == null && nova != null) nova.Animacoes(olha: WindowState != FormWindowState.Minimized && !avancado && (ativo || (ocupado && medindo == null))); if (captura == null) Enxugar(!ativo); }
@@ -222,7 +224,7 @@ namespace REIOtimizador
             if (medindo != null) nova.Andar(Math.Min(0.97, dur.TotalMinutes / medidaMin), 1, t, t + " de uns " + medidaMin + " min"); else if (feitoDe != null) nova.Andar(parteAp, 0.8, t, feitoDe); else if (progresso >= 0) nova.Andar(progresso / 100.0, 0.6, t, t); else nova.Andar(double.NaN, 0, t, "");
         }
         // chamado pela medição, de fora da tela
-        void Medindo(string t, int minutos = 3) { Clipes.Pausar(t != null); medindo = t; medidaMin = minutos; mediuEm = DateTime.Now; feitoDe = null; UI(() => { Olhar(GetForegroundWindow() == Handle); if (t != null) nova.Titulo(t); if (nova.Pagina == "rodando") Passo(); }); }
+        void Medindo(string t, int minutos = 3) { Clipes.Pausar(t != null); SegundoPlano.Pausar(t != null); medindo = t; medidaMin = minutos; mediuEm = DateTime.Now; feitoDe = null; UI(() => { Olhar(GetForegroundWindow() == Handle); if (t != null) nova.Titulo(t); if (nova.Pagina == "rodando") Passo(); }); }
 
         // o número do teste inicial aparece assim que sai, e fica na tela enquanto o app aplica
         bool mostraAntes;
