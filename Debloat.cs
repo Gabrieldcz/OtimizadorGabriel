@@ -1,4 +1,4 @@
-// Debloat: o que vem de fábrica (Windows 10/11, fabricante do PC) ou entra sozinho e quase ninguém usa. Só aparece o que está instalado.
+﻿// Debloat: o que vem de fábrica (Windows 10/11, fabricante do PC) ou entra sozinho e quase ninguém usa. Só aparece o que está instalado.
 //   appx   = app da Microsoft Store: sai desta conta e a cópia que o Windows guarda para contas novas também; volta pela Store
 //   comp   = componente antigo do Windows: volta pelo Windows Update
 //   prog   = programa comum: quem remove é o desinstalador do próprio programa
@@ -40,8 +40,20 @@ namespace REIOtimizador
             new object[] { "Clipchamp.Clipchamp", "Clipchamp", "Editor de vídeo online", true },
             new object[] { "Microsoft.Copilot", "Copilot (app)", "Assistente de IA da Microsoft", true },
             new object[] { "Microsoft.Windows.DevHome", "Dev Home", "Painel para programadores (descontinuado)", true },
+            new object[] { "Microsoft.Windows.Ai.Copilot.Provider", "Copilot (peça antiga)", "Sobra do Copilot embutido das primeiras versões do Windows 11", true },
+            new object[] { "Microsoft.Windows.DevHomeGitHubExtension", "Dev Home (GitHub)", "Peça do Dev Home (descontinuado)", true },
+            new object[] { "Microsoft.Windows.DevHomeAzureExtension", "Dev Home (Azure)", "Peça do Dev Home (descontinuado)", true },
+            new object[] { "Microsoft.MSPaint", "Paint 3D", "Desenho em 3D (descontinuado). O Paint comum fica", true },
+            new object[] { "Microsoft.Edge.GameAssist", "Edge Game Assist", "Navegador da Microsoft por cima do jogo", true },
+            new object[] { "Microsoft.MicrosoftMahjong", "Mahjong", "Jogo da Microsoft com anúncios", true },
+            new object[] { "Microsoft.MicrosoftSudoku", "Sudoku", "Jogo da Microsoft com anúncios", true },
+            new object[] { "Microsoft.MicrosoftJigsaw", "Jigsaw", "Jogo da Microsoft com anúncios", true },
+            new object[] { "Microsoft.CommsPhone", "Telefone", "Chamadas do Windows de celular (descontinuado)", true },
+            new object[] { "Microsoft.ConnectivityStore", "Wi-Fi da Microsoft", "Venda de Wi-Fi (descontinuada)", true },
+            new object[] { "Microsoft.WindowsReadingList", "Lista de Leitura", "App antigo (descontinuado)", true },
             new object[] { "CandyCrush", "Candy Crush", "Jogo instalado sozinho pelo Windows", true },
             new object[] { "BubbleWitch", "Bubble Witch", "Jogo instalado sozinho pelo Windows", true },
+            new object[] { "king.com", "Jogo da King", "Jogo instalado sozinho pelo Windows", true },
             new object[] { "MarchofEmpires", "March of Empires", "Jogo instalado sozinho pelo Windows", true },
             new object[] { "TikTok", "TikTok", "Instalado sozinho pelo Windows", true },
             new object[] { "Microsoft.SkypeApp", "Skype", "Chamadas (descontinuado)", false },
@@ -143,6 +155,16 @@ namespace REIOtimizador
             new object[] { "SAMSUNGELECTRONICSCoLtd.SamsungFlux", "Samsung Flow", "Liga o PC ao celular Samsung", false },
         };
 
+        // só entram no "Remover sugeridos" se esta conta nunca abriu ou não abre há mais de 60 dias. Ficam de fora os que guardam coisa da pessoa só no PC (notas, gravações),
+        // os que têm um papel no sistema (Obter Ajuda, player de vídeo, Xbox) e os que trabalham sem ninguém abrir (controle dos pais, atualizações do fabricante, efeitos de câmera)
+        const int DIAS = 60;
+        static readonly HashSet<string> SemUso = new HashSet<string>(("Microsoft.SkypeApp microsoft.windowscommunicationsapps Microsoft.OutlookForWindows MicrosoftTeams MSTeams Microsoft.Todos Microsoft.Office.OneNote Microsoft.YourPhone SpotifyAB.SpotifyMusic " +
+            "Disney.37853FC22B2CE PrimeVideo Instagram FACEBOOK.317180B0BB486 Facebook Netflix LinkedIn Duolingo AdobePhotoshopExpress AutodeskSketchBook PicsArt DrawboardPDF CyberLinkMediaSuite OneCalendar Microsoft.BingTranslator Microsoft.M365Companions " +
+            "MicrosoftCorporationII.QuickAssist MicrosoftCorporationII.Windows365 Microsoft.MicrosoftPowerBIForWindows Microsoft.Whiteboard Microsoft.RemoteDesktop Microsoft.WindowsAlarms Microsoft.XboxApp " +
+            "AD2F1837.HPQuickDrop AD2F1837.HPEasyClean AD2F1837.HPWorkWell AD2F1837.myHP AD2F1837.HPAIExperienceCenter DellInc.DellMobileConnect B9ECED6F.Glidex 9426MICRO-STARINTERNATION.BusinessCenter " +
+            "SAMSUNGELECTRONICSCO.LTD.Bixby SAMSUNGELECTRONICSCO.LTD.PENUP SAMSUNGELECTRONICSCO.LTD.SmartThingsWindows SAMSUNGELECTRONICSCoLtd.SamsungFlux").Split(' '), StringComparer.OrdinalIgnoreCase);
+        static readonly string[] DOS_WIDGETS = { "MicrosoftWindows.Client.WebExperience", "Microsoft.WidgetsPlatformRuntime", "Microsoft.StartExperiencesApp" };
+
         // componente do Windows, nome, o que é, sugerido?
         static readonly object[][] Componentes = {
             new object[] { "App.StepsRecorder", "Gravador de Passos", "Grava passos para o suporte (descontinuado)", true },
@@ -153,7 +175,7 @@ namespace REIOtimizador
             new object[] { "Media.WindowsMediaPlayer", "Windows Media Player antigo", "Alguns jogos antigos usam este player para tocar vídeo", false },
         };
 
-        // nome em Programas e Recursos (regex), o que é. Nunca entram no "Remover sugeridos": cada um abre a própria janela.
+        // nome em Programas e Recursos (regex), o que é. Não entram no "Remover sugeridos", porque cada um abre a própria janela. A exceção é o OneDrive sem conta, que sai sem perguntar.
         static readonly string[][] Programas = {
             new[] { @"^McAfee\b(?! (Agent|Endpoint|DLP|Drive))", "Antivírus de teste. Sem ele, o Defender do Windows assume" },
             new[] { @"^Norton (360|Security|AntiVirus|Internet Security|Private Browser)", "Antivírus de teste. Sem ele, o Defender do Windows assume" },
@@ -179,12 +201,47 @@ namespace REIOtimizador
         static object[] Achar(string pacote)
         {
             return Lista.FirstOrDefault(x => pacote.Equals((string)x[0], StringComparison.OrdinalIgnoreCase)) ??
-                   Lista.FirstOrDefault(x => !((string)x[0]).Contains(".") && pacote.IndexOf((string)x[0], StringComparison.OrdinalIgnoreCase) >= 0);
+                   Lista.FirstOrDefault(x => (!((string)x[0]).Contains(".") || (string)x[0] == "king.com") && pacote.IndexOf((string)x[0], StringComparison.OrdinalIgnoreCase) >= 0);
         }
+
+        // quando cada app da Loja foi aberto pela última vez nesta conta (o Windows anota para a lista de mais usados). null = o Windows está proibido de anotar, ou anotou pouco: aí não dá para saber
+        internal static Dictionary<string, DateTime> Aberturas()
+        {
+            try
+            {
+                using (var a = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced")) if (a != null && Convert.ToString(a.GetValue("Start_TrackProgs")) == "0") return null;
+                var r = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase); int datas = 0;
+                using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\UserAssist\{CEBFF5CD-ACE2-4F4F-9178-9926F41749EA}\Count"))
+                {
+                    if (k == null) return null;
+                    foreach (var n in k.GetValueNames())
+                    {
+                        var d = k.GetValue(n) as byte[]; if (d == null || d.Length < 68) continue; long f = BitConverter.ToInt64(d, 60); if (f <= 0) continue; datas++;
+                        string nome = new string(n.Select(c => c >= 'a' && c <= 'z' ? (char)((c - 'a' + 13) % 26 + 'a') : c >= 'A' && c <= 'Z' ? (char)((c - 'A' + 13) % 26 + 'A') : c).ToArray()); int e = nome.IndexOf('!'); if (e < 1) continue; // os nomes ficam em ROT13: família!aplicativo
+                        DateTime q = DateTime.FromFileTime(f), v; nome = nome.Substring(0, e); if (!r.TryGetValue(nome, out v) || q > v) r[nome] = q;
+                    }
+                }
+                return datas < 15 ? null : r;
+            }
+            catch { return null; }
+        }
+        // o Windows já nasce com alguns apps anotados no dia da instalação, sem ninguém ter aberto
+        static DateTime Instalado() { try { return new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(Convert.ToInt64(Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "InstallDate", 0))).ToLocalTime(); } catch { return DateTime.MinValue; } }
+        // sugerir ou não, e por quê
+        internal static bool Sugerir(object[] d, string familia, Dictionary<string, DateTime> abertos, DateTime instalado, bool semWidgets, out string motivo)
+        {
+            motivo = null; bool deFabrica = (bool)d[3], pouco = SemUso.Contains((string)d[0]);
+            if (DOS_WIDGETS.Contains((string)d[0])) { if (semWidgets) motivo = "Os Widgets estão desligados"; return semWidgets; }
+            if ((!deFabrica && !pouco) || abertos == null) return deFabrica;
+            DateTime q; bool abriu = abertos.TryGetValue(familia ?? "", out q) && q > instalado.AddDays(1);
+            if (abriu && q > DateTime.Now.AddDays(-DIAS)) { motivo = "Aberto em " + q.ToString("dd/MM"); return false; }
+            if (!deFabrica) motivo = abriu ? "Sem uso desde " + q.ToString("dd/MM/yyyy") : "Nunca aberto"; return true;
+        }
+        static bool SemWidgets() { try { return Convert.ToString(Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests", null)) == "0" || Convert.ToString(Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarDa", null)) == "0"; } catch { return false; } }
 
         public static List<AppInicio> Listar()
         {
-            var r = new List<AppInicio>();
+            var r = new List<AppInicio>(); var abertos = Aberturas(); var instalado = Instalado(); bool semWidgets = SemWidgets(), celularSai = true;
             // A|Nome|Pasta|Família de cada app desta conta (sem frameworks e sem os que o Windows não deixa remover)
             // T|Nome de todos, para não confundir "não removível" com "já removido"; P|Nome das cópias guardadas para contas novas
             string saida = Core.PS("Get-AppxPackage | ForEach-Object { 'T|' + $_.Name; if (-not $_.IsFramework -and -not $_.NonRemovable) { 'A|' + $_.Name + '|' + $_.InstallLocation + '|' + $_.PackageFamilyName } }\n" +
@@ -198,11 +255,14 @@ namespace REIOtimizador
                 if (p.Length == 2 && p[0] == "P") guardados.Add(p[1]);
                 if (p.Length < 4 || p[0] != "A" || !vistos.Add(p[1])) continue;
                 var d = Achar(p[1]);
-                if (d != null) r.Add(Item("appx:" + p[1], (string)d[1], (string)d[2], (bool)d[3], p[3], Logo(p[2])));
+                if (d == null) continue; string motivo; bool sug = Sugerir(d, p[3], abertos, instalado, semWidgets, out motivo); if ((string)d[0] == "Microsoft.YourPhone") celularSai = sug;
+                var it = Item("appx:" + p[1], (string)d[1], (string)d[2], sug, p[3], Logo(p[2])); if (motivo != null && it.Situacao != "Sem loja: não volta") it.Situacao = motivo; r.Add(it);
             }
+            // só serve para o Vincular ao Celular: sai junto com ele, ou sozinho se ele já não está
+            foreach (var x in r) if (x.Comando == "appx:MicrosoftWindows.CrossDevice" && celularSai) { x.Sugerido = true; x.Situacao = "Sem uso sem o Vincular ao Celular"; }
             bool leu = tem.Count > 0 && !saida.StartsWith("ERRO");
             if (!leu) Core.Log("Debloat: não deu para listar os apps (" + saida.Trim() + ")");
-            copias = !leu ? new List<string>() : guardados.Where(g => !tem.Contains(g) && Achar(g) != null && (bool)Achar(g)[3]).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            copias = !leu ? new List<string>() : guardados.Where(g => !tem.Contains(g) && Achar(g) != null && ((bool)Achar(g)[3] || SemUso.Contains((string)Achar(g)[0]))).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (copias.Count > 0) r.Add(Item("copias:", "Cópias de apps que esta conta não tem", copias.Count + (copias.Count == 1 ? " guardada" : " guardadas") + " pelo Windows para contas novas", true, null, null));
             foreach (var c in Componentes) if (TemComponente((string)c[0])) r.Add(Item("comp:" + c[0], (string)c[1], (string)c[2], (bool)c[3], null, null));
             LerProgramas(r);
@@ -278,10 +338,11 @@ namespace REIOtimizador
                                 string nome = Convert.ToString(s.GetValue("DisplayName")).Trim(), cmd = Convert.ToString(s.GetValue("UninstallString"));
                                 if (nome.Length == 0 || string.IsNullOrWhiteSpace(cmd) || Convert.ToString(s.GetValue("SystemComponent")) == "1") continue;
                                 var d = Programas.FirstOrDefault(x => Regex.IsMatch(nome, x[0], RegexOptions.IgnoreCase));
-                                if (d == null || (nome == "Microsoft OneDrive" && PastasNoOneDrive()) || !nomes.Add(nome)) continue;
+                                bool nuvem = nome == ONEDRIVE; if (d == null || (nuvem && (OneDrivePreso = PastasNoOneDrive())) || !nomes.Add(nome)) continue;
                                 string exe = Inicializacao.ExeDoComando(cmd); Bitmap ic = null;
                                 try { if (File.Exists(exe)) using (var i = Icon.ExtractAssociatedIcon(exe)) ic = i.ToBitmap(); } catch { }
-                                r.Add(Item("prog:" + onde + "|" + sub, nome, d[1], false, null, ic));
+                                bool livre = nuvem && !ContaNoOneDrive(); var it = Item("prog:" + onde + "|" + sub, nome, livre ? "Nuvem da Microsoft, sem nenhuma conta ligada neste PC" : d[1], livre, null, ic);
+                                if (nuvem) it.Situacao = livre ? "Sem conta ligada" : "Tem conta ligada"; r.Add(it);
                             }
                     }
                 }
@@ -290,6 +351,21 @@ namespace REIOtimizador
         static RegistryKey Raiz(string onde)
         {
             return RegistryKey.OpenBaseKey(onde == "HKCU" ? RegistryHive.CurrentUser : RegistryHive.LocalMachine, onde == "HKLM32" ? RegistryView.Registry32 : RegistryView.Registry64);
+        }
+        public const string ONEDRIVE = "Microsoft OneDrive";
+        // o OneDrive está instalado, mas não dá para oferecer: a tela diz por quê
+        public static bool OneDrivePreso;
+        // alguém entrou com uma conta no OneDrive (qualquer conta do Windows aberta agora)
+        static bool ContaNoOneDrive()
+        {
+            try
+            {
+                foreach (var conta in Registry.Users.GetSubKeyNames())
+                    using (var k = Registry.Users.OpenSubKey(conta + @"\Software\Microsoft\OneDrive\Accounts"))
+                        if (k != null) foreach (var n in k.GetSubKeyNames()) using (var c = k.OpenSubKey(n)) if (c != null && (Convert.ToString(c.GetValue("UserFolder")) != "" || Convert.ToString(c.GetValue("UserEmail")) != "")) return true;
+                return false;
+            }
+            catch { return true; } // sem conseguir ler, supõe que está em uso
         }
         // Área de Trabalho, Documentos ou Imagens dentro do OneDrive: desinstalar deixaria a pessoa sem achar os arquivos. Aí nem oferece.
         static bool PastasNoOneDrive()
@@ -394,6 +470,12 @@ namespace REIOtimizador
         public static bool Remover(AppInicio a)
         {
             if (Core.Simular) { Core.Log("[simulação] Debloat: removeria " + a.Nome + " (" + a.Comando + ")"); return true; }
+            if (EhPrograma(a)) // só o OneDrive sem conta chega aqui: o desinstalador dele não pergunta nada
+            {
+                if (a.Nome != ONEDRIVE || !AbrirDesinstalador(a)) return false;
+                for (int i = 0; i < 90 && !ProgramaSaiu(a); i++) System.Threading.Thread.Sleep(1000);
+                bool saiu = ProgramaSaiu(a); Core.Log("Debloat: " + a.Nome + (saiu ? " desinstalado" : " NÃO saiu em 90 s")); return saiu;
+            }
             string s, n = a.Comando.Substring(a.Comando.IndexOf(':') + 1).Replace("'", "''");
             if (a.Comando.StartsWith("copias:"))
                 s = Core.PS("$n = @(" + string.Join(",", copias.Select(c => "'" + c.Replace("'", "''") + "'")) + ")\n" +
