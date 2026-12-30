@@ -39,7 +39,7 @@ namespace REIOtimizador
         static Brush Descendo(string cor) { var c = (Color)ColorConverter.ConvertFromString(cor); var b = new LinearGradientBrush(c, Color.FromArgb(0, c.R, c.G, c.B), 90); b.Freeze(); return b; }
         static double Entre(double v, double a, double b) { return Math.Max(a, Math.Min(b, v)); }
         internal static string Porcento(string g) { return g.Replace('.', ',').Replace(",0%", "%"); } // "+22.0%" vira "+22%"
-        static string N0(double v) { return double.IsNaN(v) ? "–" : Math.Round(v).ToString("F0"); }
+        static string N0(double v) { return double.IsNaN(v) ? "–" : Math.Round(v, MidpointRounding.AwayFromZero).ToString("F0"); }
 
         // ------------------------------------------------------------ a comparação
         class Lado2 { public Grid Bloco; public TextBlock Numero; public ScaleTransform Esc; public TranslateTransform Vai; public Path Area, Linha; public double[] Voo; public Ellipse Ponto; public TranslateTransform PontoEm, FalaEm; public Border Fala; public TextBlock FalaTexto; public FrameworkElement Selo; public double Fps; }

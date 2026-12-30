@@ -313,7 +313,7 @@ namespace REIOtimizador
             if (nova.Pagina == "resultados") AtualizarResultados(false);
         }
         static void Dados_(System.Windows.DependencyObject c, string detalhe, string selo) { REIOtimizador.Dados.SetDetalhe(c, detalhe); REIOtimizador.Dados.SetSelo(c, selo); }
-        static string N0(double v) { return double.IsNaN(v) ? "–" : Math.Round(v).ToString("F0"); }
+        static string N0(double v) { return double.IsNaN(v) ? "–" : Math.Round(v, MidpointRounding.AwayFromZero).ToString("F0"); }
 
         void AtualizarResultados(bool contar)
         {
