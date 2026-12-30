@@ -37,6 +37,13 @@ Novidades da 8.0:
   escolhida (F8 de fábrica) para a troca valer na hora.
 - Textos revisados no app inteiro.
 - Ranking dos times e dos jogadores, e notícias de CS2, sempre atualizados.
+- "Clipes" (opcional, vem desligado): aperte F9 depois da jogada e os últimos
+  segundos do jogo viram um vídeo. Dá para escolher o tempo, a qualidade, o
+  som, a tecla e a pasta. Usa o gravador da própria placa de vídeo e custa um
+  pouco de FPS enquanto está ligado; desligado, não custa nada.
+- App bem mais leve: fica pronto para usar em uns 2,5 segundos no PC de teste.
+  A leitura das peças, que levava 7 segundos, agora leva menos de 1.
+  Minimizado, usa 0% do processador e uns 10 MB de memória.
 - Trocar para uma intensidade menor devolve o que ficou de fora.
 - Tela de trabalho nova: anel de progresso, etapas e cada ajuste aplicado
   aparecendo na lista. Botões e trocas de página refeitos.

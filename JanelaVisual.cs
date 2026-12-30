@@ -38,7 +38,15 @@ namespace REIOtimizador
             nova.Mudou = p => naTela = p; nova.Ir("inicio"); AtualizarVisual();
         }
         // Parado quando a pessoa está em outro programa ou no jogo. Aplicando ajustes não para: a tela continua à vista, e um instalador que rouba a frente por um instante a congelaria
-        void Olhar(bool ativo) { if (captura == null && nova != null) nova.Animacoes(olha: WindowState != FormWindowState.Minimized && !avancado && (ativo || (ocupado && medindo == null))); }
+        void Olhar(bool ativo) { if (captura == null && nova != null) nova.Animacoes(olha: WindowState != FormWindowState.Minimized && !avancado && (ativo || (ocupado && medindo == null))); if (captura == null) Enxugar(!ativo); }
+        // a pessoa foi para o jogo ou para outro programa: 3 s depois o app devolve a memória que só estava guardada. No meio de uma medição não mexe em nada
+        System.Windows.Forms.Timer folga;
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool SetProcessWorkingSetSize(IntPtr p, IntPtr min, IntPtr max);
+        void Enxugar(bool sim)
+        {
+            if (folga == null) { folga = new System.Windows.Forms.Timer { Interval = 3000 }; folga.Tick += (s, e) => { folga.Stop(); if (medindo != null || ocupado) return; bool fora = WindowState == FormWindowState.Minimized; if (fora) nova.SoltarFotos(); GC.Collect(); GC.WaitForPendingFinalizers(); GC.Collect(); if (fora) using (var p = System.Diagnostics.Process.GetCurrentProcess()) SetProcessWorkingSetSize(p.Handle, (IntPtr)(-1), (IntPtr)(-1)); }; }
+            folga.Stop(); if (sim) folga.Start();
+        }
         static string ArqSemAnim { get { return Path.Combine(Core.Base, "sem_animacoes.txt"); } }
         bool temCancelar; void MostrarCancelar() { nova.Achar<System.Windows.UIElement>("btnCancelarNovo").Visibility = temCancelar ? System.Windows.Visibility.Visible : System.Windows.Visibility.Hidden; nova.Pode("btnCancelarNovo", btnCancelar.Enabled); }
         // o Visible do WinForms responde "não" quando o painel de cima está escondido, então a intenção fica guardada à parte
@@ -98,6 +106,10 @@ namespace REIOtimizador
                 case "rank": if (nova.Pagina == "ranking" && nova.AbaRank != v) nova.MostrarRanking(v, null); break;
                 case "noticias": nova.Ir(c); VerNoticias(); break;
                 case "not": if (nova.Pagina == "noticias" && nova.AbaNot != v) nova.MostrarNoticias(v, null); break;
+                case "clipes": AbrirClipes(); break;
+                case "clipesliga": LigarClipes(); break;
+                case "clipespasta": case "clipesmudapasta": PastaDosClipes(c == "clipespasta"); break;
+                case "clipever": case "clipeonde": case "clipeapaga": UmClipe(c, v); break;
                 case "ler": if (Cena.Confiavel(v)) Abrir(new Uri(v).AbsoluteUri); break;
                 default: nova.Ir(c); break;
             }
@@ -210,7 +222,7 @@ namespace REIOtimizador
             if (medindo != null) nova.Andar(Math.Min(0.97, dur.TotalMinutes / medidaMin), 1, t, t + " de uns " + medidaMin + " min"); else if (feitoDe != null) nova.Andar(parteAp, 0.8, t, feitoDe); else if (progresso >= 0) nova.Andar(progresso / 100.0, 0.6, t, t); else nova.Andar(double.NaN, 0, t, "");
         }
         // chamado pela medição, de fora da tela
-        void Medindo(string t, int minutos = 3) { medindo = t; medidaMin = minutos; mediuEm = DateTime.Now; feitoDe = null; UI(() => { Olhar(GetForegroundWindow() == Handle); if (t != null) nova.Titulo(t); if (nova.Pagina == "rodando") Passo(); }); }
+        void Medindo(string t, int minutos = 3) { Clipes.Pausar(t != null); medindo = t; medidaMin = minutos; mediuEm = DateTime.Now; feitoDe = null; UI(() => { Olhar(GetForegroundWindow() == Handle); if (t != null) nova.Titulo(t); if (nova.Pagina == "rodando") Passo(); }); }
 
         // o número do teste inicial aparece assim que sai, e fica na tela enquanto o app aplica
         bool mostraAntes;

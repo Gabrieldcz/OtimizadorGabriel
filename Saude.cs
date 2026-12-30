@@ -72,25 +72,31 @@ namespace REIOtimizador
             }
         }
 
+        // o registro de eventos é a parte lenta do exame: as três leituras começam junto com o resto e já estão prontas quando chega a vez delas
+        static System.Threading.Tasks.Task<int> freou, whea; static System.Threading.Tasks.Task<List<int[]>> disco;
+        public static void Adiantar()
+        {
+            freou = System.Threading.Tasks.Task.Run(() => Eventos("Microsoft-Windows-Kernel-Processor-Power", 14, 37)); whea = System.Threading.Tasks.Task.Run(() => Eventos("Microsoft-Windows-WHEA-Logger", 30, 18, 19, 47)); disco = System.Threading.Tasks.Task.Run(() => ErrosDeDisco(30)); // 17 é do PCIe e não derruba desempenho
+        }
         public static List<string> Exame(Analise an)
         {
-            var r = new List<string>();
+            var r = new List<string>(); if (freou == null) Adiantar();
             Action<string, Action> ver = (oque, f) => { try { f(); } catch (Exception e) { Core.Log("aviso: exame de " + oque + " não rodou (" + e.Message + ")"); } };
             ver("temperatura", () =>
             {
                 // "a velocidade do processador está sendo limitada pelo firmware": o próprio Windows registra quando a placa-mãe puxa o freio
-                int vezes = Eventos("Microsoft-Windows-Kernel-Processor-Power", 14, 37) / Math.Max(1, an.Threads); // sai um evento por núcleo lógico
+                int vezes = freou.Result / Math.Max(1, an.Threads); // sai um evento por núcleo lógico
                 if (vezes >= 3) r.Add("O Windows registrou pelo menos " + vezes + " vezes nos últimos 14 dias que a placa-mãe FREOU o processador, quase sempre por calor" + (an.Notebook ? " ou por falta de energia do carregador" : "") + ". Limpe a poeira do cooler e das entradas de ar"
                     + (an.Notebook ? ", não tampe as saídas de ar e use o carregador original" : " e confira se a ventoinha gira e se o gabinete respira") + ". É de graça e nenhum ajuste de Windows compensa um processador quente.");
             });
             ver("disco", () =>
             {
-                string d = DicaDisco(ErrosDeDisco(30), NomeInterno);
+                string d = DicaDisco(disco.Result, NomeInterno);
                 if (d != null) r.Add(d);
             });
             ver("memória e processador", () =>
             {
-                int n = Eventos("Microsoft-Windows-WHEA-Logger", 30, 18, 19, 47); // 17 é do PCIe e não derruba desempenho
+                int n = whea.Result;
                 if (n >= 3) r.Add("O Windows registrou " + (n >= MAX ? "mais de " + MAX : n.ToString()) + " erros de hardware (WHEA) nos últimos 30 dias. Se o processador ou a memória estão com overclock, undervolt ou XMP no limite, diminua um pouco na BIOS: cada erro corrigido é uma travadinha, e pode virar tela azul.");
             });
             ver("espaço", () =>

@@ -17,7 +17,7 @@ namespace REIOtimizador
         StackPanel Quadro(string onde, string foto, string titulo, string selo)
         {
             var fora = Achar<Grid>(onde); fora.Children.Clear(); fora.Children.Add(new Border { CornerRadius = new CornerRadius(14), Background = P("#161618") }); var f = new Border { CornerRadius = new CornerRadius(14), Opacity = 0.34 }; fora.Children.Add(f);
-            Pegar(foto, (b, veio) => f.Background = new ImageBrush(b) { Stretch = Stretch.UniformToFill }); fora.Children.Add(new Border { CornerRadius = new CornerRadius(14), BorderBrush = P("#1FFFFFFF"), BorderThickness = new Thickness(1), Background = new LinearGradientBrush(Color.FromArgb(0x70, 0x16, 0x16, 0x18), Color.FromArgb(0xF4, 0x16, 0x16, 0x18), 90) });
+            Pegar(foto, (b, veio) => f.Background = new ImageBrush(b) { Stretch = Stretch.UniformToFill }, 640); fora.Children.Add(new Border { CornerRadius = new CornerRadius(14), BorderBrush = P("#1FFFFFFF"), BorderThickness = new Thickness(1), Background = new LinearGradientBrush(Color.FromArgb(0x70, 0x16, 0x16, 0x18), Color.FromArgb(0xF4, 0x16, 0x16, 0x18), 90) });
             var s = new StackPanel { Margin = new Thickness(26, 22, 26, 24) }; var c = new DockPanel { Margin = new Thickness(0, 0, 0, 18) }; if (selo != null) { var q = new Border { CornerRadius = new CornerRadius(6), Background = P("#24FFFFFF"), Padding = new Thickness(8, 3, 8, 4), Child = T(selo, 11, "#C8C8CE") }; DockPanel.SetDock(q, Dock.Right); c.Children.Add(q); }
             var t = T(titulo, 14.5, "#FFFFFF", true); t.VerticalAlignment = VerticalAlignment.Center; c.Children.Add(t); s.Children.Add(c); fora.Children.Add(s); return s;
         }
@@ -108,7 +108,7 @@ namespace REIOtimizador
         bool? vazioTem;
         public void SemMedida(bool temAntes)
         {
-            if (vazioTem == temAntes) return; bool novo = vazioTem == null; vazioTem = temAntes; var s = Quadro("quadroVazio", "heroi2", "Comparação de desempenho", null); var g = new Grid { Margin = new Thickness(0, 8, 0, 0) }; g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1) }); g.ColumnDefinitions.Add(new ColumnDefinition()); g.Children.Add(Em(new Border { Background = P("#1AFFFFFF") }, 1)); var brilho = new List<UIElement>();
+            if (vazioTem == temAntes) return; bool novo = vazioTem == null; vazioTem = temAntes; var s = Quadro("quadroVazio", "heroi5", "Comparação de desempenho", null); var g = new Grid { Margin = new Thickness(0, 8, 0, 0) }; g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1) }); g.ColumnDefinitions.Add(new ColumnDefinition()); g.Children.Add(Em(new Border { Background = P("#1AFFFFFF") }, 1)); var brilho = new List<UIElement>();
             for (int i = 0; i < 2; i++)
             {
                 bool ja = i == 0 && temAntes; var c = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center }; var t = T(i == 0 ? "Antes" : "Depois", 14, "#A0A0A7"); t.HorizontalAlignment = HorizontalAlignment.Center; c.Children.Add(t);

@@ -24,6 +24,12 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
   - O seu original fica guardado e volta com um clique.
 - **Ranking** dos times (o oficial da Valve, mundo e Américas) e dos jogadores (Top 20 da HLTV), que se atualiza sozinho, com o escudo de cada time.
 - **Notícias** da HLTV, da Dust2 Brasil e das atualizações do jogo.
+- **Clipes** (opcional, vem desligado): fez uma jogada boa, apertou a tecla (F9 de fábrica), e os últimos 15, 30, 60 ou 90 segundos do jogo viram um vídeo MP4.
+  - Você escolhe a qualidade (720p, 1080p ou 1440p, a 60 quadros), o som (só do jogo, do PC todo ou nenhum), a tecla e a pasta. Os vídeos aparecem no app, prontos para assistir.
+  - Quem grava é o gravador da própria placa de vídeo, em um programa separado e sem administrador, que só trabalha com o jogo na frente. Nada é injetado no jogo e nada sai do PC.
+  - Gravar custa um pouco de FPS em qualquer programa. Desligado, não custa nada: nem o programa fica aberto. Durante os testes de FPS, os clipes param sozinhos.
+  - Precisa de placa com gravador próprio (NVIDIA, AMD ou Intel). Sem ele, o app avisa e não liga. No Windows 10 o som é sempre o do PC todo e, com o jogo em janela, o Windows desenha uma borda amarela em volta.
+- **App bem mais leve**: fica pronto para usar em uns 2,5 segundos no PC de teste. A leitura das peças, que levava 7 segundos, agora leva menos de 1. Minimizado, usa 0% do processador e uns 10 MB de memória. O visual é o mesmo.
 - **Trocar para uma intensidade menor** pergunta se você quer desligar o que ficou de fora. Cada ajuste volta ao valor original.
 - **Queda de FPS**, **Ajuste fino**, **Limpeza**, **Resultados** e **Voltar ao original** têm uma tela cada, com um botão principal e um quadro que mostra o que ela faz.
 - **Textos revisados no app inteiro**: concordância, plural e nomes iguais em todas as telas.
@@ -34,6 +40,8 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 ![Intensidade](docs/intensidade.jpg)
 
 ![Config dos pros](docs/pros.jpg)
+
+![Clipes](docs/clipes.jpg)
 
 As otimizações são as mesmas da 6.3, então o FPS não muda só por atualizar. O app foi de 4 para 8 MB por causa das imagens e da fonte.
 
@@ -617,6 +625,8 @@ Fonte em C# 5 / .NET Framework 4.8 (já vem no Windows 10/11):
 | `Catalogo.cs` | lista das otimizações, com descrição e quando cada uma não se aplica |
 | `Janela.cs` | janela, ciclo do teste e páginas das opções avançadas |
 | `visual.xaml`, `Visual.cs` | a interface: páginas, estilos e animações (WPF dentro da janela) |
+| `Clipes.cs`, `JanelaClipes.cs`, `TelaClipes.cs` | clipes: ligar, ajustes, lista dos vídeos; quem grava é o `tools/REI_Clipes.cpp` |
+| `Sondas.cs` | leitura direta das peças e do estado do PC, sem abrir o PowerShell |
 | `Movimento.cs` | o anel de progresso, as brasas (desenhados por uma thread própria) e as etapas da tela de trabalho |
 | `JanelaVisual.cs`, `JanelaCs2.cs` | ligação da interface com o motor: o passo a passo, os níveis e os resultados |
 | `fotos`, `fontes` | imagens do CS2 e fonte embutidas no executável (`tools/visual.ps1`) |

@@ -46,7 +46,7 @@ namespace REIOtimizador
         readonly Dictionary<string, ImageSource> caras = new Dictionary<string, ImageSource>();
         ImageSource Cara(string id)
         {
-            ImageSource r; if (caras.TryGetValue(id, out r)) return r; BitmapSource f = Imagem("pro_" + id); double[] q; if (f == null) return caras[id] = null;
+            ImageSource r; if (caras.TryGetValue(id, out r)) return r; BitmapSource f = Ler("pro_" + id, 0); double[] q; if (f == null) return caras[id] = null;
             if (!ROSTO.TryGetValue(id, out q)) q = new double[] { 30, 10, 220 }; double k = f.PixelWidth / 290.0; int l = (int)Math.Min(q[2] * k, f.PixelWidth - q[0] * k); f = new CroppedBitmap(f, new Int32Rect((int)(q[0] * k), (int)(q[1] * k), l, l)); var w = new WriteableBitmap(new TransformedBitmap(f, new ScaleTransform(128.0 / l, 128.0 / l))); w.Freeze(); return caras[id] = w;
         }
         static string Iniciais(string nome) { var l = (nome ?? "").Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries); return (l.Length == 0 ? "?" : l.Length > 1 && l[1].Length > 0 && char.IsDigit(l[1][0]) ? l[0].Substring(0, 1) + l[1].Substring(0, 1) : l[0].Length > 1 ? l[0].Substring(0, 2) : l[0]).ToUpper(); }
@@ -89,10 +89,10 @@ namespace REIOtimizador
         static bool DentroDe(DependencyObject o, DependencyObject pai) { while (o != null && o != pai) o = o is Visual ? VisualTreeHelper.GetParent(o) : LogicalTreeHelper.GetParent(o); return o != null; }
         void TeclaNaPagina(KeyEventArgs e)
         {
-            if (Pagina != "pros") return; var k = e.Key == Key.System ? e.SystemKey : e.Key;
+            var k = e.Key == Key.System ? e.SystemKey : e.Key; if (Pagina != "pros") return;
             if (esperaTecla)
             {
-                e.Handled = true; if (k == Key.Escape) { EsperarTecla(false); return; } string n = k.ToString(); if (!Pros.TECLAS.Contains(n)) return; if (Pros.UsoDaTecla(n) != null) { Texto("prosNota", "A tecla " + n + " já tem função no seu CS2. Escolha outra."); return; }
+                e.Handled = true; if (k == Key.Escape) { EsperarTecla(false); return; } string n = k.ToString(); if (!Pros.TECLAS.Contains(n)) return; if (Clipes.Cfg.Ligado && Clipes.TeclaAtual == n) { Texto("prosNota", "A tecla " + n + " já salva os seus clipes. Escolha outra."); return; } if (Pros.UsoDaTecla(n) != null) { Texto("prosNota", "A tecla " + n + " já tem função no seu CS2. Escolha outra."); return; }
                 Pros.Perfis.tecla = n; Pros.GuardarPerfis(); EsperarTecla(false); Situacao(); return;
             }
             if (renomeando && (k == Key.Enter || k == Key.Escape)) { e.Handled = true; if (k == Key.Escape) Achar<TextBox>("prosNomeCx").Text = ""; Renomear(false); return; }

@@ -15,6 +15,7 @@ g++ %F% REI_Timer05.cpp   -o REI_Timer05.exe   -mwindows -lwinmm %L% || goto err
 g++ %F% -D_WIN32_WINNT=0x0A00 REI_OcTeste.cpp -o REI_OcTeste.exe -ld3d11 -ldxgi -ld3dcompiler || goto erro
 g++ %F% -D_WIN32_WINNT=0x0A00 REI_Queda.cpp -o REI_Queda.exe -lpdh -lshell32 %L% || goto erro
 g++ %F% -municode -mwindows -D_WIN32_WINNT=0x0A00 REI_HoraDoJogo.cpp -o REI_HoraDoJogo.exe -lrstrtmgr -lshell32 -luser32 || goto erro
+g++ %F% -municode -mwindows -D_WIN32_WINNT=0x0A00 REI_Clipes.cpp -o REI_Clipes.exe -lole32 -luuid -lshell32 -luser32 || goto erro
 gcc -O2 -static -s -Iadlx REI_Radeon.c -o REI_Radeon.exe || goto erro
 echo Ferramentas compiladas.
 exit /b 0

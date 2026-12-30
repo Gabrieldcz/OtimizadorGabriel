@@ -229,8 +229,9 @@ namespace REIOtimizador
         {
             foreach (var par in new[] { new[] { "inicio", "btnHeroi" }, new[] { "confirmar", "btnComecar" }, new[] { "reiniciar", "btnReiniciarJa" }, new[] { "quedas", "btnGravar" }, new[] { "fino", "btnFinoNovo" }, new[] { "resultados", "btnVazio" } })
             {
-                string nome = par[1]; TranslateTransform t = null;
-                lacos.Add(new Laco { Pagina = par[0], Comecar = () => { if (t == null) t = Faixa(Peca<Border>(Achar<Button>(nome), "ronda")); if (t == null) return; var a = new DoubleAnimationUsingKeyFrames { Duration = Dur(4.6), RepeatBehavior = RepeatBehavior.Forever }; a.KeyFrames.Add(new LinearDoubleKeyFrame(-1, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(3.4)))); a.KeyFrames.Add(new EasingDoubleKeyFrame(1, KeyTime.FromTimeSpan(TimeSpan.FromSeconds(4.6)), new SineEase { EasingMode = EasingMode.EaseInOut })); Cadencia(a); t.BeginAnimation(TranslateTransform.XProperty, a); }, Parar = () => { if (t != null) t.BeginAnimation(TranslateTransform.XProperty, null); } });
+                string nome = par[1]; TranslateTransform t = null; DispatcherTimer vez = null; // só anima enquanto o brilho passa: os 3,4 s de espera custavam o mesmo que a passagem
+                Action passa = () => { var a = new DoubleAnimation(-1, 1, Dur(1.2)) { EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }, FillBehavior = FillBehavior.Stop }; Cadencia(a); t.BeginAnimation(TranslateTransform.XProperty, a); };
+                lacos.Add(new Laco { Pagina = par[0], Comecar = () => { if (t == null) t = Faixa(Peca<Border>(Achar<Button>(nome), "ronda")); if (t == null) return; if (vez == null) { vez = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3.4) }; vez.Tick += (s, e) => { vez.Interval = TimeSpan.FromSeconds(4.6); passa(); }; } vez.Interval = TimeSpan.FromSeconds(3.4); vez.Start(); }, Parar = () => { if (vez != null) vez.Stop(); if (t != null) t.BeginAnimation(TranslateTransform.XProperty, null); } });
             }
             foreach (var par in new[] { new[] { "nivel", "4" }, new[] { "imagem", "3" } })
             {

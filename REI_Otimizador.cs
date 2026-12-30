@@ -202,6 +202,7 @@ namespace REIOtimizador
                 }
                 catch (Exception ex) { Log("aviso: não extraiu " + res + ": " + ex.Message); }
             }
+            if (fechadas.Contains(Clipes.EXE) && Clipes.Cfg.Ligado) RodarTarefa(Clipes.TAREFA);
             // a versão nova volta a rodar na hora (senão ficaria parada até o próximo logon)
             if (fechadas.Count > 0)
             {
@@ -211,7 +212,9 @@ namespace REIOtimizador
             }
             // o próprio app fica num lugar fixo para as tarefas agendadas
             string me = Application.ExecutablePath, fixo = Path.Combine(Base, "OtimizadorGabriel.exe");
-            if (!string.Equals(me, fixo, StringComparison.OrdinalIgnoreCase))
+            // a cópia já é esta mesma (tamanho e data)? copiar 8 MB a cada abertura custava 0,3 s, com o antivírus lendo o arquivo inteiro
+            bool igual = false; try { var a = new FileInfo(me); var b = new FileInfo(fixo); igual = b.Exists && a.Length == b.Length && a.LastWriteTimeUtc == b.LastWriteTimeUtc; } catch { }
+            if (!igual && !string.Equals(me, fixo, StringComparison.OrdinalIgnoreCase))
             {
                 try { if (File.Exists(fixo + ".old") && File.Exists(fixo)) File.Delete(fixo + ".old"); } catch { } // sobra da troca anterior (o guardião antigo já terminou)
                 try { File.Copy(me, fixo, true); }
@@ -465,13 +468,13 @@ namespace REIOtimizador
         }
 
         // ---------------- tarefas agendadas (XML 1.2, logon, privilégio máximo)
-        public static void Tarefa(string item, string nome, string cmd, string args, int delaySec, string descricao, bool persistente = true, bool noLogon = true)
+        public static void Tarefa(string item, string nome, string cmd, string args, int delaySec, string descricao, bool persistente = true, bool noLogon = true, bool comum = false)
         {
             string sid = WindowsIdentity.GetCurrent().User.Value;
             string xml = "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\n<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">" +
                 "<RegistrationInfo><URI>\\" + nome + "</URI><Description>" + System.Security.SecurityElement.Escape(descricao) + "</Description></RegistrationInfo>" +
                 (noLogon ? "<Triggers><LogonTrigger><Enabled>true</Enabled><Delay>PT" + delaySec + "S</Delay><UserId>" + sid + "</UserId></LogonTrigger></Triggers>" : "<Triggers />") +
-                "<Principals><Principal id=\"Author\"><UserId>" + sid + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>" +
+                "<Principals><Principal id=\"Author\"><UserId>" + sid + "</UserId><LogonType>InteractiveToken</LogonType><RunLevel>" + (comum ? "LeastPrivilege" : "HighestAvailable") + "</RunLevel></Principal></Principals>" +
                 "<Settings><MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>" +
                 "<AllowHardTerminate>true</AllowHardTerminate><StartWhenAvailable>true</StartWhenAvailable><RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>" +
                 "<IdleSettings><StopOnIdleEnd>false</StopOnIdleEnd><RestartOnIdle>false</RestartOnIdle></IdleSettings><AllowStartOnDemand>true</AllowStartOnDemand><Enabled>true</Enabled><Hidden>false</Hidden>" +
@@ -501,6 +504,7 @@ namespace REIOtimizador
         {
             if (p.ProcessName == "REI_GameTuner")
                 try { using (var e = EventWaitHandle.OpenExisting(@"Global\REI_GameTuner_Sair")) e.Set(); if (p.WaitForExit(15000)) return; } catch { } // pode estar reabrindo um programa: morto no meio, deixaria o fundo freado
+            if (p.ProcessName == "REI_Clipes" && Clipes.Sinal("Sair") && p.WaitForExit(6000)) return;
             p.Kill(); p.WaitForExit(3000);
         }
         public static void FecharResidente(string nome)
@@ -672,13 +676,11 @@ namespace REIOtimizador
             foreach (var p in new[] { pf, x86 }) if (!string.IsNullOrEmpty(p) && (exe ?? "").StartsWith(p + "\\", StringComparison.OrdinalIgnoreCase) && exe.IndexOf("..", StringComparison.Ordinal) < 0) return exe;
             string inst = Path.Combine(pf, @"HWiNFO64\HWiNFO64.exe"); return File.Exists(inst) ? inst : "";
         }
-        public static Analise Rodar()
-        {
-            var a = new Analise(); var relogio = Stopwatch.StartNew();
-            // Cada sonda roda isolada (T { ... }) e erros não vão para a saída: em outro PC um erro de
-            // WMI (ex.: Win32_Printer com o Spooler parado) trazia texto com '{' e quebrava a leitura do JSON.
-            // O JSON sai entre marcadores, então nada antes ou depois dele atrapalha.
-            string ps = @"
+        // o exame em PowerShell é a reserva: só roda quando o direto (Sondas.cs) não consegue responder
+        // Cada sonda roda isolada (T { ... }) e erros não vão para a saída: em outro PC um erro de
+        // WMI (ex.: Win32_Printer com o Spooler parado) trazia texto com '{' e quebrava a leitura do JSON.
+        // O JSON sai entre marcadores, então nada antes ou depois dele atrapalha.
+        const string EXAME = @"
 $ErrorActionPreference = 'SilentlyContinue'
 function T($b, $padrao) { try { $r = & $b; if ($null -eq $r) { $padrao } else { $r } } catch { $padrao } }
 $o = [ordered]@{}
@@ -738,8 +740,9 @@ $o | ConvertTo-Json -Depth 4 -Compress
 $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatform') { if ((Get-WindowsOptionalFeature -Online -FeatureName $f -ErrorAction Stop).State -eq 'Enabled') { $r = $true } }; [string]$r } ''
 'VMP=' + $v
 ";
-            string outp = Core.PS(ps, 120000);
-            Dictionary<string, object> d = null;
+        internal static Dictionary<string, object> PeloPowerShell()
+        {
+            string outp = Core.PS(EXAME, 120000); Dictionary<string, object> d = null;
             int i0 = outp.IndexOf("<<<JSON"), i1 = outp.IndexOf("JSON>>>");
             if (i0 >= 0 && i1 > i0)
             {
@@ -750,6 +753,13 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             else Core.Log("aviso: o PowerShell não respondeu à análise; usando a análise básica. " + Primeira(outp));
             if (d == null) d = new Dictionary<string, object>();
             var mv = Regex.Match(outp, @"(?m)^VMP=(True|False)"); if (mv.Success) d["vmp"] = mv.Groups[1].Value == "True";
+            return d;
+        }
+        public static Analise Rodar()
+        {
+            var a = new Analise(); var relogio = Stopwatch.StartNew(); Saude.Adiantar();
+            Dictionary<string, object> d = null; try { d = Sondas.Examinar(); } catch (Exception ex) { Core.Log("aviso: o exame direto falhou: " + ex.Message); }
+            if (d == null) d = PeloPowerShell();
             AnaliseBasica(d);
             if (Core.Simular && PcTeste != null) PcsDeTeste.Aplicar(PcTeste, d);
             Func<string, string> S = k => { object v; return d.TryGetValue(k, out v) && v != null ? v.ToString() : ""; };
@@ -1108,13 +1118,19 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             // jogo em janela e fora das pastas de loja (WoW, Genshin, emulador portátil) também conta como "jogo na frente"
             if (todas.Any(r => r.StartsWith("@", StringComparison.Ordinal)))
             {
-                var emus = new List<string>(); try { emus = Jogos.Emuladores().Select(Path.GetFileName).ToList(); } catch { }
-                ini.Append("@jogos=" + string.Join(",", JOGOS.Select(g => g[0]).Concat(ExesFiveM().Select(g => g[0])).Concat(JANELA_EMU).Concat(emus).Select(x => x.ToLowerInvariant()).Distinct()) + "\r\n");
-                // jogo instalado fora das pastas de costume (GOG, Epic em pasta própria, Battle.net, Ubisoft em outro disco)
-                var ps = new List<string>(); try { ps = Jogos.Pastas(An ?? new Analise()).Concat(Jogos.PastasOutras()).Where(p => p.IndexOf(@"\steamapps\common\", StringComparison.OrdinalIgnoreCase) < 0 && p.Split('\\').Length > 2 && p.IndexOf('|') < 0).Select(p => p.TrimEnd('\\').ToLowerInvariant() + "\\").Distinct().OrderBy(p => p).Take(80).ToList(); } catch { }
-                if (ps.Count > 0) ini.Append("@pastas=" + string.Join("|", ps) + "\r\n");
+                string[] js, ps; QuemEJogo(out js, out ps); ini.Append("@jogos=" + string.Join(",", js) + "\r\n");
+                if (ps.Length > 0) ini.Append("@pastas=" + string.Join("|", ps) + "\r\n");
             }
             return ini.ToString();
+        }
+        // o que conta como jogo: o guardião e os clipes usam a mesma lista
+        public static void QuemEJogo(out string[] jogos, out string[] pastas)
+        {
+            var emus = new List<string>(); try { emus = Jogos.Emuladores().Select(Path.GetFileName).ToList(); } catch { }
+            jogos = JOGOS.Select(g => g[0]).Concat(ExesFiveM().Select(g => g[0])).Concat(JANELA_EMU).Concat(emus).Select(x => x.ToLowerInvariant()).Distinct().ToArray();
+            // jogo instalado fora das pastas de costume (GOG, Epic em pasta própria, Battle.net, Ubisoft em outro disco)
+            var ps = new List<string>(); try { ps = Jogos.Pastas(An ?? new Analise()).Concat(Jogos.PastasOutras()).Where(p => p.IndexOf(@"\steamapps\common\", StringComparison.OrdinalIgnoreCase) < 0 && p.Split('\\').Length > 2 && p.IndexOf('|') < 0).Select(p => p.TrimEnd('\\').ToLowerInvariant() + "\\").Distinct().OrderBy(p => p).Take(80).ToList(); } catch { }
+            pastas = ps.ToArray();
         }
 
         // grava o .ini com todas as regras e reinicia o GameTuner; a tarefa de logon fica com quem tem regra
@@ -2345,7 +2361,7 @@ $r -join ','", 70000).Trim();
             Core.CarregarBackup();
             Core.Log("=== DESFAZENDO " + Core.Backup.Count + (Core.Backup.Count == 1 ? " mudança" : " mudanças") + " ===");
             Core.FecharResidente("REI_GameTuner"); // antes de tudo: com ele vivo, o perfil da NVIDIA desfeito pareceria apagado e voltaria
-            PcFraco.GtaLimiteFora();
+            PcFraco.GtaLimiteFora(); if (Clipes.Cfg.Ligado) Clipes.Desligar();
             var falhas = new List<Mudanca>();
             for (int i = Core.Backup.Count - 1; i >= 0; i--)
             {
@@ -2808,6 +2824,7 @@ $r -join ','", 70000).Trim();
             if (Core.Simular) { Core.Base = Path.Combine(Core.Base, "simulacao", sim); Core.Bin = Path.Combine(Core.Base, "bin"); }
             try { Directory.CreateDirectory(Core.Base); } catch { }
             if (!Core.Simular) ProtegerPasta(@"C:\ProgramData\OtimizadorGabriel");
+            try { System.Runtime.ProfileOptimization.SetProfileRoot(Core.Base); System.Runtime.ProfileOptimization.StartProfile("abertura.perfil"); } catch { } // o .NET anota o que a abertura usa e, na próxima vez, prepara isso antes e em outro núcleo
             // nenhum erro inesperado vira a janela de exceção do .NET: vai para o log e o app segue
             AppDomain.CurrentDomain.UnhandledException += (s, e) => Core.Log("ERRO inesperado: " + e.ExceptionObject);
             // teste da medição automática do CS2 sem interface: --cs2bench=arquivo.json

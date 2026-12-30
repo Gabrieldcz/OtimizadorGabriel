@@ -1542,7 +1542,7 @@ namespace REIOtimizador
                         est.Travou = false; Core.SalvarEstado(est); if (sim) DesfazerTudo(false); // a pergunta só some depois de respondida: se o PC travar de novo com ela na tela, volta
                     }
                     if (Reverter.Devolvidos > 0 && !ocupado) Avisar("A versão nova desfez " + Reverter.Devolvidos + (Reverter.Devolvidos == 1 ? " ajuste antigo que atrapalhava" : " ajustes antigos que atrapalhavam") + ". Reinicie o PC para valer por inteiro.");
-                    AtualizarVisual(); RetomarQuedas(); OferecerProcura();
+                    AtualizarVisual(); RetomarQuedas(); OferecerProcura(); System.Threading.Tasks.Task.Delay(4000).ContinueWith(t => { Clipes.Renovar(); GC.Collect(2, GCCollectionMode.Forced, false); }); // o que só a abertura usou
                     if (captura != null) new Thread(Capturar) { IsBackground = true }.Start();
                 });
             }
