@@ -1163,7 +1163,9 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
         public static bool IniVelho() { string ini = Core.Tool("REI_GameTuner.ini"); if (TotalRegras == 0 || !File.Exists(ini)) return false; Func<string, string> nv = s => Regex.Match(s, "(?m)^@nvidia=.*$").Value.Trim(); string a = File.ReadAllText(ini); return nv(a) != nv(TextoIni()); }
         // teste interrompido: a opção que vive no ajustador sai dele já no logon, sem esperar o app abrir
         internal static bool TirarRegra(string id) { if (!Regras.Remove(id)) return false; try { AtualizarTuner(null); } catch (Exception e) { Core.Log("   aviso: " + e.Message); } return true; }
-        static void TarefaTuner(string id) { Core.Tarefa(id, "OtimizadorGabriel_GameTuner", Core.Tool("REI_GameTuner.exe"), "", 15, "Prioridade/afinidade do jogo e do Discord"); }
+        // quem já tem o ajustador rodando de outra pasta, com regras próprias: só um funciona por vez, e o dele continua abrindo primeiro no logon
+        static bool OutroTuner() { bool r = false; foreach (var p in Process.GetProcessesByName("REI_GameTuner")) { try { r |= !p.MainModule.FileName.StartsWith(Core.Bin, StringComparison.OrdinalIgnoreCase); } catch { } p.Dispose(); } return r; }
+        static void TarefaTuner(string id) { Core.Tarefa(id, "OtimizadorGabriel_GameTuner", Core.Tool("REI_GameTuner.exe"), "", OutroTuner() ? 90 : 15, "Prioridade/afinidade do jogo e do Discord"); }
 
         internal static string HwDaTarefa(string xml) { return Regex.Match(xml, @"[A-Za-z]:\\[^""&<]*HWiNFO64\.exe", RegexOptions.IgnoreCase).Value; }
         // versão nova do app com lista de programas ou de jogos diferente: quem já tinha o item ligado recebe a regra nova sem precisar religar

@@ -368,7 +368,7 @@ namespace REIOtimizador
                 {
                     string cmd = "/powerthrottling disable /path \"" + e + "\"";
                     if (Core.Backup.Any(m => m.Item == id && string.Equals(m.Depois, cmd, StringComparison.OrdinalIgnoreCase))) continue;
-                    Core.Comando(id, "powercfg.exe", cmd, "/powerthrottling reset /path \"" + e + "\"", "sem Power Throttling: " + e); n++;
+                    if (SemThrottling(id, e)) n++;
                 }
             }
             GuardarVistas(id, lista.Select(x => x.Key));
@@ -426,8 +426,15 @@ namespace REIOtimizador
         {
             var exes = Executaveis(an, id);
             if (exes.Count == 0) { Core.Log("   nenhum jogo nem emulador encontrado; instale e ative de novo"); return; }
-            foreach (var e in exes)
-                Core.Comando(id, "powercfg.exe", "/powerthrottling disable /path \"" + e + "\"", "/powerthrottling reset /path \"" + e + "\"", "sem Power Throttling: " + e); // caminho inteiro: há vários javaw.exe, e o Roblox muda de pasta a cada versão
+            foreach (var e in exes) SemThrottling(id, e);
+        }
+        // Jogo instalado pela Xbox ou pela Loja: o Windows tranca a pasta dele e recusa este ajuste em alguns. Não é defeito, e o cartão não fica "em parte" por isso
+        static bool SemThrottling(string id, string e)
+        {
+            int antes = Core.Negados;
+            Core.Comando(id, "powercfg.exe", "/powerthrottling disable /path \"" + e + "\"", "/powerthrottling reset /path \"" + e + "\"", "sem Power Throttling: " + e); // caminho inteiro: há vários javaw.exe, e o Roblox muda de pasta a cada versão
+            if (Core.Negados > antes && Regex.IsMatch(e, @"(?i)\\(XboxGames|WindowsApps)\\")) { Core.Negados = antes; Core.Log("   é um jogo da Loja da Microsoft, e o Windows não deixa mudar isto nele: fica como está"); return false; }
+            return true;
         }
 
         // ---------------------------------------------------------------- "Modo de energia" do Windows 11 (notebook)
