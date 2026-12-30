@@ -10,7 +10,9 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 - **As opções soltas saíram da frente.** Você responde a duas perguntas e o app faz o resto:
   1. **Quantas otimizações você quer?** Poucas, Médias, Recomendadas ou Todas. Cada cartão diz quantas servem para aquele PC.
   2. **Como você quer a imagem do CS2?** Equilibrado, Competitivo ou FPS máximo.
-- **Um clique em "Começar" faz o ciclo inteiro**: o app fecha os programas abertos, abre o CS2, mede o seu FPS, mostra o número, aplica, reinicia o PC, mede de novo e mostra os dois lado a lado. No fim, abre de novo o que tinha fechado.
+- **Um clique em "Começar" faz o ciclo inteiro**: o app fecha os programas abertos, abre o CS2, mede o seu FPS, aplica, reinicia o PC, mede de novo e compara os dois. No fim, abre de novo o que tinha fechado.
+- **O resultado do primeiro teste ocupa a tela, e nada muda no PC antes de você clicar em Continuar.** Aparecem o FPS médio, o 1% e o 0,1% mais baixos, os quadros lentos e a curva do FPS durante o voo. Quem parar por ali tem 2 horas para voltar sem medir de novo.
+- **No fim, uma foto do CS2 dividida ao meio**: ANTES de um lado, em cinza, e DEPOIS do outro, em cores. Puxe a alça do meio para os lados: cada lado cresce com os seus números, e a curva mostra o FPS dos dois testes naquele ponto do voo. Também funciona com as setas do teclado. "Copiar imagem" leva a mesma comparação para o Discord.
 - **O teste é o mapa de benchmark que a comunidade do CS2 usa.** É o [CS2 FPS BENCHMARK DUST2](https://steamcommunity.com/sharedfiles/filedetails/?id=3240880604), da FPSHEAVEN: a câmera voa sozinha pela Dust 2, com smoke, molotov, tiro e bomba, sempre pelo mesmo caminho. O app baixa o mapa pela Steam na primeira vez (27 MB), roda os voos e lê o resultado que o próprio jogo mostra no fim. Se o mapa não carregar, ele fecha o jogo e não aceita o número. Se outra janela passar na frente do jogo, repete o voo.
 - **Os dois testes nas mesmas condições.** Os mesmos programas fechados, o mesmo caminho no mapa. Se algo ficou aberto em um e não no outro, o app avisa no resultado.
 - **Mouse e teclado ficam travados durante o teste**, para nada mudar o número. Segurar Esc por 3 segundos cancela. Se o app fechar, a trava sai junto.
@@ -52,7 +54,7 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 
 ![Replay](docs/clipes.jpg)
 
-As otimizações são as mesmas da 6.3, então o FPS não muda só por atualizar. O app foi de 4 para 9 MB por causa das imagens, da fonte e dos programas do replay e do segundo plano.
+As otimizações são as mesmas da 6.3, então o FPS não muda só por atualizar. A exceção é o undervolt da RTX 5070 da Gigabyte: para esse modelo exato, o app agora monta a curva no MSI Afterburner. Medido nela, com a placa no limite: 27 W a menos e 4 graus mais fria que de fábrica, com 10% mais FPS. Quem já fez o próprio undervolt no Afterburner fica com ele. O app foi de 4 para 9 MB por causa das imagens, da fonte e dos programas do replay e do segundo plano.
 
 As imagens do Counter-Strike 2 são © Valve Corporation, da página do jogo na Steam. Escudos e mapas são lidos do CS2 instalado no seu PC. As fotos dos jogadores vêm do Wikimedia Commons, com autor e licença em [`fotos/CREDITOS.txt`](fotos/CREDITOS.txt). Este app é independente: não tem ligação com a Valve, com a HLTV, com os times nem com os jogadores. Fonte Inter (licença OFL) e ícones Phosphor (licença MIT), com as licenças na pasta `fontes`.
 

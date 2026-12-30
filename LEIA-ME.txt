@@ -4,8 +4,9 @@ Funciona em qualquer Windows 10/11 64 bits. Não instala nada.
 
 Versão 8.0: você escolhe quantos ajustes quer (Poucas, Médias, Recomendadas
 ou Todas) e como quer a imagem do CS2. Um clique em "Começar" e o app fecha
-os programas abertos, mede, aplica, reinicia o PC, mede de novo, mostra a
-diferença e abre de novo o que fechou. Salve o que estiver fazendo antes.
+os programas abertos, mede e mostra o seu FPS. Clicou em "Continuar", ele
+aplica, reinicia o PC, mede de novo, mostra a diferença e abre de novo o que
+fechou. Salve o que estiver fazendo antes.
 
 Quem quiser escolher um por um: Ajustes > Opções avançadas. Lá, cada
 otimização tem um interruptor (igual ao do Windows 11): ligou, aplica na
@@ -18,7 +19,11 @@ Novidades da 8.0:
 - App refeito por fora: imagem do CS2 em todas as telas, animações e um
   botão principal em cada página.
 - As opções soltas saíram da frente. Você decide a intensidade e a imagem.
-- O número do teste inicial aparece antes de aplicar.
+- O resultado do teste inicial ocupa a tela, e nada muda no PC antes de você
+  clicar em "Continuar". Se parar por ali, o teste vale por 2 horas.
+- No fim, uma foto do CS2 dividida ao meio: ANTES de um lado e DEPOIS do
+  outro. Puxe a alça do meio para ver cada lado, com os números e a curva do
+  FPS durante o teste. "Copiar imagem" leva a comparação para o Discord.
 - O teste do CS2 agora é o mapa de benchmark que a comunidade usa (CS2 FPS
   BENCHMARK DUST2, da FPSHEAVEN): a câmera voa sozinha pela Dust 2, sempre
   pelo mesmo caminho, e o app lê o resultado que o jogo mostra no fim. O mapa
@@ -59,7 +64,10 @@ Novidades da 8.0:
 - As animações param com o app minimizado, atrás de outra janela ou com o
   jogo aberto. No teste do processador e da placa (uns 40 segundos) a tela
   também para e mostra uma contagem, para não mudar o resultado.
-- As otimizações são as da 6.3: o FPS não muda só por atualizar.
+- As otimizações são as da 6.3: o FPS não muda só por atualizar. A exceção é
+  o undervolt da RTX 5070 da Gigabyte, só para esse modelo exato: menos
+  consumo e menos calor que de fábrica, com mais FPS. Quem já fez o próprio
+  undervolt no Afterburner fica com ele.
 - Imagens do Counter-Strike 2: © Valve Corporation. App independente, sem
   ligação com a Valve, a HLTV, os times ou os jogadores. Fotos dos jogadores:
   Wikimedia Commons, com autor e licença em fotos/CREDITOS.txt, no GitHub.
