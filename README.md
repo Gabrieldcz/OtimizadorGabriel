@@ -31,7 +31,7 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
   - Você escolhe a qualidade (720p, 1080p ou 1440p, a 60 quadros), o som (só do jogo, do PC todo ou nenhum), a tecla e a pasta. Os vídeos aparecem no app, prontos para assistir.
   - Quem grava é o gravador da própria placa de vídeo, em um programa separado e sem administrador. Nada é injetado no jogo e nada sai do PC. Tempo longo não ocupa a memória: fica num arquivo em roda no disco, de tamanho fixo, que some ao desligar. O app mostra o tamanho antes (2 minutos na qualidade normal: 371 MB).
   - Medido no PC de teste (Ryzen 7 5700X, RTX 5070, Windows 11), na qualidade alta em 1440p: 74 MB de memória, 3% de um núcleo do processador e 0,4 segundo para salvar.
-  - Gravar custa um pouco de FPS em qualquer programa. No mesmo PC, em 1440p, com uma cena pesada e a placa no limite: de 274 para 264 FPS de média (-3,6%) e de 247 para 227 no 1% mais baixo (-8%). No Windows 10 deve custar mais, porque lá a imagem é copiada da tela inteira (a mesma cena perdeu 12% desse jeito). Desligado, não custa nada: nem o programa fica aberto. Durante os testes de FPS, o replay para sozinho.
+  - Gravar custa um pouco de FPS em qualquer programa. No mesmo PC, em 1440p, com uma cena pesada e a placa no limite: de 274 para 264 FPS de média (-3,6%) e de 247 para 227 no 1% mais baixo (-8%). No Windows 10 deve custar mais, porque lá a imagem é copiada da tela inteira (a mesma cena perdeu 12% desse jeito). No CS2, onde o processador é o limite, quase não custou: 632 FPS gravando e 635 sem gravar no mapa de benchmark, dentro da variação do teste. Desligado, não custa nada: nem o programa fica aberto. Durante os testes de FPS, o replay para sozinho.
   - Precisa de placa com gravador próprio (NVIDIA, AMD ou Intel). Sem ele, o app avisa e não liga. No Windows 10 o som é sempre o do PC todo e, com o jogo em janela, o Windows desenha uma borda amarela em volta.
 - **Continua em segundo plano**: ao fechar a janela, fica só um ícone perto do relógio, um programa separado que usa 3 MB de memória.
   - **A voz não trava.** Com um jogo na frente, o GABCORD, o Discord, o TeamSpeak e o Mumble passam na frente do próprio jogo na fila do processador. Medido com 2 núcleos cheios: a voz atrasava mais de 20 ms em 34% das vezes, e com a troca não atrasou nenhuma.
@@ -47,6 +47,10 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 - Dá para desligar as animações em Ajustes.
 - Tudo cresce e encolhe com a janela, sem cortar texto em tela pequena.
 - Quem gosta de escolher um por um acha tudo em **Ajustes > Opções avançadas**: os interruptores, a busca e os testes manuais são os mesmos.
+
+![Antes e depois](docs/comparacao.jpg)
+
+A foto acima é um ciclo de verdade no PC de teste (Ryzen 7 5700X, RTX 5070, Windows 11), em 30/12/2026: de 595 para 635 FPS de média (+6,8%), com o 1% e o 0,1% mais baixos iguais. O undervolt estava ligado nos dois testes, então a diferença é só dos outros ajustes, e o PC não foi reiniciado entre eles. Em outro PC, o ganho pode ser maior, menor ou nenhum.
 
 ![Intensidade](docs/intensidade.jpg)
 
