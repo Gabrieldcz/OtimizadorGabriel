@@ -109,6 +109,10 @@ struct Config {
 static Config g_cfg;
 
 // ---------------------------------------------------------------- a janela da frente e um jogo? (mesmas regras do REI_GameTuner)
+static DWORD versao() { static DWORD b = 0; if (!b) { typedef LONG(WINAPI* RV)(OSVERSIONINFOW*); OSVERSIONINFOW v{ sizeof v }; if (auto rv = api<RV>(L"ntdll.dll", "RtlGetVersion")) rv(&v); b = v.dwBuildNumber ? v.dwBuildNumber : 1; } return b; }
+// medido com a placa no limite, em tela cheia: copiar a tela custa 10 a 12% do FPS, copiar so a janela custa 1 a 4%.
+// a tela inteira fica para o Windows 10, que desenha uma moldura amarela na janela capturada, e para o jogo que nao entrega a janela
+static bool SEM_MOLDURA() { return versao() >= 20348; }
 static bool cobre_tela(HWND w, RECT* onde = nullptr) {
     MONITORINFO m{ sizeof m }; RECT r; if (!GetMonitorInfoW(MonitorFromWindow(w, MONITOR_DEFAULTTONEAREST), &m) || !GetClientRect(w, &r)) return false;
     POINT a{ r.left, r.top }, b{ r.right, r.bottom }; ClientToScreen(w, &a); ClientToScreen(w, &b); if (onde) *onde = { a.x, a.y, b.x, b.y };
@@ -314,7 +318,7 @@ struct Gravador {
             // segurar o quadro ate a hora do proximo poupa a placa: enquanto ele esta na mao, o Windows nao faz copias que ninguem vai usar
             if (segura) { dup->ReleaseFrame(); segura = false; } DXGI_OUTDUPL_FRAME_INFO fi{}; P<IDXGIResource> r; HRESULT hr = dup->AcquireNextFrame(0, &fi, r.out()); if (hr == DXGI_ERROR_WAIT_TIMEOUT) return 0; if (FAILED(hr)) return -1; segura = true;
             if (fi.LastMouseUpdateTime.QuadPart) { pVe = fi.PointerPosition.Visible; pPos = fi.PointerPosition.Position; } if (fi.PointerShapeBufferSize) { pForma.resize(fi.PointerShapeBufferSize); UINT k; if (SUCCEEDED(dup->GetFramePointerShape((UINT)pForma.size(), pForma.data(), &k, &pInfo))) pNovo = true; }
-            if (!fi.LastPresentTime.QuadPart && feitos) return 0; if (FAILED(r.como(t))) return -1; D3D11_TEXTURE2D_DESC d; t->GetDesc(&d); w = d.Width; h = d.Height; return 1;
+            if (!fi.LastPresentTime.QuadPart) return 0; /* o primeiro quadro vem sem imagem nova: e o que estava na tela antes */ if (FAILED(r.como(t))) return -1; D3D11_TEXTURE2D_DESC d; t->GetDesc(&d); w = d.Width; h = d.Height; return 1;
         }
         if (!piscina) return -1; P<WGC::IDirect3D11CaptureFrame> f, u; while (SUCCEEDED(piscina->TryGetNextFrame(u.out())) && u) { fechar(f); f = std::move(u); } if (!f) return 0;
         ABI::Windows::Graphics::SizeInt32 s{}; f->get_ContentSize(&s); P<WD3D::IDirect3DSurface> sup; P<AcessoDxgi> ac; if (FAILED(f->get_Surface(sup.out())) || FAILED(sup->QueryInterface(IID_AcessoDxgi, ac.outv())) || FAILED(ac->GetInterface(__uuidof(ID3D11Texture2D), t.outv()))) return -1;
@@ -371,13 +375,15 @@ struct Gravador {
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL); HANDLE rel = CreateWaitableTimerExW(nullptr, nullptr, 2 /* alta resolucao */, TIMER_ALL_ACCESS); if (!rel) rel = CreateWaitableTimerExW(nullptr, nullptr, 0, TIMER_ALL_ACCESS);
         auto dorme = [&](LONGLONG t) { LARGE_INTEGER q; q.QuadPart = -t; if (t > 0 && SetWaitableTimer(rel, &q, 0, nullptr, nullptr, FALSE)) WaitForSingleObject(rel, 200); };
         if (mf && aparelho(MonitorFromWindow(alvo, MONITOR_DEFAULTTONEAREST))) {
-            LONGLONG prox = agora(), ultimo = -1, caiu = 0; bool tela = cobre_tela(alvo), abriu = false; int quedas = 0;
+            LONGLONG prox = agora(), ultimo = -1, caiu = 0; bool tela = cobre_tela(alvo), abriu = false, trocou = !SEM_MOLDURA(); int quedas = 0, vieram = 0; LONGLONG aberto = 0;
             while (!fim) {
                 if (frente() != alvo) { pausa(true); if (abriu) { fecharFonte(); abriu = false; } dorme(300000); prox = agora(); continue; } pausa(false); // fora do jogo nada e gravado, nem por um quadro
-                if (!abriu) { bool t = cobre_tela(alvo); if (t != tela) quedas = 0; tela = t; abriu = (tela && quedas < 4 && abrirTela()) || abrirJanela(); if (!abriu) { if (!caiu) caiu = agora(); if (agora() - caiu > 100000000) break; dorme(5000000); continue; } }
+                if (!abriu) { bool t = cobre_tela(alvo); if (t != tela) { quedas = 0; trocou = !SEM_MOLDURA(); } tela = t; if (tela && quedas >= 4) { trocou = !trocou; quedas = 0; }
+                    abriu = (tela && trocou && abrirTela()) || abrirJanela() || (tela && !trocou && abrirTela()); aberto = agora(); vieram = 0; if (!abriu) { if (!caiu) caiu = agora(); if (agora() - caiu > 100000000) break; dorme(5000000); continue; } }
                 LONGLONG t = agora(); if (t < prox) { dorme(prox - t); t = agora(); } prox += PASSO; if (t - prox > 1000000) prox = t + PASSO;
                 P<ID3D11Texture2D> im; UINT w = 0, h = 0; int r = 0; for (int i = 0; i < 6 && !(r = pegar(im, w, h)); i++) dorme(15000); // jogo a 60 FPS: espera o quadro dele ate 9 ms
                 if (r < 0) { fecharFonte(); abriu = false; quedas++; if (!caiu) caiu = t; if (t - caiu > 100000000) { falha("a imagem do jogo parou de chegar", E_FAIL); break; } dorme(2000000); continue; }
+                if (r > 0) vieram++; else if (tela && !trocou && !dup && vieram < 10 && t - aberto > 30000000) { trocou = true; fecharFonte(); abriu = false; continue; } // tela cheia exclusiva de verdade: a captura da janela nao recebe nada
                 if (r > 0 && frente() == alvo) {
                     caiu = 0; if (feitos > 600) quedas = 0; if (!zero) zero = t; LONGLONG q = (tempo(t) + PASSO / 2) / PASSO; if (q <= ultimo) q = ultimo + 1; if (q * PASSO - tempo(t) < 2 * PASSO) { ultimo = q; if (!entregar(im, w, h, q * PASSO)) break; if (!pronto) { pronto = true; erro.clear(); } }
                 }
@@ -456,7 +462,7 @@ static int gravar(HWND alvo) {
 }
 
 static int testar() {
-    API(L"mfplat.dll", MFStartup); typedef LONG(WINAPI* RV)(OSVERSIONINFOW*); OSVERSIONINFOW v{ sizeof v }; if (auto rv = api<RV>(L"ntdll.dll", "RtlGetVersion")) rv(&v); if (v.dwBuildNumber < 17763) return 3; if (!pMFStartup || FAILED(pMFStartup(MF_VERSION, MFSTARTUP_LITE))) return 2;
+    API(L"mfplat.dll", MFStartup); if (versao() < 17763) return 3; if (!pMFStartup || FAILED(pMFStartup(MF_VERSION, MFSTARTUP_LITE))) return 2;
     Gravador g; POINT z{}; return g.aparelho(MonitorFromPoint(z, MONITOR_DEFAULTTOPRIMARY)) && g.codificador(1280, 720, 8000000) ? 0 : 2;
 }
 
