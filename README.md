@@ -8,7 +8,7 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 
 **App refeito por fora, com imagem do CS2 em todas as telas**
 - **As opções soltas saíram da frente.** Você responde a duas perguntas e o app faz o resto:
-  1. **Quantos ajustes você quer?** Poucas, Médias, Recomendadas ou Todas. Cada cartão diz quantos ajustes serve para aquele PC.
+  1. **Quantas otimizações você quer?** Poucas, Médias, Recomendadas ou Todas. Cada cartão diz quantas servem para aquele PC.
   2. **Como você quer a imagem do CS2?** Equilibrado, Competitivo ou FPS máximo.
 - **Um clique em "Começar" faz o ciclo inteiro**: o app fecha os programas abertos, abre o CS2, mede o seu FPS, mostra o número, aplica, reinicia o PC, mede de novo e mostra os dois lado a lado. No fim, abre de novo o que tinha fechado.
 - **O teste é o mapa de benchmark que a comunidade do CS2 usa.** É o [CS2 FPS BENCHMARK DUST2](https://steamcommunity.com/sharedfiles/filedetails/?id=3240880604), da FPSHEAVEN: a câmera voa sozinha pela Dust 2, com smoke, molotov, tiro e bomba, sempre pelo mesmo caminho. O app baixa o mapa pela Steam na primeira vez (27 MB), roda os voos e lê o resultado que o próprio jogo mostra no fim. Se o mapa não carregar, ele fecha o jogo e não aceita o número. Se outra janela passar na frente do jogo, repete o voo.
@@ -17,20 +17,27 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
 - **O PC reinicia sozinho 30 segundos depois de aplicar.** Dá para adiar com um clique.
 - **Tela de trabalho nova**, com anel de progresso, as etapas do teste, cada ajuste aplicado aparecendo na lista e dicas de CS2. Ela continua lisa mesmo com o app ocupado aplicando.
 - **Botões, cartões e trocas de página refeitos**, com luz que acompanha o mouse. As animações param com o app minimizado, atrás de outra janela ou com o jogo aberto. No teste do processador e da placa (uns 40 segundos) a tela também para, e mostra uma contagem: animada, ela mudava o resultado.
-- **Config dos pros**: arraste o jogador até a parte que você quer copiar (mira, radar, HUD, posição da arma ou sensibilidade) e veja a prévia antes de aplicar. São 31 jogadores, como FalleN, donk, ZywOo, KSCERATO, m0NESY e s1mple. A sensibilidade é convertida para o DPI do seu mouse. A sua config fica guardada e volta com um clique.
-- **Ranking** dos times (o oficial da Valve, mundo e Américas) e dos jogadores (Top 20 da HLTV), que se atualiza sozinho.
+- **Config dos pros**: escolha um entre 31 jogadores, como FalleN, donk, ZywOo, KSCERATO, m0NESY e s1mple, e arraste a mira, o radar, o HUD, o viewmodel ou a sensibilidade dele para a sua configuração. Dá para misturar: a mira de um, o radar de outro.
+  - Cada parte tem prévia antes de aplicar, e a sensibilidade é convertida para o DPI do seu mouse.
+  - Até 5 perfis com nome, para trocar de um para o outro.
+  - **Atualizar no jogo**: com o CS2 aberto, aplique no app e aperte a tecla escolhida (F8 de fábrica) para valer na hora. O app não pega tecla que você ou o jogo já usam.
+  - O seu original fica guardado e volta com um clique.
+- **Ranking** dos times (o oficial da Valve, mundo e Américas) e dos jogadores (Top 20 da HLTV), que se atualiza sozinho, com o escudo de cada time.
 - **Notícias** da HLTV, da Dust2 Brasil e das atualizações do jogo.
 - **Trocar para uma intensidade menor** pergunta se você quer desligar o que ficou de fora. Cada ajuste volta ao valor original.
-- **Queda de FPS**, **Ajuste fino**, **Limpeza**, **Resultados** e **Voltar ao original** têm uma tela cada, com um botão principal.
+- **Queda de FPS**, **Ajuste fino**, **Limpeza**, **Resultados** e **Voltar ao original** têm uma tela cada, com um botão principal e um quadro que mostra o que ela faz.
+- **Textos revisados no app inteiro**: concordância, plural e nomes iguais em todas as telas.
 - Dá para desligar as animações em Ajustes.
 - Tudo cresce e encolhe com a janela, sem cortar texto em tela pequena.
 - Quem gosta de escolher um por um acha tudo em **Ajustes > Opções avançadas**: os interruptores, a busca e os testes manuais são os mesmos.
 
 ![Intensidade](docs/intensidade.jpg)
 
+![Config dos pros](docs/pros.jpg)
+
 As otimizações são as mesmas da 6.3, então o FPS não muda só por atualizar. O app foi de 4 para 8 MB por causa das imagens e da fonte.
 
-As imagens do Counter-Strike 2 são © Valve Corporation, da página do jogo na Steam. Escudos, autógrafos e mapas são lidos do CS2 instalado no seu PC. As fotos dos jogadores vêm do Wikimedia Commons, com autor e licença em [`fotos/CREDITOS.txt`](fotos/CREDITOS.txt). Este app é independente: não tem ligação com a Valve, com a HLTV, com os times nem com os jogadores. Fonte Inter (licença OFL) e ícones Phosphor (licença MIT), com as licenças na pasta `fontes`.
+As imagens do Counter-Strike 2 são © Valve Corporation, da página do jogo na Steam. Escudos e mapas são lidos do CS2 instalado no seu PC. As fotos dos jogadores vêm do Wikimedia Commons, com autor e licença em [`fotos/CREDITOS.txt`](fotos/CREDITOS.txt). Este app é independente: não tem ligação com a Valve, com a HLTV, com os times nem com os jogadores. Fonte Inter (licença OFL) e ícones Phosphor (licença MIT), com as licenças na pasta `fontes`.
 
 ## Versão 7.0
 
@@ -38,7 +45,7 @@ As imagens do Counter-Strike 2 são © Valve Corporation, da página do jogo na 
 - **"FPS no CS2"**: você escolhe um perfil, e o app mede o seu FPS, aplica, pede para reiniciar e mede de novo sozinho. No fim, os dois números ficam lado a lado.
   - **Equilibrado**: a imagem do CS2 fica como você deixou. Entram só os ajustes do Windows, da placa de vídeo e do jogo.
   - **Competitivo**: o Equilibrado e mais a imagem leve (sombras, texturas e efeitos no baixo). A resolução fica a sua.
-  - **FPS máximo**: o Competitivo em 1280x960.
+  - **FPS máximo**: o Competitivo em 1280×960.
 - Trocar para um perfil de imagem mais bonita devolve a imagem antes do teste. Assim o app não confunde a imagem melhor com piora de FPS.
 - Os ajustes do CS2 também aparecem juntos nessa página, um interruptor para cada um.
 - **"Jogar CS2"** no menu abre o jogo pela Steam, sem administrador. Abrir direto pela Steam dá no mesmo: os ajustes valem dos dois jeitos.
@@ -95,7 +102,7 @@ Esta versão muda a cara e o caminho do app. As otimizações são as mesmas da 
 
 **CS2 e atraso do mouse**
 - Novo no Recomendado: **"CS2: taxa máxima do monitor"**. Em tela cheia, o CS2 usa a taxa gravada nele, e não a do Windows. Depois de trocar de monitor ou de resolução, ele pode ficar preso em 60 Hz. A 60 Hz cada quadro espera até 16,7 ms para aparecer; a 144 Hz, 6,9 ms. Se o jogo estiver abaixo do máximo que o monitor aceita naquela resolução, o app põe o máximo. Com dois monitores de taxas diferentes, fica como está (não dá para saber em qual o jogo abre).
-- "CS2: resolução 1280x960" não troca mais a resolução quando o monitor não aceita 1280x960 na taxa atual (o jogo cairia para 60 Hz).
+- "CS2: resolução 1280×960" não troca mais a resolução quando o monitor não aceita 1280×960 na taxa atual (o jogo cairia para 60 Hz).
 - O ajustador que fica rodando no jogo não solta e prende os programas de fundo a cada Alt+Tab rápido: só solta depois de 8 s fora do jogo.
 - Ele também não briga mais, a cada 2 s, com a afinidade ou a prioridade escolhida por outro programa (Process Lasso, por exemplo). Trocar as threads de núcleo o tempo todo dá engasgadas. Se o valor voltar ao padrão do Windows, como o CS2 faz uns 10 s depois de abrir, o ajustador põe de novo.
 
@@ -437,7 +444,7 @@ Rodada de uma noite pensada em todo tipo de PC, com atenção ao fraco (4 núcle
 - **Afterburner sem winget**: se o winget faltar, baixa do endereço oficial e só roda se o SHA-256 bater.
 - **Perfil NVIDIA relido do driver**: cada opção vale por si. Os drivers da série 621 não têm mais o Low Latency Ultra, e o app avisa.
 - **CS2: imagem leve** (novo): cerca de +40% de FPS e +30% de 1% low contra o médio, com a placa presa em 600 MHz para imitar uma fraca.
-- **CS2: resolução 1280x960** e **CS2: FPS acima da latência** (novos, opcionais, fora dos botões de 1 clique): +28% de FPS contra 1080p e, sem o Reflex, +11 a 18% de 1% low e até +17% de FPS (três sessões). A primeira perde nitidez, a segunda aumenta um pouco o atraso do mouse.
+- **CS2: resolução 1280×960** e **CS2: FPS acima da latência** (novos, opcionais, fora dos botões de 1 clique): +28% de FPS contra 1080p e, sem o Reflex, +11 a 18% de 1% low e até +17% de FPS (três sessões). A primeira perde nitidez, a segunda aumenta um pouco o atraso do mouse.
 - **Atalho "Hora do jogo"** (novo): fecha navegador, nuvem e torrent antes de jogar e reabre tudo depois. Com 4 núcleos, programas pesados abertos custaram 22% do FPS no CS2.
 - **Navegador leve e Steam leve** (novos): abas paradas dormem; a Steam devolve uns 50 MB da placa de vídeo e 40 MB de RAM.
 - **Launchers só quando você abrir** (novo): Steam, Epic, EA, Ubisoft, Battle.net, Riot, Spotify e Teams saem da inicialização do Windows.

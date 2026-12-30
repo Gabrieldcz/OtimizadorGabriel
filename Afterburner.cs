@@ -201,7 +201,7 @@ namespace REIOtimizador
         {
             if (Core.Simular || !Instalado) return;
             try { Process.Start(new ProcessStartInfo(Exe, "/s") { UseShellExecute = true, WorkingDirectory = Pasta }); Core.Log("   Afterburner aberto (minimizado) com o perfil novo"); }
-            catch (Exception e) { Core.Log("   aviso: não abriu o Afterburner (" + e.Message + "); ele aplica o perfil quando abrir com o Windows"); }
+            catch (Exception e) { Core.Log("   aviso: o Afterburner não abriu (" + e.Message + "); ele aplica o perfil quando abrir com o Windows"); }
         }
 
         // o desfazer volta várias chaves seguidas: reabre uma vez só, uns segundos depois da última
@@ -396,11 +396,11 @@ namespace REIOtimizador
             // NVIDIA: limite de energia no máximo que a própria placa aceita (em notebook o driver não deixa mudar e fica como está)
             var perfis = PerfisDaPlaca(PrefixoGpu(an.GpuPnp));
             foreach (var f in perfis) AplicarNoBoot(id, f);
-            if (EnergiaArriscada(an)) Core.Log("   limite de energia mantido: em " + an.GpuNome + " subir arrisca o conector 12VHPWR");
+            if (EnergiaArriscada(an)) Core.Log("   limite de energia mantido: na " + an.GpuNome + ", subir arrisca o conector 12VHPWR");
             else if (an.Nvidia && !Piora.Tem("afterburneroc"))
             {
                 int lim = LimiteMaxNvidia();
-                if (lim <= 0) Core.Log("   limite de energia: o driver não deixa aumentar nesta placa (comum em notebook); nada mudado");
+                if (lim <= 0) Core.Log("   limite de energia: o driver não deixa aumentar nesta placa (comum em notebook); nada foi mudado");
                 else
                 {
                     if (perfis.Count == 0 && Core.Simular) Core.Log("   [simulação] limite de energia da placa -> " + lim + "% (máximo que ela aceita)");
@@ -414,7 +414,7 @@ namespace REIOtimizador
                 foreach (var f in perfis)
                 {
                     int pad;
-                    if (!int.TryParse(LerIni(f, "Defaults", "PowerLimit"), out pad)) { Core.Log("   limite de energia: o perfil não diz o padrão desta placa; nada mudado"); continue; }
+                    if (!int.TryParse(LerIni(f, "Defaults", "PowerLimit"), out pad)) { Core.Log("   limite de energia: o perfil não diz o padrão desta placa; nada foi mudado"); continue; }
                     Ini(id, f, "Startup", "PowerLimit", (pad + ExtraEnergiaAmd(an)).ToString());
                 }
             }
@@ -555,7 +555,7 @@ namespace REIOtimizador
             string d = LerIni(perfil, "Defaults", chave);
             if (!long.TryParse(d, out pad) || pad < 100)
             {
-                Core.Log("   " + chave + ": o perfil não traz o clock de fábrica desta placa; nada mudado");
+                Core.Log("   " + chave + ": o perfil não traz o clock de fábrica desta placa; nada foi mudado");
                 return false;
             }
             long novo = (long)Math.Round(pad * (1 + pct / 100.0));
@@ -601,7 +601,7 @@ namespace REIOtimizador
             }
             Fechar();
             var perfis = PerfisDaPlaca(PrefixoGpu(an.GpuPnp));
-            if (perfis.Count == 0 && !Core.Simular) throw new Exception("o Afterburner não criou o perfil da placa; abra ele uma vez e tente de novo");
+            if (perfis.Count == 0 && !Core.Simular) throw new Exception("o Afterburner não criou o perfil da placa; abra o programa uma vez e tente de novo");
             // sem o clock de fábrica no perfil não há sobre o que calcular os %: melhor dizer isso do que marcar ativo sem mudar nada
             if (p.Porcento && !Core.Simular && !perfis.Any(f => { long x; return long.TryParse(LerIni(f, "Defaults", "MemClk"), out x) && x >= 100; }))
             {

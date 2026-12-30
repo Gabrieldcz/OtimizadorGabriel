@@ -18,7 +18,7 @@ namespace REIOtimizador
         // pela Steam e pelo Explorer: o jogo abre sem administrador, com as opções de inicialização da pessoa
         void JogarCs2()
         {
-            if (ocupado) { Avisar("Ainda não: o app está no meio de uma tarefa. Espere ela terminar para jogar."); return; }
+            if (ocupado) { Avisar("Ainda não: o app está no meio de uma tarefa. Espere terminar para jogar."); return; }
             if (Core.Simular) { Avisar("[simulação] abriria o CS2 pela Steam."); return; }
             try { Process.Start("explorer.exe", "\"steam://rungameid/730\""); Status("Abrindo o CS2 pela Steam…", -2); WindowState = FormWindowState.Minimized; }
             catch (Exception e) { Core.Log("abrir o CS2: " + e.Message); Avisar("Não deu para abrir o CS2. Abra pela Steam: as otimizações valem do mesmo jeito."); }
@@ -36,7 +36,7 @@ namespace REIOtimizador
             var sobra = era > n ? Catalogo.DoNivel(itens, 3).Where(i => est.Ativos.Contains(i.Id) && !IMAGEM_CS2.Contains(i.Id) && !lista.Contains(i)).ToList() : new List<Item>();
             if (sobra.Count > 0)
             {
-                var q = MessageBox.Show(this, sobra.Count + " ajustes que estão ligados não fazem parte de \"" + NIVEIS[n] + "\".\n\nSim: desliga esses " + sobra.Count + ", volta cada um ao original e mede de novo depois de reiniciar.\n\nNão: tudo o que já está ligado continua.\n\nCancelar: não muda nada.", "Desligar o que fica de fora?", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                var q = MessageBox.Show(this, (sobra.Count == 1 ? "1 ajuste que está ligado não faz parte de \"" : sobra.Count + " ajustes que estão ligados não fazem parte de \"") + NIVEIS[n] + "\".\n\nSim: " + (sobra.Count == 1 ? "desliga esse ajuste, volta ao valor original" : "desliga esses " + sobra.Count + ", volta cada um ao original") + " e mede de novo depois de reiniciar.\n\nNão: tudo o que já está ligado continua.\n\nCancelar: não muda nada.", "Desligar o que fica de fora?", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
                 if (q == DialogResult.Cancel) return; if (q == DialogResult.Yes) tirar.AddRange(sobra);
             }
             if (tirar.Count > 0 && f10 == null && !TemPrimeiro()) txtJogo.Text = modoTeste == "cs2" && temCs2 ? Cs2Bench.Exe() ?? "" : ""; // o ciclo recomeça do zero, com a escolha de agora
@@ -107,7 +107,7 @@ namespace REIOtimizador
                 string f = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "OtimizadorGabriel_FPS.png"); bool copiou = true;
                 using (var m = new MemoryStream(png)) using (var b = Image.FromStream(m)) try { Clipboard.SetImage(b); } catch { copiou = false; } // outro programa pode estar segurando a área de transferência
                 File.WriteAllBytes(f, png);
-                Avisar((copiou ? "Imagem copiada: é só colar no Discord. " : "") + "Ela também está na Área de Trabalho, em OtimizadorGabriel_FPS.png.");
+                Avisar((copiou ? "Imagem copiada: é só colar no Discord. Ela também está" : "A imagem está") + " na Área de Trabalho, em OtimizadorGabriel_FPS.png.");
             }
             catch (Exception e) { Core.Log("imagem do resultado: " + e.Message); Avisar("Não deu para criar a imagem: " + e.Message); }
         }

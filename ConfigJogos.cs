@@ -570,7 +570,7 @@ namespace REIOtimizador
             // monitor que não tem 1280x960 na taxa de agora: o CS2 cairia para 60 Hz, e o atraso do mouse sobe muito
             int num, den; int hz = int.TryParse(Valor(s, "setting.refreshrate_numerator"), out num) && int.TryParse(Valor(s, "setting.refreshrate_denominator"), out den) && den > 0 ? (int)Math.Round((double)num / den) : 0;
             int pode = Tela.MaiorHz(1280, 960);
-            if (pode > 0 && hz > 0 && pode < hz - 1) { Core.Log("   CS2: o monitor só aceita 1280x960 a " + pode + " Hz (o jogo está a " + hz + " Hz); a resolução ficou como estava para não perder a taxa"); return s; }
+            if (pode > 0 && hz > 0 && pode < hz - 1) { Core.Log("   CS2: o monitor só aceita 1280×960 a " + pode + " Hz (o jogo está a " + hz + " Hz); a resolução ficou como estava para não perder a taxa"); return s; }
             return Kv(Kv(Kv(s, "setting.defaultres", "1280"), "setting.defaultresheight", "960"), "setting.aspectratiomode", "0"); // 0 = 4:3
         }
         static List<Jogo> Cs2Res(Analise an) { return Cs2(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = Res960 }).ToList(); }
@@ -787,7 +787,7 @@ namespace REIOtimizador
             if (travado) File.SetAttributes(m.Alvo, atr & ~FileAttributes.ReadOnly);
             try { Gravar(m.Alvo, s ?? para, enc); }
             finally { if (travado) File.SetAttributes(m.Alvo, atr); }
-            if (donas.Count > 0) { File.WriteAllText(marca, para, enc); var valem = donas.Where(x => DoArquivo(x, m.Alvo) != null).ToArray(); Core.Log("   " + m.Nome + (valem.Length > 0 ? ": voltou só a parte desta; continua valendo " + string.Join(" e ", valem) : ": voltou ao original")); return true; }
+            if (donas.Count > 0) { File.WriteAllText(marca, para, enc); var valem = donas.Where(x => DoArquivo(x, m.Alvo) != null).ToArray(); Core.Log("   " + m.Nome + (valem.Length > 0 ? ": voltou só a parte desta; " + (valem.Length == 1 ? "continua" : "continuam") + " valendo " + string.Join(" e ", valem) : ": voltou ao original")); return true; }
             foreach (var f in new[] { m.Antes, marca }) try { File.Delete(f); } catch { } // já usada: a próxima vez guarda uma nova
             return true;
         }
@@ -1157,7 +1157,7 @@ namespace REIOtimizador
                 double teto; bool alto = tipo == "Customizable" && double.TryParse(Solto(pubg, "InGameCustomFrameRateLimit"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out teto) && teto >= 240;
                 if (tipo != "" && tipo != "Unlimited" && !alto) l.Add("deixe o limite de FPS na partida em Ilimitado");
                 if (Solto(pubg, "bUseVSync").Equals("True", StringComparison.OrdinalIgnoreCase)) l.Add("desligue o V-Sync");
-                if (l.Count > 0) r.Add("PUBG: para FPS máximo, nos gráficos do jogo, " + string.Join("; ", l) + ". O app não muda esse arquivo porque as regras da PUBG não deixam.");
+                if (l.Count > 0) r.Add("PUBG: para FPS máximo, nos gráficos do jogo, " + string.Join("; ", l) + ". O app não muda esse arquivo porque as regras do PUBG não deixam.");
             }
             if (rivals != null)
             {
@@ -1373,7 +1373,7 @@ namespace REIOtimizador
             // item que já vale em outros jogos não vira erro por causa de um arquivo que sempre falha; o aviso fica no registro
             if (feitos == 0 && falhou != null && !Core.Backup.Any(m => m.Item == id || (m.Tambem != null && m.Tambem.Contains(id)))) throw new Exception("nada foi mudado: " + falhou);
             // não mudou nada porque o jogo está aberto ou o arquivo está travado: não pode aparecer como ativada
-            if (!soNovos && ((feitos > 0 && abertos.Count > 0) || falhou != null)) Otim.Parcial = Otim.PARCIAL + (abertos.Count > 0 ? "faltou " + string.Join(", ", abertos.Distinct()) + ", que estava aberto. Feche e use o 1 clique, ou desligue e ligue aqui" : "faltou " + falhou);
+            if (!soNovos && ((feitos > 0 && abertos.Count > 0) || falhou != null)) Otim.Parcial = Otim.PARCIAL + (abertos.Count > 0 ? (abertos.Distinct().Count() == 1 ? "faltou " : "faltaram ") + string.Join(", ", abertos.Distinct()) + (abertos.Distinct().Count() == 1 ? ", que estava aberto" : ", que estavam abertos") + ". Feche e otimize de novo, ou desligue e ligue aqui" : "faltou " + falhou);
             if (feitos == 0 && abertos.Count > 0) throw new Exception("nada foi mudado: feche " + string.Join(", ", abertos.Distinct()) + " e ligue de novo");
             // os de "todos os jogos" ficam ligados esperando o jogo aparecer; os de um jogo só não podem dizer que estão ativos
             if (feitos == 0 && iguais == 0 && !soNovos && !Core.Simular && !DE_JOGOS.Contains(id)) throw new Exception("nada foi mudado: não achei a config do jogo. Abra o jogo uma vez, feche e ligue de novo");

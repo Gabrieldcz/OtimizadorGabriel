@@ -191,7 +191,7 @@ namespace REIOtimizador
         {
             if (MesmaPlaca(PlacaDaNota(), PlacasDoPc())) return false;
             Core.Log("overclock: a placa de vídeo foi trocada; o overclock era da antiga e não vale para esta");
-            var est = Otim.Est ?? Core.CarregarEstado(); const string M = "a placa de vídeo foi trocada: use o 1 clique, ou desligue e ligue aqui, para calcular o overclock desta"; string v;
+            var est = Otim.Est ?? Core.CarregarEstado(); const string M = "a placa de vídeo foi trocada: otimize de novo, ou desligue e ligue aqui, para calcular o overclock desta"; string v;
             if (est.Ativos.Contains("afterburneroc") && !(est.Falhas.TryGetValue("afterburneroc", out v) && v == M)) { est.Falhas["afterburneroc"] = M; Core.SalvarEstado(est); }
             return true;
         }
@@ -258,7 +258,7 @@ namespace REIOtimizador
             if (!LerNota(out degrau, out desde) || !Core.Backup.Any(m => m.Tipo == "ini" && m.Item == "afterburneroc")) return 0;
             if (Trocada()) return 0;
             int quedas = Quedas(desde), fez = 0, total, video, segurados; Desligou(desde, out total, out video, out segurados);
-            string porque = "o driver de vídeo caiu " + Math.Max(quedas, video) + " vez(es)";
+            string porque = "o driver de vídeo caiu " + Math.Max(quedas, video) + (Math.Max(quedas, video) == 1 ? " vez" : " vezes");
             if (quedas == 0 && video == 0 && total > 0 && ParouNoTeste()) { quedas = 1; porque = "o PC desligou no meio do teste"; }
             else if (quedas == 0 && video == 0 && segurados >= 2) { quedas = 1; porque = "o PC travou e foi desligado no botão " + segurados + " vezes"; }
             else quedas = Math.Max(quedas, video);

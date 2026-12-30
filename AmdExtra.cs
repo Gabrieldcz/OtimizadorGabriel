@@ -251,7 +251,7 @@ namespace REIOtimizador
                     string pn = Core.Run(Path.Combine(Environment.SystemDirectory, "pnputil.exe"), "/add-driver \"" + inf + "\" /install", 900000);
                     int cp = Core.Codigo; // 3010 = entrou e pede para reiniciar; 259 = nada a trocar
                     certo = cp == 3010 || (cp == 0 && Comparar(VersaoInstalada(an), novo.Versao) >= 0);
-                    if (certo) Core.Log("   driver de vídeo instalado pelo Windows. O painel (Adrenalin) pode faltar: depois de reiniciar o app tenta de novo");
+                    if (certo) Core.Log("   driver de vídeo instalado pelo Windows. O painel (Adrenalin) pode faltar: depois de reiniciar, o app tenta de novo");
                     else motivo += "; pelo Windows também não entrou (código " + cp + ": " + Regex.Replace(pn, @"\s+", " ").Trim() + ")";
                 }
                 if (!certo)

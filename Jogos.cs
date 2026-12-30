@@ -419,7 +419,7 @@ namespace REIOtimizador
             var exes = Executaveis(an, id);
             if (exes.Count == 0 && IdentidadesStore().Count == 0) { Core.Log("   nenhum jogo encontrado; instale os jogos e ative de novo"); return; }
             foreach (var e in exes.Concat(IdentidadesStore())) UmNaDedicada(id, e);
-            Core.Log("   " + exes.Count + " executável(is) na placa dedicada (" + Pastas(an).Count + " jogo(s) de loja, mais avulsos e emuladores)");
+            Core.Log("   " + exes.Count + (exes.Count == 1 ? " executável" : " executáveis") + " na placa dedicada (" + Pastas(an).Count + (Pastas(an).Count == 1 ? " jogo" : " jogos") + " de loja, mais avulsos e emuladores)");
         }
 
         public static void SemThrottlingNosJogos(string id, Analise an)

@@ -101,7 +101,7 @@ namespace REIOtimizador
         {
             var pastas = Alvos(an); double total = 0; int feitos = 0; var abertos = new List<string>();
             semEspaco = 0;
-            if (Core.Simular) { Core.Log("   [simulação] compactaria " + pastas.Count + " jogo(s)"); return; }
+            if (Core.Simular) { Core.Log("   [simulação] compactaria " + pastas.Count + (pastas.Count == 1 ? " jogo" : " jogos")); return; }
             foreach (var p in pastas)
             {
                 if (EmUso(p)) { Core.Log("   " + Path.GetFileName(p) + " está aberto: pulado"); abertos.Add(Path.GetFileName(p)); continue; }
@@ -110,7 +110,7 @@ namespace REIOtimizador
             if (feitos == 0 && abertos.Count > 0) throw new Exception("nada foi mudado: feche " + string.Join(", ", abertos) + " e ligue de novo");
             if (!Core.Backup.Any(m => m.Tipo == "compactado"))
                 throw new Exception(semEspaco > 0 ? "falta espaço livre para trabalhar: libere uns " + (int)Math.Ceiling(semEspaco / 1e9 + 1) + " GB (a página Limpeza ajuda) e ligue de novo"
-                    : "não há o que ganhar: " + (abertos.Count > 0 ? string.Join(", ", abertos) + " está aberto e os outros jogos já vêm compactados" : "os seus jogos já vêm compactados de fábrica"));
+                    : "não há o que ganhar: " + (abertos.Count > 0 ? string.Join(", ", abertos) + (abertos.Count == 1 ? " está aberto" : " estão abertos") + ", e os outros jogos já vêm compactados" : "os seus jogos já vêm compactados de fábrica"));
             Core.Log("   espaço liberado: " + total.ToString("0.0") + " GB. Jogo que atualizar volta a crescer aos poucos; para compactar de novo, desligue e ligue");
         }
 
@@ -153,13 +153,13 @@ namespace REIOtimizador
                 }
                 catch (Exception e) { if (!(e is IOException) && !(e is UnauthorizedAccessException)) Core.Log("   " + f + ": " + e.Message); }
             double gb = (antes - depois) / 1e9;
-            Core.Log("   " + Path.GetFileName(pasta) + ": " + (n == 0 && cheio > 0 ? "falta espaço livre para trabalhar" : n == 0 ? "já vem compactado de fábrica; nada a ganhar" : n + " arquivo(s), " + gb.ToString("0.00") + " GB a menos em " + (int)t.Elapsed.TotalSeconds + " s" + (cheio > 0 ? "; " + cheio + " arquivo(s) grandes ficaram de fora por falta de espaço livre" : "")));
+            Core.Log("   " + Path.GetFileName(pasta) + ": " + (n == 0 && cheio > 0 ? "falta espaço livre para trabalhar" : n == 0 ? "já vem compactado de fábrica; nada a ganhar" : n + (n == 1 ? " arquivo, " : " arquivos, ") + gb.ToString("0.00") + " GB a menos em " + (int)t.Elapsed.TotalSeconds + " s" + (cheio > 0 ? "; " + cheio + (cheio == 1 ? " arquivo grande ficou" : " arquivos grandes ficaram") + " de fora por falta de espaço livre" : "")));
             return gb;
         }
 
         public static bool Desfazer(Mudanca m)
         {
-            if (string.IsNullOrEmpty(m.Antes) || !File.Exists(m.Antes)) { Core.Log("   " + m.Nome + ": a lista do que foi compactado não existe mais; o jogo continua funcionando normal"); return true; }
+            if (string.IsNullOrEmpty(m.Antes) || !File.Exists(m.Antes)) { Core.Log("   " + m.Nome + ": a lista do que foi compactado não existe mais; o jogo continua funcionando normalmente"); return true; }
             if (Disco(m.Alvo) == null) { Core.Log("   " + m.Nome + ": o disco " + m.Alvo.Substring(0, 2) + " não está ligado agora; conecte e tente de novo"); return false; }
             if (!Directory.Exists(m.Alvo)) { Core.Log("   " + m.Nome + " não está mais neste PC; nada para voltar"); try { File.Delete(m.Antes); } catch { } return true; }
             if (EmUso(m.Alvo)) { Core.Log("   " + m.Nome + " está aberto: feche o jogo e tente de novo"); return false; }

@@ -27,7 +27,7 @@ namespace REIOtimizador
             string novo;
             try { novo = NvidiaExtra.Baixar("https://drivers.amd.com/drivers/installer/chipset/version.txt", 60000).Trim(); }
             catch (Exception e) { throw new Otim.SemSite("não deu para consultar o site da AMD (" + e.Message + ")"); }
-            if (!Regex.IsMatch(novo, @"^\d+(\.\d+){3}$")) throw new Exception("o site da AMD respondeu uma versão estranha (" + novo + ")");
+            if (!Regex.IsMatch(novo, @"^\d+(\.\d+){3}$")) throw new Exception("o site da AMD informou uma versão estranha (" + novo + ")");
             string atual = Instalado();
             Version va, vn = new Version(novo);
             Core.Log("   chipset AMD instalado: " + (atual ?? "nenhum") + " | mais novo: " + novo);
@@ -46,7 +46,7 @@ namespace REIOtimizador
             try { File.Delete(exe); } catch { }
             string depois = Instalado();
             Version vd;
-            if (depois == null || !Version.TryParse(depois, out vd) || vd < vn) throw new Exception("o instalador do chipset terminou (código " + cod + ") mas a versão nova não aparece instalada");
+            if (depois == null || !Version.TryParse(depois, out vd) || vd < vn) throw new Exception("o instalador do chipset terminou (código " + cod + "), mas a versão nova não aparece instalada");
             Core.Log("   chipset AMD " + depois + " instalado (reinicie para terminar)");
             Marcar(id, "chipset AMD " + depois);
         }

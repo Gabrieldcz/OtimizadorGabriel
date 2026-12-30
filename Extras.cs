@@ -116,7 +116,7 @@ namespace REIOtimizador
                 if (Core.Codigo == 0) { ok++; Core.Log("   " + u + " pronto"); } else Core.Log("   " + u + ": o Windows não otimizou (código " + Core.Codigo + ")");
             }
             if (ok == 0) throw new Exception("o Windows não conseguiu otimizar nenhum disco");
-            if (Otim.Est != null) Otim.Est.Resumo[id] = ok + " disco(s) em " + DateTime.Now.ToString("dd/MM HH:mm");
+            if (Otim.Est != null) Otim.Est.Resumo[id] = ok + (ok == 1 ? " disco em " : " discos em ") + DateTime.Now.ToString("dd/MM HH:mm");
         }
 
         static long ApagarArquivo(string f) { try { if (!File.Exists(f)) return 0; long s = new FileInfo(f).Length; File.Delete(f); return s; } catch { return 0; } }
@@ -148,7 +148,7 @@ namespace REIOtimizador
             string raiz = Path.GetPathRoot(Win);
             long t = 0;
             foreach (var d in new[] { Path.Combine(raiz, "NVIDIA"), Path.Combine(raiz, "AMD") })
-                if (Directory.Exists(d) && InstaladorRodando(d)) Core.Log("   " + d + " fica: tem um instalador de driver rodando dali");
+                if (Directory.Exists(d) && InstaladorRodando(d)) Core.Log("   " + d + " fica: há um instalador de driver rodando dali");
                 else if (Directory.Exists(d)) { long s = Tamanho(d); try { Directory.Delete(d, true); t += s; } catch { t += s - Tamanho(d); } }
             foreach (var d in new[] { "driver-nvidia", "driver-amd", "chipset-amd" }) t += Core.LimparConteudo(Path.Combine(Core.Base, d));
             Core.Log("   instaladores de driver apagados: " + Core.MB(t) + " liberados"); Resumo(id, t);
@@ -188,7 +188,7 @@ namespace REIOtimizador
                 if (Process.GetProcessesByName(a[0]).Length > 0) { if (!abertos.Contains(a[1])) abertos.Add(a[1]); continue; }
                 foreach (var c in SO_CACHE) { string d = Path.Combine(a[2], c); if (Directory.Exists(d)) t += Core.LimparConteudo(d); }
             }
-            if (abertos.Count > 0) Core.Log("   pulado porque está aberto: " + string.Join(", ", abertos) + " (saia do programa, pelo ícone perto do relógio, e limpe de novo)");
+            if (abertos.Count > 0) Core.Log("   " + (abertos.Count == 1 ? "pulado porque está aberto: " : "pulados porque estão abertos: ") + string.Join(", ", abertos) + (abertos.Count == 1 ? " (saia do programa" : " (saia dos programas") + ", pelo ícone perto do relógio, e limpe de novo)");
             if (t == 0 && abertos.Count > 0) throw new Exception("feche " + string.Join(" e ", abertos) + " e limpe de novo");
             Core.Log("   cache de launchers e Discord: " + Core.MB(t) + " liberados"); Resumo(id, t);
         }

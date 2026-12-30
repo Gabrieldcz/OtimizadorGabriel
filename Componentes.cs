@@ -385,7 +385,7 @@ namespace REIOtimizador
             else if (!string.IsNullOrEmpty(Falha)) { sit = ativo ? "Ficou pela metade" : "Não deu certo"; corSit = Tema.Vermelho; }
             else if (It.Acao) { sit = string.IsNullOrEmpty(Info) ? "Pronto para limpar" : Info; corSit = string.IsNullOrEmpty(Info) ? Tema.Suave : Tema.Verde; }
             else if (ativo) { sit = string.IsNullOrEmpty(Info) ? "Ativo" : "Ativo  •  " + Info; corSit = Tema.Verde; }
-            else if (!string.IsNullOrEmpty(Pior)) { sit = "Desligada: não ajudou aqui"; corSit = Tema.Amarelo; }
+            else if (!string.IsNullOrEmpty(Pior)) { sit = "Desligado: não ajudou aqui"; corSit = Tema.Amarelo; }
             else { sit = "Desligado"; corSit = Tema.Suave; }
             int xs = pad;
             if (trabalhando)

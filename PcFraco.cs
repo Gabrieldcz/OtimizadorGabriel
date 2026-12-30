@@ -75,7 +75,7 @@ namespace REIOtimizador
         {
             string jogo = string.IsNullOrEmpty(Otim.Est.JogoExe) ? "" : ";jogos=" + System.IO.Path.GetFileName(Otim.Est.JogoExe).ToLowerInvariant();
             Otim.Regra(id, "@wifi" + jogo);
-            Core.Log("   com um jogo na frente, o Wi-Fi para de procurar outras redes e usa o modo de baixa latência do driver; saiu do jogo, volta");
+            Core.Log("   com um jogo na frente, o Wi-Fi para de procurar outras redes e usa o modo de baixa latência do driver; saiu do jogo, volta ao normal");
         }
 
         // Medido no CS2 em 11/12/2026: com o HWiNFO lendo sensores por trás, o 0,1% low cai cerca de 7%. Só o programa de monitoramento é fechado; o jogo não é tocado.

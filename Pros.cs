@@ -15,8 +15,8 @@ namespace REIOtimizador
 {
     public static class Pros
     {
-        public const string MINHA = "minha", DPI = "dpi";
-        public static readonly string[] PARTES = { "mira", "radar", "hud", "arma", "mouse" }, NOMES = { "Mira", "Radar", "HUD", "Posição da arma", "Sensibilidade" };
+        public const string MINHA = "minha", DPI = "dpi", TECLA = "tecla";
+        public static readonly string[] PARTES = { "mira", "radar", "hud", "arma", "mouse" }, NOMES = { "Mira", "Radar", "HUD", "Viewmodel", "Sensibilidade" };
         public class Jogador { public string id, nome, time, pais, info, data, visto, foto; public Dictionary<string, Dictionary<string, string>> partes; }
         public class Posto { public int pos; public string nome, time; }
         public class Top { public int ano; public List<Posto> lista; }
@@ -111,12 +111,51 @@ namespace REIOtimizador
         static Dictionary<string, Dictionary<string, string>> Escolhas() { return Core.LerJson<Dictionary<string, Dictionary<string, string>>>(ArqEscolha) ?? new Dictionary<string, Dictionary<string, string>>(); }
         public static Dictionary<string, string> Escolha() { string d = Pasta(); Dictionary<string, string> r; return d != null && Escolhas().TryGetValue(d, out r) ? r : new Dictionary<string, string>(); }
 
+        // perfis: cada um guarda de quem é cada parte. No jogo só vale o que foi aplicado
+        public class Perfil { public string nome; public int cor; public Dictionary<string, string> escolha; }
+        public class Conjunto { public int ativo; public string tecla, dpi, jogador; public List<Perfil> lista; }
+        public const int MAXIMO = 5;
+        static string ArqPerfis { get { return Path.Combine(Core.Base, "pros_perfis.json"); } }
+        static Conjunto conjunto;
+        public static Conjunto Perfis
+        {
+            get
+            {
+                if (conjunto != null) return conjunto; var c = Core.LerJson<Conjunto>(ArqPerfis) ?? new Conjunto(); if (c.lista == null) c.lista = new List<Perfil>(); c.lista.RemoveAll(p => p == null || string.IsNullOrWhiteSpace(p.nome));
+                var e = Escolha(); string s; if (c.lista.Count == 0) c.lista.Add(new Perfil { nome = "Principal", escolha = e.Where(x => PARTES.Contains(x.Key)).ToDictionary(x => x.Key, x => x.Value) }); if (c.lista.Count > MAXIMO) c.lista.RemoveRange(MAXIMO, c.lista.Count - MAXIMO);
+                foreach (var p in c.lista) { if (p.escolha == null) p.escolha = new Dictionary<string, string>(); foreach (var x in PARTES) { string id; if (!p.escolha.TryGetValue(x, out id) || id != MINHA && Achar(id) == null) p.escolha[x] = MINHA; } }
+                if (c.ativo < 0 || c.ativo >= c.lista.Count) c.ativo = 0; if (string.IsNullOrEmpty(c.dpi)) c.dpi = e.TryGetValue(DPI, out s) ? s : "800"; if (!TECLAS.Contains(c.tecla)) c.tecla = e.TryGetValue(TECLA, out s) && TECLAS.Contains(s) ? s : TeclaLivre(); return conjunto = c;
+            }
+        }
+        public static void GuardarPerfis() { if (conjunto != null) Core.GravarSeguro(ArqPerfis, Core.Json.Serialize(conjunto)); }
+        internal static void EsquecerPerfis() { conjunto = null; }
+
+        // "Atualizar no jogo": uma tecla que manda o CS2 aberto ler a escolha de novo
+        const string ARQ_TECLAS = "cs2_user_keys_0_slot0.vcfg", LER_DE_NOVO = "exec gabriel";
+        public static readonly string[] TECLAS = { "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11" }; // F12 fica de fora: é a tecla de foto da Steam
+        static Regex LinhaTecla(string k) { return new Regex("(?im)^([ \\t]*\"" + Regex.Escape(k) + "\"[ \\t]+\")([^\"\\r\\n]*)(\"[ \\t]*\\r?\\n)"); }
+        static string ValorTecla(string s, string k) { var m = LinhaTecla(k).Match(s); return m.Success ? m.Groups[2].Value : null; }
+        static string PorTecla(string s, string k, string v)
+        {
+            var r = LinhaTecla(k); var m = r.Match(s); if (v == null) return m.Success ? r.Replace(s, "", 1) : s; if (m.Success) return s.Substring(0, m.Groups[2].Index) + v + s.Substring(m.Groups[2].Index + m.Groups[2].Length);
+            string nl = s.Contains("\r\n") ? "\r\n" : "\n", l = "\t\t\"" + k + "\"\t\t\"" + v + "\"" + nl; var b = Regex.Match(s, "(?i)\"bindings\"\\s*\\{[ \\t]*\\r?\\n"); if (b.Success) return s.Insert(b.Index + b.Length, l);
+            int i = s.IndexOf('{'); return i < 0 ? s : s.Insert(i + 1, nl + "\t\"bindings\"" + nl + "\t{" + nl + l + "\t}");
+        }
+        // null = livre (ou já é a do app); senão, o que ela faz hoje no CS2 da pessoa
+        public static string UsoDaTecla(string k)
+        {
+            string v = null; Encoding e; try { string d = Pasta(); if (d != null) v = ValorTecla(ConfigJogos.Ler(Path.Combine(d, ARQ_TECLAS), out e), k); } catch { }
+            if (v == null) foreach (var c in Otim.CS2CfgDirs()) try { v = v ?? ValorTecla(ConfigJogos.Ler(Path.Combine(c, "user_keys_default.vcfg"), out e), k); } catch { } return string.IsNullOrEmpty(v) || v == "<unbound>" || v == LER_DE_NOVO ? null : v;
+        }
+        static string TeclaLivre() { return new[] { "F8", "F9", "F11", "F1", "F2" }.FirstOrDefault(k => UsoDaTecla(k) == null) ?? "F8"; }
+
         // devolve o que dizer à pessoa. Com o CS2 aberto, ele regravaria tudo ao sair: aí vale o gabriel.cfg, pelo console
         public static string Aplicar(Dictionary<string, string> escolha)
         {
             string d = Pasta(); if (d == null) throw new Exception("abra o CS2 uma vez nesta conta da Steam, para ele criar a configuração, e tente de novo");
             var todos = Originais(); Dictionary<string, string> orig; if (!todos.TryGetValue(d, out orig)) orig = new Dictionary<string, string>(); orig = new Dictionary<string, string>(orig, StringComparer.OrdinalIgnoreCase);
             var textos = new Dictionary<string, string>(); var cods = new Dictionary<string, Encoding>(); foreach (var f in new[] { USUARIO, MAQUINA }) { Encoding e; string c = Path.Combine(d, f); if (!File.Exists(c)) continue; textos[f] = ConfigJogos.Ler(c, out e); cods[f] = e; }
+            { Encoding e; string c = Path.Combine(d, ARQ_TECLAS); if (File.Exists(c)) { textos[ARQ_TECLAS] = ConfigJogos.Ler(c, out e); cods[ARQ_TECLAS] = e; } }
             int dpi; string dx; if (!escolha.TryGetValue(DPI, out dx) || !int.TryParse(dx, out dpi)) dpi = 800; bool aberto = Aberto; var velhos = new Dictionary<string, string>(textos); var linhas = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); var doPro = new List<string>(); var sai = new List<string>(); int n = 0;
             foreach (var parte in PARTES)
             {
@@ -128,16 +167,24 @@ namespace REIOtimizador
                     else { if (!orig.ContainsKey(c)) orig[c] = Valor(s, c); if (!quer.TryGetValue(c, out novo)) novo = orig[c]; }
                     textos[Do(parte)] = Por(s, c, novo); if (novo != null) linhas[c] = novo; if (j != null) doPro.Add(c); if (textos[Do(parte)] != s) n++;
                 }
-                if (j != null) Core.Log("CS2: " + NOMES[Array.IndexOf(PARTES, parte)].ToLower() + " de " + j.nome); else Core.Log("CS2: " + NOMES[Array.IndexOf(PARTES, parte)].ToLower() + " como estava antes");
+                if (j != null) Core.Log("CS2: " + NOMES[Array.IndexOf(PARTES, parte)] + " de " + j.nome); else Core.Log("CS2: " + NOMES[Array.IndexOf(PARTES, parte)] + " como estava antes");
             }
+            string tecla; if (!escolha.TryGetValue(TECLA, out tecla) || !TECLAS.Contains(tecla) || doPro.Count == 0 || UsoDaTecla(tecla) != null) tecla = null; bool jaTinha = false;
+            if (textos.ContainsKey(ARQ_TECLAS))
+            {
+                string s = textos[ARQ_TECLAS]; jaTinha = tecla != null && ValorTecla(s, tecla) == LER_DE_NOVO;
+                foreach (var k in orig.Keys.Where(x => x.StartsWith("tecla:") && x != "tecla:" + tecla).ToList()) { string t = k.Substring(6); s = PorTecla(s, t, orig[k]); linhas[orig[k] == null ? "unbind" : "bind \"" + t + "\""] = orig[k] ?? t; if (!aberto) sai.Add(k); }
+                if (tecla != null) { if (!orig.ContainsKey("tecla:" + tecla)) orig["tecla:" + tecla] = ValorTecla(s, tecla); s = PorTecla(s, tecla, LER_DE_NOVO); linhas["bind \"" + tecla + "\""] = LER_DE_NOVO; } if (s != textos[ARQ_TECLAS]) n++; textos[ARQ_TECLAS] = s;
+            }
+            else tecla = null;
             if (Core.Simular) return "Simulação: nada foi gravado.";
             // primeiro o original, depois a troca; e o original só sai da lista depois que o arquivo do jogo voltou a ele
             if (orig.Count > 0) { todos[d] = orig; if (!Core.GravarSeguro(ArqOriginal, Core.Json.Serialize(todos))) throw new Exception("o Windows não deixou guardar a sua configuração atual, então nada foi trocado"); }
             if (!aberto) foreach (var f in textos.Keys.ToList()) if (textos[f] != velhos[f]) ConfigJogos.Gravar(Path.Combine(d, f), textos[f], cods[f]);
             if (sai.Count > 0) { foreach (var c in sai) orig.Remove(c); if (orig.Count > 0) todos[d] = orig; else todos.Remove(d); Core.GravarSeguro(ArqOriginal, Core.Json.Serialize(todos)); }
             var es = Escolhas(); es[d] = escolha; Core.GravarSeguro(ArqEscolha, Core.Json.Serialize(es)); bool briga = Cfg(linhas, doPro);
-            if (aberto) return "O CS2 está aberto. Para valer agora, digite exec gabriel no console do jogo. Se preferir, feche o jogo e clique em Aplicar de novo.";
-            return n == 0 ? "Já estava assim." : "Pronto. Vale na próxima vez que você abrir o CS2." + (briga && Contas() > 1 ? "\n\nO seu autoexec.cfg já definia parte disso, e ele é o mesmo para todas as contas da Steam deste PC. Essa parte vale nas outras contas também, até você voltar à sua." : "");
+            if (aberto) return jaTinha ? "Aperte " + tecla + " no jogo para valer agora." : "O CS2 está aberto. Só desta vez, digite exec gabriel no console do jogo para valer agora." + (tecla == null ? "" : " Nas próximas, basta apertar " + tecla + ".") + "\n\nSe preferir, feche o jogo e clique em Aplicar de novo.";
+            return n == 0 ? "O CS2 já estava assim." : "Pronto. Vale na próxima vez que você abrir o CS2." + (briga && Contas() > 1 ? "\n\nO seu autoexec.cfg já definia parte disso, e ele é o mesmo para todas as contas da Steam deste PC. Essa parte vale nas outras contas também, até você clicar em Voltar ao original." : "");
         }
 
         // gabriel.cfg = para usar com o jogo aberto. O que o autoexec da própria pessoa define venceria a escolha a cada abertura: só isso é repetido no fim dele
@@ -153,7 +200,7 @@ namespace REIOtimizador
                     var briga = v.Where(x => doPro.Contains(x.Key) && defs.ContainsKey(x.Key)).Select(x => x.Key + " \"" + x.Value + "\"").ToList();
                     string r = briga.Count == 0 ? dela : dela + (dela == "" || dela.EndsWith("\n") ? "" : "\r\n") + INI + "\r\n" + string.Join("\r\n", briga) + "\r\n" + FIM + "\r\n"; if (r != s) ConfigJogos.Gravar(ae, r, e);
                     if (briga.Count > 0) brigou = true;
-                    if (briga.Count > 0) Core.Log("   o seu autoexec.cfg já definia parte disso: a escolha foi posta no fim dele e sai quando você voltar ao seu");
+                    if (briga.Count > 0) Core.Log("   o seu autoexec.cfg já definia parte disso: a escolha foi posta no fim dele e sai quando você voltar ao original");
                 }
                 catch (Exception e) { Core.Log("aviso: CS2: " + e.Message); }
             return brigou;
@@ -171,8 +218,9 @@ namespace REIOtimizador
                 foreach (var parte in PARTES.Where(p => Do(p) == f)) foreach (var n in PODE[parte]) { string v; if (new Dictionary<string, string>(conta.Value, StringComparer.OrdinalIgnoreCase).TryGetValue(n, out v)) s = Por(s, n, v); }
                 if (s != o) ConfigJogos.Gravar(c, s, e);
             }
+            foreach (var conta in Originais()) { string c = Path.Combine(conta.Key, ARQ_TECLAS); if (!File.Exists(c) || !conta.Value.Keys.Any(k => k.StartsWith("tecla:"))) continue; Encoding e; string s = ConfigJogos.Ler(c, out e), o = s; foreach (var k in conta.Value.Where(k => k.Key.StartsWith("tecla:"))) s = PorTecla(s, k.Key.Substring(6), k.Value); if (s != o) ConfigJogos.Gravar(c, s, e); }
             foreach (var pasta in Cfgs()) try { File.Delete(Path.Combine(pasta, CFG)); string ae = Path.Combine(pasta, "autoexec.cfg"); if (File.Exists(ae)) { Encoding e; string s = ConfigJogos.Ler(ae, out e), r = SemBloco(s); if (r != s) ConfigJogos.Gravar(ae, r, e); } } catch (Exception e) { Core.Log("aviso: CS2: " + e.Message); }
-            foreach (var a in new[] { ArqEscolha, ArqOriginal }) { File.Delete(a); File.Delete(a + ".bak"); } Core.Log("CS2: mira, radar, HUD, posição da arma e sensibilidade voltaram ao que eram"); return "A sua configuração voltou.";
+            foreach (var a in new[] { ArqEscolha, ArqOriginal }) { File.Delete(a); File.Delete(a + ".bak"); } Core.Log("CS2: mira, radar, HUD, viewmodel e sensibilidade voltaram ao que eram"); return "A sua configuração original voltou.";
         }
     }
 }

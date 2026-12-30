@@ -35,7 +35,7 @@ namespace REIOtimizador
             var r = Fundo.Fechar(l, antes ? 60 : 20, t => Status(t, -1), para); if (para()) return;
             Feito(r.Fechados.Count == 0 ? "Nenhum programa atrapalhando" : Fundo.Nomes(r.Fechados) + (r.Fechados.Count == 1 ? " fechado" : " fechados"));
             // o que o app não fecha sozinho (terminal, máquina virtual, jogo, download): a pessoa tem um tempo para fechar
-            for (int s = 20; antes && s > 0 && !para(); s--) { var a = r.Ficaram.Where(Fundo.Aberto).ToList(); if (a.Count == 0) break; Status("Continua aberto: " + Fundo.Nomes(a) + ". Se puder, feche agora. O teste começa em " + s + " s…", -1); Thread.Sleep(1000); }
+            for (int s = 20; antes && s > 0 && !para(); s--) { var a = r.Ficaram.Where(Fundo.Aberto).ToList(); if (a.Count == 0) break; Status((a.Count == 1 ? "Continua aberto: " : "Continuam abertos: ") + Fundo.Nomes(a) + ". Se puder, feche agora. O teste começa em " + s + " s…", -1); Thread.Sleep(1000); }
             if (!para()) Status("Esperando o PC ficar quieto…", -1);
         }
 
@@ -88,9 +88,9 @@ namespace REIOtimizador
         bool NaoReiniciaSozinho()
         {
             var l = Fundo.Abertos().Where(p => (p.Fica && p.Visivel) || p.EmChamada).ToList(); if (l.Count == 0) return false;
-            Core.Log("reinício: esperando a pessoa por causa de " + Fundo.Nomes(l)); nova.Texto("reiniciaConta", Fundo.Nomes(l) + (l.Count == 1 ? " continua aberto" : " continuam abertos") + ". Termine lá e clique em Reiniciar agora."); nova.Arco2(0); return true;
+            Core.Log("reinício: esperando a pessoa por causa de " + Fundo.Nomes(l)); nova.Texto("reiniciaConta", Fundo.Nomes(l) + (l.Count == 1 ? " continua aberto" : " continuam abertos") + ". Termine lá e clique em Reiniciar agora."); nova.Texto("reiniciaNumero", "–"); nova.Texto("reiniciaUnidade", "esperando você"); nova.Arco2(0); return true;
         }
-        void Conta() { nova.Texto("reiniciaConta", faltam > 0 ? "O PC reinicia sozinho em " + faltam + " s" : "Reiniciando…"); nova.Arco2((double)faltam / ESPERA_REINICIO); }
+        void Conta() { nova.Texto("reiniciaConta", faltam > 0 ? "O PC reinicia sozinho quando a contagem acabar." : "Reiniciando…"); nova.Texto("reiniciaNumero", Math.Max(0, faltam).ToString()); nova.Texto("reiniciaUnidade", faltam == 1 ? "segundo" : "segundos"); nova.Arco2((double)faltam / ESPERA_REINICIO); }
         void Adiar()
         {
             if (contagem != null) contagem.Stop(); nova.Ir("inicio"); AtualizarVisual();
@@ -101,9 +101,9 @@ namespace REIOtimizador
         // regras do jogo conferidas em 12/2026 (bomba 40 s, desarme 10 s ou 5 s com kit, telemetria no menu Jogo)
         static readonly string[][] DICAS_CS2 =
         {
-            new[] { "Dica de CS2", "Antes de atirar, aperte a tecla do lado oposto ao que você estava andando. Você para na hora, e o tiro sai reto." },
+            new[] { "Dica de CS2", "Andando para um lado, aperte a tecla do lado oposto antes de atirar. Você para na hora, e o tiro sai reto." },
             new[] { "Dica de CS2", "Sem kit, desarmar leva 10 segundos. Com kit, 5. A bomba explode 40 segundos depois do plante." },
-            new[] { "Dica de CS2", "Mantenha a mira na altura da cabeça enquanto anda. Quando alguém aparece, falta só ajustar de lado." },
+            new[] { "Dica de CS2", "Mantenha a mira na altura da cabeça enquanto anda. Quando alguém aparecer, é só ajustar para o lado." },
             new[] { "Dica de CS2", "Segurando Shift, seus passos não fazem barulho." },
             new[] { "Dica de CS2", "A AK-47 mata com um tiro na cabeça mesmo com capacete. A M4 precisa de mais um." },
             new[] { "Dica de CS2", "Smoke apaga molotov. Vale guardar uma para sair de um canto pegando fogo." },
@@ -114,12 +114,12 @@ namespace REIOtimizador
         };
         static readonly string[][] DICAS_FPS =
         {
-            new[] { "Sobre o seu FPS", "O 1% low mostra as piores quedas. Ele subindo, o jogo fica mais liso mesmo com o FPS médio igual." },
+            new[] { "Sobre o seu FPS", "O 1% low mostra as piores quedas. Quando ele sobe, o jogo fica mais liso, mesmo com o FPS médio igual." },
             new[] { "Sobre o seu FPS", "A 144 FPS, cada quadro fica 6,9 milésimos de segundo na tela. A 60, são 16,7." },
             new[] { "Sobre o teste", "O caminho é o mesmo antes e depois. Assim a diferença vem dos ajustes, e não da partida." },
             new[] { "Sobre o teste", "Os programas fecham para os dois testes serem iguais. No fim, o app abre de novo o que fechou." },
-            new[] { "Sobre os ajustes", "Todo valor que o app muda fica guardado antes. Um clique em Voltar ao original devolve tudo." },
-            new[] { "Sobre os ajustes", "Se o segundo teste sair pior, o app procura qual ajuste causou e desliga só ele." },
+            new[] { "Sobre os ajustes", "Antes de mudar qualquer valor, o app guarda o original. Um clique em Voltar ao original devolve tudo." },
+            new[] { "Sobre os ajustes", "Se o segundo teste sair pior, o app procura qual ajuste causou isso e desliga só ele." },
         };
         string[][] Dicas() { if (!temCs2) return DICAS_FPS; var l = new List<string[]>(); for (int i = 0; i < DICAS_CS2.Length; i++) { l.Add(DICAS_CS2[i]); if (i < DICAS_FPS.Length) l.Add(DICAS_FPS[i]); } return l.ToArray(); }
     }

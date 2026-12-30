@@ -47,7 +47,7 @@ namespace REIOtimizador
 
         // nome do arquivo, o que é, o que fazer, cartão do app que resolve (ou null)
         static readonly string[][] CONHECE = {
-            new[] { "SearchIndexer.exe SearchProtocolHost.exe SearchFilterHost.exe", "o indexador de arquivos do Windows", "ele para quando termina; se nunca termina, tire pastas grandes em Configurações > Privacidade e segurança > Pesquisa no Windows", "indexacao" },
+            new[] { "SearchIndexer.exe SearchProtocolHost.exe SearchFilterHost.exe", "o indexador de arquivos do Windows", "ele para quando termina; se nunca terminar, tire pastas grandes em Configurações > Privacidade e segurança > Pesquisa no Windows", "indexacao" },
             new[] { "MsMpEng.exe MpDefenderCoreService.exe", "o antivírus do Windows", "costuma ser uma varredura, que acaba sozinha", "defender" },
             new[] { "TiWorker.exe TrustedInstaller.exe MoUsoCoreWorker.exe wuauclt.exe", "uma atualização do Windows sendo instalada", "deixe terminar e reinicie antes de jogar", null },
             new[] { "CompatTelRunner.exe", "a coleta de dados da Microsoft", "acaba sozinha", "telemetria" },

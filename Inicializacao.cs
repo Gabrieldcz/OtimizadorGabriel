@@ -31,8 +31,8 @@ namespace REIOtimizador
         {
             var lista = new List<AppInicio>();
             LerRun(lista, RegistryHive.CurrentUser, RegistryView.Registry64, "Run", "deste usuário");
-            LerRun(lista, RegistryHive.LocalMachine, RegistryView.Registry64, "Run", "todos os usuários");
-            LerRun(lista, RegistryHive.LocalMachine, RegistryView.Registry32, "Run32", "todos os usuários (32 bits)");
+            LerRun(lista, RegistryHive.LocalMachine, RegistryView.Registry64, "Run", "de todos os usuários");
+            LerRun(lista, RegistryHive.LocalMachine, RegistryView.Registry32, "Run32", "de todos os usuários (32 bits)");
             LerPasta(lista, Environment.GetFolderPath(Environment.SpecialFolder.Startup), RegistryHive.CurrentUser, "pasta Inicializar deste usuário");
             LerPasta(lista, Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), RegistryHive.LocalMachine, "pasta Inicializar de todos");
             foreach (var a in lista) Completar(a);
@@ -71,7 +71,7 @@ namespace REIOtimizador
         public static string Peso(AppInicio a)
         {
             if (a.Cpu < 0) return null;
-            return "ao ligar o PC gastou " + (a.Cpu < 0.1 ? "quase nada" : a.Cpu.ToString("0.0") + " s de processador") + (a.MB >= 1 ? " e leu/gravou " + a.MB.ToString("0") + " MB" : "") + " (medido pelo Windows em " + a.Medido.ToString("dd/MM") + ")";
+            return "ao ligar o PC, gastou " + (a.Cpu < 0.1 ? "quase nada" : a.Cpu.ToString("0.0") + " s de processador") + (a.MB >= 1 ? " e leu/gravou " + a.MB.ToString("0") + " MB" : "") + " (medido pelo Windows em " + a.Medido.ToString("dd/MM") + ")";
         }
 
         static void LerRun(List<AppInicio> lista, RegistryHive hive, RegistryView vista, string aprov, string origem)

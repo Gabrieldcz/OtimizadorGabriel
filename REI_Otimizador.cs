@@ -175,7 +175,7 @@ namespace REIOtimizador
         }
         public static void ExtrairFerramentas()
         {
-            if (HaMaisNova()) { Log("esta cópia do app é mais antiga que a instalada: as ferramentas e o guardião ficam os da versão nova"); return; }
+            if (HaMaisNova()) { Log("esta cópia do app é mais antiga que a instalada: continuam valendo as ferramentas e o Guardião da versão nova"); return; }
             Directory.CreateDirectory(Bin);
             var asm = Assembly.GetExecutingAssembly();
             var fechadas = new List<string>();
@@ -761,7 +761,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             a.Nvidia = a.GpuPnp.Contains("VEN_10DE"); a.Amd = a.GpuPnp.Contains("VEN_1002");
             a.RamGB = I("ramGB"); a.RamMHz = I("ramMHz"); a.RamTipo = I("ramTipo");
             string tipo = a.RamTipo == 26 ? "DDR4" : a.RamTipo == 34 ? "DDR5" : a.RamTipo == 24 ? "DDR3" : "RAM";
-            a.RamTexto = string.Format("{0} GB {1} a {2} MT/s ({3} pente(s))", a.RamGB, tipo, a.RamMHz, I("ramPentes"));
+            a.RamTexto = string.Format("{0} GB {1} a {2} MT/s ({3} {4})", a.RamGB, tipo, a.RamMHz, I("ramPentes"), I("ramPentes") == 1 ? "pente" : "pentes");
             string gab = "," + S("chassis") + ",";
             bool gabineteDesktop = Regex.IsMatch(gab, ",(3|4|5|6|7|13|15|16|17|23|24|35|36),") && !Regex.IsMatch(gab, ",(8|9|10|11|12|14|18|21|30|31|32),");
             // notebook com a bateria morta ou tirada: o Windows diz "sem bateria", mas o gabinete continua dizendo o que ele é
@@ -797,22 +797,22 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             if (tipo == "DDR3" && a.RamMHz > 0 && I("ramVel") > a.RamMHz)
                 a.Recomendacoes.Add("Sua RAM é de " + I("ramVel") + " MT/s e está rodando a " + a.RamMHz + ". Na BIOS, deixe a memória no automático ou no perfil XMP para usar a velocidade que ela já tem (algumas placas-mãe e processadores antigos não passam disso).");
             if (Regex.IsMatch(a.Cpu ?? "", @"(?i)Ryzen") && !a.Notebook)
-                a.Recomendacoes.Add("Ryzen: se a sua BIOS tiver o PBO (Precision Boost Overdrive), ligar dá alguns % de desempenho a mais. Placa-mãe com chipset A e os modelos X3D da série 5000 não têm. O app não mexe na BIOS.");
+                a.Recomendacoes.Add("Ryzen: se a sua BIOS tiver o PBO (Precision Boost Overdrive), ligá-lo rende alguns por cento a mais de desempenho. Placa-mãe com chipset A e os modelos X3D da série 5000 não têm. O app não mexe na BIOS.");
             if (a.Notebook)
             {
-                a.Recomendacoes.Add("Notebook: jogue na tomada. As otimizações de energia valem para quando está carregando.");
-                a.Recomendacoes.Add("Notebook: no app do fabricante (Armoury Crate, Legion Space/Vantage, Omen, MSI Center, Acer NitroSense) use o modo Turbo/Desempenho para jogar.");
+                a.Recomendacoes.Add("Notebook: jogue na tomada. As otimizações de energia valem quando ele está ligado nela.");
+                a.Recomendacoes.Add("Notebook: no app do fabricante (Armoury Crate, Legion Space/Vantage, Omen, MSI Center, Acer NitroSense), use o modo Turbo/Desempenho para jogar.");
                 // NVIDIA: placa "3D controller" (PCI classe 0302) não tem saída de vídeo, então não há MUX; "VGA" (0300) pode ter.
                 // No modo híbrido cada quadro é copiado para a integrada, o que custa desempenho e latência (NVIDIA, Advanced Optimus).
                 string cls = ClassePci(a.GpuPnp);
                 if ((a.Nvidia || a.Amd) && a.Gpus >= 2 && cls == "0300")
-                    a.Recomendacoes.Add("Seu notebook pode ter MUX: no app do fabricante (MSI Center > GPU, Armoury Crate > Ultimate, Legion > modo de GPU, Omen > só dedicada) escolha o modo 'só placa dedicada' para jogar na tomada. Sai a cópia de cada quadro pela placa integrada, que custa FPS e atraso.");
+                    a.Recomendacoes.Add("Seu notebook pode ter MUX: no app do fabricante (MSI Center > GPU, Armoury Crate > Ultimate, Legion > modo de GPU, Omen > só dedicada), escolha o modo 'só placa dedicada' para jogar na tomada. Sai a cópia de cada quadro pela placa integrada, que custa FPS e atraso.");
                 else if ((a.Nvidia || a.Amd) && a.Gpus >= 2 && cls == "0302")
                     a.Recomendacoes.Add("Este notebook não tem MUX: a tela interna sempre passa pela placa integrada. Para tirar esse atraso, ligue um monitor externo na saída ligada à placa dedicada (veja no manual qual HDMI/USB-C é).");
-                if (a.Nvidia) a.Recomendacoes.Add("Notebook NVIDIA: no NVIDIA App deixe o Battery Boost e o Whisper Mode desligados (eles travam o FPS).");
+                if (a.Nvidia) a.Recomendacoes.Add("Notebook NVIDIA: no NVIDIA App, deixe o Battery Boost e o Whisper Mode desligados (eles travam o FPS).");
                 // NVIDIA: sem o Dynamic Boost (dispositivo NVPCF) "o desempenho pode cair"; Intel: o DTT nunca deve ficar desligado ou com erro
                 foreach (var dev in L("erroDispositivos").Distinct())
-                    a.Recomendacoes.Add(dev + " está com erro no Gerenciador de Dispositivos: " + (Regex.IsMatch(dev, "(?i)NVIDIA") ? "sem ele o Dynamic Boost não passa energia da CPU para a placa de vídeo e o FPS cai." : "sem ele o notebook não controla direito a temperatura e a potência da CPU.") + " Reinstale o driver do chipset/placa pelo site do fabricante do notebook.");
+                    a.Recomendacoes.Add(dev + " está com erro no Gerenciador de Dispositivos: " + (Regex.IsMatch(dev, "(?i)NVIDIA") ? "sem ele, o Dynamic Boost não passa energia da CPU para a placa de vídeo, e o FPS cai." : "sem ele, o notebook não controla direito a temperatura e a potência da CPU.") + " Reinstale o driver do chipset/placa pelo site do fabricante do notebook.");
                 if (psOk && ps2.ACLineStatus == 0) a.Recomendacoes.Add("O notebook está na BATERIA agora: a CPU e a placa de vídeo rodam com o freio puxado. Ligue na tomada antes de jogar ou de testar.");
             }
             // Microsoft: com a Economia de energia ligada, o Windows não deixa trocar o modo de energia e segura a CPU
@@ -865,7 +865,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
                 Core.Log("Maior janela de memória da placa de vídeo: " + (jan > 0 ? jan + " MiB" : "não lida"));
                 if (jan > 0 && jan <= 256 && !AmdExtra.Antiga(a)) // RX 400/500/Vega não têm ReBAR
                     a.Recomendacoes.Add("Resizable BAR DESLIGADO (a placa de vídeo só mostra " + jan + " MB de memória ao processador). Ligue 'Above 4G Decoding' e 'Re-Size BAR' na BIOS, com o CSM desligado."
-                        + (Regex.IsMatch(gn, @"(?i)\bArc\b") ? " Na Intel Arc isso é obrigatório: a Intel diz que sem ReBAR ela perde desempenho em todos os jogos." : ""));
+                        + (Regex.IsMatch(gn, @"(?i)\bArc\b") ? " Na Intel Arc isso é obrigatório: a Intel diz que, sem ReBAR, a placa perde desempenho em todos os jogos." : ""));
             }
             a.GpuIntegrada = gpuIntegrada && a.Gpus < 2;
             a.Fraco = a.RamGB <= 8 || !a.DiscoSsd || a.Threads <= 4 || gpuIntegrada;
@@ -873,7 +873,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             if (!a.Notebook && !a.Incerto.Contains("notebook") && !gpuIntegrada) a.Recomendacoes.AddRange(Saude.Montagem(gn, S("telaEm"), S("pistas")));
             // PC de mesa com o vídeo do processador ligado à toa (monitor já na placa de vídeo): só recomenda, quem mexe na BIOS é a pessoa
             if (!a.Notebook && !a.Incerto.Contains("notebook") && !gpuIntegrada && S("igpu") != "" && S("telaEm") == "")
-                a.Recomendacoes.Add("O vídeo integrado do processador (" + S("igpu") + ") está ligado, mas o monitor está na placa de vídeo (" + gn + "). Ele não ajuda no jogo, separa um pedaço da RAM para ele e o Windows pode mandar programas para ele. "
+                a.Recomendacoes.Add("O vídeo integrado do processador (" + S("igpu") + ") está ligado, mas o monitor está na placa de vídeo (" + gn + "). Ele não ajuda no jogo, ocupa um pedaço da RAM, e o Windows pode mandar programas para ele. "
                     + "Na BIOS (tecla Del ou F2 ao ligar o PC), deixe 'Init Display First' (ou 'Primary Display') em PEG/PCIe e desligue o 'Internal Graphics' (ou 'iGPU'). Só deixe ligado se usa um segundo monitor nele ou o Quick Sync para gravar. "
                     + "Enquanto isso, 'Jogos na placa de vídeo dedicada' (em Ajustes > Opções avançadas > GPU & Jogos) já põe jogos e emuladores na placa."); 
             Core.Log("Placa de vídeo: pistas PCIe " + (S("pistas") == "" ? "não lidas" : S("pistas")) + (S("telaEm") == "" ? "" : ", monitor em " + S("telaEm")));
@@ -1015,7 +1015,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             {
                 var auto = Cs2Bench.Medir(fase, etapa, aviso);
                 if (auto != null || Cancelado || !f10) return auto ?? new Dictionary<string, double>(); // sem F10 no teste obrigatório: ele não pode ficar parado esperando a pessoa
-                aviso("O teste automático do CS2 não deu certo (o motivo está no registro). Segue no modo F10: atenção, ANTES e DEPOIS só se comparam se os dois forem do mesmo jeito.");
+                aviso("O teste automático do CS2 não deu certo (o motivo está no registro). O teste segue no modo F10. Atenção: ANTES e DEPOIS só podem ser comparados se os dois forem feitos do mesmo jeito.");
                 Trava.Soltar(); Thread.Sleep(8000);
             }
             for (int rod = 1; rod <= 2 && !Cancelado; rod++)
@@ -1088,7 +1088,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
         {
             if (threads != 2 * nucleos || nucleos < 8 || threads > 64) return 0; long m = 0; for (int i = 0; i < nucleos; i++) if (irq < 0 || irq / 2 != i) m |= 1L << (2 * i); return m;
         }
-        internal static string MotivoNucleos(Analise an) { return !TemCS2() ? "CS2 não está instalado" : !PodeAfinidade(an) ? "neste processador quem escolhe o núcleo do jogo é o Windows" : MascaraNucleos(an.Threads, an.Nucleos, -1) == 0 ? "só para processador com 8 núcleos ou mais e duas threads em cada um" : null; }
+        internal static string MotivoNucleos(Analise an) { return !TemCS2() ? "o CS2 não está instalado" : !PodeAfinidade(an) ? "neste processador quem escolhe o núcleo do jogo é o Windows" : MascaraNucleos(an.Threads, an.Nucleos, -1) == 0 ? "só para processador com 8 núcleos ou mais e duas threads em cada um" : null; }
         // "sets" é preferência, não trava. Medido em 22/12/2026 no CS2 (Ryzen 7 5700X, 0x5545): o mesmo ganho de FPS da afinidade, com o 1% low melhor
         static string RegraNucleos() { return string.Format("cs2.exe;priority=high;sets=0x{0:X}", MascaraNucleos(An.Threads, An.Nucleos, Est.GpuIrqCpu)); }
         public static void Cs2Nucleos(string id)
@@ -1126,7 +1126,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
         public static void AtualizarTuner(string id)
         {
             GravarRegras();
-            if (Core.Simular) { Core.Log("   [simulação] GameTuner com " + TotalRegras + " regra(s)"); return; }
+            if (Core.Simular) { Core.Log("   [simulação] GameTuner com " + TotalRegras + (TotalRegras == 1 ? " regra" : " regras")); return; }
             Core.FecharResidente("REI_GameTuner");
             if (TotalRegras == 0) return;
             if (id != null) TarefaTuner(id);
@@ -1134,7 +1134,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             if (!Core.TemTool("REI_GameTuner.exe")) throw new Exception("falta a ferramenta que acompanha o jogo: o antivírus pode ter apagado; abra o app de novo");
             Core.RodarTarefa("OtimizadorGabriel_GameTuner");
             for (int i = 0; i < 20 && !TunerVivo(); i++) Thread.Sleep(250);
-            if (!TunerVivo()) Core.Log("   aviso: a ferramenta que acompanha o jogo não abriu agora; o guardião tenta de novo no próximo logon. Se repetir, veja se o antivírus bloqueou " + Core.Tool("REI_GameTuner.exe"));
+            if (!TunerVivo()) Core.Log("   aviso: a ferramenta que acompanha o jogo não abriu agora; o Guardião tenta de novo no próximo logon. Se repetir, veja se o antivírus bloqueou " + Core.Tool("REI_GameTuner.exe"));
         }
         public static bool TunerVivo() { var l = Process.GetProcessesByName("REI_GameTuner"); foreach (var p in l) p.Dispose(); return l.Length > 0; }
 
@@ -1165,7 +1165,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
                     {
                         Core.Run("schtasks.exe", "/Delete /F /TN \"" + m.Alvo + "\"", 20000); Core.Backup.Remove(m); Core.SalvarBackup();
                         foreach (var k in Regras.Keys.ToList()) Regras[k] = Regras[k].Select(r => r.Replace(";pause=HWiNFO64.exe;resume_task=OtimizadorGabriel_HWiNFO", "")).Where(r => r != "@pausa=hwinfo64.exe;resume_task=OtimizadorGabriel_HWiNFO").ToList();
-                        Core.Log("   o HWiNFO está numa pasta comum: por segurança, o app não fecha nem reabre mais ele durante o jogo"); continue;
+                        Core.Log("   o HWiNFO está numa pasta comum: por segurança, o app não fecha nem reabre mais o programa durante o jogo"); continue;
                     }
                     if (hw != bom) novo = novo.Replace(hw, bom);
                     if (novo != xml) { File.WriteAllText(m.Depois, novo, Encoding.Unicode); Core.Run("schtasks.exe", "/Create /F /TN \"" + m.Alvo + "\" /XML \"" + m.Depois + "\"", 20000); }
@@ -1230,11 +1230,11 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             // o Windows recusou tudo que ela mudaria: não diz que está ativada sem estar
             if (!it.Acao && Core.Negados > 0 && !Core.Backup.Any(m => m.Item == it.Id || (m.Tambem != null && m.Tambem.Contains(it.Id))))
             {
-                Core.Log("   o Windows protege essa configuração e não deixou mudar: \"" + it.Titulo + "\" não foi ativada");
+                Core.Log("   o Windows protege essa configuração e não deixou mudar: a opção \"" + it.Titulo + "\" não foi ativada");
                 Est.Ativos.Remove(it.Id); return Falhou(it, "o Windows protege essa configuração e não deixou mudar");
             }
-            if (!it.Acao && Core.Negados > 0) Core.Log("   aviso: entrou em parte; " + Core.Negados + " ajuste(s) o Windows não deixou mudar");
-            if (!it.Acao && Core.Negados > 0 && Parcial == null) Parcial = PARCIAL + RECUSOU + Core.Negados + " ajuste(s); o resto está valendo";
+            if (!it.Acao && Core.Negados > 0) Core.Log("   aviso: entrou em parte; " + Core.Negados + (Core.Negados == 1 ? " ajuste" : " ajustes") + " o Windows não deixou mudar");
+            if (!it.Acao && Core.Negados > 0 && Parcial == null) Parcial = PARCIAL + RECUSOU + Core.Negados + (Core.Negados == 1 ? " ajuste" : " ajustes") + "; o resto está valendo";
             if (!it.Acao && Parcial != null) Est.Falhas[it.Id] = Parcial; else Est.Falhas.Remove(it.Id);
             Vivo.Empurrar(it.Id);
             if (!it.Acao && !Est.Ativos.Contains(it.Id)) Est.Ativos.Add(it.Id);
@@ -1254,8 +1254,8 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             if (falhas > 0 && velhas != null && Est.Ativos.Contains(it.Id)) { Regras[it.Id] = velhas; try { AtualizarTuner(null); } catch (Exception e) { Core.Log("   aviso: " + e.Message); } } // continua ligada: o que sobrou dela segue vigiado
             if (it.Id == "gtasom" && !Core.Simular) PcFraco.GtaLimiteFora();
             Vivo.Empurrar(it.Id);
-            if (falhas > 0 && Reverter.OutraConta != null) return Falhou(it, falhas + " ajuste(s) são da conta " + Reverter.OutraConta + " deste PC: entre nela, abra o app e desligue por lá");
-            if (falhas > 0) return Falhou(it, falhas + " ajuste(s) não voltaram ao original; tente de novo depois de reiniciar");
+            if (falhas > 0 && Reverter.OutraConta != null) return Falhou(it, falhas + (falhas == 1 ? " ajuste é da conta " : " ajustes são da conta ") + Reverter.OutraConta + " deste PC: entre nela, abra o app e desligue por lá");
+            if (falhas > 0) return Falhou(it, falhas + (falhas == 1 ? " ajuste não voltou" : " ajustes não voltaram") + " ao original; tente de novo depois de reiniciar");
             Est.Falhas.Remove(it.Id); if (Est.Pendentes.Remove(it.Id) && Est.Pendentes.Count == 0 && Est.Fase != "aguardando_reboot" && !Core.Simular) Core.Run("schtasks.exe", "/Delete /F /TN OtimizadorGabriel_Continuar", 10000); // não há mais o que terminar: o app não precisa abrir sozinho
             if (it.Id == "amddriver") Est.Resumo.Remove(it.Id);
             if (it.Id == "fivemleve") FiveM.SemVisao(null); // a distância de visão mora nos arquivos da citizen: sai junto com ela
@@ -1421,7 +1421,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             // DiagTrack fica: o Windows 10 precisa dele para as atualizações estendidas, conquista do Xbox para de contar sem ele, e a vistoria de PC (telagem) de servidor de FiveM e Minecraft trata serviço desligado como tentativa de esconder algo
             foreach (var s in new[] { "dmwappushservice", "MapsBroker", "RetailDemo", "RemoteRegistry", "WerSvc" }) Core.SetServico(id, s, 4);
             // o Spooler fica: parado ele não devolve FPS, e sem ele o Windows não instala uma impressora comprada depois
-            Core.Log("   XblAuthManager mantido (login Xbox: Forza e jogos da Microsoft precisam)");
+            Core.Log("   XblAuthManager mantido (login do Xbox: o Forza e os jogos da Microsoft precisam dele)");
         }
 
         public static void SysMain(string id) { Core.SetServico(id, "SysMain", 4); } // Superfetch
@@ -1436,7 +1436,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             if (Core.Simular) { Core.Log("   [simulação] limparia temporários"); return; }
             long t = 0;
             string tp = Path.GetTempPath().TrimEnd('\\'); // TEMP apontado para um disco ou para a pasta do usuário apagaria tudo
-            if (Regex.IsMatch(Path.GetFileName(tp) ?? "", "(?i)^(temp|tmp)$")) t += Core.LimparTemporarios(tp); else Core.Log("   a pasta temporária deste PC é " + tp + ": por segurança não foi limpa");
+            if (Regex.IsMatch(Path.GetFileName(tp) ?? "", "(?i)^(temp|tmp)$")) t += Core.LimparTemporarios(tp); else Core.Log("   a pasta temporária deste PC é " + tp + ": por segurança, ela não foi limpa");
             t += Core.LimparTemporarios(@"C:\Windows\Temp");
             Core.Log("   temporários limpos: " + Core.MB(t) + " liberados"); Resumo(id, t);
         }
@@ -1653,7 +1653,7 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
         public static void Residentes(string id)
         {
             // timer 0,5 ms (Gemini) — sempre
-            if (Catalogo.Build() < 22000 || An.Notebook) Core.Log("   timer residente pulado: " + (An.Notebook ? "em notebook gasta bateria" : "no Windows 10 ele não chega no jogo"));
+            if (Catalogo.Build() < 22000 || An.Notebook) Core.Log("   timer residente pulado: " + (An.Notebook ? "em notebook gasta bateria" : "no Windows 10 ele não chega ao jogo"));
             else if (CpuPequena(An)) Core.Log("   timer residente pulado: com até 4 threads as interrupções a mais fazem falta ao jogo");
             else if (Core.TemTool("REI_Timer05.exe"))
             {
@@ -1663,7 +1663,7 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
             Core.Tarefa(id, "OtimizadorGabriel_Guardiao", Path.Combine(Core.Base, "OtimizadorGabriel.exe"), "--guardiao", 60, "Reaplica as otimizações a cada logon");
             string k, v;
             if (Catalogo.Build() >= 22000 && !An.Notebook && !CpuPequena(An) && !(Core.RegGet("HKLM", @"SYSTEM\CurrentControlSet\Control\Session Manager\kernel", "GlobalTimerResolutionRequests", out k, out v) && v == "1"))
-                Core.Log("   o timer residente só chega nos jogos com 'Timer do sistema em 0,5 ms' ligado (Energia & CPU)");
+                Core.Log("   o timer residente só chega aos jogos com 'Timer do sistema em 0,5 ms' ligado (Energia & CPU)");
         }
 
         // ===== Periféricos =====
@@ -1687,7 +1687,7 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
             if (nomes.Count == 0) { Core.Log("   = economia dos aparelhos USB já está desligada"); return; }
             Func<bool, string> cmd = on => "-NoProfile -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(
                 "$n=@('" + string.Join("','", nomes) + "'); Get-CimInstance -Namespace root\\wmi -ClassName MSPower_DeviceEnable | Where-Object { $n -contains $_.InstanceName } | ForEach-Object { $_.Enable=$" + (on ? "true" : "false") + "; Set-CimInstance -InputObject $_ -ErrorAction SilentlyContinue }" + (on ? "; $r=@(Get-CimInstance -Namespace root\\wmi -ClassName MSPower_DeviceEnable | Where-Object { $n -contains $_.InstanceName }); if ($r.Count -gt 0 -and @($r | Where-Object { $_.Enable }).Count -eq 0) { exit 3 }" : "") + "; exit 0"));
-            Core.Comando(id, "powershell.exe", cmd(false), cmd(true), nomes.Count + " aparelho(s) USB sem 'desligar para economizar energia'");
+            Core.Comando(id, "powershell.exe", cmd(false), cmd(true), nomes.Count + (nomes.Count == 1 ? " aparelho" : " aparelhos") + " USB sem 'desligar para economizar energia'");
         }
         public static void SemFth(string id)
         {
@@ -1718,8 +1718,8 @@ $r -join ','", 70000).Trim();
                 Core.SetReg(id, "HKLM", p, "TCPNoDelay", "DWord", "1", false);
                 n++;
             }
-            if (n == 0) throw new Exception("nenhuma rede conectada agora: conecte e ligue de novo");
-            Core.Log("   Nagle desligado em " + n + " interface(s) ativa(s)");
+            if (n == 0) throw new Exception("nenhuma rede conectada agora: conecte-se a uma rede e ligue de novo");
+            Core.Log("   Nagle desligado em " + n + (n == 1 ? " interface ativa" : " interfaces ativas"));
         }
         // ===== GPU =====
         public static void NvidiaMax(string id)
@@ -2018,7 +2018,7 @@ $r -join ','", 70000).Trim();
                     }
                     if (s != o) ConfigJogos.Gravar(par.Key, s, enc);
                 }
-            if (n > 0) Core.Log("   CS2: " + n + " valor(es) que o jogo tinha guardado voltaram ao que eram");
+            if (n > 0) Core.Log("   CS2: " + n + (n == 1 ? " valor que o jogo tinha guardado voltou ao que era" : " valores que o jogo tinha guardado voltaram ao que eram"));
             File.Delete(ArqValoresCs2); return true;
         }
 
@@ -2256,7 +2256,7 @@ $r -join ','", 70000).Trim();
                     return Core.PS("Get-NetQosPolicy -ErrorAction SilentlyContinue | Where-Object { ($_.Name -replace '[^a-zA-Z0-9_]','') -eq ('" + m.Alvo + "' -replace '[^a-zA-Z0-9_]','') } | Remove-NetQosPolicy -Confirm:$false -ErrorAction Stop; '" + OK + "'", 30000).Contains(OK);
                 case "comando":
                     if (string.IsNullOrEmpty(m.Antes)) return true;
-                    if (m.Nome == Jogos.MODO_NOME && Jogos.NaBateria()) { Core.Log("   ligue o notebook na tomada e desligue de novo: o modo de energia da tomada só volta com ele nela"); return false; }
+                    if (m.Nome == Jogos.MODO_NOME && Jogos.NaBateria()) { Core.Log("   ligue o notebook na tomada e desligue a opção de novo: o modo de energia da tomada só volta com o notebook ligado nela"); return false; }
                     if (m.Nome == "desinstalar o MSI Afterburner" || m.Nome == "desinstalar o RivaTuner") { Afterburner.FabricaAgora(); Afterburner.Fechar(); }
                     Core.Run(m.Alvo, m.Antes, Core.Prazo(m.Alvo)); if (Core.Codigo == 0) return true;
                     if (m.Nome == "menu de contexto clássico") using (var mc = Registry.CurrentUser.OpenSubKey(Otim.MENU_CLASSICO)) return mc == null; // a pessoa já tinha tirado
@@ -2343,7 +2343,7 @@ $r -join ','", 70000).Trim();
         public static void Tudo()
         {
             Core.CarregarBackup();
-            Core.Log("=== DESFAZENDO " + Core.Backup.Count + " mudança(s) ===");
+            Core.Log("=== DESFAZENDO " + Core.Backup.Count + (Core.Backup.Count == 1 ? " mudança" : " mudanças") + " ===");
             Core.FecharResidente("REI_GameTuner"); // antes de tudo: com ele vivo, o perfil da NVIDIA desfeito pareceria apagado e voltaria
             PcFraco.GtaLimiteFora();
             var falhas = new List<Mudanca>();
@@ -2371,7 +2371,7 @@ $r -join ','", 70000).Trim();
             est.Ativos = falhas.Select(m => m.Item).Where(x => !string.IsNullOrEmpty(x)).Distinct().ToList();
             Core.SalvarEstado(est);
             if (Otim.Est != null) Otim.Est.Ativos = est.Ativos;
-            Core.Log(falhas.Count == 0 ? "=== Tudo desfeito. Reinicie o PC para concluir. ===" : "=== Desfeito, menos " + falhas.Count + " mudança(s) que não voltaram (continuam no backup; tente de novo depois de reiniciar). ===");
+            Core.Log(falhas.Count == 0 ? "=== Tudo desfeito. Reinicie o PC para concluir. ===" : "=== Desfeito, menos " + falhas.Count + (falhas.Count == 1 ? " mudança que não voltou (continua" : " mudanças que não voltaram (continuam") + " no backup; tente de novo depois de reiniciar). ===");
             UltimasFalhas = falhas.Count;
         }
 
@@ -2450,7 +2450,7 @@ $r -join ','", 70000).Trim();
                         finally { if (tem) mb.ReleaseMutex(); }
                     }
                     if (!aberto) break;
-                    if (volta == 0) Core.Log("guardião: o app está aberto; espera ele fechar (até 10 min)");
+                    if (volta == 0) Core.Log("guardião: o app está aberto; esperando que ele feche (até 10 min)");
                     if (volta >= ESPERA_VOLTAS) { desistiu = true; nota = " (app aberto; fica para o próximo logon)"; Core.Log("guardião: o app continuou aberto; a reaplicação fica para o próximo logon"); break; }
                     Thread.Sleep(ESPERA_MS);
                 }
@@ -2544,7 +2544,7 @@ $r -join ','", 70000).Trim();
                 est.Ativos.RemoveAll(a => APOSENTADOS.Contains(a) && !Core.Backup.Any(m => m.Item == a)); if (!Core.Backup.Any(m => m.Item == "semlaunchers")) est.Ativos.Remove("semlaunchers");
                 if (est.Ativos.Count != antes) Core.SalvarEstado(est);
                 File.WriteAllLines(feito, new[] { DateTime.Now.ToString("s") + " " + n }.Concat(ruins));
-                if (n > 0) Core.Log("ajustes que saíram do app (Steam fora da inicialização, fechar em 2 s, busca do Iniciar, notificações, localização, Wallpaper Engine como jogo): " + n + " ajuste(s) antigos voltaram ao original");
+                if (n > 0) Core.Log("ajustes que saíram do app (Steam fora da inicialização, fechar em 2 s, busca do Iniciar, notificações, localização, Wallpaper Engine como jogo): " + n + (n == 1 ? " ajuste antigo voltou" : " ajustes antigos voltaram") + " ao original");
             }
             catch (Exception e) { Core.Log("ajustes antigos: " + e.Message); }
         }
@@ -2568,7 +2568,7 @@ $r -join ','", 70000).Trim();
                 foreach (var m in Core.Backup.Where(x => (x.Tipo == "tarefa" && x.Alvo == "OtimizadorGabriel_Timer" && (cpu || an.Notebook)) || (x.Tipo == "tcp" && x.Nome == "rsc" && cpu && x.Antes != x.Depois) || (x.Tipo == "nic" && x.Nome == "*InterruptModeration" && cpu && x.Depois == "0" && x.Antes != "0") || (x.Tipo == "reg" && x.Nome == "StartupDelayInMSec" && an.Fraco)).Where(x => vale(chave(x))).ToList())
                     try { if (Desfazer(m)) { Core.Backup.Remove(m); n++; voltou++; } else ruins.Add("F|" + chave(m)); } catch (Exception e) { ruins.Add("F|" + chave(m)); Core.Log("ajustes antigos: " + m.Nome + ": " + e.Message); }
                 nicsReiniciar.Clear(); // não derruba a internet agora
-                if (n > 0) { Core.SalvarBackup(); Core.SalvarEstado(est); Core.Log("ajustes antigos que pesavam neste processador (timer de 0,5 ms, Nagle, pacotes um a um, programas todos juntos ao ligar, Discord sem a placa de vídeo): " + n + " voltaram ao original"); Devolvidos += voltou; }
+                if (n > 0) { Core.SalvarBackup(); Core.SalvarEstado(est); Core.Log("ajustes antigos que pesavam neste processador (timer de 0,5 ms, Nagle, pacotes um a um, programas todos juntos ao ligar, Discord sem a placa de vídeo): " + n + (n == 1 ? " voltou" : " voltaram") + " ao original"); Devolvidos += voltou; }
                 File.WriteAllLines(feito, new[] { DateTime.Now.ToString("s") + " " + n }.Concat(ruins));
             }
             catch (Exception e) { Core.Log("ajustes antigos: " + e.Message); }
@@ -2689,7 +2689,7 @@ $r -join ','", 70000).Trim();
                         {
                             Core.Run("powercfg.exe", "-setactive " + m.Depois, 10000);
                             if (Core.Codigo != 0 && File.Exists(Otim.PlanoArq)) { Core.Run("powercfg.exe", "-import \"" + Otim.PlanoArq + "\" " + m.Depois, 15000); Core.Run("powercfg.exe", "-setactive " + m.Depois, 10000); }
-                            if (Core.Codigo == 0) { fix++; Core.Log("guardião: plano de energia reativado"); } else { if (atualizou) m.Refazer = largou = true; Core.Log("guardião: o plano de energia do app não voltou; tenta de novo no próximo logon"); }
+                            if (Core.Codigo == 0) { fix++; Core.Log("guardião: plano de energia reativado"); } else { if (atualizou) m.Refazer = largou = true; Core.Log("guardião: o plano de energia do app não voltou; nova tentativa no próximo logon"); }
                         }
                     }
                     else if (m.Tipo == "bcd")
@@ -2862,12 +2862,12 @@ $r -join ','", 70000).Trim();
                 AutoScaleMode = AutoScaleMode.Dpi, AutoScaleDimensions = new SizeF(96f, 96f), ClientSize = new Size(440, 96), TopMost = true })
             {
                 f.Controls.Add(new Label { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Tema.Texto, Font = new Font("Segoe UI", 10f),
-                    Text = "Otimizador Gabriel\nO guardião está terminando de conferir o PC.\nA janela abre sozinha em alguns segundos." });
+                    Text = "Otimizador Gabriel\nO Guardião está terminando de conferir o PC.\nA janela abre sozinha em alguns segundos." });
                 // só fecha quando o guardião terminar (ou o Windows estiver desligando)
                 f.FormClosing += (s, e) => { if (!pronto && e.CloseReason != CloseReason.WindowsShutDown && e.CloseReason != CloseReason.TaskManagerClosing) e.Cancel = true; };
                 var t = new Thread(() =>
                 {
-                    try { using (var mb = new Mutex(false, Jogos.MUTEX_BACKUP)) { bool tem; try { tem = mb.WaitOne(120000); } catch (AbandonedMutexException) { tem = true; } if (tem) mb.ReleaseMutex(); else Core.Log("aviso: o guardião ainda gravava o backup depois de 2 min; a janela abriu assim mesmo"); } } catch { }
+                    try { using (var mb = new Mutex(false, Jogos.MUTEX_BACKUP)) { bool tem; try { tem = mb.WaitOne(120000); } catch (AbandonedMutexException) { tem = true; } if (tem) mb.ReleaseMutex(); else Core.Log("aviso: o Guardião ainda gravava o backup depois de 2 min; a janela abriu assim mesmo"); } } catch { }
                     pronto = true;
                     try { f.BeginInvoke((Action)f.Close); } catch { }
                 }) { IsBackground = true };
@@ -2890,7 +2890,7 @@ $r -join ','", 70000).Trim();
                 SetForegroundWindow(p.MainWindowHandle);
                 return;
             }
-            MessageBox.Show("O Otimizador Gabriel já está aberto neste PC (pode estar terminando de abrir ou na sessão de outra conta).", "Otimizador Gabriel", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show("O Otimizador Gabriel já está aberto neste PC (pode estar terminando de abrir ou aberto na sessão de outra conta).", "Otimizador Gabriel", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         // um exe antigo esquecido em Downloads trocaria a cópia fixa, as ferramentas e o guardião por versões velhas

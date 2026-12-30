@@ -234,7 +234,7 @@ namespace REIOtimizador
         public static string Calor(Dictionary<string, double> d)
         {
             double cf, cq, t; if (d == null || !d.TryGetValue("clock_frio", out cf) || !d.TryGetValue("clock_quente", out cq) || !d.TryGetValue("temp_quente", out t)) return null;
-            return cf > 0 && t >= 80 && cq < cf * 0.95 ? "depois de 5 minutos de jogo a placa de vídeo chegou a " + t.ToString("F0") + " graus e baixou a velocidade de " + cf.ToString("F0") + " para " + cq.ToString("F0") + " MHz" : null;
+            return cf > 0 && t >= 80 && cq < cf * 0.95 ? "depois de 5 minutos de jogo, a placa de vídeo chegou a " + t.ToString("F0") + " graus e baixou a velocidade de " + cf.ToString("F0") + " para " + cq.ToString("F0") + " MHz" : null;
         }
         internal static Action AoAbrir, AoFechar; // antes de o jogo abrir e depois que ele sai da tela: o app fica na frente, sem mostrar a área de trabalho
         public static bool ComCalor; // o teste DEPOIS deixa o jogo rodando até completar 5 minutos, para ver a placa já quente
@@ -248,7 +248,7 @@ namespace REIOtimizador
             {
                 etapa = et; aviso = av; string steam = Steam(); Queda.Soltar(); try { DevolverConsole(); } catch (Exception e) { Core.Log("aviso: config do CS2: " + e.Message); }
                 if (steam == null) { Core.Log("teste automático do CS2: Steam não encontrada; usando o modo F10"); return false; }
-                if (Process.GetProcessesByName("cs2").Length > 0) { aviso("Feche o CS2 para o app abrir e medir do jeito certo (ele já está aberto)."); Thread.Sleep(6000); Core.Log("teste automático do CS2: o jogo já estava aberto"); return false; }
+                if (Process.GetProcessesByName("cs2").Length > 0) { aviso("O CS2 já está aberto. Feche o jogo para o app abrir de novo e medir do jeito certo."); Thread.Sleep(6000); Core.Log("teste automático do CS2: o jogo já estava aberto"); return false; }
                 aviso(texto);
                 etapa("Abrindo o CS2 pela Steam (" + fase + ")…");
                 if (Process.GetProcessesByName("steam").Length == 0) Trava.Pausar(); // ela pode pedir a senha

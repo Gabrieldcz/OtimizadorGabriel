@@ -30,9 +30,12 @@ Novidades da 8.0:
 - Mouse e teclado ficam travados durante o teste. Segurar Esc por 3 segundos
   cancela. Se o app fechar, a trava sai junto.
 - O PC reinicia sozinho 30 segundos depois de aplicar. Dá para adiar.
-- "Config dos pros": arraste o jogador até a parte que você quer copiar
-  (mira, radar, HUD, posição da arma ou sensibilidade). A sua config fica
-  guardada e volta com um clique.
+- "Config dos pros": escolha o jogador e arraste a mira, o radar, o HUD, o
+  viewmodel ou a sensibilidade dele para a sua configuração. Dá para misturar
+  jogadores e guardar até 5 perfis. O seu original volta com um clique.
+- "Atualizar no jogo": com o CS2 aberto, aplique no app e aperte a tecla
+  escolhida (F8 de fábrica) para a troca valer na hora.
+- Textos revisados no app inteiro.
 - Ranking dos times e dos jogadores, e notícias de CS2, sempre atualizados.
 - Trocar para uma intensidade menor devolve o que ficou de fora.
 - Tela de trabalho nova: anel de progresso, etapas e cada ajuste aplicado
@@ -43,7 +46,8 @@ Novidades da 8.0:
 - As otimizações são as da 6.3: o FPS não muda só por atualizar.
 - Imagens do Counter-Strike 2: © Valve Corporation. App independente, sem
   ligação com a Valve, a HLTV, os times ou os jogadores. Fotos dos jogadores:
-  Wikimedia Commons, com autor e licença em fotos/CREDITOS.txt, no GitHub. Fonte Inter: © The Inter Project Authors, licença
+  Wikimedia Commons, com autor e licença em fotos/CREDITOS.txt, no GitHub.
+  Fonte Inter: © The Inter Project Authors, licença
   SIL OFL 1.1 (openfontlicense.org). Ícones Phosphor: licença MIT.
 
 Novidades da 7.0:
@@ -367,7 +371,7 @@ Novidades da 5.2 (uma noite de testes, do PC fraco ao forte):
   mais uma delas, o app avisa.
 - Novo: "CS2: imagem leve". Com a placa presa em 600 MHz para imitar
   uma fraca: cerca de +40% de FPS e +30% de 1% low contra o médio.
-- Novos, opcionais: "CS2: resolução 1280x960" (+28% de FPS contra
+- Novos, opcionais: "CS2: resolução 1280×960" (+28% de FPS contra
   1080p, menos nítido) e "CS2: FPS acima da latência" (sem o Reflex:
   +11 a 18% de 1% low e até +17% de FPS; o mouse fica com um pouco
   mais de atraso).

@@ -172,7 +172,7 @@ namespace REIOtimizador
                 Thread.Sleep(250);
             }
             foreach (var p in alvo) if (Acabou(p)) r.Fechados.Add(p); else if (NaTela(p)) { Esquecer(p); r.Ficaram.Add(p); } // sem janela, mas ainda rodando: ou está perto do relógio, ou demora a fechar. Fica na lista, e o Reabrir pula o que continua aberto
-            Core.Log("Antes do teste: " + (r.Fechados.Count == 0 ? "nada para fechar" : "fechados " + Nomes(r.Fechados)) + (r.Ficaram.Count == 0 ? "" : "; continuam abertos " + Nomes(r.Ficaram)));
+            Core.Log("Antes do teste: " + (r.Fechados.Count == 0 ? "nada para fechar" : (r.Fechados.Count == 1 ? "fechado " : "fechados ") + Nomes(r.Fechados)) + (r.Ficaram.Count == 0 ? "" : (r.Ficaram.Count == 1 ? "; continua aberto " : "; continuam abertos ") + Nomes(r.Ficaram)));
             return r;
         }
         static bool Acabou(Programa p) { for (int i = 0; i < p.Pids.Count; i++) if (Vivo(p.Pids[i], p.Inicios[i])) return false; return true; }
@@ -254,7 +254,7 @@ namespace REIOtimizador
             if (!Limpo(antes) || !Limpo(depois)) return null;
             Func<Dictionary<string, double>, Dictionary<string, double>, List<KeyValuePair<string, double>>> so = (x, y) => x.Where(k => k.Key.StartsWith(CHAVE) && k.Value >= 0.5 && !y.ContainsKey(k.Key)).OrderByDescending(k => k.Value).ToList();
             var mais = so(depois, antes); var menos = so(antes, depois); Func<List<KeyValuePair<string, double>>, string> nomes = l => Juntar(l.Select(k => k.Key.Substring(CHAVE.Length)).ToList(), 3);
-            if (mais.Sum(k => k.Value) >= 2) return "No DEPOIS havia programa a mais usando o processador (" + nomes(mais) + "): o resultado pode estar pior do que é";
+            if (mais.Sum(k => k.Value) >= 2) return "No DEPOIS havia programa a mais usando o processador (" + nomes(mais) + "): o resultado pode parecer pior do que é";
             if (menos.Sum(k => k.Value) >= 2) return "No ANTES havia programa a mais usando o processador (" + nomes(menos) + "): parte do ganho pode ser só isso";
             return null;
         }

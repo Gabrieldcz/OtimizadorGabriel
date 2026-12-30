@@ -86,15 +86,15 @@ namespace REIOtimizador
                 double passou = -g / Limite(antes, depois, m, Minimo(antes, depois, m));
                 if (passou > 1 && passou > pior) { pior = passou; quanto = -g; qual = m; }
             }
-            if (qual != null) { frase = Pct(quanto) + " pior em " + qual.Nome; return Veredito.Piorou; }
+            if (qual != null) { frase = Pct(quanto) + " pior no " + qual.Nome; return Veredito.Piorou; }
             // um quadro só engasgado é sorte ou azar: precisa ser bem maior que o de antes e que a variação do teste
             double qa = N(antes, "max_frametime_ms"), qd = N(depois, "max_frametime_ms"), rr = Math.Max(Bom(N(antes, "max_frametime_ms__r")) ? N(antes, "max_frametime_ms__r") : 0, Bom(N(depois, "max_frametime_ms__r")) ? N(depois, "max_frametime_ms__r") : 0);
-            if (Bom(qa) && Bom(qd) && qd > qa * 1.5 && qd - qa > 10 + rr) { frase = "travadas maiores: o pior quadro foi de " + qa.ToString("F0") + " para " + qd.ToString("F0") + " ms"; return Veredito.Piorou; }
+            if (Bom(qa) && Bom(qd) && qd > qa * 1.5 && qd - qa > 10 + rr) { frase = "com travadas maiores: o pior quadro foi de " + qa.ToString("F0") + " para " + qd.ToString("F0") + " ms"; return Veredito.Piorou; }
             double medio = Ganho(antes, depois, METRICAS[0]);
             foreach (var m in METRICAS.Take(2))
             {
                 double g = Ganho(antes, depois, m), min = Minimo(antes, depois, m); if (m.K != "avg_fps" && medio < -1) continue; // quedas melhores com o FPS médio caindo não é "melhorou"
-                if (!double.IsNaN(g) && g > Limite(antes, depois, m, m.K != "avg_fps" && min > m.Min ? min : Math.Max(2, min / 2))) { frase = Pct(g) + " melhor em " + m.Nome; return Veredito.Melhorou; }
+                if (!double.IsNaN(g) && g > Limite(antes, depois, m, m.K != "avg_fps" && min > m.Min ? min : Math.Max(2, min / 2))) { frase = Pct(g) + " melhor no " + m.Nome; return Veredito.Melhorou; }
             }
             return Veredito.Empatou;
         }
@@ -171,14 +171,14 @@ namespace REIOtimizador
                     foreach (var x in c.Desligadas) { Piora.Marcar(e, x, "o teste do jogo ficou " + (ruim ?? "pior") + " com ela ligada", pc, DateTime.Now); fim.Culpados.Add(x); }
                     e.JogoDepois = c.Boa; e.Caca = null; m.Salvar(); fim.Terminou = true;
                     string agora; var v = Julgar(e.JogoAntes, e.JogoDepois, out agora);
-                    fim.Texto = "Ficou " + (ruim ?? "pior") + " por causa de " + Juntar(c.Desligadas.Select(m.Nome)) + ". Já desliguei, e " + (c.Desligadas.Count == 1 ? "ela não volta" : "elas não voltam") + " no 1 clique deste PC. " + (v == Veredito.Melhorou ? "O resto ficou ligado: " + agora + " que antes." : "O resto ficou ligado e o jogo voltou ao normal.") + Faltou(c, m, c.Desligadas);
+                    fim.Texto = "Ficou " + (ruim ?? "pior") + " por causa de " + Juntar(c.Desligadas.Select(m.Nome)) + ". Já desliguei, e " + (c.Desligadas.Count == 1 ? "ela não volta" : "elas não voltam") + " na otimização automática deste PC. " + (v == Veredito.Melhorou ? "O resto ficou ligado: " + agora + " que antes." : "O resto ficou ligado e o jogo voltou ao normal.") + Faltou(c, m, c.Desligadas);
                     return fim;
                 }
                 if (c.Etapa == "tudo")
                 {
                     Piora.Marcar(e, Piora.PACOTE, "o jogo ficou " + (ruim ?? "pior") + " e o culpado não apareceu", pc, DateTime.Now); m.Salvar();
                     bool ok = m.DesfazerTudo(); e.Caca = null; m.Salvar(); fim.Terminou = true; // só depois: PC desligado no meio do desfazer continua daqui
-                    fim.Texto = "O jogo ficou " + (ruim ?? "pior") + " e não achei qual opção causou. " + (ok ? "Voltei tudo ao original. Reinicie o PC para valer." : "Voltei quase tudo ao original; o que faltou está em \"O que o app fez\". Reinicie o PC.");
+                    fim.Texto = "O jogo ficou " + (ruim ?? "pior") + " e não achei qual opção causou isso. " + (ok ? "Voltei tudo ao original. Reinicie o PC para valer." : "Voltei quase tudo ao original; o que faltou está em \"O que o app fez\". Reinicie o PC.");
                     return fim;
                 }
                 if (c.Etapa == "grupo")
@@ -252,7 +252,7 @@ namespace REIOtimizador
         // Sem prova de quem foi, o PC não fica como estava: sai tudo que pode ter piorado, sem culpar ninguém
         static Fim Desistir(Estado e, Meios m, string porque, string ruim)
         {
-            var c = e.Caca; if (c.Etapa == "repetir") { e.Caca = null; m.Salvar(); return new Fim { Terminou = true, Texto = "O jogo ficou " + (ruim ?? "pior") + " no teste, mas " + porque + " antes de confirmar. Para procurar o que causou, use \"Achar o que piorou\" em Resultados." }; }
+            var c = e.Caca; if (c.Etapa == "repetir") { e.Caca = null; m.Salvar(); return new Fim { Terminou = true, Texto = "O jogo ficou " + (ruim ?? "pior") + ", mas " + porque + " antes de confirmar. Para procurar o que causou, use \"Achar o que piorou\" em Resultados." }; }
             // já tinha achado um estado bom: volta para ele. Senão, sai tudo que é suspeito
             if (c.Boa.Count > 0 && (c.Etapa == "confirmar" || c.Etapa == "devolver" || c.Etapa == "apertar" || c.Etapa == "contraprova")) { Desliga(c, m, c.Soltas); e.JogoDepois = c.Boa; }
             else foreach (var g in GRUPOS) Desliga(c, m, g.Where(m.Ativa));

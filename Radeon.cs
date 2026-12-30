@@ -63,8 +63,8 @@ namespace REIOtimizador
                 bool novo = Core.Find("radeon", x[0], x[2]) == null;
                 Core.Registrar(new Mudanca { Item = id, Tipo = "radeon", Alvo = x[0], Nome = x[2], Antes = antes, Depois = alvo, Existia = true });
                 Core.Run(Core.Tool(EXE), "por \"" + x[0] + "\" " + x[2] + " " + alvo, 20000);
-                if (Core.Codigo == 0) { certos++; if (x[2] == "esync") esyncSaiu = true; Core.Log("   " + x[1] + ": " + NOME[x[2]] + (x[2] == "tess" ? "" : x[2] == "antilag" ? " ligado" : " desligado")); continue; }
-                Core.Log("   " + x[1] + ": o driver recusou " + NOME[x[2]]);
+                if (Core.Codigo == 0) { certos++; if (x[2] == "esync") esyncSaiu = true; Core.Log("   " + x[1] + ": " + NOME[x[2]] + (x[2] == "tess" ? "" : x[2] == "antilag" ? " ligado" : x[2] == "aa" || x[2] == "mlaa" ? " desligada" : " desligado")); continue; }
+                Core.Log("   " + x[1] + ": o driver recusou a mudança: " + NOME[x[2]]);
                 // recusou: volta ao que era e tira do backup, para o interruptor não prometer o que não fez
                 Core.Run(Core.Tool(EXE), "por \"" + x[0] + "\" " + x[2] + " " + x[3], 20000);
                 if (novo) { Core.Backup.RemoveAll(b => b.Tipo == "radeon" && b.Alvo == x[0] && b.Nome == x[2]); Core.SalvarBackup(); }
@@ -106,9 +106,9 @@ namespace REIOtimizador
                     var x = o.Split('\n').Select(l => l.Trim().Split('|')).FirstOrDefault(l => l.Length == 4 && l[0] == m.Alvo && l[2] == m.Nome);
                     int v; if (x == null) { if (atualizou && !m.Refazer) { m.Refazer = mudou = true; } continue; } // o driver ainda não respondeu: confere de novo no próximo logon
                     if ( !int.TryParse(x[3], out v) || Alvo(m.Nome, v, m.Nome != "antilag") == null) { if (m.Refazer) { m.Refazer = false; mudou = true; } continue; } // só se voltou a prender: escolha melhor da pessoa fica
-                    if (!atualizou && !m.Refazer) { m.DaPessoa = mudou = true; Core.Log("guardião: Radeon: " + NOME[m.Nome] + " foi mudado no Radeon Software; ficou como está"); continue; } // sem atualização no meio, foi a pessoa
+                    if (!atualizou && !m.Refazer) { m.DaPessoa = mudou = true; Core.Log("guardião: Radeon: " + NOME[m.Nome] + (m.Nome == "aa" || m.Nome == "mlaa" || m.Nome == "tess" ? " foi mudada" : " foi mudado") + " no Radeon Software; ficou como está"); continue; } // sem atualização no meio, foi a pessoa
                     Core.Run(Core.Tool(EXE), "por \"" + m.Alvo + "\" " + m.Nome + " " + m.Depois, 20000);
-                    if (Core.Codigo == 0) { fix++; if (m.Refazer) { m.Refazer = false; mudou = true; } if (m.Nome == "esync") esync = true; Core.Log("guardião: Radeon: " + NOME[m.Nome] + " corrigido"); }
+                    if (Core.Codigo == 0) { fix++; if (m.Refazer) { m.Refazer = false; mudou = true; } if (m.Nome == "esync") esync = true; Core.Log("guardião: Radeon: " + NOME[m.Nome] + (m.Nome == "aa" || m.Nome == "mlaa" || m.Nome == "tess" ? " corrigida" : " corrigido")); }
                 }
                 if (!esync) break;
                 atualizou = true; // o V-Sync que o driver religar agora foi por causa nossa
@@ -124,7 +124,7 @@ namespace REIOtimizador
             if (!Core.TemTool(EXE)) return false;
             if (lido == null || unchecked(Environment.TickCount - lidoEm) > 60000) { lido = Core.Run(Core.Tool(EXE), "ler", 20000) ?? ""; lidoEm = Environment.TickCount; }
             var agora = lido.Split('\n').Select(l => l.Trim().Split('|')).FirstOrDefault(l => l.Length == 4 && l[0] == m.Alvo && l[2] == m.Nome);
-            if (agora != null && agora[3] != m.Depois && !m.Refazer) { Core.Log("   " + (NOME.ContainsKey(m.Nome) ? NOME[m.Nome] : m.Nome) + " foi mudado no Radeon Software: fica como está"); return true; }
+            if (agora != null && agora[3] != m.Depois && !m.Refazer) { Core.Log("   " + (NOME.ContainsKey(m.Nome) ? NOME[m.Nome] : m.Nome) + (m.Nome == "aa" || m.Nome == "mlaa" || m.Nome == "tess" ? " foi mudada" : " foi mudado") + " no Radeon Software: fica como está"); return true; }
             Core.Run(Core.Tool(EXE), "por \"" + m.Alvo + "\" " + m.Nome + " " + m.Antes, 20000);
             int cod = Core.Codigo; bool driver = File.Exists(Path.Combine(Environment.SystemDirectory, "amdadlx64.dll"));
             // "não achei" só vale se o driver listou alguma placa; lista vazia é o driver ainda acordando ou esperando reinício

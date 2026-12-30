@@ -98,7 +98,7 @@ namespace REIOtimizador
         // no Início, a foto grande ocupa a altura que sobra (avisos e faixas mudam essa sobra)
         void Esticar()
         {
-            if (Pagina == "pros") { double t = Math.Max(600, Achar<ScrollViewer>("rolagem").ActualHeight - 32); var g = Achar<Grid>("p_pros"); if (double.IsNaN(g.Height) || Math.Abs(g.Height - t) > 1) g.Height = t; return; }
+            if (Pagina == "pros") { double t = Math.Max(532, Achar<ScrollViewer>("rolagem").ActualHeight - 32); var g = Achar<Grid>("p_pros"); if (double.IsNaN(g.Height) || Math.Abs(g.Height - t) > 1) g.Height = t; return; }
             if (Pagina != "inicio") return;
             var h = Achar<Grid>("heroi"); double cabe = Achar<ScrollViewer>("rolagem").ActualHeight - (Achar<FrameworkElement>("p_inicio").DesiredSize.Height - h.Height);
             double a = Math.Max(312, Math.Min(480, Math.Floor(cabe))); if (Math.Abs(a - h.Height) > 1) h.Height = a;
@@ -134,9 +134,9 @@ namespace REIOtimizador
             else if (p == "nivel") for (int i = 0; i < 4; i++) Cartao("nivel" + i, "nivel" + (i + 1));
             else if (p == "imagem") for (int i = 0; i < 3; i++) Cartao("imagem" + i, "imagem" + (i + 1));
             else if (p == "limpeza") for (int i = 1; i <= 3; i++) Cartao("limpa" + i, "limpa" + i);
-            else if (p == "confirmar") Foto("fotoConfirmar", "heroi1"); else if (p == "reiniciar") Foto("fotoReiniciar", "reiniciar");
-            else if (p == "quedas") Foto("fotoQuedas", "quedas"); else if (p == "fino") Foto("fotoFino", "fino"); else if (p == "original") Foto("fotoOriginal", "vazio");
-            else if (p == "resultados") { Foto("fotoResultado", "pronto", false, true); Foto("fotoVazio", "heroi2"); }
+            else if (p == "reiniciar") QuadroReinicio();
+            else if (p == "quedas") QuadroQuedas(); else if (p == "fino") QuadroFino();
+            else if (p == "resultados") Foto("fotoResultado", "pronto", false, true);
         }
         void Cartao(string nome, string foto) { var c = Achar<DependencyObject>(nome); if (c != null && Dados.GetFoto(c) == null) Pegar(foto, (f, veio) => Dados.SetFoto(c, f)); }
 

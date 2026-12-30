@@ -136,7 +136,7 @@ namespace REIOtimizador
 
         // ---------------------------------------------------------------- o que dizer
         // programa que acorda sozinho: "feche ele" não serve, porque a pessoa não abriu. Nome em português e o que resolve de verdade
-        static readonly string[] ANTICHEAT = { "o anticheat do jogo", "Não feche: sem ele o jogo não abre. Se repetir, verifique os arquivos do jogo na loja em que você comprou." }; // antes da lista, que usa ele
+        static readonly string[] ANTICHEAT = { "o anti-cheat do jogo", "Não feche: sem ele o jogo não abre. Se repetir, verifique os arquivos do jogo na loja em que você comprou." }; // antes da lista, que usa ele
         static readonly Dictionary<string, string[]> DO_WINDOWS = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase) {
             { "msmpeng.exe", new[] { "o antivírus do Windows", "Rode uma verificação rápida do antivírus fora do jogo: com ela em dia, ele acorda menos. Não desligue o antivírus." } },
             { "mpcmdrun.exe", new[] { "o antivírus do Windows", "Rode uma verificação rápida do antivírus fora do jogo: com ela em dia, ele acorda menos. Não desligue o antivírus." } },
@@ -175,9 +175,9 @@ namespace REIOtimizador
                 case Causa.Memoria: return "a memória RAM acabou" + c + " e o PC foi buscar no disco";
                 case Causa.Programa: return Nome(e.Quem) + " acordou no meio do jogo";
                 case Causa.Disco: return "o jogo ficou esperando o disco";
-                case Causa.Processador: return "o processador chegou no limite (briga, fumaça, muita gente na tela)";
+                case Causa.Processador: return "o processador chegou ao limite (briga, fumaça, muita gente na tela)";
                 case Causa.Interrupcoes: return "um driver do Windows segurou o processador";
-                case Causa.PlacaCheia: return "a placa de vídeo chegou no limite nessa cena";
+                case Causa.PlacaCheia: return "a placa de vídeo chegou ao limite nessa cena";
                 default: return "não deu para saber";
             }
         }
@@ -195,7 +195,7 @@ namespace REIOtimizador
                 case Causa.Processador: return "Baixe sombras e efeitos no jogo e feche o que estiver aberto junto.";
                 case Causa.Interrupcoes: return "Atualize os drivers de rede, som e vídeo.";
                 case Causa.PlacaCheia: return "Baixe a resolução ou a qualidade da imagem no jogo.";
-                default: return "Grave mais uma partida: com mais quedas fica mais fácil achar.";
+                default: return "Grave mais uma partida: com mais quedas gravadas, fica mais fácil achar o motivo.";
             }
         }
 
@@ -213,8 +213,8 @@ namespace REIOtimizador
         {
             var l = new Laudo { Jogo = nomeDoJogo, Minutos = Math.Max(1, (int)Math.Round(g.Segs.Count(x => x.Frente) / 60.0)), Eventos = Achar(g, driver) };
             l.SemPlaca = g.Segs.Count > 0 && g.Segs.All(x => x.Clock < 0 && x.Temp < 0);
-            string semLer = l.SemPlaca ? " O driver deste PC não informa velocidade nem temperatura da placa, então calor na placa não dá para descartar." : "";
-            int semQuadro = Incompletos(g, driver).Count(x => x), visto = g.Segs.Count(x => x.Frente); if (visto > 0 && semQuadro * 10 > visto) semLer += " Em " + semQuadro + " dos " + visto + " segundos o Windows não entregou todos os quadros, e eles ficaram fora da conta.";
+            string semLer = l.SemPlaca ? " O driver deste PC não informa velocidade nem temperatura da placa, então não dá para descartar calor na placa." : "";
+            int semQuadro = Incompletos(g, driver).Count(x => x), visto = g.Segs.Count(x => x.Frente); if (visto > 0 && semQuadro * 10 > visto) semLer += " Em " + semQuadro + " dos " + visto + " segundos o Windows não entregou todos os quadros, e esse trecho ficou fora da conta.";
             if (l.Eventos.Count == 0) { l.Texto = "Gravei " + l.Minutos + " min de " + nomeDoJogo + " e o FPS não caiu do nada nenhuma vez. Grave de novo num dia em que ele cair." + semLer; return l; }
             var grupos = l.Eventos.GroupBy(e => e.Por + "|" + (e.Por == Causa.Programa ? (e.Quem ?? "").ToLowerInvariant() : "")).OrderByDescending(x => x.Key.StartsWith("NaoSei") ? 0 : x.Count()).ThenByDescending(x => x.Sum(e => e.Dura)).ToList();
             var pior = l.Eventos.OrderByDescending(e => (e.Antes - e.Na) * Math.Min(e.Dura, 30)).First(); bool oc = ativos.Contains("afterburneroc");

@@ -138,7 +138,7 @@ namespace REIOtimizador
                 SeguirTudo();
                 var c = Ligada("citizen", app); if (c == null && Core.Backup.Any(x => x.Tipo == "citizen")) throw new Exception("o FiveM mudou de pasta; desligue e ligue de novo \"FiveM: citizen massinha\" e depois este cartão");
                 if (c == null || string.IsNullOrEmpty(c.Antes)) throw new Exception("ligue antes \"FiveM: citizen massinha\": a distância vai nos arquivos dela");
-                int meus = PorVisao(c, 1, true), total = ORIGINAIS.Count(o => o[0].StartsWith("timecycle")); if (meus == 0) throw new Exception("os arquivos da citizen massinha foram trocados; desligue e ligue ela de novo antes");
+                int meus = PorVisao(c, 1, true), total = ORIGINAIS.Count(o => o[0].StartsWith("timecycle")); if (meus == 0) throw new Exception("os arquivos da citizen massinha foram trocados; desligue e ligue a massinha de novo antes");
                 SemVisao(id); Core.Registrar(new Mudanca { Item = id, Tipo = "fivemvisao", Alvo = c.Alvo, Nome = "visão de " + metros + " m", Depois = metros.ToString(), Existia = true });
                 if (Otim.Est != null) { if (!Otim.Est.Ativos.Contains(id)) Otim.Est.Ativos.Add(id); Core.SalvarEstado(Otim.Est); } // antes dos arquivos: fechando o app no meio, o cartão certo continua ligado
                 PorVisao(c, metros / 300.0, false); Core.Log("   jogadores aparecem até " + metros + " m: " + meus + " de " + total + " climas" + (meus < total ? "; os outros foram trocados por outra citizen e ficaram como estão" : ""));
@@ -217,7 +217,7 @@ namespace REIOtimizador
             GravarIndice(guarda, ind);
             Core.Registrar(new Mudanca { Item = id, Tipo = "citizen", Alvo = ja != null ? ja.Alvo : app, Nome = "citizen", Antes = guarda, Existia = tinha > 0 });
             foreach (var n in novos) Por(Path.Combine(dados, n.Key), n.Value);
-            Core.Log("   citizen massinha pronta: " + novos.Count + " arquivos" + (tinha > 0 ? " (" + tinha + " da sua citizen anterior ficaram guardados)" : ""));
+            Core.Log("   citizen massinha pronta: " + novos.Count + " arquivos" + (tinha > 0 ? " (" + tinha + (tinha == 1 ? " da sua citizen anterior ficou guardado)" : " da sua citizen anterior ficaram guardados)") : ""));
         }
 
         // o que o app pôs em cada arquivo (SHA-256): ao desligar, só mexe no que ainda é dele

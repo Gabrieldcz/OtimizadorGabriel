@@ -85,8 +85,8 @@ namespace REIOtimizador
             new object[] { "Microsoft.XboxApp", "Xbox (app antigo)", "Versão antiga do app Xbox", false },
             new object[] { "Microsoft.GamingApp", "Xbox", "Precisa dele quem joga pelo Game Pass", false },
             new object[] { "MicrosoftWindows.Client.WebExperience", "Widgets", "Painel de notícias e clima da barra de tarefas", false },
-            new object[] { "Microsoft.WidgetsPlatformRuntime", "Motor dos Widgets", "Só serve para os widgets", false },
-            new object[] { "Microsoft.StartExperiencesApp", "Notícias dos Widgets", "Só serve para os widgets", false },
+            new object[] { "Microsoft.WidgetsPlatformRuntime", "Motor dos Widgets", "Só serve para os Widgets", false },
+            new object[] { "Microsoft.StartExperiencesApp", "Notícias dos Widgets", "Só serve para os Widgets", false },
             new object[] { "MicrosoftWindows.CrossDevice", "Celular no Explorador", "Faz parte do Vincular ao Celular", false },
             new object[] { "Netflix", "Netflix", "Instalado sozinho pelo Windows", false },
             new object[] { "LinkedIn", "LinkedIn", "Instalado sozinho pelo Windows", false },
@@ -150,7 +150,7 @@ namespace REIOtimizador
             new object[] { "Microsoft.Windows.WordPad", "WordPad", "Editor de texto (descontinuado)", false },
             new object[] { "Print.Fax.Scan", "Fax e Scanner do Windows", "Programa antigo de fax e digitalização", false },
             new object[] { "XPS.Viewer", "Visualizador XPS", "Abre arquivos .xps", false },
-            new object[] { "Media.WindowsMediaPlayer", "Windows Media Player antigo", "Alguns jogos antigos usam para tocar vídeo", false },
+            new object[] { "Media.WindowsMediaPlayer", "Windows Media Player antigo", "Alguns jogos antigos usam este player para tocar vídeo", false },
         };
 
         // nome em Programas e Recursos (regex), o que é. Nunca entram no "Remover sugeridos": cada um abre a própria janela.
@@ -168,7 +168,7 @@ namespace REIOtimizador
             new[] { @"^Web Companion|^(Segurazo|SAntivirus)|^ByteFence|^(Reimage|Restoro|Fortect)\b|^PC App Store|^OneLaunch|^Wave Browser|^WebDiscover|^hao123|^Ask Toolbar|^Baidu (PC Faster|Antivirus)", "Costuma entrar junto com outros instaladores" },
             new[] { @"^Advanced SystemCare|^Driver Booster", "Roda em segundo plano e oferece versão paga" },
             new[] { @"^Adobe (Flash|Shockwave) Player|^QuickTime|^Microsoft Silverlight", "Descontinuado, sem correções de segurança" },
-            new[] { @"^Warsaw\b", "Módulo de segurança do banco. O site do banco pode pedir de volta" },
+            new[] { @"^Warsaw\b", "Módulo de segurança do banco. O site do banco pode pedir para instalar de novo" },
             new[] { @"^Microsoft OneDrive$", "Nuvem da Microsoft. Confira antes se seus arquivos já sincronizaram" },
         };
 
@@ -203,7 +203,7 @@ namespace REIOtimizador
             bool leu = tem.Count > 0 && !saida.StartsWith("ERRO");
             if (!leu) Core.Log("Debloat: não deu para listar os apps (" + saida.Trim() + ")");
             copias = !leu ? new List<string>() : guardados.Where(g => !tem.Contains(g) && Achar(g) != null && (bool)Achar(g)[3]).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            if (copias.Count > 0) r.Add(Item("copias:", "Cópias de apps que esta conta não tem", copias.Count + " guardada(s) pelo Windows para contas novas", true, null, null));
+            if (copias.Count > 0) r.Add(Item("copias:", "Cópias de apps que esta conta não tem", copias.Count + (copias.Count == 1 ? " guardada" : " guardadas") + " pelo Windows para contas novas", true, null, null));
             foreach (var c in Componentes) if (TemComponente((string)c[0])) r.Add(Item("comp:" + c[0], (string)c[1], (string)c[2], (bool)c[3], null, null));
             LerProgramas(r);
             var agora = new HashSet<string>(r.Select(a => a.Comando), StringComparer.OrdinalIgnoreCase);
@@ -223,7 +223,7 @@ namespace REIOtimizador
 
         static AppInicio Item(string id, string nome, string oque, bool sugerido, string familia, Bitmap icone)
         {
-            return new AppInicio { Nome = nome, Origem = oque, Comando = id, Empresa = familia, Sugerido = sugerido, Botao = id.StartsWith("prog:") ? "Desinstalar" : "Remover", Situacao = (id.StartsWith("appx:") && !TemLoja ? "Sem loja: não volta" : (oque ?? "").IndexOf("descontinuad", StringComparison.OrdinalIgnoreCase) >= 0 ? "Pode não voltar" : sugerido ? "Sugerido remover" : "Remova só se não usa"), Icone = icone };
+            return new AppInicio { Nome = nome, Origem = oque, Comando = id, Empresa = familia, Sugerido = sugerido, Botao = id.StartsWith("prog:") ? "Desinstalar" : "Remover", Situacao = (id.StartsWith("appx:") && !TemLoja ? "Sem loja: não volta" : (oque ?? "").IndexOf("descontinuad", StringComparison.OrdinalIgnoreCase) >= 0 ? "Pode não voltar" : sugerido ? "Remoção sugerida" : "Remova só se não usar"), Icone = icone };
         }
 
         // depois de remover: o que tem como voltar ganha o botão Reinstalar

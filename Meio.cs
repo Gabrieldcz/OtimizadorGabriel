@@ -90,7 +90,7 @@ namespace REIOtimizador
             if (p.Parar()) return Fim.Cancelado;
             agora = p.Tirar(); q = Quebrou(foto, agora, p.DeProposito); pesou = Pesou(foto.Dpc, agora.Dpc); // de novo, na hora: soluço não conta
             if (q.Count == 0 && !pesou) { Herdar(foto, agora); foto = agora; return Fim.Certo; }
-            if (pesou) q.Add("os drivers passaram a interromper o processador muito mais (" + foto.Dpc.ToString("F0") + " para " + agora.Dpc.ToString("F0") + " ms em 5 s)");
+            if (pesou) q.Add("os drivers passaram a interromper o processador muito mais (de " + foto.Dpc.ToString("F0") + " para " + agora.Dpc.ToString("F0") + " ms em 5 s)");
             motivo = string.Join("; ", q); p.Log("conferência: " + motivo + ". Voltando este grupo.");
             bool voltou = p.Desfazer(); var depois = p.Tirar();
             bool resolveu = Quebrou(foto, depois, p.DeProposito).Count == 0 && !Pesou(foto.Dpc, depois.Dpc);

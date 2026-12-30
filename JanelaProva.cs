@@ -20,9 +20,9 @@ namespace REIOtimizador
         void TestarCartao(CartaoOtim c)
         {
             if (ocupado || an == null || est == null) return; var it = c.It;
-            if (MudadaPelaPessoa(it.Id)) { Avisar("Você mudou parte de \"" + it.Titulo + "\" fora do app. Para não perder a sua escolha, não testo. Se quiser testar, desligue e ligue de novo no cartão."); return; }
+            if (MudadaPelaPessoa(it.Id)) { Avisar("Você mudou parte de \"" + it.Titulo + "\" fora do app. Para não perder a sua escolha, o app não testa essa opção. Se quiser testar, desligue e ligue de novo no cartão."); return; }
             if (Core.Simular) { Avisar("[simulação] testaria \"" + it.Titulo + "\" no CS2."); return; }
-            var r = MessageBox.Show(this, "O app abre o CS2 sozinho num mapa com bots e mede \"" + it.Titulo + "\" ligada e desligada, alternando 8 vezes.\n\nSim: teste completo, com o jogo aberto duas vezes (uns " + (int)Math.Ceiling(2 * (MIN_ITEM + MIN_ABRIR)) + " minutos). Só ele pode dizer \"ajuda\".\nNão: teste rápido, uma vez (uns " + (int)Math.Ceiling(MIN_ITEM + MIN_ABRIR) + " minutos).\n\nNão use o PC enquanto isso. No fim a opção fica do jeito que está agora. Só desligo se ela atrapalhar no teste completo.",
+            var r = MessageBox.Show(this, "O app abre o CS2 sozinho num mapa com bots e mede a opção \"" + it.Titulo + "\" ligada e desligada, alternando 8 vezes.\n\nSim: teste completo, com o jogo aberto duas vezes (uns " + (int)Math.Ceiling(2 * (MIN_ITEM + MIN_ABRIR)) + " minutos). Só ele pode dizer \"ajuda\".\nNão: teste rápido, com o jogo aberto uma vez só (uns " + (int)Math.Ceiling(MIN_ITEM + MIN_ABRIR) + " minutos).\n\nNão use o PC enquanto isso. No fim, a opção fica do jeito que está agora. O app só desliga se ela atrapalhar no teste completo.",
                 "Testar neste PC", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
             if (r != DialogResult.Cancel) Rodar("Testando \"" + it.Titulo + "\" neste PC…", () => Provar(new List<Item> { it }, r == DialogResult.Yes, false), false, true);
         }
@@ -33,7 +33,7 @@ namespace REIOtimizador
             if (l.Count == 0) { Avisar(temCs2 ? "Nenhuma opção para testar neste PC." : "O ajuste fino usa o CS2, que não está neste PC."); return; }
             if (Core.Simular) { Avisar("[simulação] testaria no CS2: " + string.Join(", ", l.Select(i => i.Titulo)) + "."); return; }
             int completo = (int)Math.Ceiling(l.Count * MIN_ITEM + MIN_ABRIR + 2 * MIN_ITEM + MIN_ABRIR), rapido = (int)Math.Ceiling(Math.Min(2, l.Count) * MIN_ITEM + MIN_ABRIR);
-            var r = MessageBox.Show(this, "O mesmo ajuste ajuda um PC e atrapalha outro. Aqui o app abre o CS2 sozinho, liga e desliga " + l.Count + " opções, uma por vez, e fica com o que ajudou neste PC:\n\n" + string.Join("\n", l.Select(i => "• " + i.Titulo)) + "\n\nSim: completo, uns " + completo + " minutos. O que ajudar ou atrapalhar é conferido de novo com o jogo reaberto, e só aí o app muda alguma coisa.\nNão: rápido, uns " + rapido + " minutos, só as duas primeiras. Mostra o resultado e não muda nada.\n\nNão use o PC enquanto isso.",
+            var r = MessageBox.Show(this, "O mesmo ajuste pode ajudar um PC e atrapalhar outro. Aqui o app abre o CS2 sozinho, liga e desliga " + (l.Count == 1 ? "1 opção" : l.Count + " opções, uma por vez,") + " e fica com o que ajudou neste PC:\n\n" + string.Join("\n", l.Select(i => "• " + i.Titulo)) + "\n\nSim: completo, uns " + completo + " minutos. O que ajudar ou atrapalhar é conferido de novo com o jogo reaberto, e só aí o app muda alguma coisa.\nNão: rápido, uns " + rapido + " minutos" + (l.Count > 2 ? ", só as duas primeiras" : "") + ". Mostra o resultado e não muda nada.\n\nNão use o PC enquanto isso.",
                 "Ajuste fino deste PC", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
             if (r == DialogResult.Cancel) return; bool todos = r == DialogResult.Yes;
             Rodar("Ajuste fino deste PC…", () => Provar(todos ? l : l.Take(2).ToList(), todos, true), false, true);
@@ -64,7 +64,7 @@ namespace REIOtimizador
             Action conferir = () =>
             {
                 var trocadas = lista.Where(i => !mudadas.Contains(i.Id) && est.Ativos.Contains(i.Id) != era[i.Id]).ToList(); if (trocadas.Count == 0) return;
-                mexeu++; frases.Add("Atenção: " + string.Join(", ", trocadas.Select(i => "\"" + i.Titulo + "\" ficou " + (era[i.Id] ? "desligada" : "ligada"))) + " e não voltou ao que era. Mude no cartão."); Core.Log("prova: " + frases[frases.Count - 1]);
+                mexeu++; frases.Add("Atenção: " + string.Join(", ", trocadas.Select(i => "a opção \"" + i.Titulo + "\" ficou " + (era[i.Id] ? "desligada" : "ligada"))) + (trocadas.Count == 1 ? " e não voltou ao que era" : " e não voltaram ao que eram") + ". Mude no cartão."); Core.Log("prova: " + frases[frases.Count - 1]);
             };
             if (um.Count == 0)
             {
@@ -91,7 +91,7 @@ namespace REIOtimizador
             }
             conferir();
             if (mexeu > 0) Desfez(); UI(AtualizarTela);
-            return (lista.Count > 1 ? "Testei " + frases.Count + (completo ? " ajustes, " + ajudou + (ajudou == 1 ? " ajudou" : " ajudaram") + " neste PC.\n" : " ajustes, só uma vez cada.\n") : "") + string.Join("\n", frases);
+            return (lista.Count > 1 ? "Testei " + frases.Count + (completo ? " ajustes, " + ajudou + (ajudou == 1 ? " ajudou" : " ajudaram") + " neste PC.\n" : " ajustes, só uma vez cada um.\n") : "") + string.Join("\n", frases);
         }
 
         // o ajustador olha o jogo a cada poucos segundos: espera ele pegar a mudança antes de medir

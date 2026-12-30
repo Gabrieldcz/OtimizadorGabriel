@@ -32,7 +32,7 @@ namespace REIOtimizador
         public static string Frase(List<Linha> l)
         {
             if (l.Count == 0) return "Nenhuma opção ligada."; int c = l.Count(x => x.S == Situacao.Certo), d = l.Count(x => x.S == Situacao.Desfeito), n = l.Count(x => x.S == Situacao.NaoConferido), p = l.Count(x => x.S == Situacao.DaPessoa);
-            return c + " de " + l.Count + " opções conferidas e valendo" + (d > 0 ? ", " + d + " diferente(s) do que o app deixou (mudou por fora: o Windows, outro programa ou você)" : "") + (p > 0 ? ", " + p + " que você mudou depois" : "") + (n > 0 ? ", " + n + " que não dá para conferir" : "") + ".";
+            return c + " de " + l.Count + (l.Count == 1 ? " opção conferida" : " opções conferidas") + " e valendo" + (d > 0 ? ", " + d + (d == 1 ? " diferente" : " diferentes") + " do que o app deixou (mudou por fora: o Windows, outro programa ou você)" : "") + (p > 0 ? ", " + p + " que você mudou depois" : "") + (n > 0 ? ", " + n + " que não dá para conferir" : "") + ".";
         }
 
         public static List<Linha> Agora(Estado est)

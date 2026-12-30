@@ -141,7 +141,7 @@ namespace REIOtimizador
                 var it = itens.FirstOrDefault(x => x.Id == id); bool quer = on == "1"; if (it == null) { Limpar(); return; }
                 // não confia na lista de ligadas: o app pode ter morrido com os valores já trocados e a lista ainda velha. Ligar ou desligar de novo não faz mal
                 if (!quer && !Otim.Est.Ativos.Contains(id) && !Core.Backup.Any(m => m.Item == id || (m.Tambem != null && m.Tambem.Contains(id)))) { Limpar(); return; }
-                Core.Log("prova interrompida: \"" + it.Titulo + "\" volta a ficar " + (quer ? "ligada" : "desligada")); bool ok = quer ? Otim.Ativar(it) : Otim.Desativar(it);
+                Core.Log("prova interrompida: a opção \"" + it.Titulo + "\" volta a ficar " + (quer ? "ligada" : "desligada")); bool ok = quer ? Otim.Ativar(it) : Otim.Desativar(it);
                 string marca; if (d.TryGetValue("marca", out marca) && marca != null) { Otim.Est.Piorou[id] = marca; Core.SalvarEstado(Otim.Est); } // o teste liga a opção por conta própria: isso não apaga o "não ajudou neste PC"
                 if (ok) Limpar();
             }

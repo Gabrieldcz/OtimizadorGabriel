@@ -78,20 +78,20 @@ namespace REIOtimizador
             DateTime q; string p;
             if (est.PrimeiroPc == null || est.PrimeiroPc != est.AntesPc || est.PrimeiroData == est.Data || !DateTime.TryParse(est.PrimeiroData, out q) || (DateTime.Now - q).TotalDays > 30) return "";
             if (!string.Equals(est.PrimeiroJogo, est.JogoTeste, StringComparison.OrdinalIgnoreCase) || !Num(est.SistemaPrimeiro, "bateria").Equals(Num(est.SistemaDepois, "bateria")) || Rede.Julgar(est.JogoPrimeiro, est.JogoDepois, out p) != Veredito.Piorou) return "";
-            return " Atenção: contra o primeiro teste deste PC, de " + DataCurta(est.PrimeiroData) + ", está " + p + ". Pode ser uma atualização do jogo. Para tirar a dúvida, use Voltar ao original e meça de novo.";
+            return " Atenção: em comparação com o primeiro teste deste PC, de " + DataCurta(est.PrimeiroData) + ", o jogo está " + p + ". Pode ser uma atualização do jogo. Para tirar a dúvida, use Voltar ao original e meça de novo.";
         }
 
         // depois do DEPOIS: melhorou, empatou, piorou ou não dá para dizer. Nunca "o ganho" com perda
         string Veredicto(out bool pior)
         {
             abrirFim = "resultados"; string frase; var v = Rede.Julgar(est.JogoAntes, est.JogoDepois, out frase); pior = v == Veredito.Piorou;
-            string rel = GerarRelatorio() ? " O relatório está na área de trabalho." : "";
+            string rel = GerarRelatorio() ? " O relatório está na Área de Trabalho." : "";
             string desde = pior ? "" : DesdeOPrimeiro();
             if (v == Veredito.Melhorou) return "Concluído! O jogo ficou " + frase + ". Os números estão na tabela." + desde + rel;
-            if (v == Veredito.Empatou) return "Concluído. No jogo não deu diferença que dê para medir: o que mudou está dentro da variação do próprio teste." + desde + rel;
+            if (v == Veredito.Empatou) return "Concluído. No jogo não apareceu diferença que dê para medir: o que mudou está dentro da variação do próprio teste." + desde + rel;
             if (v == Veredito.Piorou) return "O jogo ficou " + frase + "." + rel;
             if (v == Veredito.NaoCompara) return "Concluído, mas o jogo foi medido de um jeito antes e de outro depois: o FPS não dá para comparar." + rel;
-            if (est.JogoAntes.Count > 0) return "Concluído, mas " + Path.GetFileNameWithoutExtension(est.JogoTeste ?? "o jogo") + " não rodou no teste DEPOIS: não dá para dizer se o FPS melhorou ou piorou. Clique em Medir de novo." + rel;
+            if (est.JogoAntes.Count > 0) return "Concluído, mas " + (est.JogoTeste == null ? "o jogo" : Otim.NomeDoJogo(Path.GetFileName(est.JogoTeste)) ?? Path.GetFileNameWithoutExtension(est.JogoTeste)) + " não rodou no teste DEPOIS: não dá para dizer se o FPS melhorou ou piorou. Clique em Medir de novo." + rel;
             return "Concluído. Este teste mediu só o Windows, então ainda não dá para falar de FPS. Para isso, escolha um jogo na hora de começar." + rel;
         }
 
@@ -111,7 +111,7 @@ namespace REIOtimizador
         {
             if (an == null || est == null) return;
             string t = Valendo.Limpar(Valendo.Resultado(Versao, an, est, itens, TabelaTexto(), valendo, Environment.UserName, Environment.MachineName), Valendo.Contas());
-            try { Clipboard.SetText(t); Avisar("Copiado. Cole onde quiser mandar: tem as peças, as opções ligadas e os números. Não tem seu nome, e-mail, pastas nem endereço de rede, e o app não envia nada sozinho."); }
+            try { Clipboard.SetText(t); Avisar("Copiado. É só colar onde quiser: o texto tem as peças, as opções ligadas e os números. Não tem o seu nome, e-mail, pastas nem endereço de rede, e o app não envia nada sozinho."); }
             catch (Exception e) { Avisar("Não deu para copiar: " + e.Message); }
         }
 
@@ -124,7 +124,7 @@ namespace REIOtimizador
             if (soltos.Count == 0 || comecou == null) return null; var l = soltos.Select(x => itens.FirstOrDefault(i => i.Id == x)).Where(i => i != null && !est.Ativos.Contains(i.Id)).ToList(); soltos.Clear(); if (l.Count == 0) return null;
             Status("Vendo se o PC já normalizou…", -1); var agora = Meio.Tirar(25, true); Func<string, bool> prop = s => Core.Backup.ToList().Any(m => m.Alvo != null && m.Alvo.EndsWith(@"\Services\" + s, StringComparison.OrdinalIgnoreCase));
             string nomes = l.Count <= 4 ? string.Join(", ", l.Select(i => i.Titulo)) : l.Count + " opções (" + soltosNome + ")";
-            if (Meio.Quebrou(comecou, agora, prop).Count > 0) return " Ficaram desligadas por segurança: " + nomes + ". Quando isso normalizar, clique de novo para ligar.";
+            if (Meio.Quebrou(comecou, agora, prop).Count > 0) return (l.Count == 1 ? " Ficou desligada por segurança: " : " Ficaram desligadas por segurança: ") + nomes + ". Quando isso normalizar, clique de novo para ligar.";
             Core.Log("conferência: o PC normalizou; ligando de novo " + nomes); foreach (var i in l) { Core.Log("> " + i.Titulo); Otim.Ativar(i); } UI(AtualizarTela);
             var novas = l.Where(i => est.Ativos.Contains(i.Id)).ToList(); string q = ConferirGrupo(ref agora, novas, soltosNome); soltos.Clear();
             return q ?? " Depois normalizou, e liguei o grupo de novo.";
@@ -147,7 +147,7 @@ namespace REIOtimizador
             string motivo; var fim = Meio.Conferir(ref foto, p, out motivo);
             if (fim == Meio.Fim.Certo || fim == Meio.Fim.Cancelado) return null;
             if (fim == Meio.Fim.NaoFoiOApp) { soltos.AddRange(g.Select(x => x.Id)); soltosNome = soltosNome == "" || soltosNome == nome ? nome : soltosNome + " e " + nome; }
-            if (fim == Meio.Fim.NaoFoiOApp) return " Durante a otimização, " + motivo + ". Voltei o grupo " + nome + " e não resolveu: pode ser de fora do app, ou normalizar só depois de reiniciar.";
+            if (fim == Meio.Fim.NaoFoiOApp) return " Durante a otimização, " + motivo + ". Voltei o grupo " + nome + " ao original, e não resolveu: pode ser algo de fora do app, ou só normalizar depois de reiniciar.";
             var culpados = new List<string>(); Status("Achando qual opção de " + nome + " causou isso…", -1);
             Meio.Achar(g.Select(x => x.Id).ToList(), foto, p, id => { Core.Log("> conferência: ligar " + it(id).Titulo); Otim.Ativar(it(id)); }, desligar, id => { Piora.Marcar(id, motivo); culpados.Add(it(id).Titulo); });
             UI(AtualizarTela); Core.Log("conferência: " + (culpados.Count == 0 ? "ligando de novo não se repetiu" : "causa: " + string.Join(", ", culpados)));
@@ -175,7 +175,7 @@ namespace REIOtimizador
             if (!Pior()) { Avisar("Nenhum teste de jogo guardado saiu pior que o ANTES."); return; }
             if (est.Caca != null) { if (MessageBox.Show(this, "A procura do que piorou parou no meio. Continuar de onde estava?\n\nO jogo abre e fecha sozinho algumas vezes. Não use o PC enquanto isso.", "Achar o que piorou", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) Rodar("Procurando o que piorou…", () => Procurar(false), false, true); return; }
             string frase; Rede.Julgar(est.JogoAntes, est.JogoDepois, out frase); bool auto = Cs2Bench.Sozinho(est.JogoAntes);
-            if (MessageBox.Show(this, "No teste guardado, " + Path.GetFileNameWithoutExtension(est.JogoTeste ?? "o jogo") + " ficou " + frase + ".\n\nO app vai repetir o teste e, se confirmar, desligar um grupo de opções por vez até achar o que causou. O que piorou fica desligado; o resto continua.\n\n" + (auto ? "Leva de 20 a 60 minutos, com o CS2 abrindo e fechando sozinho. Não use o PC enquanto isso." : "Você vai precisar repetir a mesma cena e apertar F10 algumas vezes.") + "\n\nComeçar agora?", "Achar o que piorou", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            if (MessageBox.Show(this, "No teste guardado, " + (est.JogoTeste == null ? "o jogo" : Otim.NomeDoJogo(Path.GetFileName(est.JogoTeste)) ?? Path.GetFileNameWithoutExtension(est.JogoTeste)) + " ficou " + frase + ".\n\nO app vai repetir o teste e, se confirmar, desligar um grupo de opções por vez até achar o que causou. O que piorou fica desligado; o resto continua.\n\n" + (auto ? "Leva de 20 a 60 minutos, com o CS2 abrindo e fechando sozinho. Não use o PC enquanto isso." : "Você vai precisar repetir a mesma cena e apertar F10 algumas vezes.") + "\n\nComeçar agora?", "Achar o que piorou", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             Rodar("Procurando o que piorou…", () => Procurar(true), false, true);
         }
 
@@ -232,7 +232,7 @@ namespace REIOtimizador
             if (adiada != null) { string a = adiada; Pronta(); LerQuedas(a, true); return; }
             if (!Core.TemTool("REI_Queda.exe")) { Avisar("A ferramenta de gravação não está no lugar: quase sempre é o antivírus que apagou. Abra o app de novo."); return; }
             if (Core.Simular) { Avisar("[simulação] gravaria uma partida."); return; }
-            if (MessageBox.Show(this, "Clique em Continuar, abra o jogo e jogue normalmente, uma ou duas partidas. O app grava uma vez por segundo o FPS, a placa de vídeo, a memória e os outros programas.\n\nFechou o jogo, ele para sozinho e mostra o que derrubou o FPS. Pode minimizar ou fechar o app: o resultado aparece quando você abrir de novo.\n\nNada é enviado para a internet.", "Meu FPS cai do nada", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return;
+            if (MessageBox.Show(this, "Clique em Continuar, abra o jogo e jogue normalmente, uma ou duas partidas. O app grava uma vez por segundo o FPS, a placa de vídeo, a memória e os outros programas.\n\nQuando você fechar o jogo, a gravação para sozinha e o app mostra o que derrubou o FPS. Pode minimizar ou fechar o app: o resultado aparece quando você abrir de novo.\n\nNada é enviado para a internet.", "Meu FPS cai do nada", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return;
             try
             {
                 Directory.CreateDirectory(PastaQuedas);
@@ -308,12 +308,12 @@ namespace REIOtimizador
                     {
                         Core.Log("> Desligar: " + it.Titulo + " (" + l.Porque + ")"); Piora.Marcar(it.Id, "derrubou o FPS numa partida sua: " + l.Porque);
                         bool ok = Otim.Desativar(it); if (it.Id.StartsWith("afterburner")) { if (!Core.Simular) { Afterburner.Fechar(); Afterburner.EnergiaDeFabrica(); Afterburner.Abrir(); } Afterburner.Concluir(); } if (!Core.Simular) Desfez(); // a energia extra também esquenta: volta junto
-                        extra = ok ? "\n\n\"" + it.Titulo + "\" já foi desligada e não volta no 1 clique deste PC. Jogue de novo e grave outra vez para confirmar." : "\n\nTentei desligar \"" + it.Titulo + "\", mas parte não voltou. " + Porque();
+                        extra = ok ? "\n\nA opção \"" + it.Titulo + "\" já foi desligada e não volta na otimização automática deste PC. Jogue de novo e grave outra vez para confirmar." : "\n\nTentei desligar \"" + it.Titulo + "\", mas parte não voltou. " + Porque();
                     }
                 }
                 Core.Log("quedas de FPS: " + l.Texto + extra.Replace("\n", " "));
                 UI(() => MessageBox.Show(this, l.Texto + extra, "Meu FPS cai do nada", MessageBoxButtons.OK, MessageBoxIcon.Information));
-                return l.Eventos.Count == 0 ? "Partida lida: nenhuma queda do nada." : "Partida lida: " + l.Eventos.Count + " queda(s). O motivo está em \"O que o app fez\".";
+                return l.Eventos.Count == 0 ? "Partida lida: nenhuma queda do nada." : "Partida lida: " + l.Eventos.Count + (l.Eventos.Count == 1 ? " queda" : " quedas") + ". O motivo está em \"O que o app fez\".";
             }, false);
         }
     }

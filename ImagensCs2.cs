@@ -1,4 +1,4 @@
-﻿// Lê imagens oficiais direto do CS2 instalado no PC: o autógrafo de cada profissional, o radar do mapa e o fundo da prévia da mira.
+﻿// Lê imagens oficiais direto do CS2 instalado no PC: o escudo de cada time, o radar do mapa e o fundo da prévia da mira.
 // Nada disso vai dentro do app. Só leitura; se a Valve mudar o formato, a tela usa as imagens do próprio app no lugar.
 using System;
 using System.Collections.Generic;
@@ -15,8 +15,6 @@ namespace REIOtimizador
     {
         struct Parte { public ushort Arquivo; public uint Inicio, Tamanho; public byte[] Antes; }
         static Dictionary<string, Parte> indice; static string dir; static long depois; static readonly object cadeado = new object();
-        // do Major mais novo para o mais antigo: o autógrafo muda a cada um
-        static readonly string[] MAJORS = { "singapore2026", "cologne2026", "bud2025", "aus2025", "sha2024", "cph2024", "paris2023", "rio2022", "antwerp2022", "stockh2021", "berlin2019", "katowice2019", "london2018", "boston2018", "krakow2017", "atlanta2017", "cologne2016", "columbus2016", "cluj2015", "cologne2015" };
 
         static bool Abrir()
         {
@@ -30,12 +28,12 @@ namespace REIOtimizador
                     int i = 0; Func<string> s = () => { int j = Array.IndexOf(d1, (byte)0, i); var x = Encoding.UTF8.GetString(d1, i, j - i); i = j + 1; return x; };
                     for (string e; (e = s()) != "";) for (string p; (p = s()) != "";)
                         {
-                            bool quero = e == "vtex_c" && (p.StartsWith("panorama/images/econ/stickers/") || p == "panorama/images/crosshair" || p == "panorama/images/overheadmaps");
+                            bool quero = e == "vsvg_c" ? p == "panorama/images/tournaments/teams" : e == "vtex_c" && (p == "panorama/images/crosshair" || p == "panorama/images/overheadmaps");
                             for (;;)
                             {
                                 if (!quero) { int j = Array.IndexOf(d1, (byte)0, i); if (j == i) { i++; break; } i = j + 1; i += 18 + BitConverter.ToUInt16(d1, i + 4); continue; }
                                 string n = s(); if (n == "") break; int antes = BitConverter.ToUInt16(d1, i + 4); var a = new Parte { Arquivo = BitConverter.ToUInt16(d1, i + 6), Inicio = BitConverter.ToUInt32(d1, i + 8), Tamanho = BitConverter.ToUInt32(d1, i + 12) }; i += 18;
-                                if (antes > 0) { a.Antes = new byte[antes]; Buffer.BlockCopy(d1, i, a.Antes, 0, antes); i += antes; } if (p.Contains("/stickers/") && (n.StartsWith("sig_") ? n.Contains("_gold") || n.Contains("_holo") || n.Contains("_foil") || n.Contains("_glitter") || n.Contains("1355") : n.IndexOf('_') != n.Length - 4)) continue; indice[p.Substring(16) + "/" + n] = a;
+                                if (antes > 0) { a.Antes = new byte[antes]; Buffer.BlockCopy(d1, i, a.Antes, 0, antes); i += antes; } indice[p.Substring(16) + "/" + n] = a;
                             }
                         }
                 }
@@ -49,10 +47,39 @@ namespace REIOtimizador
             using (var s = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) { s.Position = a.Inicio + (a.Arquivo == 0x7fff ? depois : 0); int p = n; while (p < r.Length) { int k = s.Read(r, p, r.Length - p); if (k <= 0) return null; p += k; } } return r;
         }
 
-        public static BitmapSource Autografo(string nome) { if (!Abrir()) return null; foreach (var m in MAJORS) { var b = Ler("econ/stickers/" + m + "/sig_" + nome + "_png"); if (b != null) return b; } return null; }
-        // o escudo do time, do adesivo do Major mais recente em que ele esteve
+        // o nome de cada time nos arquivos do jogo
         internal static readonly Dictionary<string, string> TIMES = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { { "MOUZ", "mouz" }, { "FURIA", "furi" }, { "Vitality", "vita" }, { "BETBOOM", "bbt" }, { "Spirit", "spir" }, { "Aurora", "aura" }, { "Natus Vincere", "navi" }, { "NAVI", "navi" }, { "Falcons", "fal" }, { "The MongolZ", "mngz" }, { "FUT", "fut" }, { "G2", "g2" }, { "Nemiga", "nemi" }, { "1win", "one" }, { "Ninjas in Pyjamas", "nip" }, { "PARIVISION", "pvis" }, { "Legacy", "lgcy" }, { "Astralis", "astr" }, { "100 Thieves", "thv" }, { "Liquid", "liq" }, { "BIG", "big" }, { "MIBR", "mibr" }, { "fnatic", "fntc" }, { "B8", "b8" }, { "HEROIC", "hero" }, { "FlyQuest", "fq" }, { "Eternal Fire", "eter" }, { "M80", "m80" }, { "SINNERS", "sinn" }, { "FaZe", "faze" }, { "Virtus.pro", "vp" }, { "DENDELE", "dend" }, { "Imperial", "imp" }, { "GamerLegion", "gl" }, { "Wildcard", "wcrd" }, { "9z", "nine" }, { "Lynn Vision", "lynn" }, { "Metizport", "meti" }, { "NRG", "nrg" }, { "Chinggis Warriors", "chin" }, { "paiN", "pain" }, { "Monte", "mont" }, { "OG", "og" }, { "Complexity", "cplx" }, { "Cloud9", "c9" }, { "SAW", "saw" }, { "TYLOO", "tyl" }, { "Sharks", "shrk" }, { "RED Canids", "redc" }, { "Fluxo", "flux" }, { "The Huns", "huns" }, { "3DMAX", "3dm" }, { "Passion UA", "psnu" }, { "Rare Atom", "ratm" } };
-        public static BitmapSource Escudo(string time) { string c; if (time == null || !TIMES.TryGetValue(time, out c) || !Abrir()) return null; foreach (var m in MAJORS.Take(8)) { var b = Ler("econ/stickers/" + m + "/" + c + "_png"); if (b != null) return b; } return null; }
+        // o escudo oficial em vetor, limpo e nítido em qualquer tamanho; o jogo usa este nas telas de campeonato
+        public static ImageSource Vetor(string time)
+        {
+            string c; Parte a; if (time == null || !TIMES.TryGetValue(time, out c) || !Abrir() || !indice.TryGetValue("tournaments/teams/" + c, out a)) return null;
+            try { var d = Bytes(a); if (d == null) return null; string t = Encoding.UTF8.GetString(d); int i = t.IndexOf("<svg", StringComparison.Ordinal), f = t.LastIndexOf("</svg>", StringComparison.Ordinal); return i < 0 || f < i ? null : Desenho(t.Substring(i, f - i)); } catch (Exception e) { Core.Log("aviso: escudo de " + time + ": " + e.Message); return null; }
+        }
+        static string At(string s, string n) { var m = Regex.Match(s, "(?<![\\w:-])" + n + "=\"([^\"]*)\""); if (m.Success) return m.Groups[1].Value; m = Regex.Match(At_(s), "(?:^|;)\\s*" + n + "\\s*:\\s*([^;]+)"); return m.Success ? m.Groups[1].Value.Trim() : null; }
+        static string At_(string s) { var m = Regex.Match(s, "(?<![\\w:-])style=\"([^\"]*)\""); return m.Success ? m.Groups[1].Value : ""; }
+        static double Nu(string s, double p = 0) { double v; return s != null && double.TryParse(s.Replace("px", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v) ? v : p; }
+        static Color Cor(string s, double op) { Color c = s == null ? Colors.Black : (Color)ColorConverter.ConvertFromString(s); c.A = (byte)Math.Round(255 * op); return c; }
+        // só o que os escudos usam: formas com cor chapada ou degradê. O que está em <defs> não é desenhado
+        static ImageSource Desenho(string s)
+        {
+            var vb = (At(s.Substring(0, s.IndexOf('>')), "viewBox") ?? "0 0 64 64").Split(' '); double W = Nu(vb[2], 64), H = Nu(vb[3], 64); var tintas = new Dictionary<string, Brush>();
+            foreach (Match m in Regex.Matches(s, "<(linear|radial)Gradient([^>]*)>(.*?)</", RegexOptions.Singleline))
+            {
+                var ps = new GradientStopCollection(); foreach (Match p in Regex.Matches(m.Groups[3].Value, "<stop([^>]*)>")) ps.Add(new GradientStop(Cor(At(p.Groups[1].Value, "stop-color"), Nu(At(p.Groups[1].Value, "stop-opacity"), 1)), Nu(At(p.Groups[1].Value, "offset")))); if (ps.Count == 0) continue; string g = m.Groups[2].Value;
+                tintas[At(g, "id") ?? ""] = m.Groups[1].Value == "linear" ? (Brush)new LinearGradientBrush(ps, new System.Windows.Point(Nu(At(g, "x1")), Nu(At(g, "y1"))), new System.Windows.Point(Nu(At(g, "x2")), Nu(At(g, "y2")))) { MappingMode = BrushMappingMode.Absolute } : new SolidColorBrush(ps[0].Color);
+            }
+            s = Regex.Replace(s, "<defs.*?</defs>|<clipPath.*?</clipPath>", "", RegexOptions.Singleline); var todos = new DrawingGroup { ClipGeometry = new RectangleGeometry(new System.Windows.Rect(0, 0, W, H)) }; todos.Children.Add(new GeometryDrawing(Brushes.Transparent, null, new RectangleGeometry(new System.Windows.Rect(0, 0, W, H)))); double claro = 0, area = 0;
+            foreach (Match m in Regex.Matches(s, "<(path|rect|ellipse|circle)\\b([^>]*)>", RegexOptions.Singleline))
+            {
+                string q = m.Groups[2].Value, cor = At(q, "fill"); if (cor == "none") continue; Geometry g;
+                if (m.Groups[1].Value == "path") { string d = At(q, "d"); if (string.IsNullOrEmpty(d)) continue; g = Geometry.Parse((At(q, "fill-rule") == "evenodd" ? "F0 " : "F1 ") + d); }
+                else if (m.Groups[1].Value == "rect") g = new RectangleGeometry(new System.Windows.Rect(Nu(At(q, "x")), Nu(At(q, "y")), Nu(At(q, "width")), Nu(At(q, "height")))); else g = new EllipseGeometry(new System.Windows.Point(Nu(At(q, "cx")), Nu(At(q, "cy"))), Nu(At(q, "rx") ?? At(q, "r")), Nu(At(q, "ry") ?? At(q, "r")));
+                Brush b; if (cor != null && cor.StartsWith("url(#")) { if (!tintas.TryGetValue(cor.Substring(5).TrimEnd(')'), out b)) continue; } else b = new SolidColorBrush(Cor(cor, Nu(At(q, "fill-opacity"), 1)));
+                var sb = b as SolidColorBrush; double ar = g.Bounds.Width * g.Bounds.Height; area += ar; claro += ar * (sb == null ? 150 : 0.3 * sb.Color.R + 0.59 * sb.Color.G + 0.11 * sb.Color.B); todos.Children.Add(new GeometryDrawing(b, null, g));
+            }
+            if (area > 0 && claro / area < 42) { var br = new SolidColorBrush(Color.FromRgb(0xEB, 0xEB, 0xEC)); foreach (GeometryDrawing x in todos.Children.OfType<GeometryDrawing>().Skip(1).ToList()) { var k = x.Brush as SolidColorBrush; if (k != null && 0.3 * k.Color.R + 0.59 * k.Color.G + 0.11 * k.Color.B < 60) x.Brush = br; } } // escudo preto sumiria no fundo escuro
+            var im = new DrawingImage(todos); im.Freeze(); return im;
+        }
         public static BitmapSource Menor(BitmapSource b, double f) { if (b == null) return null; var r = new WriteableBitmap(new TransformedBitmap(b, new ScaleTransform(f, f))); r.Freeze(); return r; }
         public static BitmapSource FundoDaMira(string mapa) { return Abrir() ? Ler("crosshair/xhair_" + mapa + "_png") : null; }
         public static BitmapSource Radar(string mapa) { return Abrir() ? Ler("overheadmaps/" + mapa + "_radar_psd") : null; }

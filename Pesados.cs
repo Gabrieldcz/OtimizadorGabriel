@@ -48,7 +48,7 @@ namespace REIOtimizador
                 linhas.Add(u.Nome + " (" + (pc ? cpu.ToString("0") + "% do processador em média" : "") + (pc && pm ? " e " : "") + (pm ? (u.MB / 1024).ToString("0.0") + " GB de memória" : "") + ")");
                 if (linhas.Count == 4) break;
             }
-            return linhas.Count == 0 ? null : "Pesando por trás dos jogos agora: " + string.Join("; ", linhas) + ". Feche antes de jogar o que não for usar. É medição deste PC, desde que cada programa abriu.";
+            return linhas.Count == 0 ? null : "Pesando por trás dos jogos agora: " + string.Join("; ", linhas) + ". Feche antes de jogar o que não for usar. A medição é deste PC e conta desde que cada programa abriu.";
         }
     }
 }

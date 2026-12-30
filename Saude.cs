@@ -97,13 +97,13 @@ namespace REIOtimizador
             {
                 var c = new DriveInfo(Path.GetPathRoot(Environment.SystemDirectory));
                 double livre = c.AvailableFreeSpace / 1073741824.0, pct = 100.0 * c.AvailableFreeSpace / c.TotalSize;
-                if (livre < 15 || (pct < 8 && livre < 60)) r.Add("O disco do Windows (" + c.Name.Substring(0, 2) + ") está quase cheio: " + livre.ToString("0") + " GB livres. " + (an.DiscoSsd ? "SSD cheio fica bem mais lento para gravar" : "HD cheio espalha os arquivos e fica mais lento")
-                    + ", e a memória virtual pode não ter para onde crescer (jogo fecha sozinho). Passe na página Limpeza e desinstale o que não usa, até sobrar uns 15%.");
+                if (livre < 15 || (pct < 8 && livre < 60)) r.Add("O disco do Windows (" + c.Name.Substring(0, 2) + ") está quase cheio: " + "só " + livre.ToString("0") + " GB de espaço livre. " + (an.DiscoSsd ? "SSD cheio fica bem mais lento para gravar" : "HD cheio espalha os arquivos e fica mais lento")
+                    + ", e a memória virtual pode não ter para onde crescer (jogo fecha sozinho). Passe na página Limpeza e desinstale o que não usa, até sobrarem uns 15%.");
             });
             ver("Steam", () => { string d = SteamInstalada(an.SteamPath) ? DicaSteam(an.SteamPath, File.Exists, SteamNoDefender) : null; if (d != null) r.Add(d); });
             ver("gravação da Steam", () =>
             {
-                if (SteamGravando(an)) r.Add("A Steam está gravando seus jogos o tempo todo em segundo plano, e isso ocupa placa de vídeo e disco. Se não usa os clipes, desligue em Steam > Configurações > Gravação de jogo > Gravação desativada.");
+                if (SteamGravando(an)) r.Add("A Steam está gravando seus jogos o tempo todo em segundo plano, e isso ocupa a placa de vídeo e o disco. Se não usa os clipes, desligue em Steam > Configurações > Gravação de jogo > Gravação desativada.");
             });
             ver("sobreposição da NVIDIA", () =>
             {
@@ -125,12 +125,12 @@ namespace REIOtimizador
             {
                 if (FiveM.Motivo() != null) return;
                 var fora = new[] { "PcaSvc", "DPS", "SysMain", "DiagTrack", "EventLog", "DusmSvc" }.Where(s => { using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + s)) return k != null && Convert.ToString(k.GetValue("Start")) == "4"; }).ToList();
-                if (fora.Count > 0) r.Add("Você joga FiveM e este PC está com serviço do Windows desligado: " + string.Join(", ", fora) + ". Servidor que faz telagem (vistoria no PC) costuma exigir eles ligados e pode punir. Para ligar: Windows+R, services.msc, abra o serviço, Tipo de inicialização Automático, e reinicie.");
+                if (fora.Count > 0) r.Add("Você joga FiveM e este PC está com " + (fora.Count == 1 ? "um serviço do Windows desligado: " : "serviços do Windows desligados: ") + string.Join(", ", fora) + ". Servidor que faz telagem (vistoria no PC) costuma exigir " + (fora.Count == 1 ? "esse serviço ligado" : "esses serviços ligados") + " e pode punir quem desliga. Para ligar: Windows+R, services.msc, abra " + (fora.Count == 1 ? "o serviço" : "cada serviço") + ", ponha o Tipo de inicialização em Automático e reinicie.");
             });
             ver("tomada", () =>
             {
                 if (an.Notebook && System.Windows.Forms.SystemInformation.PowerStatus.PowerLineStatus == System.Windows.Forms.PowerLineStatus.Offline)
-                    r.Add("O notebook está na bateria. Fora da tomada o próprio notebook corta a energia da placa de vídeo e do processador, e o FPS cai muito. Para jogar ou medir, ligue o carregador original.");
+                    r.Add("O notebook está na bateria. Fora da tomada, o próprio notebook limita a energia da placa de vídeo e do processador, e o FPS cai muito. Para jogar ou medir, ligue o carregador original.");
             });
             ver("versão do Windows", () =>
             {
@@ -163,7 +163,7 @@ namespace REIOtimizador
         internal static List<string> DicaPresa(int ram, double roblox, double vm)
         {
             var r = new List<string>(); if (ram <= 0 || ram > 16) return r;
-            if (roblox >= 150) r.Add("O Roblox está aberto escondido, sem janela, ocupando " + roblox.ToString("0") + " MB. Antes de jogar outra coisa, feche pelo ícone dele perto do relógio ou pelo Gerenciador de Tarefas.");
+            if (roblox >= 150) r.Add("O Roblox continua aberto, escondido e sem janela, ocupando " + roblox.ToString("0") + " MB. Antes de jogar outra coisa, feche pelo ícone dele perto do relógio ou pelo Gerenciador de Tarefas.");
             if (vm / 1024 >= ram * 0.1) r.Add("O WSL ou o Docker está segurando " + (vm / 1024).ToString("0.0") + " GB de memória. Se não vai usar agora, feche o Docker e rode wsl --shutdown antes de jogar.");
             return r;
         }
@@ -177,7 +177,7 @@ namespace REIOtimizador
             string[] p = (pistas ?? "").Split('/'); int agora, max;
             // x4 de fábrica (RX 6400/6500 XT e afins) não é defeito
             if (p.Length == 2 && int.TryParse(p[0], out agora) && int.TryParse(p[1], out max) && agora > 0 && agora <= 4 && max >= 8 && !System.Text.RegularExpressions.Regex.IsMatch(gpu ?? "", @"(?i)RX\s*(6[45]|7[34])00"))
-                r.Add("A placa de vídeo está conversando com o processador por só " + agora + " das " + max + " pistas. Com o PC desligado da tomada, confira se ela está no slot comprido mais perto do processador, tire e encaixe de novo até o clique. Em placa-mãe antiga isso custa FPS de verdade.");
+                r.Add("A placa de vídeo está conversando com o processador por apenas " + agora + " das " + max + " pistas. Com o PC desligado da tomada, confira se ela está no slot comprido mais perto do processador, tire e encaixe de novo até o clique. Em placa-mãe antiga isso custa FPS de verdade.");
             return r;
         }
 
