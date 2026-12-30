@@ -10,8 +10,9 @@ namespace REIOtimizador
     public class DadosFps
     {
         public string Jogo = "", Data = "", Nota;
-        public double FpsA = double.NaN, FpsD = double.NaN, LowA = double.NaN, LowD = double.NaN;
-        public string GanhoFps = "", GanhoLow = ""; // o mesmo texto da tabela: "+5.7%", "≈ +0.4% (ruído)"
+        public double FpsA = double.NaN, FpsD = double.NaN, LowA = double.NaN, LowD = double.NaN, Low01A = double.NaN, Low01D = double.NaN, LentoA = double.NaN, LentoD = double.NaN; // Lento = tempo dos quadros lentos (P99), em ms
+        public double[] VooA, VooD; // o FPS ao longo do voo
+        public string GanhoFps = "", GanhoLow = "", GanhoLow01 = "", GanhoLento = ""; // o mesmo texto da tabela: "+5.7%", "≈ +0.4% (ruído)"
         public string No { get { return (Jogo == "CS2" ? "no " : "em ") + Jogo; } }
         public bool TemAntes { get { return !double.IsNaN(FpsA); } }
         public bool TemDepois { get { return !double.IsNaN(FpsD); } }

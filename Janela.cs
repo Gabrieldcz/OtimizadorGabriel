@@ -503,7 +503,7 @@ namespace REIOtimizador
                 if (est.Caca != null) { est.Caca = null; Core.SalvarEstado(est); Core.Log("a procura que tinha parado no meio foi encerrada: o pacote vai ser aplicado e medido de novo"); }
                 semTeste = null; antesOk = false; bool mexeu = false, mede2 = pend.Any(x => Catalogo.EhDriver(x.Id));
                 string preso = tirar == null ? "" : Tirar(tirar); if (fechando) return null;
-                if (mede && !TesteAntes(jt, jogoF10 != null)) return fechando ? null : tirar == null ? SEM_ANTES : "Teste cancelado: o que saiu da escolha anterior já voltou ao original, e mais nada foi mudado." + preso;
+                if (mede && !TesteAntes(jt, jogoF10 != null)) return fechando ? null : tirar == null ? SEM_ANTES : (parouAntes ? "Você parou aqui" : "Teste cancelado") + ": o que saiu da escolha anterior já voltou ao original, e mais nada foi mudado." + preso;
                 GarantirPonto(false);
                 bool reboot = false, releia = false, driver = DriverSemReiniciar(), radeon = SemPerfilRadeon(); var ruins = new List<string>(); var fora = new List<string>(); var adiados = new List<string>(); int total = pend.Count;
                 // de poucas em poucas, a pessoa vê na hora se algo quebrou; no 1 clique são dezenas de uma vez, então o app confere depois de cada grupo
@@ -1138,7 +1138,7 @@ namespace REIOtimizador
         string PcAgora() { try { var t = Screen.PrimaryScreen.Bounds; return (OcSeguro.CodigoDaPlaca(an.GpuPnp) ?? an.GpuNome ?? "") + ";" + (an.Cpu ?? "") + ";" + t.Width + "x" + t.Height; } catch { return ""; } }
         bool TesteAntes(string jogo, bool f10)
         {
-            semTeste = null; antesOk = false;
+            semTeste = null; antesOk = parouAntes = false;
             if (!PrecisaAntes(est, DateTime.Now, jogo))
             {
                 if (f10 && jogo != null && !MesmoJogo(est, jogo)) semTeste = " O FPS de " + Path.GetFileName(jogo) + " não entra nesta comparação: o teste ANTES já tinha sido feito " + (est.JogoAntes.Count == 0 ? "sem jogo." : "com " + Path.GetFileName(est.JogoTeste ?? "outro jogo") + ".");
@@ -1170,11 +1170,11 @@ namespace REIOtimizador
             }
             if (r == "" || parou || fechando) { if (!ReferenceEquals(est.JogoAntes, g.JogoAntes) && est.JogoAntes.Count == 0) devolve(); return false; }
             if (r != null) { semTeste = " O teste não rodou: quase sempre é o antivírus que apagou as ferramentas."; Core.Log("aviso: " + SEM_MEDIDA); est.Data = null; Core.SalvarEstado(est); } // a comparação anterior continua na tabela, mas não serve para o que vai ser ligado agora
-            else { antesOk = true; if (est.JogoAntes.Count > 0 && captura == null) { UI(MostrarInicial); Thread.Sleep(6000); } }
+            else { antesOk = true; if (est.JogoAntes.Count > 0 && captura == null && !avancado && !EsperarContinuar()) { antesOk = false; return false; } }
             UI(() => { if (atual == "teste" && volta != "teste") Ir(volta); });
             return true;
         }
-        const string SEM_ANTES = "Teste cancelado: nada foi aplicado. O teste ANTES é obrigatório para mostrar o ganho de verdade.";
+        string SEM_ANTES { get { return parouAntes ? "Nada foi aplicado. O teste inicial fica guardado por 2 horas: voltando nesse tempo, o app não precisa medir de novo." : "Teste cancelado: nada foi aplicado. O teste ANTES é obrigatório para mostrar o ganho de verdade."; } }
 
         // primeira mudança de verdade do ciclo: o DEPOIS fica marcado para quando o PC reiniciar (na hora, para não se perder se o app fechar no meio)
         void Mudou()
@@ -1710,7 +1710,7 @@ namespace REIOtimizador
         {
             if (ocupado && e.CloseReason == CloseReason.UserClosing && captura == null)
             {
-                var r = MessageBox.Show(this, fechando ? "Ainda falta terminar: " + lblStatus.Text + "\n\nFechar à força agora pode deixar essa parte pela metade (dá para desfazer depois). Fechar à força?"
+                var r = esperando && !fechando ? DialogResult.Yes : MessageBox.Show(this, fechando ? "Ainda falta terminar: " + lblStatus.Text + "\n\nFechar à força agora pode deixar essa parte pela metade (dá para desfazer depois). Fechar à força?"
                     : "O app ainda está trabalhando (" + lblStatus.Text + ").\n\nSe continuar, ele termina só o passo atual, não começa os outros e fecha sozinho. O que já foi aplicado continua valendo e pode ser desfeito depois.\n\nFechar?",
                     "Otimizador Gabriel", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2);
                 if (r != DialogResult.Yes) { e.Cancel = true; return; }

@@ -67,13 +67,13 @@ namespace REIOtimizador
         {
             if (est == null || est.JogoAntes == null || est.JogoAntes.Count == 0) return null;
             var a = est.JogoAntes; var d = est.JogoDepois ?? new Dictionary<string, double>(); Cs2Bench.MesmaCena(ref a, ref d);
-            var r = new DadosFps { FpsA = Num(a, "avg_fps"), LowA = Num(a, "one_pct_low_fps"), Jogo = Cs2Bench.EhCs2(est.JogoTeste) ? "CS2" : Path.GetFileNameWithoutExtension(est.JogoTeste ?? "jogo"), Data = DataCurta(est.Data) };
+            var r = new DadosFps { FpsA = Num(a, "avg_fps"), LowA = Num(a, "one_pct_low_fps"), Low01A = Num(a, "point_one_pct_low_fps"), LentoA = Num(a, "p99_frametime_ms"), VooA = Cs2Bench.Voo(a), Jogo = Cs2Bench.EhCs2(est.JogoTeste) ? "CS2" : Path.GetFileNameWithoutExtension(est.JogoTeste ?? "jogo"), Data = DataCurta(est.Data) };
             if (r.Data == "") r.Data = DataCurta(est.AntesQuando); if (d.Count == 0) return r;
             // medido de dois jeitos diferentes: mostrar um ganho seria inventar
             if (!Num(a, "auto_cs2").Equals(Num(d, "auto_cs2"))) { r.Nota = "ANTES e DEPOIS foram medidos de jeitos diferentes: não dá para comparar"; return r; }
             if (Bateria2()) { r.Nota = "Um teste foi na bateria e o outro na tomada: não dá para comparar"; return r; }
-            r.FpsD = Num(d, "avg_fps"); r.LowD = Num(d, "one_pct_low_fps");
-            r.GanhoFps = Ganho(r.FpsA, r.FpsD, true, Ruido(a, d, "avg_fps")); r.GanhoLow = Ganho(r.LowA, r.LowD, true, Ruido(a, d, "one_pct_low_fps"));
+            r.FpsD = Num(d, "avg_fps"); r.LowD = Num(d, "one_pct_low_fps"); r.Low01D = Num(d, "point_one_pct_low_fps"); r.LentoD = Num(d, "p99_frametime_ms"); r.VooD = Cs2Bench.Voo(d);
+            r.GanhoFps = Ganho(r.FpsA, r.FpsD, true, Ruido(a, d, "avg_fps")); r.GanhoLow = Ganho(r.LowA, r.LowD, true, Ruido(a, d, "one_pct_low_fps")); r.GanhoLow01 = Ganho(r.Low01A, r.Low01D, true, Ruido(a, d, "point_one_pct_low_fps")); r.GanhoLento = Ganho(r.LentoA, r.LentoD, false, Ruido(a, d, "p99_frametime_ms"));
             r.Nota = Ressalvas().FirstOrDefault(); return r;
         }
 

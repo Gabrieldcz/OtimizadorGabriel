@@ -49,10 +49,10 @@ namespace REIOtimizador
         readonly List<Laco> lacos = new List<Laco>();
 
         // passo a passo: ocupa a janela inteira, sem o menu
-        static readonly HashSet<string> PASSOS = new HashSet<string> { "nivel", "imagem", "confirmar", "rodando", "reiniciar" };
+        static readonly HashSet<string> PASSOS = new HashSet<string> { "nivel", "imagem", "confirmar", "rodando", "antes", "reiniciar" };
         static readonly string[] MENU = { "inicio", "original", "registro", "ajustes", "quedas", "fino", "resultados", "limpeza", "clipes", "pros", "ranking", "noticias" };
 
-        static readonly string[] ORDEM = { "inicio", "nivel", "imagem", "confirmar", "rodando", "reiniciar", "resultados" }; // para que lado a página nova entra
+        static readonly string[] ORDEM = { "inicio", "nivel", "imagem", "confirmar", "rodando", "antes", "reiniciar", "resultados" }; // para que lado a página nova entra
 
         public Tela8(bool simulacao, bool conferencia = false)
         {
@@ -155,7 +155,7 @@ namespace REIOtimizador
             else if (p == "limpeza") for (int i = 1; i <= 3; i++) Cartao("limpa" + i, "limpa" + i);
             else if (p == "reiniciar") QuadroReinicio(); else if (p == "clipes") QuadroClipes();
             else if (p == "quedas") QuadroQuedas(); else if (p == "fino") QuadroFino();
-            else if (p == "resultados") Foto("fotoResultado", "pronto", false, true); else if (p == "rodando") Foto("fotoRodando", "rodando", true);
+            else if (p == "resultados") Foto("fotoResultado", "pronto", false, true); else if (p == "rodando") Foto("fotoRodando", "rodando", true); else if (p == "antes") Foto("fotoAntes", "heroi4", true);
         }
         void Cartao(string nome, string foto) { var c = Achar<DependencyObject>(nome); if (c != null && (Dados.GetFoto(c) == null | velhas.Remove(nome))) Pegar(foto, (f, veio) => Dados.SetFoto(c, f)); }
 
@@ -226,7 +226,7 @@ namespace REIOtimizador
                 var x = (Border)b.Children[i]; int q = i < n - 1 ? 1 : i == n - 1 ? 2 : 0; if (Equals(x.Tag, q)) continue; bool novo = x.Tag == null; x.Tag = q; x.Background = q == 0 ? P("#2A2A2D") : q == 1 ? P("#C4560E") : (Brush)Raiz.FindResource("TextoLaranja");
                 if (novo) x.Width = q == 2 ? 30 : 10; else Animar(x, FrameworkElement.WidthProperty, q == 2 ? 30 : 10, 0.45);
             }
-            Texto("contaPassos", n + " / " + total); Texto("tituloPassos", titulo); var v = Achar<Button>("btnVoltarPasso"); v.IsHitTestVisible = v.Focusable = volta; v.Tag = volta ? Raiz.FindResource("i_esq") : null;
+            Texto("contaPassos", total == 0 ? "" : n + " / " + total); Texto("tituloPassos", titulo); var v = Achar<Button>("btnVoltarPasso"); v.IsHitTestVisible = v.Focusable = volta; v.Tag = volta ? Raiz.FindResource("i_esq") : null;
         }
 
         // ------------------------------------------------------------ animações
@@ -470,23 +470,13 @@ namespace REIOtimizador
             var c = new PngBitmapEncoder(); c.Frames.Add(BitmapFrame.Create(b)); using (var f = File.Create(arq)) c.Save(f);
         }
 
-        // imagem 1200 x 675 com o resultado, para mandar no Discord ou postar
+        // imagem 1200 x 675 com a comparação, para mandar no Discord ou postar
         public byte[] Cartao(DadosFps d, string pc, string versao)
         {
-            Func<string, double, FontWeight, Color, TextBlock> T = (t, s, w, c) => new TextBlock { Text = t, FontSize = s, FontWeight = w, Foreground = new SolidColorBrush(c), TextTrimming = TextTrimming.CharacterEllipsis };
-            Color branco = Color.FromRgb(0xF4, 0xF4, 0xF5), cinza = Color.FromRgb(0xB4, 0xB4, 0xBA), laranja = Color.FromRgb(0xFF, 0x8A, 0x32);
-            var g = new Grid { Width = 1200, Height = 675, Background = new ImageBrush(Imagem("cartao")) { Stretch = Stretch.UniformToFill } }; TextElement.SetFontFamily(g, TextElement.GetFontFamily(Raiz));
-            g.Children.Add(new Border { Background = new LinearGradientBrush(Color.FromArgb(0xF0, 0x0E, 0x0E, 0x10), Color.FromArgb(0x59, 0x0E, 0x0E, 0x10), 0) }); g.Children.Add(new Border { Background = new LinearGradientBrush(Color.FromArgb(0x26, 0x0E, 0x0E, 0x10), Color.FromArgb(0xCC, 0x0E, 0x0E, 0x10), 90) });
-            var topo = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(60, 46, 0, 0), VerticalAlignment = VerticalAlignment.Top }; topo.Children.Add(new Image { Source = Achar<Image>("logo").Source, Width = 44, Height = 44 }); var nome = T("Otimizador Gabriel", 24, FontWeights.SemiBold, branco); nome.Margin = new Thickness(16, 0, 0, 0); nome.VerticalAlignment = VerticalAlignment.Center; topo.Children.Add(nome); g.Children.Add(topo);
-            var c1 = new StackPanel { Margin = new Thickness(60, 122, 60, 0) }; c1.Children.Add(T("Meu FPS " + d.No, 50, FontWeights.Bold, branco)); var lp = T(pc, 21, FontWeights.Medium, cinza); lp.Margin = new Thickness(0, 6, 0, 0); c1.Children.Add(lp);
-            var q = new Grid { Margin = new Thickness(0, 34, 0, 0), Width = 760, HorizontalAlignment = HorizontalAlignment.Left };
-            for (int i = 0; i < 3; i++)
-            {
-                q.ColumnDefinitions.Add(new ColumnDefinition()); bool dif = i == 2; var s = new StackPanel(); Grid.SetColumn(s, i); Func<double, string> n = v => double.IsNaN(v) ? "–" : Math.Round(v).ToString("F0"); Func<string, string> ganho = z => z.StartsWith("≈") ? "igual" : z == "" ? "–" : z.Replace('.', ',');
-                s.Children.Add(T(new[] { "SEM", "COM", "DIFERENÇA" }[i], 17, FontWeights.SemiBold, cinza)); s.Children.Add(T(i == 0 ? n(d.FpsA) : i == 1 ? n(d.FpsD) : ganho(d.GanhoFps), dif ? 58 : 92, FontWeights.Bold, i == 0 ? branco : laranja)); if (dif) ((TextBlock)s.Children[1]).Margin = new Thickness(0, 22, 0, 19);
-                s.Children.Add(T("FPS médio", 18, FontWeights.Medium, cinza)); var l = T(i == 0 ? n(d.LowA) : i == 1 ? n(d.LowD) : ganho(d.GanhoLow), 42, FontWeights.SemiBold, i == 0 ? branco : laranja); l.Margin = new Thickness(0, 20, 0, 0); s.Children.Add(l); s.Children.Add(T("1% low", 18, FontWeights.Medium, cinza)); q.Children.Add(s);
-            }
-            c1.Children.Add(q); g.Children.Add(c1); var pe = T("Medido no próprio PC em " + d.Data + (string.IsNullOrEmpty(d.Nota) ? "" : ". " + d.Nota) + ". Versão " + versao, 17, FontWeights.Medium, cinza); pe.Margin = new Thickness(60, 0, 60, 34); pe.VerticalAlignment = VerticalAlignment.Bottom; g.Children.Add(pe);
+            var g = new Grid { Width = 1200, Height = 675, Background = P("#0F0F11"), UseLayoutRounding = true }; TextElement.SetFontFamily(g, TextElement.GetFontFamily(Raiz)); foreach (var h in new[] { new GridLength(112), new GridLength(1, GridUnitType.Star), new GridLength(58) }) g.RowDefinitions.Add(new RowDefinition { Height = h });
+            var topo = new DockPanel { Margin = new Thickness(44, 0, 44, 0), VerticalAlignment = VerticalAlignment.Center }; var marca = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(marca, Dock.Right); marca.Children.Add(Lado(T("Otimizador Gabriel", 21, "#F4F4F5", true), 0, 14)); marca.Children.Add(new Image { Source = Achar<Image>("logo").Source, Width = 44, Height = 44 }); topo.Children.Add(marca);
+            var c = new StackPanel(); var t = T("Meu FPS " + d.No, 38, "#F4F4F5", true); t.FontWeight = FontWeights.Bold; c.Children.Add(t); c.Children.Add(T(pc, 18, "#B4B4BA")); topo.Children.Add(c); g.Children.Add(topo);
+            var q = new Cortina(this, d, true).Caixa; q.Margin = new Thickness(44, 0, 44, 0); Grid.SetRow(q, 1); g.Children.Add(q); var pe = T("Medido no próprio PC em " + d.Data + (string.IsNullOrEmpty(d.Nota) ? "" : ". " + d.Nota) + ". Versão " + versao, 16, "#A0A0A7"); pe.Margin = new Thickness(44, 0, 44, 0); pe.VerticalAlignment = VerticalAlignment.Center; Grid.SetRow(pe, 2); g.Children.Add(pe);
             g.Measure(new Size(1200, 675)); g.Arrange(new Rect(0, 0, 1200, 675)); g.UpdateLayout(); var b = new RenderTargetBitmap(1200, 675, 96, 96, PixelFormats.Pbgra32); b.Render(g); var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(b)); using (var m = new MemoryStream()) { e.Save(m); return m.ToArray(); }
         }
 
