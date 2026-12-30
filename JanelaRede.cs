@@ -20,7 +20,7 @@ namespace REIOtimizador
         // mede só o jogo, sem mexer no ANTES nem no DEPOIS guardados. null = cancelou; vazio = não rodou
         Dictionary<string, double> MedirJogo(string jogo, string etapa, bool f10)
         {
-            Queda.Soltar(); UI(() => PodeCancelar(true)); Medindo("Procurando o que piorou", f10 ? 5 : 6);
+            Queda.Soltar(); UI(() => PodeCancelar(true)); Medindo("Procurando o que piorou", f10 ? 5 : 8);
             try { return MedirJogo1(jogo, etapa, f10); } finally { Medindo(null); }
         }
         Dictionary<string, double> MedirJogo1(string jogo, string etapa, bool f10)
@@ -66,7 +66,7 @@ namespace REIOtimizador
             string calor = est.Caca.Calor;
             Core.SalvarEstado(est); bool driver = est.Ativos.Any(Catalogo.DriverDeVideo); int conta = est.Ativos.Count;
             Core.Log("=== O jogo ficou pior depois das otimizações: procurando o que causou" + (nova ? "" : " (continuação)") + " ===");
-            var f = Rede.Seguir(est, MeiosDaRede(jogo, Num(est.JogoAntes, "auto_cs2") != 1), Piora.Assinatura(an));
+            var f = Rede.Seguir(est, MeiosDaRede(jogo, !Cs2Bench.Sozinho(est.JogoAntes)), Piora.Assinatura(an));
             if (!f.Terminou) { if (f.Texto != null) { abrirFim = "resultados"; Core.Log("procura: " + f.Texto); UI(AtualizarTela); } return f.Texto; }
             abrirFim = "resultados"; Core.SalvarEstado(est); Core.Log("procura: " + f.Texto); UI(() => { MostrarResultados(); AtualizarTela(); });
             return Esfriar(calor) + f.Texto + (Piora.Tem(Piora.PACOTE) && driver ? " O driver de vídeo novo continua instalado, e ele também pode ser a causa." : "");
@@ -174,8 +174,8 @@ namespace REIOtimizador
             if (ocupado || an == null || Core.Simular) return;
             if (!Pior()) { Avisar("Nenhum teste de jogo guardado saiu pior que o ANTES."); return; }
             if (est.Caca != null) { if (MessageBox.Show(this, "A procura do que piorou parou no meio. Continuar de onde estava?\n\nO jogo abre e fecha sozinho algumas vezes. Não use o PC enquanto isso.", "Achar o que piorou", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes) Rodar("Procurando o que piorou…", () => Procurar(false), false, true); return; }
-            string frase; Rede.Julgar(est.JogoAntes, est.JogoDepois, out frase); bool auto = Num(est.JogoAntes, "auto_cs2") == 1;
-            if (MessageBox.Show(this, "No teste guardado, " + Path.GetFileNameWithoutExtension(est.JogoTeste ?? "o jogo") + " ficou " + frase + ".\n\nO app vai repetir o teste e, se confirmar, desligar um grupo de opções por vez até achar o que causou. O que piorou fica desligado; o resto continua.\n\n" + (auto ? "Leva de 10 a 40 minutos, com o CS2 abrindo e fechando sozinho. Não use o PC enquanto isso." : "Você vai precisar repetir a mesma cena e apertar F10 algumas vezes.") + "\n\nComeçar agora?", "Achar o que piorou", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            string frase; Rede.Julgar(est.JogoAntes, est.JogoDepois, out frase); bool auto = Cs2Bench.Sozinho(est.JogoAntes);
+            if (MessageBox.Show(this, "No teste guardado, " + Path.GetFileNameWithoutExtension(est.JogoTeste ?? "o jogo") + " ficou " + frase + ".\n\nO app vai repetir o teste e, se confirmar, desligar um grupo de opções por vez até achar o que causou. O que piorou fica desligado; o resto continua.\n\n" + (auto ? "Leva de 20 a 60 minutos, com o CS2 abrindo e fechando sozinho. Não use o PC enquanto isso." : "Você vai precisar repetir a mesma cena e apertar F10 algumas vezes.") + "\n\nComeçar agora?", "Achar o que piorou", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             Rodar("Procurando o que piorou…", () => Procurar(true), false, true);
         }
 

@@ -190,11 +190,13 @@ namespace REIOtimizador
         {
             int estilo = (int)Num(v, "cl_crosshairstyle", 7); double f = 1080 / Math.Max(240, Num(v, "cl_crosshair_screen_height", 1080)); Func<string, double, double> px = (k, p) => { double x = Num(v, k, p); return x <= 0 ? x : Math.Max(1, Math.Round(x * f)); };
             double L = px("cl_crosshair_length", 8), E = px("cl_crosshair_thickness", 2), A = px("cl_crosshair_gap", 4), o = Num(v, "cl_crosshair_drawoutline", 0) == 1 ? 1 : Num(v, "cl_crosshair_drawoutline", 0) == 2 ? 0.5 : 0; var rs = new List<Rect>();
+            if (E % 2 == 1) A -= 0.5; // espessura ímpar: o jogo centra a mira num pixel, e os braços ficam meio pixel mais perto. Medido em fotos do CS2 em 29/12/2026
             if (estilo == 0 || estilo == 2 || estilo == 4 || estilo == 5) { if (L > 0) { rs.Add(new Rect(A, -E / 2, L, E)); rs.Add(new Rect(-A - L, -E / 2, L, E)); rs.Add(new Rect(-E / 2, A, E, L)); if (!Sim(v, "cl_crosshair_t", false)) rs.Add(new Rect(-E / 2, -A - L, E, L)); } } else if (estilo != 6) { var t = T("Sem prévia deste estilo", 10.5, "#EBEBEC"); t.HorizontalAlignment = HorizontalAlignment.Center; t.VerticalAlignment = VerticalAlignment.Center; return t; }
             if (estilo == 6 || Sim(v, "cl_crosshairdot", false)) rs.Add(new Rect(-E / 2, -E / 2, E, E)); double maior = rs.Count == 0 ? 1 : rs.Max(x => Math.Max(x.Right, x.Bottom)) + o; amplia = Math.Min(amplia, 38 / maior);
             Func<string, byte> b = k => (byte)Math.Max(0, Math.Min(255, Num(v, k, 255))); var cor = new SolidColorBrush(Color.FromArgb(b("cl_crosshaircolor_a"), b("cl_crosshaircolor_r"), b("cl_crosshaircolor_g"), b("cl_crosshaircolor_b"))); var fora = new SolidColorBrush(Color.FromArgb(b("cl_crosshairoutline_a"), (byte)Num(v, "cl_crosshairoutline_r", 0), (byte)Num(v, "cl_crosshairoutline_g", 0), (byte)Num(v, "cl_crosshairoutline_b", 0)));
             var c = new Canvas { Width = 0, Height = 0, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }; Action<Rect, Brush> por = (r, br) => { var x = new Rectangle { Width = r.Width * amplia, Height = r.Height * amplia, Fill = br }; Canvas.SetLeft(x, r.X * amplia); Canvas.SetTop(x, r.Y * amplia); c.Children.Add(x); };
-            if (o > 0) foreach (var r in rs) por(new Rect(r.X - o, r.Y - o, r.Width + 2 * o, r.Height + 2 * o), fora); foreach (var r in rs) por(r, cor); return c;
+            if (o == 0.5) { fora.Opacity = 0.4; foreach (var r in rs) por(new Rect(r.X - 1, r.Y - 1, r.Width + 1, r.Height + 1), fora); } // o contorno fino do jogo só aparece em cima e à esquerda
+            else if (o > 0) foreach (var r in rs) por(new Rect(r.X - o, r.Y - o, r.Width + 2 * o, r.Height + 2 * o), fora); foreach (var r in rs) por(r, cor); return c;
         }
 
         // ------------------------------------------------------------ arrastar e soltar

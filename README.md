@@ -11,17 +11,18 @@ Programa para Windows 10/11 (64 bits) que analisa o PC, aplica otimizações par
   1. **Quantos ajustes você quer?** Poucas, Médias, Recomendadas ou Todas. Cada cartão diz quantos ajustes serve para aquele PC.
   2. **Como você quer a imagem do CS2?** Equilibrado, Competitivo ou FPS máximo.
 - **Um clique em "Começar" faz o ciclo inteiro**: o app fecha os programas abertos, abre o CS2, mede o seu FPS, mostra o número, aplica, reinicia o PC, mede de novo e mostra os dois lado a lado. No fim, abre de novo o que tinha fechado.
-VOO
+- **O teste é o mapa de benchmark que a comunidade do CS2 usa.** É o [CS2 FPS BENCHMARK DUST2](https://steamcommunity.com/sharedfiles/filedetails/?id=3240880604), da FPSHEAVEN: a câmera voa sozinha pela Dust 2, com smoke, molotov, tiro e bomba, sempre pelo mesmo caminho. O app baixa o mapa pela Steam na primeira vez (27 MB), roda os voos e lê o resultado que o próprio jogo mostra no fim. Se o mapa não carregar, ele fecha o jogo e não aceita o número. Se outra janela passar na frente do jogo, repete o voo.
 - **Os dois testes nas mesmas condições.** Os mesmos programas fechados, o mesmo caminho no mapa. Se algo ficou aberto em um e não no outro, o app avisa no resultado.
 - **Mouse e teclado ficam travados durante o teste**, para nada mudar o número. Segurar Esc por 3 segundos cancela. Se o app fechar, a trava sai junto.
 - **O PC reinicia sozinho 30 segundos depois de aplicar.** Dá para adiar com um clique.
-- **Tela de espera animada**, com o que o app está fazendo e dicas de CS2.
+- **Tela de trabalho nova**, com anel de progresso, as etapas do teste, cada ajuste aplicado aparecendo na lista e dicas de CS2. Ela continua lisa mesmo com o app ocupado aplicando.
+- **Botões, cartões e trocas de página refeitos**, com luz que acompanha o mouse. As animações param com o app minimizado, atrás de outra janela ou com o jogo aberto. No teste do processador e da placa (uns 40 segundos) a tela também para, e mostra uma contagem: animada, ela mudava o resultado.
 - **Config dos pros**: arraste o jogador até a parte que você quer copiar (mira, radar, HUD, posição da arma ou sensibilidade) e veja a prévia antes de aplicar. São 31 jogadores, como FalleN, donk, ZywOo, KSCERATO, m0NESY e s1mple. A sensibilidade é convertida para o DPI do seu mouse. A sua config fica guardada e volta com um clique.
 - **Ranking** dos times (o oficial da Valve, mundo e Américas) e dos jogadores (Top 20 da HLTV), que se atualiza sozinho.
 - **Notícias** da HLTV, da Dust2 Brasil e das atualizações do jogo.
 - **Trocar para uma intensidade menor** pergunta se você quer desligar o que ficou de fora. Cada ajuste volta ao valor original.
 - **Queda de FPS**, **Ajuste fino**, **Limpeza**, **Resultados** e **Voltar ao original** têm uma tela cada, com um botão principal.
-- As animações param quando o app está minimizado, atrás de outra janela ou medindo. Dá para desligar em Ajustes.
+- Dá para desligar as animações em Ajustes.
 - Tudo cresce e encolhe com a janela, sem cortar texto em tela pequena.
 - Quem gosta de escolher um por um acha tudo em **Ajustes > Opções avançadas**: os interruptores, a busca e os testes manuais são os mesmos.
 
@@ -58,7 +59,7 @@ Esta versão muda a cara e o caminho do app. As otimizações são as mesmas da 
 - **Overclock:** se o teste do app mostrar que a placa não ficou mais rápida que de fábrica, ele sai. Antes ficava. Sem como testar, sai na Radeon; na NVIDIA fica, e o app vigia se o driver cair. Quem já tinha ligado numa Radeon é conferido de novo; numa NVIDIA, desligue e ligue o cartão para conferir.
 - Clicar em otimizar de novo depois de um resultado ruim não apaga mais a prova: o app oferece achar o culpado primeiro e guarda o ANTES de quando o jogo estava melhor.
 - O teste DEPOIS começou 3 vezes e não terminou: o app pergunta se o PC travou e oferece desfazer tudo. Se o jogo não rodar no ANTES, ele avisa em vez de seguir calado.
-- O teste do CS2 mede o FPS médio também com os bots parados. Com eles lutando, o número mudava quase 6% de uma abertura do jogo para outra sem nada ter mudado no PC, e o app podia dizer que piorou à toa. Com eles parados, mudou 1,4%. As quedas continuam medidas com eles lutando.
+- (Até a 7.0; na 8.0 o teste é o mapa de benchmark.) O teste do CS2 mede o FPS médio também com os bots parados. Com eles lutando, o número mudava quase 6% de uma abertura do jogo para outra sem nada ter mudado no PC, e o app podia dizer que piorou à toa. Com eles parados, mudou 1,4%. As quedas continuam medidas com eles lutando.
 - O DEPOIS do CS2 dura mais, para ver a placa quente. Esquentou e a velocidade caiu: o overclock e o limite de energia voltam ao de fábrica naquele PC.
 - **Processador de até 4 threads: o CS2 passa a rodar em prioridade normal.** A prioridade alta, que o app punha, piorava o jogo ali. Num Ryzen 7 5700X limitado a 4 núcleos, com programas no fundo e o ajustador do app desligado, a normal deu 2% mais FPS em duas sessões. No mesmo processador, com a placa também limitada, as opções que valem sem reiniciar tiravam 0,6% de FPS; agora, em duas sessões, FPS e quedas empatam com o Windows de fábrica. Não foi testado num processador de 4 threads de verdade. Com 6 e 8 núcleos não fez diferença. Quem já usa o app é corrigido ao abrir. GTA V, FiveM e os outros continuam na alta.
 - O primeiro ANTES do PC fica guardado. Clicar em Máximo com tudo já ligado apagava essa comparação.
@@ -609,6 +610,7 @@ Fonte em C# 5 / .NET Framework 4.8 (já vem no Windows 10/11):
 | `Catalogo.cs` | lista das otimizações, com descrição e quando cada uma não se aplica |
 | `Janela.cs` | janela, ciclo do teste e páginas das opções avançadas |
 | `visual.xaml`, `Visual.cs` | a interface: páginas, estilos e animações (WPF dentro da janela) |
+| `Movimento.cs` | o anel de progresso, as brasas (desenhados por uma thread própria) e as etapas da tela de trabalho |
 | `JanelaVisual.cs`, `JanelaCs2.cs` | ligação da interface com o motor: o passo a passo, os níveis e os resultados |
 | `fotos`, `fontes` | imagens do CS2 e fonte embutidas no executável (`tools/visual.ps1`) |
 | `Debloat.cs` | bloatware: apps, componentes e programas de fábrica (lista, remoção e volta) |

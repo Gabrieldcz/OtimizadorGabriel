@@ -25,7 +25,9 @@ namespace REIOtimizador
     {
         static DependencyProperty P(string nome, Type t, object v = null) { return DependencyProperty.RegisterAttached(nome, t, typeof(Dados), new FrameworkPropertyMetadata(v, (o, e) => { if (nome == "Titulo") System.Windows.Automation.AutomationProperties.SetName(o, e.NewValue as string ?? ""); })); } // o leitor de tela lê o nome do cartão
         public static readonly DependencyProperty FotoProperty = P("Foto", typeof(ImageSource)), TituloProperty = P("Titulo", typeof(string)), TextoProperty = P("Texto", typeof(string)),
-            DetalheProperty = P("Detalhe", typeof(string)), SeloProperty = P("Selo", typeof(string)), GrupoProperty = P("Grupo", typeof(string)), AlturaProperty = P("Altura", typeof(double), 200.0);
+            DetalheProperty = P("Detalhe", typeof(string)), SeloProperty = P("Selo", typeof(string)), GrupoProperty = P("Grupo", typeof(string)), AlturaProperty = P("Altura", typeof(double), 200.0), LuzProperty = P("Luz", typeof(Point), new Point(-500, -500)), SetaProperty = P("Seta", typeof(bool), false);
+        public static Point GetLuz(DependencyObject o) { return (Point)o.GetValue(LuzProperty); } public static void SetLuz(DependencyObject o, Point v) { o.SetValue(LuzProperty, v); } // onde o mouse está dentro do botão
+        public static bool GetSeta(DependencyObject o) { return (bool)o.GetValue(SetaProperty); } public static void SetSeta(DependencyObject o, bool v) { o.SetValue(SetaProperty, v); }
         public static ImageSource GetFoto(DependencyObject o) { return (ImageSource)o.GetValue(FotoProperty); } public static void SetFoto(DependencyObject o, ImageSource v) { o.SetValue(FotoProperty, v); }
         public static string GetTitulo(DependencyObject o) { return (string)o.GetValue(TituloProperty); } public static void SetTitulo(DependencyObject o, string v) { o.SetValue(TituloProperty, v); }
         public static string GetTexto(DependencyObject o) { return (string)o.GetValue(TextoProperty); } public static void SetTexto(DependencyObject o, string v) { o.SetValue(TextoProperty, v); }
@@ -50,8 +52,11 @@ namespace REIOtimizador
         static readonly HashSet<string> PASSOS = new HashSet<string> { "nivel", "imagem", "confirmar", "rodando", "reiniciar" };
         static readonly string[] MENU = { "inicio", "original", "registro", "ajustes", "quedas", "fino", "resultados", "limpeza", "pros", "ranking", "noticias" };
 
-        public Tela8(bool simulacao)
+        static readonly string[] ORDEM = { "inicio", "nivel", "imagem", "confirmar", "rodando", "reiniciar", "resultados" }; // para que lado a página nova entra
+
+        public Tela8(bool simulacao, bool conferencia = false)
         {
+            mesmaThread = conferencia;
             if (Application.Current == null) new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; // registra o endereço pack:// usado pela fonte e pelas fotos
             using (var s = Recurso("visual.xaml")) Raiz = (Grid)XamlReader.Load(s);
             leve = (RenderCapability.Tier >> 16) < 1;
@@ -68,7 +73,7 @@ namespace REIOtimizador
                 Arrastar(e.GetPosition(topo).Y < 5);
             };
             topo.MouseMove += (s, e) => topo.Cursor = e.GetPosition(topo).Y < 5 && !Maximizada ? Cursors.SizeNS : null;
-            MontarHeroi(); MontarOrbe(); MontarDicas();
+            MontarHeroi(); MontarVivos(); MontarEtapas(); MontarBrilhos(); MontarAurora(); MontarDicas(); SeguirMouse(Raiz);
             Foto("fotoRodando", "rodando", true); // é a primeira que aparece quando o app volta sozinho depois de reiniciar
         }
         public bool Maximizada;
@@ -103,14 +108,25 @@ namespace REIOtimizador
         // só são lidas quando a página abre pela primeira vez, no tamanho em que aparecem
         public BitmapImage Imagem(string nome, int largura = 0)
         {
-            BitmapImage b; if (fotos.TryGetValue(nome, out b)) return b;
-            try { using (var s = Recurso("fotos/" + nome + ".jpg")) { b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.StreamSource = s; if (largura > 0) b.DecodePixelWidth = largura; b.EndInit(); b.Freeze(); } } catch { b = null; }
-            fotos[nome] = b; return b;
+            BitmapImage b; if (fotos.TryGetValue(nome, out b)) return b; return fotos[nome] = Ler(nome, largura);
         }
+        static BitmapImage Ler(string nome, int largura = 0)
+        {
+            try { using (var s = Recurso("fotos/" + nome + ".jpg")) { var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.StreamSource = s; if (largura > 0) b.DecodePixelWidth = largura; b.EndInit(); b.Freeze(); return b; } } catch { return null; }
+        }
+        // abrir uma foto grande leva alguns centésimos: na thread da tela, isso é um engasgo no meio da animação
+        void Pegar(string nome, Action<BitmapImage, bool> usar)
+        {
+            BitmapImage b; if (fotos.TryGetValue(nome, out b) || mesmaThread) { usar(b ?? Imagem(nome), false); return; }
+            System.Threading.ThreadPool.QueueUserWorkItem(o => { var x = Ler(nome); Raiz.Dispatcher.BeginInvoke(new Action(() => { if (!fotos.TryGetValue(nome, out b) || b == null) fotos[nome] = b = x ?? Ler(nome); usar(b, true); }), DispatcherPriority.Background); });
+        }
+        // as da próxima página vêm antes de a pessoa chegar nela
+        static readonly Dictionary<string, string[]> DEPOIS = new Dictionary<string, string[]> { { "inicio", new[] { "nivel1", "nivel2", "nivel3", "nivel4", "heroi2" } }, { "nivel", new[] { "imagem1", "imagem2", "imagem3" } }, { "imagem", new[] { "heroi1" } }, { "confirmar", new[] { "rodando", "heroi2", "heroi3", "nivel1", "heroi4", "imagem2" } }, { "rodando", new[] { "heroi1", "quedas", "nivel3", "heroi5", "imagem3", "reiniciar", "pronto" } } };
+        void Adiantar(string p) { string[] l; if (!mesmaThread && DEPOIS.TryGetValue(p, out l)) foreach (var n in l) if (!fotos.ContainsKey(n)) Pegar(n, (b, veio) => { }); }
         void Foto(string onde, string nome, bool fundo = false, bool topo = false)
         {
             var b = Achar<Border>(onde); if (b == null || b.Background != null) return;
-            b.Background = new ImageBrush(Imagem(nome)) { Stretch = Stretch.UniformToFill, AlignmentY = topo ? AlignmentY.Top : AlignmentY.Center, RelativeTransform = new ScaleTransform(1, 1, 0.5, 0.5) };
+            Pegar(nome, (f, veio) => { if (b.Background != null) return; var i = new ImageBrush(f) { Stretch = Stretch.UniformToFill, AlignmentY = topo ? AlignmentY.Top : AlignmentY.Center, RelativeTransform = new ScaleTransform(1, 1, 0.5, 0.5) }; b.Background = i; if (veio && Animado) i.BeginAnimation(Brush.OpacityProperty, new DoubleAnimation(0, 1, Dur(0.45))); });
         }
         void FotosDa(string p)
         {
@@ -122,19 +138,19 @@ namespace REIOtimizador
             else if (p == "quedas") Foto("fotoQuedas", "quedas"); else if (p == "fino") Foto("fotoFino", "fino"); else if (p == "original") Foto("fotoOriginal", "vazio");
             else if (p == "resultados") { Foto("fotoResultado", "pronto", false, true); Foto("fotoVazio", "heroi2"); }
         }
-        void Cartao(string nome, string foto) { var c = Achar<DependencyObject>(nome); if (c != null && Dados.GetFoto(c) == null) Dados.SetFoto(c, Imagem(foto)); }
+        void Cartao(string nome, string foto) { var c = Achar<DependencyObject>(nome); if (c != null && Dados.GetFoto(c) == null) Pegar(foto, (f, veio) => Dados.SetFoto(c, f)); }
 
         // ------------------------------------------------------------ páginas
         public void Ir(string p)
         {
             if (p == Pagina) return;
             var de = Pagina == null ? null : Achar<FrameworkElement>("p_" + Pagina); var para = Achar<FrameworkElement>("p_" + p); if (para == null) return;
-            Pagina = p; Mudou(p); FotosDa(p); if (p == "pros") Esticar();
+            string era = Pagina; Pagina = p; Mudou(p); Animar(Achar<Canvas>("aurora"), UIElement.OpacityProperty, p == "rodando" ? 0 : 1, 0.6); FotosDa(p); if (p == "pros") Esticar();
             if (de != null) { de.Visibility = Visibility.Collapsed; foreach (var x in Partes(de)) Parado(x); }
             para.Visibility = Visibility.Visible; Achar<ScrollViewer>("rolagem").ScrollToTop();
             foreach (var m in MENU) { var r = Achar<RadioButton>("m_" + m); if (r != null) r.IsChecked = m == p; }
             Achar<RadioButton>("m_nivel").IsChecked = false;
-            Largo(PASSOS.Contains(p)); Fita(true); Entrar(para); Acertar();
+            Largo(PASSOS.Contains(p)); Fita(true); Entrar(para, PASSOS.Contains(p) && era != null ? Math.Sign(Array.IndexOf(ORDEM, p) - Array.IndexOf(ORDEM, era)) : 0); Acertar(); Raiz.Dispatcher.BeginInvoke(new Action(() => Adiantar(p)), DispatcherPriority.ApplicationIdle);
         }
 
         // o menu sai para a esquerda no passo a passo e volta no fim
@@ -142,9 +158,9 @@ namespace REIOtimizador
         public void Largo(bool sim)
         {
             Ver("cabPassos", sim); if (sim == largo) return; largo = sim;
-            var l = Achar<Grid>("lateral"); Raiz.Background = new SolidColorBrush(sim ? Color.FromRgb(0x11, 0x11, 0x13) : Color.FromRgb(0x1C, 0x1C, 0x1F));
+            Raiz.Background = new SolidColorBrush(sim ? Color.FromRgb(0x11, 0x11, 0x13) : Color.FromRgb(0x1C, 0x1C, 0x1F));
             Achar<Border>("painel").CornerRadius = new CornerRadius(sim ? 0 : 12, 0, 0, 0); Achar<Border>("painel").BorderThickness = new Thickness(sim ? 0 : 1, sim ? 0 : 1, 0, 0);
-            Animar(l, FrameworkElement.WidthProperty, sim ? 0 : 232, 0.32);
+            Achar<Canvas>("lateral").Width = sim ? 0 : 232; Animar(Achar<TranslateTransform>("menuX"), TranslateTransform.XProperty, sim ? -240 : 0, 0.42); // a largura muda de uma vez e só o desenho do menu desliza: mudar a largura a cada quadro refazia a página inteira
         }
 
         // a barrinha laranja desliza até o item aberto
@@ -168,15 +184,15 @@ namespace REIOtimizador
             }
         }
         static void Parado(FrameworkElement x) { x.BeginAnimation(UIElement.OpacityProperty, null); x.Opacity = 1; x.RenderTransform = Transform.Identity; }
-        void Entrar(FrameworkElement p)
+        void Entrar(FrameworkElement p, int lado = 0)
         {
             foreach (var x in Partes(p))
             {
                 if (!Animado) { Parado(x); continue; }
-                int n; int.TryParse(x.Uid.Substring(1), out n); var espera = TimeSpan.FromMilliseconds(70 * (n - 1)); var fe = x; var t = new TranslateTransform(0, 18); x.RenderTransform = t;
-                var o = new DoubleAnimation(0, 1, Dur(0.4)) { BeginTime = espera, EasingFunction = SAI, FillBehavior = FillBehavior.HoldEnd }; x.Opacity = 0;
-                o.Completed += (s, e) => { if (ReferenceEquals(fe.RenderTransform, t)) Parado(fe); }; // solta a animação: parada, ela ainda ocuparia memória da placa
-                x.BeginAnimation(UIElement.OpacityProperty, o); t.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(18, 0, Dur(0.45)) { BeginTime = espera, EasingFunction = SAI });
+                int n; int.TryParse(x.Uid.Substring(1), out n); var espera = TimeSpan.FromMilliseconds(65 * (n - 1)); var fe = x; double dx = 70 * lado, dy = lado == 0 ? 22 : 0; var t = new TranslateTransform(dx, dy); var z = new ScaleTransform(0.975, 0.975); var g = new TransformGroup { Children = { z, t } }; x.RenderTransformOrigin = new Point(0.5, 0.5); x.RenderTransform = g;
+                var o = new DoubleAnimation(0, 1, Dur(0.42)) { BeginTime = espera, EasingFunction = SAI, FillBehavior = FillBehavior.HoldEnd }; x.Opacity = 0; Func<double, DoubleAnimation> ate = de => new DoubleAnimation(de, de == 0.975 ? 1 : 0, Dur(0.62)) { BeginTime = espera, EasingFunction = CHEGA };
+                var fim = ate(0.975); fim.Completed += (s, e) => { if (ReferenceEquals(fe.RenderTransform, g)) Parado(fe); }; // solta a animação: parada, ela ainda ocuparia memória da placa
+                x.BeginAnimation(UIElement.OpacityProperty, o); if (dx != 0) t.BeginAnimation(TranslateTransform.XProperty, ate(dx)); if (dy != 0) t.BeginAnimation(TranslateTransform.YProperty, ate(dy)); z.BeginAnimation(ScaleTransform.ScaleXProperty, fim); z.BeginAnimation(ScaleTransform.ScaleYProperty, ate(0.975));
             }
         }
 
@@ -184,19 +200,20 @@ namespace REIOtimizador
         public void Passos(int n, int total, string titulo, bool volta)
         {
             var b = Achar<StackPanel>("bolinhas");
-            if (b.Children.Count != total) { b.Children.Clear(); for (int i = 0; i < total; i++) b.Children.Add(new Border { Width = 10, Height = 10, CornerRadius = new CornerRadius(5), Margin = new Thickness(9, 0, 9, 0) }); }
+            if (b.Children.Count != total) { b.Children.Clear(); for (int i = 0; i < total; i++) b.Children.Add(new Border { Width = 10, Height = 10, CornerRadius = new CornerRadius(5), Margin = new Thickness(6, 0, 6, 0) }); }
+            // a de agora é comprida e as que passaram continuam acesas
             for (int i = 0; i < total; i++)
             {
-                var x = (Border)b.Children[i]; bool aceso = i < n; if (Equals(x.Tag, aceso)) continue; x.Tag = aceso; x.Background = new SolidColorBrush(aceso ? Color.FromRgb(0xFF, 0x7A, 0x1A) : Color.FromRgb(0x2A, 0x2A, 0x2D));
-                x.Effect = aceso && !leve ? new System.Windows.Media.Effects.DropShadowEffect { Color = Color.FromRgb(0xFF, 0x7A, 0x1A), ShadowDepth = 0, BlurRadius = 10, Opacity = 0.8 } : null;
+                var x = (Border)b.Children[i]; int q = i < n - 1 ? 1 : i == n - 1 ? 2 : 0; if (Equals(x.Tag, q)) continue; bool novo = x.Tag == null; x.Tag = q; x.Background = q == 0 ? P("#2A2A2D") : q == 1 ? P("#C4560E") : (Brush)Raiz.FindResource("TextoLaranja");
+                if (novo) x.Width = q == 2 ? 30 : 10; else Animar(x, FrameworkElement.WidthProperty, q == 2 ? 30 : 10, 0.45);
             }
             Texto("contaPassos", n + " / " + total); Texto("tituloPassos", titulo); var v = Achar<Button>("btnVoltarPasso"); v.IsHitTestVisible = v.Focusable = volta; v.Tag = volta ? Raiz.FindResource("i_esq") : null;
         }
 
         // ------------------------------------------------------------ animações
-        static readonly IEasingFunction SAI = new CubicEase { EasingMode = EasingMode.EaseOut };
+        static readonly IEasingFunction SAI = new CubicEase { EasingMode = EasingMode.EaseOut }, CHEGA = new QuinticEase { EasingMode = EasingMode.EaseOut };
         static Duration Dur(double s) { return new Duration(TimeSpan.FromSeconds(s)); }
-        bool ligadas = true, olhando = true, medindo;
+        bool ligadas = true, olhando = true, medindo; bool Mexe { get { return ligadas && olhando && !medindo; } } // medindo = o app está medindo o processador e a placa: a animação mudaria o resultado (placa 7,5% menor, medido em 29/12)
         public bool Animado { get { return ligadas; } }
         // param quando a pessoa sai do app, com ele minimizado e enquanto ele mede: não podem mexer no resultado nem gastar placa durante o jogo
         public void Animacoes(bool? ligar = null, bool? olha = null, bool? mede = null) { ligadas = ligar ?? ligadas; olhando = olha ?? olhando; medindo = mede ?? medindo; Acertar(); }
@@ -207,74 +224,97 @@ namespace REIOtimizador
         }
 
         // animação que se repete enquanto a página dela está aberta
-        class Laco { public string Pagina; public Action Comecar, Parar; public bool Rodando; }
+        class Laco { public string Pagina; public Action Comecar, Parar; public bool Rodando; } // página "*" = todas
         void Acertar()
         {
             foreach (var l in lacos)
             {
-                bool deve = ligadas && olhando && !medindo && l.Pagina == Pagina; if (deve == l.Rodando) continue;
+                bool deve = Mexe && (l.Pagina == Pagina || l.Pagina == "*"); if (deve == l.Rodando) continue;
                 l.Rodando = deve; if (deve) l.Comecar(); else l.Parar();
             }
+            bool roda = ligadas && olhando && Pagina == "rodando"; hud.Ligar(roda, leve ? 30 : (int?)null); hud.Calar(medindo); if (fagulhas != null) fagulhas.Ligar(roda && !medindo);
         }
-        static DoubleAnimation Volta(double de, double para, double s, bool vaiEvolta, int fps)
+        // sem limite, a animação acompanha o monitor; placa fraca fica em 30 por segundo
+        void Cadencia(Timeline a, int? max = null) { int? q = leve ? 30 : max; if (q != null) Timeline.SetDesiredFrameRate(a, q); }
+        DoubleAnimation Volta(double de, double para, double s, bool vaiEvolta, int fps)
         {
-            var a = new DoubleAnimation(de, para, Dur(s)) { RepeatBehavior = RepeatBehavior.Forever, AutoReverse = vaiEvolta }; Timeline.SetDesiredFrameRate(a, fps);
+            var a = new DoubleAnimation(de, para, Dur(s)) { RepeatBehavior = RepeatBehavior.Forever, AutoReverse = vaiEvolta }; Cadencia(a, fps < 60 ? fps : (int?)null);
             if (vaiEvolta) a.EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }; return a;
         }
-        void MontarOrbe()
+        // duas luzes fracas passeando atrás das páginas
+        void MontarAurora()
         {
-            var a = Achar<RotateTransform>("orbeA"); var b = Achar<RotateTransform>("orbeB"); var c = Achar<RotateTransform>("orbeC"); var p = Achar<ScaleTransform>("orbePulso");
-            lacos.Add(new Laco { Pagina = "rodando", Comecar = () => { a.BeginAnimation(RotateTransform.AngleProperty, Volta(0, 360, 1.6, false, 40)); b.BeginAnimation(RotateTransform.AngleProperty, Volta(360, 0, 2.3, false, 40)); c.BeginAnimation(RotateTransform.AngleProperty, Volta(0, 360, 6, false, 40)); p.BeginAnimation(ScaleTransform.ScaleXProperty, Volta(0.85, 1.25, 1.1, true, 30)); p.BeginAnimation(ScaleTransform.ScaleYProperty, Volta(0.85, 1.25, 1.1, true, 30)); },
-                Parar = () => { foreach (var x in new[] { a, b, c }) x.BeginAnimation(RotateTransform.AngleProperty, null); p.BeginAnimation(ScaleTransform.ScaleXProperty, null); p.BeginAnimation(ScaleTransform.ScaleYProperty, null); } });
+            if (leve) return; var tela = Achar<Canvas>("aurora"); var l = new List<Action<bool>>();
+            foreach (var d in new[] { new { cor = Color.FromRgb(0xFF, 0x6A, 0x10), a = (byte)0x1C, x0 = 0.45, x1 = 0.95, y0 = -0.35, y1 = 0.15, s = 23.0 }, new { cor = Color.FromRgb(0xFF, 0xA0, 0x40), a = (byte)0x0E, x0 = -0.35, x1 = 0.2, y0 = 0.5, y1 = 0.95, s = 31.0 } })
+            {
+                var q = d; var b = new RadialGradientBrush(); b.GradientStops.Add(new GradientStop(Color.FromArgb(q.a, q.cor.R, q.cor.G, q.cor.B), 0)); b.GradientStops.Add(new GradientStop(Color.FromArgb((byte)(q.a / 3), q.cor.R, q.cor.G, q.cor.B), 0.5)); b.GradientStops.Add(new GradientStop(Color.FromArgb(0, q.cor.R, q.cor.G, q.cor.B), 1)); b.Freeze();
+                var e = new Ellipse { Width = 900, Height = 760, Fill = b }; var t = new TranslateTransform(q.x0 * 1280, q.y0 * 760); e.RenderTransform = t; tela.Children.Add(e);
+                l.Add(sim => { t.BeginAnimation(TranslateTransform.XProperty, sim ? Volta(q.x0 * 1280, q.x1 * 1280 - 300, q.s, true, 24) : null); t.BeginAnimation(TranslateTransform.YProperty, sim ? Volta(q.y0 * 760, q.y1 * 760, q.s * 0.7, true, 24) : null); });
+            }
+            lacos.Add(new Laco { Pagina = "*", Comecar = () => l.ForEach(a => a(true)), Parar = () => l.ForEach(a => a(false)) });
         }
-
-        // enquanto o app mede, um passo por segundo no lugar do giro: mostra que está vivo sem gastar processador
-        public void Tique() { if (medindo && ligadas) Achar<RotateTransform>("orbeA").Angle = (Achar<RotateTransform>("orbeA").Angle + 30) % 360; }
 
         // ------------------------------------------------------------ o que já terminou e as dicas
         public void LimparFeitos() { Achar<StackPanel>("feitos").Children.Clear(); Ver("feitos", true); }
-        public void Feito(string t)
+        // a linha nova entra por cima e empurra as outras, que vão apagando
+        public void Feito(string t, bool certo = true)
         {
-            var c = Achar<StackPanel>("feitos"); foreach (StackPanel x in c.Children) x.Opacity = 0.55; while (c.Children.Count > 2) c.Children.RemoveAt(0);
-            var l = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
-            l.Children.Add(new Path { Data = (Geometry)Raiz.FindResource("i_certo"), Fill = new SolidColorBrush(Color.FromRgb(0x46, 0xC8, 0x78)), Stretch = Stretch.Uniform, Width = 16, Height = 16, Margin = new Thickness(0, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center });
-            l.Children.Add(new TextBlock { Text = t, FontSize = 13, Foreground = new SolidColorBrush(Color.FromRgb(0xD2, 0xD2, 0xD7)), MaxWidth = 620, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center }); c.Children.Add(l);
-            if (!Animado || medindo) return; var m = new TranslateTransform(); l.RenderTransform = m; l.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, Dur(0.35))); m.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(12, 0, Dur(0.4)) { EasingFunction = SAI });
+            var c = Achar<StackPanel>("feitos"); while (c.Children.Count > 5) c.Children.RemoveAt(c.Children.Count - 1);
+            var ic = new Path { Data = (Geometry)Raiz.FindResource(certo ? "i_certo" : "i_menos"), Fill = P(certo ? "#46C878" : "#7C7C82"), Stretch = Stretch.Uniform, Width = 16, Height = certo ? 16 : 3, VerticalAlignment = VerticalAlignment.Center, RenderTransformOrigin = new Point(0.5, 0.5) }; var tx = new TextBlock { Text = t, FontSize = 13.5, Foreground = P("#EBEBEC"), TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(11, 0, 0, 0) };
+            var l = new DockPanel { Height = 28 }; l.Children.Add(ic); l.Children.Add(tx); c.Children.Insert(0, l);
+            for (int i = 1; i < c.Children.Count; i++) Animar(c.Children[i], UIElement.OpacityProperty, Math.Max(0.12, 0.72 - 0.17 * (i - 1)), 0.3);
+            if (!Mexe) return;
+            l.BeginAnimation(FrameworkElement.HeightProperty, new DoubleAnimation(0, 28, Dur(0.26)) { EasingFunction = SAI }); l.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, Dur(0.3)));
+            var z = new ScaleTransform(0, 0); ic.RenderTransform = z; foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) z.BeginAnimation(p, new DoubleAnimation(0.2, 1, Dur(0.45)) { EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.9 } });
+            var m = new TranslateTransform(); tx.RenderTransform = m; m.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-14, 0, Dur(0.4)) { EasingFunction = SAI });
         }
+        // o que o app está fazendo agora: a frase nova entra por baixo. Só mudou o número (contagem)? troca sem animar
+        string fraseAntes = ""; DateTime fraseQuando;
+        public void Agora(string t)
+        {
+            var b = Achar<TextBlock>("rodaTexto"); if (b.Text == t) return; string so = System.Text.RegularExpressions.Regex.Replace(t, @"\d+", "#"); bool mudou = so != fraseAntes; fraseAntes = so; b.Text = t; if (!mudou || !Mexe) return;
+            bool corrido = (DateTime.UtcNow - fraseQuando).TotalSeconds < 0.25; fraseQuando = DateTime.UtcNow; if (corrido) return;
+            var m = new TranslateTransform(); b.RenderTransform = m; b.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, Dur(0.28))); m.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(10, 0, Dur(0.34)) { EasingFunction = SAI });
+        }
+        // a faixa do cadeado enche enquanto a pessoa segura Esc
+        bool segurando;
+        public void Segurar(int falta) { if (falta > 0 == segurando) return; segurando = falta > 0; var z = Achar<ScaleTransform>("escParte"); if (Animado) z.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(segurando ? 1 : 0, Dur(segurando ? falta : 0.25))); else z.ScaleX = segurando ? 1 : 0; }
         const double DICA = 9; static readonly string[] FOTO_DICA = { "heroi2", "nivel1", "heroi4", "imagem2", "heroi1", "quedas", "nivel3", "heroi5", "imagem3", "heroi3" };
         public string[][] Dicas; DispatcherTimer passa; int dica = -1; bool fundoB;
         void MontarDicas()
         {
-            passa = new DispatcherTimer { Interval = TimeSpan.FromSeconds(DICA) }; passa.Tick += (s, e) => { if (Pagina != "rodando") passa.Stop(); else if (olhando || !ligadas) ProximaDica(); };
-            lacos.Add(new Laco { Pagina = "rodando", Comecar = () => { if (dica >= 0) Correr(); }, Parar = () => { var b = Achar<Border>("dicaBarra"); b.BeginAnimation(FrameworkElement.WidthProperty, null); b.Width = 0; Mover("fotoRodando", false); Mover("fotoRodandoB", false); } });
+            passa = new DispatcherTimer { Interval = TimeSpan.FromSeconds(DICA) }; passa.Tick += (s, e) => { if (Pagina != "rodando") passa.Stop(); else if ((olhando || !ligadas) && !medindo) ProximaDica(); };
+            lacos.Add(new Laco { Pagina = "rodando", Comecar = () => { if (dica < 0) return; Correr(); if (passa.IsEnabled) { passa.Stop(); passa.Start(); } }, Parar = () => { Prender(Achar<Border>("dicaBarra").RenderTransform as ScaleTransform); Mover("fotoRodando", false); Mover("fotoRodandoB", false); } });
         }
         public void ComecarDicas() { if (Dicas == null || Dicas.Length == 0) { Ver("dica", false); return; } if (dica < 0) dica = new Random().Next(Dicas.Length); MostrarDica(); passa.Stop(); passa.Start(); }
         public void ProximaDica()
         {
-            dica++; if (!Animado || medindo) { MostrarDica(); return; }
+            dica++; if (!Mexe) { MostrarDica(); return; }
             var d = Achar<Grid>("dicaDentro"); var m = new TranslateTransform(); d.RenderTransform = m; var some = new DoubleAnimation(0, Dur(0.22));
             some.Completed += (s, e) => { MostrarDica(); d.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, Dur(0.4)) { EasingFunction = SAI }); m.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(26, 0, Dur(0.45)) { EasingFunction = SAI }); };
             d.BeginAnimation(UIElement.OpacityProperty, some); m.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-26, Dur(0.22)));
         }
         void MostrarDica()
         {
-            var d = Achar<Grid>("dicaDentro"); if (!Animado || medindo) { d.BeginAnimation(UIElement.OpacityProperty, null); d.Opacity = 1; d.RenderTransform = Transform.Identity; }
-            var t = Dicas[dica % Dicas.Length]; Texto("dicaTipo", t[0]); Texto("dicaTexto", t[1]); Achar<Border>("dicaFoto").Background = new ImageBrush(Imagem(FOTO_DICA[dica % FOTO_DICA.Length])) { Stretch = Stretch.UniformToFill };
-            if (Animado && !medindo) { Correr(); if (dica % 2 == 1) TrocarFundo(); }
+            var d = Achar<Grid>("dicaDentro"); if (!Mexe) { d.BeginAnimation(UIElement.OpacityProperty, null); d.Opacity = 1; d.RenderTransform = Transform.Identity; }
+            var t = Dicas[dica % Dicas.Length]; Texto("dicaTipo", t[0]); Texto("dicaTexto", t[1]); int qual = dica; Pegar(FOTO_DICA[dica % FOTO_DICA.Length], (f, veio) => { if (qual == dica) Achar<Border>("dicaFoto").Background = new ImageBrush(f) { Stretch = Stretch.UniformToFill }; });
+            if (Mexe) { Correr(); if (dica % 2 == 1) { int de = dica; Pegar(HEROI[(dica / 2) % HEROI.Length], (f, veio) => { if (de == dica && olhando) TrocarFundo(f); }); } }
         }
-        void Correr() { var b = Achar<Border>("dicaBarra"); var a = new DoubleAnimation(0, 616, Dur(DICA)); Timeline.SetDesiredFrameRate(a, 20); b.BeginAnimation(FrameworkElement.WidthProperty, a); Mover(fundoB ? "fotoRodandoB" : "fotoRodando", true); }
+        void Correr() { var b = Achar<Border>("dicaBarra"); var a = new DoubleAnimation(0, 1, Dur(DICA)); Cadencia(a); var z = b.RenderTransform as ScaleTransform; if (z == null || z.IsFrozen) b.RenderTransform = z = new ScaleTransform(0, 1); b.Width = 676; z.BeginAnimation(ScaleTransform.ScaleXProperty, a); Mover(fundoB ? "fotoRodandoB" : "fotoRodando", true); }
         // a foto do fundo troca devagar e se aproxima aos poucos
-        void TrocarFundo()
+        void TrocarFundo(ImageSource f)
         {
             fundoB = !fundoB; var entra = Achar<Border>(fundoB ? "fotoRodandoB" : "fotoRodando"); var sai = Achar<Border>(fundoB ? "fotoRodando" : "fotoRodandoB");
-            entra.Background = new ImageBrush(Imagem(HEROI[(dica / 2) % HEROI.Length])) { Stretch = Stretch.UniformToFill, RelativeTransform = new ScaleTransform(1, 1, 0.5, 0.5) };
+            entra.Background = new ImageBrush(f) { Stretch = Stretch.UniformToFill, RelativeTransform = new ScaleTransform(1, 1, 0.5, 0.5) };
             entra.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0.75, Dur(1.4))); sai.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, Dur(1.4))); Mover(fundoB ? "fotoRodandoB" : "fotoRodando", true);
         }
+        // para no ponto em que está: voltar ao começo daria um pulo na tela
+        static void Prender(ScaleTransform z) { if (z == null || z.IsFrozen || !z.HasAnimatedProperties) return; double x = z.ScaleX, y = z.ScaleY; z.BeginAnimation(ScaleTransform.ScaleXProperty, null); z.BeginAnimation(ScaleTransform.ScaleYProperty, null); z.ScaleX = x; z.ScaleY = y; }
         void Mover(string nome, bool sim)
         {
             var b = Achar<Border>(nome).Background as ImageBrush; var z = b == null || b.IsFrozen ? null : b.RelativeTransform as ScaleTransform; if (z == null || z.IsFrozen) return;
-            if (!sim || leve) { foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) z.BeginAnimation(p, null); return; }
-            if (z.HasAnimatedProperties) return; foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) { var a = new DoubleAnimation(1, 1.12, Dur(24)); Timeline.SetDesiredFrameRate(a, 30); z.BeginAnimation(p, a); }
+            if (!sim || leve) { Prender(z); return; }
+            if (z.HasAnimatedProperties) return; foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) { double de = Math.Max(1, z.ScaleX); var a = new DoubleAnimation(de, 1.12, Dur(Math.Max(1, 24 * (1.12 - de) / 0.12))); Cadencia(a); z.BeginAnimation(p, a); }
         }
 
         // ------------------------------------------------------------ destaque do Início: fotos que se revezam, zoom lento, brasas
@@ -294,7 +334,7 @@ namespace REIOtimizador
             heroi.MouseMove += (s, e) => { if (leve || !Animado) return; var p = e.GetPosition(heroi); Mexer((p.X / heroi.ActualWidth - 0.5) * -0.016, (p.Y / heroi.ActualHeight - 0.5) * -0.03); };
             heroi.MouseLeave += (s, e) => Mexer(0, 0);
             var tela = Achar<Canvas>("brasas"); var sorte = new Random(7);
-            for (int i = 0; i < 14; i++)
+            for (int i = 0; i < 22; i++)
             {
                 double t = 1.5 + sorte.NextDouble() * 2.5, x = 380 + sorte.NextDouble() * 640, dura = 5 + sorte.NextDouble() * 6, atraso = sorte.NextDouble() * 8, lado = -40 + sorte.NextDouble() * 110;
                 var e = new Ellipse { Width = t, Height = t, Fill = new SolidColorBrush(Color.FromRgb(0xFF, (byte)(120 + sorte.Next(90)), 60)), Opacity = 0 }; var an = new TranslateTransform(x, 320); e.RenderTransform = an; tela.Children.Add(e);
@@ -302,7 +342,7 @@ namespace REIOtimizador
                 {
                     var sobe = new DoubleAnimation(320, 20 + 90 * (t - 1.5), Dur(dura)) { BeginTime = TimeSpan.FromSeconds(atraso), RepeatBehavior = RepeatBehavior.Forever }; var vai = new DoubleAnimation(x, x + lado, Dur(dura)) { BeginTime = sobe.BeginTime, RepeatBehavior = RepeatBehavior.Forever };
                     var some = new DoubleAnimationUsingKeyFrames { BeginTime = sobe.BeginTime, Duration = Dur(dura), RepeatBehavior = RepeatBehavior.Forever }; some.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromPercent(0))); some.KeyFrames.Add(new LinearDoubleKeyFrame(0.85, KeyTime.FromPercent(0.2))); some.KeyFrames.Add(new LinearDoubleKeyFrame(0, KeyTime.FromPercent(1)));
-                    foreach (var q in new Timeline[] { sobe, vai, some }) Timeline.SetDesiredFrameRate(q, 30);
+                    foreach (var q in new Timeline[] { sobe, vai, some }) Cadencia(q);
                     an.BeginAnimation(TranslateTransform.YProperty, sobe); an.BeginAnimation(TranslateTransform.XProperty, vai); e.BeginAnimation(UIElement.OpacityProperty, some);
                 });
             }
@@ -313,7 +353,7 @@ namespace REIOtimizador
         static T Parte<T>(Border b, int i) where T : Transform { return (T)((TransformGroup)((ImageBrush)b.Background).RelativeTransform).Children[i]; }
         void Trocar(int n)
         {
-            if (n == foto) return; var sai = foto < 0 ? null : Atual; foto = n; noA = !noA; var entra = Atual;
+            if (n == foto) return; if (foto >= 0 && !mesmaThread && !fotos.ContainsKey(HEROI[n])) { Pegar(HEROI[n], (f, veio) => Trocar(n)); return; } var sai = foto < 0 ? null : Atual; foto = n; noA = !noA; var entra = Atual;
             entra.Background = new ImageBrush(Imagem(HEROI[n])) { Stretch = Stretch.UniformToFill, RelativeTransform = new TransformGroup { Children = { new ScaleTransform(1.05, 1.05, 0.5, 0.5), new TranslateTransform() } } };
             Panel.SetZIndex(entra, 0); if (sai == null) entra.Opacity = 1;
             else { Animar(entra, UIElement.OpacityProperty, 1, 1.1); Animar(sai, UIElement.OpacityProperty, 0, 1.1); }
@@ -324,31 +364,35 @@ namespace REIOtimizador
         {
             var z = Parte<ScaleTransform>(Atual, 0);
             if (para) { double v = z.ScaleX; foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) z.BeginAnimation(p, null); z.ScaleX = z.ScaleY = v; return; } // fica onde está
-            foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) { var a = new DoubleAnimation(1.14, Dur(8.5)); Timeline.SetDesiredFrameRate(a, 30); z.BeginAnimation(p, a); }
+            foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) { var a = new DoubleAnimation(1.14, Dur(8.5)); Cadencia(a); z.BeginAnimation(p, a); }
         }
         void Mexer(double x, double y) { var t = Parte<TranslateTransform>(Atual, 1); Animar(t, TranslateTransform.XProperty, x, 0.7); Animar(t, TranslateTransform.YProperty, y, 0.7); }
 
         // ------------------------------------------------------------ números
         // conta de zero até o valor, devagar no fim
-        readonly Dictionary<string, DispatcherTimer> contas = new Dictionary<string, DispatcherTimer>();
-        public void Contar(string nome, double v, Func<double, string> f = null, double s = 2.4)
+        readonly Dictionary<string, EventHandler> contas = new Dictionary<string, EventHandler>();
+        void Quadros(string chave, double s, Action<double> f)
         {
-            var t = Achar<TextBlock>(nome); if (t == null) return; f = f ?? (z => Math.Round(z).ToString("F0")); DispatcherTimer velho; if (contas.TryGetValue(nome, out velho)) velho.Stop();
-            if (double.IsNaN(v)) { t.Text = "–"; return; } if (!Animado || medindo) { t.Text = f(v); return; }
-            var ini = DateTime.UtcNow; var r = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) }; contas[nome] = r; t.Text = f(0);
-            r.Tick += (o, e) => { double p = Math.Min(1, (DateTime.UtcNow - ini).TotalSeconds / s); t.Text = f(v * (1 - Math.Pow(1 - p, 4))); if (p >= 1) r.Stop(); }; r.Start();
+            EventHandler velho; if (contas.TryGetValue(chave, out velho)) CompositionTarget.Rendering -= velho; if (f == null) { contas.Remove(chave); return; }
+            var ini = DateTime.UtcNow; EventHandler h = null; h = (o, e) => { double p = Math.Min(1, (DateTime.UtcNow - ini).TotalSeconds / s); f(p); if (p >= 1) { CompositionTarget.Rendering -= h; contas.Remove(chave); } }; contas[chave] = h; CompositionTarget.Rendering += h;
+        }
+        public void Contar(string nome, double v, Func<double, string> f = null, double s = 2.2)
+        {
+            var t = Achar<TextBlock>(nome); if (t == null) return; f = f ?? (z => Math.Round(z).ToString("F0")); Quadros(nome, 0, null);
+            if (double.IsNaN(v)) { t.Text = "–"; return; } if (!Mexe) { t.Text = f(v); return; }
+            t.Text = f(0); Quadros(nome, s, p => { string x = f(v * (1 - Math.Pow(1 - p, 4))); if (t.Text != x) t.Text = x; });
         }
 
         // anel do Início: quantos ajustes estão ligados
         double arcoEm = -1;
         public void Arco(double parte, bool animar)
         {
-            parte = Math.Max(0, Math.Min(1, parte)); if (Math.Abs(parte - arcoEm) < 0.0005) return; double de = Math.Max(0, arcoEm); arcoEm = parte;
+            parte = Math.Max(0, Math.Min(1, parte)); if (Math.Abs(parte - arcoEm) < 0.0005) return; double de = Math.Max(0, arcoEm); arcoEm = parte; Quadros("arco", 0, null);
             if (!animar || !Animado) { Achar<Path>("arco").Data = Curva(parte); return; }
-            var ini = DateTime.UtcNow; DispatcherTimer velho; if (contas.TryGetValue("arco", out velho)) velho.Stop(); var r = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) }; contas["arco"] = r;
-            r.Tick += (o, e) => { double p = Math.Min(1, (DateTime.UtcNow - ini).TotalSeconds / 1.3), q = 1 - Math.Pow(1 - p, 3); Achar<Path>("arco").Data = Curva(de + (parte - de) * q); if (p >= 1) r.Stop(); }; r.Start();
+            Quadros("arco", 1.4, p => Achar<Path>("arco").Data = Curva(de + (parte - de) * (1 - Math.Pow(1 - p, 3))));
         }
-        public void Arco2(double p) { Achar<Path>("arcoReinicio").Data = Curva(p); }
+        // contagem do reinício: anda sem pulos de um segundo para o outro
+        double arco2Em = 1; public void Arco2(double parte) { double de = arco2Em; arco2Em = parte; if (!Animado || parte >= de) { Quadros("arco2", 0, null); Achar<Path>("arcoReinicio").Data = Curva(parte); return; } Quadros("arco2", 1, p => Achar<Path>("arcoReinicio").Data = Curva(de + (parte - de) * p)); }
         static Geometry Curva(double p)
         {
             const double R = 59.5, C = 64; if (p <= 0.001) return Geometry.Empty; if (p >= 0.999) return new EllipseGeometry(new Point(C, C), R, R);
@@ -359,16 +403,10 @@ namespace REIOtimizador
         string titulo;
         public void Titulo(string t)
         {
-            if (t == titulo) return; titulo = t; var b = Achar<TextBlock>("rodaTitulo"); if (!Animado || medindo || b.Text == "") { b.BeginAnimation(UIElement.OpacityProperty, null); b.Opacity = 1; b.RenderTransform = Transform.Identity; b.Text = t; return; }
+            if (t == titulo) return; titulo = t; var b = Achar<TextBlock>("rodaTitulo"); if (!Mexe || b.Text == "") { b.BeginAnimation(UIElement.OpacityProperty, null); b.Opacity = 1; b.RenderTransform = Transform.Identity; b.Text = t; return; }
             var m = new TranslateTransform(); b.RenderTransform = m; var some = new DoubleAnimation(0, Dur(0.18)); some.Completed += (s, e) => { b.Text = titulo; b.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(1, Dur(0.3)) { EasingFunction = SAI }); m.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(16, 0, Dur(0.35)) { EasingFunction = SAI }); };
             b.BeginAnimation(UIElement.OpacityProperty, some); m.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(-16, Dur(0.18)));
         }
-        // -1 = sem previsão (a barra anda sozinha), 0 a 100 = quanto já foi
-        public void Barra(double pct, double parado)
-        {
-            var b = Achar<Border>("rodaBarra"); double w = 420 * Math.Max(0, Math.Min(1, pct >= 0 ? pct / 100 : parado)); if (medindo || !Animado) { b.BeginAnimation(FrameworkElement.WidthProperty, null); b.Width = w; } else Animar(b, FrameworkElement.WidthProperty, w, 0.5);
-        }
-
         // barras de uso do PC no Início (-1 = sem leitura)
         public void Medidor(int n, double pct, string detalhe = null)
         {
@@ -461,13 +499,13 @@ namespace REIOtimizador
         public int Perguntar(IntPtr dona, System.Drawing.Rectangle onde, string tit, string msg, List<Opcao> ops, int padrao, int sair, string icone, Color cor)
         {
             int r = sair; var w = new Window { WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, ShowInTaskbar = false, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.Manual, Title = tit, UseLayoutRounding = true };
-            var corpo = MontarPergunta(tit, msg, ops, icone, cor, 540, v => { r = v; w.Close(); }); w.Content = corpo; w.Resources.MergedDictionaries.Add(Raiz.Resources); new WindowInteropHelper(w).Owner = dona;
+            var corpo = MontarPergunta(tit, msg, ops, icone, cor, 540, v => { r = v; w.Close(); }); w.Content = corpo; w.Resources.MergedDictionaries.Add(Raiz.Resources); new WindowInteropHelper(w).Owner = dona; SeguirMouse(corpo);
             double k; using (var g = System.Drawing.Graphics.FromHwnd(IntPtr.Zero)) k = 96.0 / g.DpiX; w.Left = onde.X * k; w.Top = onde.Y * k; w.Width = onde.Width * k; w.Height = onde.Height * k;
             w.PreviewKeyDown += (s, e) => { if (e.Key == Key.Escape) { e.Handled = true; w.Close(); } }; // Alt+F4 também devolve "sair"
             w.Loaded += (s, e) =>
             {
                 var bs = ((StackPanel)((StackPanel)((Border)((Grid)corpo.Tag).Children[1]).Child).Children.OfType<StackPanel>().Last()).Children.OfType<Button>().ToList(); int i = ops.FindIndex(o => o.Valor == padrao); if (i >= 0) bs[i].Focus();
-                if (!Animado || medindo) return; corpo.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, Dur(0.16))); var t = new TranslateTransform(0, 14); ((Grid)corpo.Tag).RenderTransform = t; t.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(14, 0, Dur(0.28)) { EasingFunction = SAI });
+                if (!Animado) return; corpo.BeginAnimation(UIElement.OpacityProperty, new DoubleAnimation(0, 1, Dur(0.16))); var cx = (Grid)corpo.Tag; var t = new TranslateTransform(0, 18); var z = new ScaleTransform(0.96, 0.96); cx.RenderTransformOrigin = new Point(0.5, 0.5); cx.RenderTransform = new TransformGroup { Children = { z, t } }; t.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(18, 0, Dur(0.36)) { EasingFunction = CHEGA }); foreach (var p in new[] { ScaleTransform.ScaleXProperty, ScaleTransform.ScaleYProperty }) z.BeginAnimation(p, new DoubleAnimation(0.96, 1, Dur(0.36)) { EasingFunction = CHEGA });
             };
             w.ShowDialog(); return r;
         }

@@ -494,7 +494,7 @@ namespace REIOtimizador
             if (pior0)
             {
                 string frase; if (Rede.Julgar(est.JogoAntes, est.JogoDepois, out frase) != Veredito.Piorou) frase = "pior";
-                var q = MessageBox.Show(this, "No último teste, o jogo ficou " + frase + " depois das otimizações.\n\nSim: o app procura o que causou e desliga só isso (de 10 a 40 minutos). Depois, clique de novo aqui.\n\nNão: aplica assim mesmo. " + (AntesBom(null) ? "O teste ANTES guardado continua sendo a referência, para o app não esquecer que piorou." : "O app mede um ANTES novo, porque o guardado é antigo, é de antes de uma troca no PC ou de um jogo que não está mais aqui.") + "\n\nCancelar: não muda nada.", "Achar primeiro o que piorou?", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning);
+                var q = MessageBox.Show(this, "No último teste, o jogo ficou " + frase + " depois das otimizações.\n\nSim: o app procura o que causou e desliga só isso (de 20 a 60 minutos). Depois, clique de novo aqui.\n\nNão: aplica assim mesmo. " + (AntesBom(null) ? "O teste ANTES guardado continua sendo a referência, para o app não esquecer que piorou." : "O app mede um ANTES novo, porque o guardado é antigo, é de antes de uma troca no PC ou de um jogo que não está mais aqui.") + "\n\nCancelar: não muda nada.", "Achar primeiro o que piorou?", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning);
                 if (q == DialogResult.Cancel) return;
                 if (q == DialogResult.Yes) { bool do0 = est.Caca == null; noCiclo = false; Rodar("Procurando o que piorou…", () => Procurar(do0), false, true); return; }
             }
@@ -523,6 +523,7 @@ namespace REIOtimizador
                     bool mudou = !pend[i].Acao && ((foi && nova && !Otim.SemMudanca) || mk != Marca());
                     if (mudou && !Otim.SemMudanca) { mexeu = true; Mudou(); }
                     if (nova && est.Ativos.Contains(pend[i].Id)) novas.Add(pend[i]);
+                    Feito(pend[i].Titulo + (foi ? "" : Otim.Descartada ? ": testado, não ajuda neste PC" : ": não entrou"), foi);
                     if (!foi && Otim.Descartada) { fora.Add(pend[i].Titulo); total--; } // testada aqui e não ajudou: não é defeito
                     else if (!foi) ruins.Add(pend[i].Titulo);
                     else if (!Otim.SemMudanca && (mudou || pend[i].Acao))
@@ -1069,7 +1070,7 @@ namespace REIOtimizador
         {
             if (e.Fase == "aguardando_reboot") return false;
             if (e.Fase == "concluido" || (e.SistemaAntes.Count == 0 && e.JogoAntes.Count == 0) || e.SistemaDepois.Count > 0 || e.JogoDepois.Count > 0) return true;
-            if (jogo != null && !MesmoJogo(e, jogo)) return true; // o ANTES guardado é sem jogo, ou de outro
+            if (Num(e.JogoAntes, "auto_cs2") == 2) return true; if (jogo != null && !MesmoJogo(e, jogo)) return true; // o ANTES guardado é sem jogo, ou de outro
             DateTime d; return !DateTime.TryParse(e.Data, out d) || d > agora.AddMinutes(5) || agora - d > TimeSpan.FromHours(2);
         }
 
@@ -1078,7 +1079,7 @@ namespace REIOtimizador
         {
             string fase = antes ? "ANTES" : "DEPOIS"; Queda.Soltar(); Travadas.Driver = null; string pc = PcAgora(); // antes do jogo, que pode trocar a resolução da tela
             if (!Core.TemTool("REI_Bench.exe") && !Core.TemTool("REI_DpcIsr.exe")) { Core.Log("aviso: as ferramentas de teste não estão em " + Core.Bin); return SEM_MEDIDA; } // sem fazer ninguém esperar à toa
-            Medindo(antes ? "Medindo como está agora" : "Medindo o resultado", (antes ? 2 : 3) + (jogo == null ? 0 : f10 ? 4 : antes ? 2 : 3));
+            Medindo(antes ? "Medindo como está agora" : "Medindo o resultado", (antes ? 2 : 3) + (jogo == null ? 0 : f10 ? 4 : 7));
             try { return Medicao1(antes, jogo, f10, fase, pc); } finally { Destravar(); Quieto(false); Medindo(null); }
         }
         string Medicao1(bool antes, string jogo, bool f10, string fase, string pc)
@@ -1097,7 +1098,7 @@ namespace REIOtimizador
             if (!Testes.Cancelado) Core.Log("Teste " + fase + ": " + (c.Assentou ? "PC quieto" : "o PC não ficou quieto") + " depois de " + c.Segundos + " s (processador em " + c.Cpu.ToString("F0") + "%, disco em " + c.Disco.ToString("F0") + "%)");
             var fundo = isolado && !Testes.Cancelado ? Fundo.Retrato(3) : null; if (!Testes.Cancelado) { Feito("PC quieto, pronto para medir"); Quieto(true); }
             var sis = Testes.Cancelado ? new Dictionary<string, double>() : Testes.Sistema(e => Status(fase + " — " + e, -1), est);
-            if (sis.Count > 0 && !Testes.Cancelado) Feito("Processador, memória e Windows medidos"); if (jogo != null && !Cs2Bench.EhCs2(jogo)) Destravar(); // neste jogo quem joga é a pessoa
+            Quieto(false); if (sis.Count > 0 && !Testes.Cancelado) Feito("Processador, memória e placa de vídeo medidos"); if (jogo != null && !Cs2Bench.EhCs2(jogo)) Destravar(); // neste jogo quem joga é a pessoa
             var jg = jogo != null && !Testes.Cancelado ? Testes.Jogo(jogo, fase, e => Status(e, -1), Aviso, f10) : new Dictionary<string, double>();
             Aviso("");
             if (Testes.Cancelado) return "";
@@ -1122,7 +1123,7 @@ namespace REIOtimizador
         bool AntesBom(string jogo) { return !Core.Simular && est.JogoTeste != null && File.Exists(est.JogoTeste) && Mantem(est, DateTime.Now, PcAgora(), jogo); }
         internal static bool Mantem(Estado e, DateTime agora, string pc, string jogo)
         {
-            if (e.Ativos.Count == 0 || e.JogoAntes.Count == 0 || (e.AntesPc != null && e.AntesPc != pc)) return false;
+            if (e.Ativos.Count == 0 || e.JogoAntes.Count == 0 || Num(e.JogoAntes, "auto_cs2") == 2 || (e.AntesPc != null && e.AntesPc != pc)) return false; // 2 = teste de versão antiga, que não se compara com o mapa de benchmark
             bool pior = Rede.Julgar(e.JogoAntes, e.JogoDepois) == Veredito.Piorou; string quando = e.AntesQuando ?? e.Data; DateTime q;
             if (quando == null) return pior; // até a 6.2, mexer num cartão apagava a data: a piora provada vale mais que não saber o dia
             if (!DateTime.TryParse(quando, out q) || (agora - q).TotalDays > 14 || q > agora.AddDays(1)) return false;
@@ -1149,12 +1150,15 @@ namespace REIOtimizador
             // cancelou a pergunta: a comparação que estava guardada volta para o lugar
             var g = new { est.SistemaAntes, est.JogoAntes, est.SistemaDepois, est.JogoDepois, est.Data, est.Fase, est.JogoTeste, est.AntesPc, est.AntesQuando };
             Action devolve = () => { est.SistemaAntes = g.SistemaAntes; est.JogoAntes = g.JogoAntes; est.SistemaDepois = g.SistemaDepois; est.JogoDepois = g.JogoDepois; est.Data = g.Data; est.Fase = g.Fase; est.JogoTeste = g.JogoTeste; est.AntesPc = g.AntesPc; est.AntesQuando = g.AntesQuando; Core.SalvarEstado(est); UI(MostrarResultados); };
-            for (; ; )
+            for (bool repetiu = false; ; )
             {
                 r = Medicao(true, jogo, f10);
                 parou = true; try { Invoke(new Action(() => { PodeCancelar(false); parou = Testes.Cancelado; })); } catch { } // daqui pra frente aplica otimizações: não dá para parar no meio
                 if (r != null || parou || fechando || jogo == null || est.JogoAntes.Count > 0 || Core.Simular || captura != null) break;
+                // o CS2 roda sozinho: uma falha passageira (Steam atualizando, janela por cima) não precisa parar tudo numa pergunta
+                if (!repetiu && !f10 && Cs2Bench.EhCs2(jogo)) { repetiu = true; Core.Log("o CS2 não foi medido; o app tenta mais uma vez sozinho"); Feito("O CS2 não foi medido. Tentando mais uma vez"); continue; }
                 // a pessoa pediu para medir o jogo e ele não rodou: sem esse número, o app não teria como saber que o FPS piorou
+                UI(NaFrente);
                 var q = DialogResult.Cancel; string qual = Path.GetFileNameWithoutExtension(jogo);
                 try { Invoke(new Action(() => q = MessageBox.Show(this, "O teste ANTES de " + qual + " não rodou, então o FPS não foi medido. O motivo está em \"O que o app fez\" (Steam fechada, jogo atualizando ou já aberto são os mais comuns).\n\nSim: tentar de novo.\n\nNão: otimizar sem medir o FPS. O app não vai saber se o jogo ficou melhor ou pior.\n\nCancelar: não muda nada.", "O jogo não foi medido", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Warning))); } catch { }
                 if (q == DialogResult.Cancel) { devolve(); return false; }
@@ -1246,7 +1250,7 @@ namespace REIOtimizador
                 if (!fechando && !Testes.Cancelado) OcSeguro.Vigiar();
             }
             catch (Exception e) { Core.Log("aviso: conferência antes do teste: " + e.Message); }
-            string r; Cs2Bench.ComCalor = true; bool procurou = false; try { r = Medicao(false, jogo, Num(est.JogoAntes, "auto_cs2") != 1); } finally { Cs2Bench.ComCalor = false; }
+            string r; Cs2Bench.ComCalor = true; bool procurou = false; try { r = Medicao(false, jogo, !Cs2Bench.Sozinho(est.JogoAntes)); } finally { Cs2Bench.ComCalor = false; }
             if (r == "" && fechando) return null; // fechou no meio: na próxima vez que entrar no Windows, tenta de novo
             // o ANTES tem jogo e o DEPOIS não: o Windows foi medido, mas quem diz se piorou é o jogo. O ciclo continua aberto e o app tenta de novo
             if (r == null && est.JogoAntes.Count > 0 && est.JogoDepois.Count == 0 && est.TestesTentados < 3)
@@ -1278,6 +1282,7 @@ namespace REIOtimizador
             if (Num(est.SistemaDepois, "ocupado") == 1) l.Add("No DEPOIS o PC estava ocupado (processador em " + Num(est.SistemaDepois, "cpu_fundo").ToString("F0") + "%): o resultado pode estar pior do que é");
             if (!double.IsNaN(a) && !double.IsNaN(d) && a != d) l.Add("Um teste foi na bateria e o outro na tomada: a comparação não vale");
             string f = Fundo.Diferenca(est.SistemaAntes, est.SistemaDepois); if (f != null) l.Add(f);
+            if (Num(est.JogoAntes, "mexeram") == 1 || Num(est.JogoDepois, "mexeram") == 1) l.Add("Mexeram no mouse durante um dos testes: o número pode variar mais que o normal");
             return l;
         }
 
@@ -1339,7 +1344,7 @@ namespace REIOtimizador
             Linhas("JOGO: " + Path.GetFileName(est.JogoTeste ?? est.JogoExe ?? ""), MetJogo, est.JogoAntes, est.JogoDepois);
             double ma, md;
             if (est.JogoAntes != null && est.JogoDepois != null && est.JogoAntes.TryGetValue("auto_cs2", out ma) && est.JogoDepois.TryGetValue("auto_cs2", out md) && ma != md)
-                lvRes.Items.Add(new ListViewItem(new[] { "   Atenção: ANTES e DEPOIS do jogo foram medidos de jeitos diferentes (automático x F10); o ganho do jogo não vale", "", "", "" }) { ForeColor = Tema.Vermelho });
+                lvRes.Items.Add(new ListViewItem(new[] { "   Atenção: ANTES e DEPOIS do jogo foram medidos de jeitos diferentes (automático x F10, ou outra versão do app); o ganho do jogo não vale", "", "", "" }) { ForeColor = Tema.Vermelho });
             // quem limita o FPS: com a placa de vídeo folgada, o processador é o gargalo (overclock da placa não muda nada nesse jogo)
             double uso; var ult = est.JogoDepois != null && est.JogoDepois.ContainsKey("gpu_uso_pct") ? est.JogoDepois : est.JogoAntes;
             if (ult != null && ult.TryGetValue("gpu_uso_pct", out uso) && !double.IsNaN(uso))

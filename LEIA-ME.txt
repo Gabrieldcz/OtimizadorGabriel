@@ -19,7 +19,13 @@ Novidades da 8.0:
   botão principal em cada página.
 - As opções soltas saíram da frente. Você decide a intensidade e a imagem.
 - O número do teste inicial aparece antes de aplicar.
-VOO- Os dois testes rodam nas mesmas condições: os mesmos programas fechados e
+- O teste do CS2 agora é o mapa de benchmark que a comunidade usa (CS2 FPS
+  BENCHMARK DUST2, da FPSHEAVEN): a câmera voa sozinha pela Dust 2, sempre
+  pelo mesmo caminho, e o app lê o resultado que o jogo mostra no fim. O mapa
+  (27 MB) é baixado pela Steam na primeira vez.
+- Do clique até o resultado o app fica na tela: a Steam e o medidor de
+  temperatura não aparecem na frente quando o jogo fecha.
+- Os dois testes rodam nas mesmas condições: os mesmos programas fechados e
   o mesmo caminho no mapa.
 - Mouse e teclado ficam travados durante o teste. Segurar Esc por 3 segundos
   cancela. Se o app fechar, a trava sai junto.
@@ -29,7 +35,11 @@ VOO- Os dois testes rodam nas mesmas condições: os mesmos programas fechados e
   guardada e volta com um clique.
 - Ranking dos times e dos jogadores, e notícias de CS2, sempre atualizados.
 - Trocar para uma intensidade menor devolve o que ficou de fora.
-- As animações param com o app minimizado, atrás de outra janela ou medindo.
+- Tela de trabalho nova: anel de progresso, etapas e cada ajuste aplicado
+  aparecendo na lista. Botões e trocas de página refeitos.
+- As animações param com o app minimizado, atrás de outra janela ou com o
+  jogo aberto. No teste do processador e da placa (uns 40 segundos) a tela
+  também para e mostra uma contagem, para não mudar o resultado.
 - As otimizações são as da 6.3: o FPS não muda só por atualizar.
 - Imagens do Counter-Strike 2: © Valve Corporation. App independente, sem
   ligação com a Valve, a HLTV, os times ou os jogadores. Fotos dos jogadores:

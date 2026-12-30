@@ -21,6 +21,11 @@ namespace REIOtimizador
         static Thread fio; static volatile bool pausa, sair; static Action aoCancelar; static Action<int> aoSegurar; static readonly Stopwatch esc = new Stopwatch();
         public static bool Ligada { get { return fio != null && !pausa; } }
 
+        // Nos jogos, a câmera lê o mouse por outro caminho (raw input), que nenhum programa consegue travar: visto no CS2 em 29/12/2026. O teclado para, o mouse não.
+        // Por isso a trava conta quanto o mouse mexeu, e quem mede repete o trecho
+        static volatile int mexeu; public static int Mexeu { get { return mexeu; } }
+        [DllImport("user32.dll")] static extern bool GetCursorPos(out System.Drawing.Point p);
+
         // segurando(n) = quantos segundos de Esc faltam para cancelar (0 = soltou a tecla)
         public static void Ligar(Action cancelar, Action<int> segurando)
         {
@@ -67,6 +72,10 @@ namespace REIOtimizador
             bool solta = (Marshal.ReadInt32(l, 8) & 0x80) != 0; if (Marshal.ReadInt32(l) == 27) { if (solta) esc.Reset(); else if (!esc.IsRunning) esc.Restart(); }
             return solta ? CallNextHookEx(IntPtr.Zero, n, w, l) : (IntPtr)1; // soltar passa: tecla que já estava apertada quando a trava ligou ficaria presa
         }
-        static IntPtr Mouse(int n, IntPtr w, IntPtr l) { int m = (int)w; return n < 0 || pausa || m == 0x202 || m == 0x205 || m == 0x208 || m == 0x20C ? CallNextHookEx(IntPtr.Zero, n, w, l) : (IntPtr)1; } // soltar o botão também passa
+        static IntPtr Mouse(int n, IntPtr w, IntPtr l)
+        {
+            int m = (int)w; System.Drawing.Point p; if (n >= 0 && !pausa) { if (m != 0x200) mexeu += 100; else if (GetCursorPos(out p)) mexeu += Math.Max(1, Math.Abs(Marshal.ReadInt32(l) - p.X) + Math.Abs(Marshal.ReadInt32(l, 4) - p.Y)); }
+            return n < 0 || pausa || m == 0x202 || m == 0x205 || m == 0x208 || m == 0x20C ? CallNextHookEx(IntPtr.Zero, n, w, l) : (IntPtr)1; // soltar o botão também passa
+        }
     }
 }

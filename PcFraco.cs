@@ -81,7 +81,7 @@ namespace REIOtimizador
         // Medido no CS2 em 11/12/2026: com o HWiNFO lendo sensores por trás, o 0,1% low cai cerca de 7%. Só o programa de monitoramento é fechado; o jogo não é tocado.
         public static void MonitorJogo(string id)
         {
-            Core.Tarefa(id, "OtimizadorGabriel_HWiNFO", @"C:\Windows\System32\cmd.exe", "/c start \"\" \"" + Otim.An.HwinfoExe + "\"", 10, "Reabre o HWiNFO depois do jogo", true, false);
+            Core.Tarefa(id, "OtimizadorGabriel_HWiNFO", @"C:\Windows\System32\cmd.exe", "/c start \"\" /min \"" + Otim.An.HwinfoExe + "\"", 10, "Reabre o HWiNFO depois do jogo", true, false);
             Otim.Regra(id, "@pausa=" + System.IO.Path.GetFileName(Otim.An.HwinfoExe).ToLowerInvariant() + ";resume_task=OtimizadorGabriel_HWiNFO");
             Core.Log("   com um jogo na frente, o HWiNFO fecha; quando o jogo fecha, ele abre de novo");
         }

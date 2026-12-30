@@ -428,7 +428,7 @@ namespace REIOtimizador
         public static void SalvarEstado(Estado e) { GravarSeguro(Path.Combine(Base, "estado.json"), Json.Serialize(e)); }
         public static Estado CarregarEstado()
         {
-            return LerJson<Estado>(Path.Combine(Base, "estado.json")) ?? new Estado();
+            var e = LerJson<Estado>(Path.Combine(Base, "estado.json")) ?? new Estado(); Cs2Bench.Antigo(e.JogoAntes, e.JogoDepois, e.JogoPrimeiro); return e;
         }
 
         // ---------------- BCD
@@ -1569,7 +1569,7 @@ $t = Get-NetTCPSetting -SettingName Internet -ErrorAction SilentlyContinue
             if (UsaAfinidade()) regra += string.Format(";affinity=0x{0:X}", MascaraTotal() & ~(1L << Est.GpuIrqCpu));
             if (!longe && !string.IsNullOrEmpty(An.HwinfoExe))
             {
-                Core.Tarefa(id, "OtimizadorGabriel_HWiNFO", @"C:\Windows\System32\cmd.exe", "/c start \"\" \"" + An.HwinfoExe + "\"", 10, "Reabre o HWiNFO depois do jogo", true, false); // só quando o ajustador pede: sem isso quem nem usava o HWiNFO passava a ver ele abrir com o Windows
+                Core.Tarefa(id, "OtimizadorGabriel_HWiNFO", @"C:\Windows\System32\cmd.exe", "/c start \"\" /min \"" + An.HwinfoExe + "\"", 10, "Reabre o HWiNFO depois do jogo", true, false); // só quando o ajustador pede: sem isso quem nem usava o HWiNFO passava a ver ele abrir com o Windows
                 regra += ";pause=HWiNFO64.exe;resume_task=OtimizadorGabriel_HWiNFO";
             }
             if (longe) Core.Log("   " + exe + " pode ter anti-cheat: só a prioridade do Windows e a rede, sem mexer no processo");

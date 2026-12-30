@@ -50,9 +50,21 @@ namespace REIOtimizador
         static readonly HashSet<string> CONHECIDO = Lista("onedrive dropbox googledrivefs ms-teams slack telegram|creative cloud|qbittorrent utorrent discord spotify whatsapp whatsapp.root signal zoom");
         // fechar tiraria da pessoa um trabalho em andamento sem perguntar (terminal, máquina virtual, editor com programa rodando), ou mexeria em algo que o jogo ou o PC usa
         static readonly HashSet<string> FICA = Lista("windowsterminal cmd powershell powershell_ise pwsh conhost openconsole wezterm-gui alacritty mintty putty code cursor windsurf devenv idea64 pycharm64 webstorm64 rider64 studio64 claude codex orca|docker desktop|vmware vmware-vmx vmplayer virtualbox virtualboxvm vmconnect mstsc anydesk teamviewer rustdesk parsecd sunshine moonlight handbrake java javaw|adobe media encoder|resolve blender");
-        static readonly HashSet<string> SISTEMA = Lista("steam steamwebhelper steamservice gameoverlayui explorer msiafterburner rtss rtsshooksloader64 hwinfo64|nvidia app|nvidia overlay|nvcontainer radeonsoftware amdrssrcext lghub lghub_agent icue signalrgb ctfmon textinputhost otimizadorgabriel");
+        static readonly HashSet<string> SISTEMA = Lista("steam steamwebhelper steamservice gameoverlayui explorer msiafterburner rtss rtsshooksloader64 hwinfo64 hwinfo32 hwmonitor hwmonitor_x64 fancontrol librehardwaremonitor openhardwaremonitor aida64|core temp|nvidia app|nvidia overlay|nvcontainer radeonsoftware amdrssrcext lghub lghub_agent icue signalrgb ctfmon textinputhost otimizadorgabriel");
         static HashSet<string> Lista(string s) { return new HashSet<string>(s.Split('|').SelectMany(p => p.Contains(" ") && NomeComEspaco(p) ? new[] { p } : p.Split(' ')), StringComparer.OrdinalIgnoreCase); }
-        static bool NomeComEspaco(string p) { return p == "creative cloud" || p == "docker desktop" || p == "adobe media encoder" || p == "nvidia app" || p == "nvidia overlay"; }
+        static bool NomeComEspaco(string p) { return p == "creative cloud" || p == "docker desktop" || p == "adobe media encoder" || p == "nvidia app" || p == "nvidia overlay" || p == "core temp"; }
+
+        // Steam, medidor de temperatura e parecidos ficam abertos, mas a janela não precisa aparecer na cara da pessoa toda vez que o jogo do teste fecha
+        static readonly HashSet<string> RECOLHE = Lista("steam steamwebhelper msiafterburner rtss hwinfo64 hwinfo32 hwmonitor hwmonitor_x64 fancontrol librehardwaremonitor openhardwaremonitor aida64|core temp|nvidia app|radeonsoftware lghub icue signalrgb");
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+        [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h, int n);
+        // a Steam vai para a bandeja, como no X da janela dela; os outros minimizam. feitas = janelas já recolhidas: se a pessoa abrir de novo, fica
+        public static void Recolher(HashSet<IntPtr> feitas = null)
+        {
+            if (Core.Simular) return;
+            try { var ids = new Dictionary<int, bool>(); foreach (var p in Process.GetProcesses()) { try { if (RECOLHE.Contains(p.ProcessName)) ids[p.Id] = p.ProcessName.StartsWith("steam", StringComparison.OrdinalIgnoreCase); } catch { } p.Dispose(); } EnumWindows((h, x) => { int pid; bool steam; GetWindowThreadProcessId(h, out pid); if (!ids.TryGetValue(pid, out steam) || !NaBarra(h) || (!steam && IsIconic(h)) || (feitas != null && !feitas.Add(h))) return true; if (steam) PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); else ShowWindowAsync(h, 7); return true; }, IntPtr.Zero); }
+            catch (Exception e) { Core.Log("recolher janelas: " + e.Message); }
+        }
 
         // ------------------------------------------------------------ o que está aberto
         public static List<Programa> Abertos(Func<int, bool> so = null)

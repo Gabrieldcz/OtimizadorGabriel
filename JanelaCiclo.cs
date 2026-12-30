@@ -36,24 +36,39 @@ namespace REIOtimizador
             Feito(r.Fechados.Count == 0 ? "Nenhum programa atrapalhando" : Fundo.Nomes(r.Fechados) + (r.Fechados.Count == 1 ? " fechado" : " fechados"));
             // o que o app não fecha sozinho (terminal, máquina virtual, jogo, download): a pessoa tem um tempo para fechar
             for (int s = 20; antes && s > 0 && !para(); s--) { var a = r.Ficaram.Where(Fundo.Aberto).ToList(); if (a.Count == 0) break; Status("Continua aberto: " + Fundo.Nomes(a) + ". Se puder, feche agora. O teste começa em " + s + " s…", -1); Thread.Sleep(1000); }
+            if (!para()) Status("Esperando o PC ficar quieto…", -1);
         }
 
         // traz o app para a frente: a pessoa pode estar em outro programa quando algo importante vai acontecer
         [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool FlashWindow(IntPtr h, bool inverte);
         void NaFrente() { if (Core.Simular || captura != null) return; if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; TopMost = true; TopMost = false; Activate(); FlashWindow(Handle, true); System.Media.SystemSounds.Exclamation.Play(); }
 
+        // do clique até o resultado o app ocupa a tela inteira, e só sai da frente enquanto o jogo está voando: a pessoa não vê janela abrindo e fechando
+        void Palco()
+        {
+            if (Core.Simular || captura != null || fechando || avancado) return; if (WindowState != FormWindowState.Maximized) WindowState = FormWindowState.Maximized;
+            // o Windows só dá a frente a quem já está nela: emprestando a vez da janela da frente, o app volta mesmo que outro programa tenha passado
+            uint x, dela = GetWindowThreadProcessId(GetForegroundWindow(), out x), eu = GetCurrentThreadId(); bool junto = dela != 0 && dela != eu && AttachThreadInput(eu, dela, true);
+            TopMost = true; TopMost = false; SetForegroundWindow(Handle); Activate(); if (junto) AttachThreadInput(eu, dela, false);
+        }
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool junta);
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
         void Travar()
         {
             var ch = Fundo.Abertos().Where(p => p.EmChamada).ToList(); if (ch.Count > 0) { Feito("Mouse e teclado livres por causa da chamada em " + Fundo.Nomes(ch)); return; } // travado, não daria para ficar no mudo nem desligar
-            Trava.Ligar(() => UI(Cancelar), falta => UI(() => { if (falta > 0) nova.Texto("rodaAvisoTexto", "Continue segurando Esc para cancelar: " + falta + "…"); else Aviso1(); }));
+            Trava.Ligar(() => UI(Cancelar), falta => UI(() => { nova.Segurar(falta); if (falta > 0) nova.Texto("rodaAvisoTexto", "Continue segurando Esc para cancelar: " + falta + "…"); else Aviso1(); }));
             avisoTrava = true; UI(Aviso1);
         }
-        bool avisoTrava; void Aviso1() { if (!avisoTrava) return; nova.Texto("rodaAvisoTexto", "Mouse e teclado travados até o teste acabar, para nada mudar o resultado. Para cancelar, segure Esc por 3 segundos."); nova.Ver("rodaAviso", true); nova.Ver("btnCancelarNovo", false); }
+        bool avisoTrava; void Aviso1() { if (!avisoTrava) return; nova.Texto("rodaAvisoTexto", "Mouse e teclado travados até o teste acabar. Para cancelar, segure Esc por 3 segundos."); nova.Segurar(0); nova.Ver("rodaAviso", true); nova.Ver("btnCancelarNovo", false); }
         void Destravar() { Trava.Soltar(); if (!avisoTrava) return; avisoTrava = false; UI(() => { nova.Ver("rodaAviso", false); MostrarCancelar(); }); }
 
         // uma linha com ✓ na tela de trabalho, a cada parte que termina
-        void Feito(string t) { UI(() => nova.Feito(t)); }
-        void Quieto(bool sim) { UI(() => nova.Animacoes(mede: sim)); }
+        void Feito(string t, bool certo = true) { UI(() => nova.Feito(t, certo)); }
+        // a tela para de se mexer enquanto o app mede o processador e a placa, e mostra quantos segundos faltam
+        bool calado; DateTime caladoEm; double silencio = 39;
+        void Quieto(bool sim) { if (sim == calado) return; calado = sim; caladoEm = DateTime.Now; UI(() => { nova.Animacoes(mede: sim); MostrarTempo(); }); if (sim) Thread.Sleep(700); }
 
         void ReabrirProgramas()
         {
