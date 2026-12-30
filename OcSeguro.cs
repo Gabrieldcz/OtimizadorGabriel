@@ -70,6 +70,31 @@ namespace REIOtimizador
             return false;
         }
 
+        // Undervolt: o clock máximo não diz se a curva entrou. O driver informa o deslocamento de cada ponto dela (só leitura; conferido na RTX 5070 com o driver 621.47)
+        public static int Tensao; // mV em que a curva gravada para de subir; 0 = sem undervolt
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int FCurva(IntPtr h, byte[] b);
+        static byte[] Tabela(uint id, int tam, IntPtr placa)
+        {
+            IntPtr p = NvApi(id); if (p == IntPtr.Zero) return null; var b = new byte[tam]; BitConverter.GetBytes((uint)(tam | (1 << 16))).CopyTo(b, 0);
+            for (int i = 0; i < 4; i++) BitConverter.GetBytes(i == 3 ? 0x7FFFFFFFu : 0xFFFFFFFFu).CopyTo(b, 4 + i * 4);
+            return ((FCurva)Marshal.GetDelegateForFunctionPointer(p, typeof(FCurva)))(placa, b) == 0 ? b : null;
+        }
+        static bool LerPonto(int mv, out int nucleo)
+        {
+            nucleo = 0;
+            try
+            {
+                var h = new IntPtr[64]; int q; IntPtr p0 = NvApi(0x0150E828), p1 = NvApi(0xE5AC921F); if (p0 == IntPtr.Zero || p1 == IntPtr.Zero) return false; ((FInit)Marshal.GetDelegateForFunctionPointer(p0, typeof(FInit)))();
+                if (((FEnum)Marshal.GetDelegateForFunctionPointer(p1, typeof(FEnum)))(h, out q) != 0 || q < 1) return false;
+                byte[] estado = Tabela(0x21537AD4, 7208, h[0]), pontos = Tabela(0x23F1B133, 9248, h[0]); if (estado == null || pontos == null) return false; int melhor = -1, perto = 16;
+                for (int i = 0; i < 127; i++) { int v = BitConverter.ToInt32(estado, 68 + 28 * i + 8) / 1000; if (Math.Abs(v - mv) < perto) { perto = Math.Abs(v - mv); melhor = i; } }
+                if (melhor < 0) return false; nucleo = BitConverter.ToInt32(pontos, 68 + 36 * melhor + 20) / 1000; return true;
+            }
+            catch { return false; }
+        }
+        // o que está valendo na placa agora: com undervolt, o deslocamento no ponto mais alto da curva
+        static bool Valendo(out int nucleo, out int memoria) { int c; if (!Ler(out nucleo, out memoria)) return false; if (Tensao > 0) { if (!LerPonto(Tensao, out c)) return false; nucleo = c; } return true; }
+
         // o núcleo anda em degraus de 15 MHz (às vezes dois); a memória é quase exata
         static bool Bate(int lido, int quer, int folga) { return Math.Abs(lido - quer) <= folga; }
 
@@ -77,10 +102,10 @@ namespace REIOtimizador
         public static bool? Entrou(int nucleo, int memoria, int segundos)
         {
             int n, m;
-            if (!Ler(out n, out m)) return null;
+            if (!Valendo(out n, out m)) return null;
             for (int i = 0; i <= segundos; i++)
             {
-                if (Ler(out n, out m) && Bate(n, nucleo, 45) && Bate(m, memoria, 60)) return true;
+                if (Valendo(out n, out m) && Bate(n, nucleo, 45) && Bate(m, memoria, 60)) return true;
                 Thread.Sleep(1000);
             }
             return false;
@@ -292,7 +317,7 @@ namespace REIOtimizador
                 for (int t = 0; t < 75 && !Testes.Cancelado && !Afterburner.Rodando && Reverter.TarefaExiste("MSIAfterburner"); t += 5) Thread.Sleep(5000);
                 // o Afterburner pode ter sido fechado antes de aplicar: abre de novo
                 int n, m, qn, qm;
-                if (Afterburner.ValoresGravados(out qn, out qm) && Ler(out n, out m) && (qn != 0 || qm != 0) && !(Bate(n, qn, 45) && Bate(m, qm, 60)) && Entrou(qn, qm, 20) == false)
+                if (Afterburner.ValoresGravados(out qn, out qm) && Valendo(out n, out m) && (qn != 0 || qm != 0) && !(Bate(n, qn, 45) && Bate(m, qm, 60)) && Entrou(qn, qm, 20) == false)
                 {
                     Afterburner.Fechar(); Afterburner.Abrir(); fez++;
                     Core.Log("overclock: não estava valendo na placa; Afterburner reaberto" + (Entrou(qn, qm, 25) == true ? " e agora está" : ", mas ainda não entrou"));

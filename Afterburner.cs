@@ -427,7 +427,7 @@ namespace REIOtimizador
         // várias marcas por modelo) e relatos de donos (overclock.net, Reddit), pesquisados em 12/2026.
         // O app usa uns 70% do típico de cada modelo (o típico fica no comentário): cada placa é uma,
         // e a GDDR6X/GDDR7 corrige erro sozinha e perde FPS calada se passar do ponto.
-        public class PerfilOc { public string Serie; public int Nucleo, Memoria; public bool Porcento; }
+        public class PerfilOc { public string Serie; public int Nucleo, Memoria, Tensao; public bool Porcento; } // Tensao > 0 = undervolt: o clock sobe até essa tensão (mV) e a placa não passa dela
 
         class Modelo
         {
@@ -505,7 +505,9 @@ namespace REIOtimizador
             if (an.Amd) return PerfilAmd(an);
             if (!an.Nvidia) return null;                                    // Intel Arc: o Afterburner só monitora
             if (Regex.IsMatch(n, @"(?i)Laptop|Mobile|Max-Q|\bMX\s?\d|GTX?\s*\d{3,4}M\b")) return null; // notebook: sem folga de energia e temperatura
-            if (pnp.Contains("DEV_2F04&SUBSYS_41A91458")) return new PerfilOc { Serie = "RTX 5070 (testado pelo Gabriel nesta placa)", Nucleo = 350, Memoria = 1500 };
+            if (pnp.Contains("DEV_2F04&SUBSYS_41A91458"))
+                // medido nela em 30/12/2026, com a placa quente e a mesma carga: fábrica 62,4 quadros, 223 W, 67 graus; +350 em toda a curva 69,3, 247 W, 70 graus; assim 68,6, 196 W, 63 graus
+                return new PerfilOc { Serie = "RTX 5070 (testado pelo Gabriel nesta placa)", Nucleo = 458, Memoria = 1500, Tensao = 1000 };
             foreach (var m in MODELOS)
                 if (Regex.IsMatch(n, "(?i)" + m.Rx + @"(?![0-9])")) return new PerfilOc { Serie = m.Nome, Nucleo = m.Nuc, Memoria = m.Mem };
             return null;                                                     // GTX 700/600 (Kepler), Quadro/RTX A, GT 1030: sem dados confiáveis
@@ -625,21 +627,76 @@ namespace REIOtimizador
                 Garantir(0, 0, true, fabrica);
                 return;
             }
-            Core.Log("   perfil " + p.Serie + ": núcleo +" + p.Nucleo + " MHz, memória +" + p.Memoria + " MHz (aplicado agora e a cada vez que o Windows iniciar)");
-            string nuc = (p.Nucleo * 1000).ToString(), mem = (p.Memoria * 1000).ToString();
+            int nucleo = p.Nucleo, propria, sobe; var curvas = new Dictionary<string, string>();
+            if (p.Tensao > 0) foreach (var f in perfis) { string c = MontarCurva(LerIni(f, "Defaults", "VFCurve"), p.Tensao, p.Nucleo); if (c != null) curvas[f] = c; }
+            // quem já fez o próprio undervolt no Afterburner fica com ele: o app só garante que ele abre com o Windows
+            if (perfis.Count > 0 && perfis.All(f => CurvaPropria(LerIni(f, "Startup", "VFCurve"), out propria, out sobe) && !(curvas.ContainsKey(f) && MesmaCurva(LerIni(f, "Startup", "VFCurve"), curvas[f]))))
+            {
+                foreach (var f in perfis) { AplicarNoBoot(id, f); CurvaPropria(LerIni(f, "Startup", "VFCurve"), out propria, out sobe); Core.Log("   esta placa já tem um undervolt feito no Afterburner (" + propria + " mV); ele fica como está e passa a valer a cada vez que o Windows iniciar"); }
+                if (!Core.Simular) Abrir(); return;
+            }
+            if (p.Tensao > 0 && curvas.Count == 0) nucleo = 225; // sem a curva de fábrica não dá para limitar a tensão: vale o que serve para qualquer placa deste modelo
+            Core.Log("   perfil " + p.Serie + ": " + (curvas.Count > 0 ? "undervolt em " + p.Tensao + " mV com o núcleo a +" : "núcleo +") + nucleo + " MHz, memória +" + p.Memoria + " MHz (aplicado agora e a cada vez que o Windows iniciar)");
+            string nuc = (nucleo * 1000).ToString(), mem = (p.Memoria * 1000).ToString();
             foreach (var f in perfis)
             {
+                string curva; bool uv = curvas.TryGetValue(f, out curva);
                 // quem já usa esse mesmo deslocamento fica com a curva que tem; nos outros a curva sai e o deslocamento vale para a curva desta placa
-                bool jaTem = LerIni(f, "Startup", "CoreClkBoost") == nuc;
+                bool jaTem = !uv && LerIni(f, "Startup", "CoreClkBoost") == nuc;
                 AplicarNoBoot(id, f);
-                Ini(id, f, "Startup", "CoreClkBoost", nuc);
+                Ini(id, f, "Startup", "CoreClkBoost", uv ? "0" : nuc); // com a curva, 0: se um dia o Afterburner não a aceitar, a placa fica de fábrica
                 Ini(id, f, "Startup", "MemClkBoost", mem);
-                if (!jaTem) Ini(id, f, "Startup", "VFCurve", "");
+                if (!jaTem) Ini(id, f, "Startup", "VFCurve", uv ? curva : "");
             }
-            Garantir(p.Nucleo, p.Memoria, false, fabrica);
+            OcSeguro.Tensao = curvas.Count > 0 ? p.Tensao : 0;
+            Garantir(nucleo, p.Memoria, false, fabrica);
+        }
+        static bool MesmaCurva(string a, string b)
+        {
+            var x = LerCurva(a); var y = LerCurva(b); if (x == null || y == null || x.Length != y.Length) return false;
+            for (int i = 0; i < x.Length; i += 3) if (Math.Abs(x[i + 2] - y[i + 2]) > 8) return false; return true;
         }
 
-        // valores do overclock que estão gravados no perfil (NVIDIA, em MHz)
+        // ---------------------------------------------------------------- curva de tensão (undervolt)
+        // O Afterburner guarda a curva em hexadecimal: versão, número de pontos, um campo vazio e, por ponto, tensão (mV), clock de fábrica e deslocamento (MHz), tudo em float.
+        static float[] LerCurva(string hex)
+        {
+            try
+            {
+                hex = (hex ?? "").Trim().TrimEnd('h', 'H'); if (hex.Length < 24 + 24 * 60 || hex.Length % 8 != 0) return null;
+                var b = new byte[hex.Length / 2]; for (int i = 0; i < b.Length; i++) b[i] = Convert.ToByte(hex.Substring(i * 2, 2), 16);
+                int n = BitConverter.ToInt32(b, 4); if (BitConverter.ToInt32(b, 0) != 0x20000 || n < 60 || n > 255 || 12 + n * 12 > b.Length) return null;
+                var f = new float[n * 3]; Buffer.BlockCopy(b, 12, f, 0, n * 12); return f;
+            }
+            catch { return null; }
+        }
+        // a curva tem formato próprio (undervolt), ou é só o mesmo deslocamento em todos os pontos? tensao = onde ela para de subir; nucleo = o deslocamento nesse ponto
+        internal static bool CurvaPropria(string hex, out int tensao, out int nucleo)
+        {
+            tensao = nucleo = 0; var f = LerCurva(hex); if (f == null) return false; float menor = f[2], maior = f[2], topo = 0;
+            for (int i = 0; i < f.Length; i += 3) { menor = Math.Min(menor, f[i + 2]); maior = Math.Max(maior, f[i + 2]); topo = Math.Max(topo, f[i + 1] + f[i + 2]); }
+            if (maior - menor < 16) return false;
+            for (int i = 0; i < f.Length; i += 3) if (f[i + 1] + f[i + 2] >= topo - 8) { tensao = (int)Math.Round(f[i]); nucleo = (int)Math.Round(f[i + 2]); break; }
+            return true;
+        }
+        // Sobe o clock até a tensão pedida e reta daí em diante: a placa não usa mais tensão que isso, e gasta e esquenta menos. Até 800 mV fica de fábrica: é a parte de quem está
+        // na área de trabalho, onde subir não dá FPS nenhum. null = o Afterburner não tem a curva de fábrica desta placa
+        internal static string MontarCurva(string fabrica, int tensao, int nucleo)
+        {
+            const float BAIXA = 800; var f = LerCurva(fabrica); if (f == null) return null; int p = 0;
+            for (int i = 0; i < f.Length; i += 3) if (Math.Abs(f[i] - tensao) < Math.Abs(f[p] - tensao)) p = i;
+            if (Math.Abs(f[p] - tensao) > 15 || f[p + 1] < 1200 || f[p + 1] > 3600) return null;
+            float alvo = (float)Math.Round((f[p + 1] + nucleo) / 15) * 15, sobe = alvo - f[p + 1];
+            for (int i = 0; i < f.Length; i += 3)
+            {
+                float v = f[i], d = i >= p ? alvo - f[i + 1] : v <= BAIXA ? 0 : Math.Min(sobe * (v - BAIXA) / (f[p] - BAIXA), alvo - f[i + 1]);
+                f[i + 2] = i >= p ? d : (float)(Math.Round(d / 7.5) * 7.5);
+            }
+            string h = fabrica.Trim().TrimEnd('h', 'H'); var b = new byte[f.Length * 4]; Buffer.BlockCopy(f, 0, b, 0, b.Length);
+            return h.Substring(0, 24) + BitConverter.ToString(b).Replace("-", "") + h.Substring(24 + b.Length * 2);
+        }
+
+        // valores do overclock que estão gravados no perfil (NVIDIA, em MHz). Com undervolt, o núcleo é o deslocamento na tensão mais alta da curva
         public static bool ValoresGravados(out int nucleo, out int memoria)
         {
             nucleo = memoria = 0;
@@ -647,13 +704,19 @@ namespace REIOtimizador
             var m = ms.LastOrDefault(x => placa != null && Path.GetFileName(x.Alvo).StartsWith(placa, StringComparison.OrdinalIgnoreCase)) ?? ms.LastOrDefault(); // placa trocada: o arquivo da antiga continua no backup
             int n, v;
             if (m == null || !int.TryParse(LerIni(m.Alvo, "Startup", "CoreClkBoost"), out n) || !int.TryParse(LerIni(m.Alvo, "Startup", "MemClkBoost"), out v)) return false;
-            nucleo = n / 1000; memoria = v / 1000; return true;
+            nucleo = n / 1000; memoria = v / 1000; int t, c; OcSeguro.Tensao = CurvaPropria(LerIni(m.Alvo, "Startup", "VFCurve"), out t, out c) ? t : 0; if (OcSeguro.Tensao > 0) nucleo = c; return true;
         }
 
         // passa o overclock gravado de um degrau para outro (100, 75, 50, 25 ou 0% do valor do modelo)
         public static void MudarDegrau(int de, int para)
         {
-            if (de <= 0) return;
+            if (de <= 0) return; int tensao, sobe; var feitas = new HashSet<string>();
+            foreach (var m in Core.Backup.Where(x => x.Tipo == "ini" && x.Item == "afterburneroc" && x.Nome == "Startup|VFCurve" && !string.IsNullOrEmpty(x.Depois)).ToList())
+            {
+                if (!CurvaPropria(LerIni(m.Alvo, "Startup", "VFCurve"), out tensao, out sobe)) continue;
+                string nova = para <= 0 ? "" : MontarCurva(LerIni(m.Alvo, "Defaults", "VFCurve"), tensao, sobe * para / de) ?? "";
+                GravarIni(m.Alvo, "Startup", "VFCurve", nova); m.Depois = nova; feitas.Add(m.Alvo); Core.Log("   Afterburner undervolt em " + tensao + " mV: +" + sobe + " -> +" + (nova == "" ? 0 : sobe * para / de) + " MHz");
+            }
             foreach (var m in Core.Backup.Where(x => x.Tipo == "ini" && x.Item == "afterburneroc" && Regex.IsMatch(x.Nome, @"^Startup\|(Core|Mem)Clk(Boost)?$")).ToList())
             {
                 string chave = m.Nome.Substring(8); long agora, fabrica = 0;
@@ -664,7 +727,7 @@ namespace REIOtimizador
                 GravarIni(m.Alvo, "Startup", chave, novo.ToString()); m.Depois = novo.ToString();
                 Core.Log("   Afterburner " + chave + ": " + agora + " -> " + novo);
                 // a curva manda mais que o deslocamento: se o Afterburner gravou uma de novo (Aplicar/Salvar nele), baixar só o deslocamento não baixaria nada
-                if (chave == "CoreClkBoost" && !string.IsNullOrEmpty(LerIni(m.Alvo, "Startup", "VFCurve"))) { Ini("afterburneroc", m.Alvo, "Startup", "VFCurve", ""); Core.Log("   Afterburner: curva de clock tirada, para o degrau valer"); }
+                if (chave == "CoreClkBoost" && !string.IsNullOrEmpty(LerIni(m.Alvo, "Startup", "VFCurve")) && !feitas.Contains(m.Alvo)) { Ini("afterburneroc", m.Alvo, "Startup", "VFCurve", ""); Core.Log("   Afterburner: curva de clock tirada, para o degrau valer"); }
             }
             Core.SalvarBackup();
         }
