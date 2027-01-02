@@ -116,6 +116,8 @@ namespace REIOtimizador
         {
             new[] { "Sobre o seu FPS", "O 1% low mostra as piores quedas. Quando ele sobe, o jogo fica mais liso, mesmo com o FPS médio igual." },
             new[] { "Sobre o seu FPS", "A 144 FPS, cada quadro fica 6,9 milésimos de segundo na tela. A 60, são 16,7." },
+            // medido em 02/01/2027, Ryzen 7 5700X, mouse simulado: 1000 Hz 606 FPS, 2000 Hz 596, 8000 Hz 559
+            new[] { "Sobre o seu FPS", "Mouse a 8000 Hz dá trabalho ao processador: num Ryzen 7 5700X, o CS2 perdeu 8% de FPS contra 1000 Hz." },
             new[] { "Sobre o teste", "O caminho é o mesmo antes e depois. Assim a diferença vem dos ajustes, e não da partida." },
             new[] { "Sobre o teste", "Os programas fecham para os dois testes serem iguais. No fim, o app abre de novo o que fechou." },
             new[] { "Sobre os ajustes", "Antes de mudar qualquer valor, o app guarda o original. Um clique em Voltar ao original devolve tudo." },
