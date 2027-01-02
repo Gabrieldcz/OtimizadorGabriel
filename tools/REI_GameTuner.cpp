@@ -18,12 +18,15 @@
 // Na linha de um jogo, "abrir=ferramenta.exe" roda uma ferramenta desta mesma pasta, uma vez, quando ele abre (GTA V: REI_GtaAudio.exe).
 // Linha especial "@nvidia=ID=valor ID=valor": se o perfil da NVIDIA for apagado inteiro por outro programa (visto em 18/12/2026, com um jogo aberto), poe de volta.
 //   So olha a data do arquivo do driver; mudar uma opcao no painel da NVIDIA nao e desfeito.
+// Linha especial "@plano=GUID": outro programa (Armoury Crate, utilitario da placa-mae) deixou ativo um plano de energia mais lento que o do app? Enquanto
+//   o jogo esta aberto vale o do app; quando ele fecha, volta o que estava. Na bateria nao mexe. Plano igual ou mais rapido fica como esta.
 // Log: C:\PC_Opt_Run\LOGS\REI_GameTuner.log
 #include <windows.h>
 #include <tlhelp32.h>
 #include <shellapi.h>
 #include <wlanapi.h>
 #include <pdh.h>
+#include <powrprof.h>
 #include <mmdeviceapi.h>
 #include <audiopolicy.h>
 #include <cstdio>
@@ -60,7 +63,7 @@ static void logf(const char* fmt, ...) {
 struct Freio { std::set<std::wstring> placa; bool on = false; std::set<std::wstring> freio, jogos; };
 static Freio g_freio; static DWORD g_freio_classe = BELOW_NORMAL_PRIORITY_CLASS; static DWORD_PTR g_freio_nucleos = 0; static bool g_freio_eco = false;
 // quem ja esta na pausa geral nao e fechado nem reaberto uma segunda vez pela linha do jogo
-struct Pausa { std::set<std::wstring> quem; std::wstring tarefa, exe; DWORD pid = 0; }; static Pausa g_pausa; static std::wstring g_nvidia;
+struct Pausa { std::set<std::wstring> quem; std::wstring tarefa, exe; DWORD pid = 0; }; static Pausa g_pausa; static std::wstring g_nvidia, g_plano;
 struct Guardado { std::wstring exe; DWORD classe; ULONG mem; ULONG io; ULONGLONG nasc, quando, herda; DWORD_PTR aff; PROCESS_POWER_THROTTLING_STATE eco; };
 static std::map<DWORD, Guardado> g_freados;
 static std::map<DWORD, DWORD> g_pai; // processo -> quem o abriu (nesta volta)
@@ -625,6 +628,7 @@ static void load_config() {
             g_nvidia = l.substr(8); for (wchar_t c : g_nvidia) if (!iswxdigit(c) && c != L'x' && c != L'=' && c != L' ') { g_nvidia.clear(); break; }
             if (!g_nvidia.empty()) logf("perfil da NVIDIA: vigiado"); continue;
         }
+        if (l.rfind(L"@plano=", 0) == 0) { GUID x; std::wstring v = L"{" + trim(l.substr(7)) + L"}"; if (SUCCEEDED(CLSIDFromString(v.c_str(), &x))) { g_plano = v; logf("plano de energia: o do app durante o jogo"); } continue; }
         if (l.rfind(L"@medir", 0) == 0) {
             g_medir = true; size_t a = l.find(L";jogos=");
             if (a != std::wstring::npos) { std::wstring x = lower(trim(l.substr(a + 7))); if (!x.empty()) g_freio.jogos.insert(x); }
@@ -706,6 +710,52 @@ static void pausar(bool jogo, const std::multimap<std::wstring, DWORD>& procs) {
     if (falta && !g_pausa.tarefa.empty()) { run_task(g_pausa.tarefa); logf("jogo fechado: reaberto via tarefa %s", narrow(g_pausa.tarefa).c_str()); }
 }
 
+// plano de energia do app so enquanto o jogo esta aberto, e so se o ativo for mais lento
+#ifndef REI_SEM_MAIN
+static std::wstring marca_plano() { return pasta_minha() + L"plano_jogo" SUF L".txt"; }
+static std::wstring guid_txt(const GUID& g) { wchar_t t[64] = L""; StringFromGUID2(g, t, 64); return t; }
+static bool plano_lento(const GUID& ativo, const GUID& nosso) {
+    static const GUID CPU = { 0x54533251, 0x82be, 0x4824, { 0x96, 0xc1, 0x47, 0xb6, 0x0b, 0x74, 0x0d, 0x00 } };
+    struct Aj { GUID g; int sentido; }; // +1 = numero maior e mais rapido; -1 = menor e mais rapido; 0 = so importa estar desligado
+    static const Aj AJ[] = { { { 0x36687f9e, 0xe3a5, 0x4dbf, { 0xb1, 0xdc, 0x15, 0xeb, 0x38, 0x1c, 0x68, 0x63 } }, -1 }, // preferencia de energia
+        { { 0x36687f9e, 0xe3a5, 0x4dbf, { 0xb1, 0xdc, 0x15, 0xeb, 0x38, 0x1c, 0x68, 0x64 } }, -1 },  // idem nos nucleos de desempenho do Intel hibrido
+        { { 0x893dee8e, 0x2bef, 0x41e0, { 0x89, 0xc6, 0xb5, 0x5d, 0x09, 0x29, 0x96, 0x4c } }, 1 },   // minimo do processador
+        { { 0x0cc5b647, 0xc1df, 0x4637, { 0x89, 0x1a, 0xde, 0xc3, 0x5c, 0x31, 0x85, 0x83 } }, 1 },   // nucleos acordados
+        { { 0xbc5038f7, 0x23e0, 0x4960, { 0x96, 0xda, 0x33, 0xab, 0xaf, 0x59, 0x35, 0xec } }, 1 },   // teto do processador
+        { { 0xbe337238, 0x0d82, 0x4146, { 0xa9, 0x60, 0x4f, 0x37, 0x49, 0xd4, 0x70, 0xc7 } }, 0 } }; // turbo
+    for (auto& a : AJ) {
+        DWORD x = 0, y = 0; if (PowerReadACValueIndex(nullptr, &ativo, &CPU, &a.g, &x) || PowerReadACValueIndex(nullptr, &nosso, &CPU, &a.g, &y)) continue;
+        if (a.sentido > 0 ? x < y : a.sentido < 0 ? x > y + 10 : !x && y) return true;
+    }
+    return false;
+}
+static void plano_volta() {
+    FILE* m = _wfopen(marca_plano().c_str(), L"r"); if (!m) return;
+    wchar_t l[300] = L"", v[100] = L""; fgetws(l, 300, m); fgetws(v, 100, m); fclose(m); DeleteFileW(marca_plano().c_str());
+    GUID antes, nosso, *a = nullptr; if (FAILED(CLSIDFromString(trim(v).c_str(), &antes)) || FAILED(CLSIDFromString(g_plano.c_str(), &nosso)) || PowerGetActiveScheme(nullptr, &a) || !a) return;
+    bool meu = IsEqualGUID(*a, nosso); LocalFree(a); if (!meu) return; // alguem ja escolheu outro: vale a escolha
+    logf("jogo fechado: plano de energia de antes %s", PowerSetActiveScheme(nullptr, &antes) ? "NAO VOLTOU" : "de volta");
+}
+static void plano(bool jogo, const std::multimap<std::wstring, DWORD>& procs) {
+    static DWORD pid = 0; static std::wstring exe; static ULONGLONG desde = 0; static int vezes = 0; static bool lida = false;
+    if (!lida) { lida = true; if (FILE* m = _wfopen(marca_plano().c_str(), L"r")) { wchar_t l[300] = L""; if (fgetws(l, 300, m)) { wchar_t* f = nullptr; DWORD p = wcstoul(l, &f, 10); if (p && f && *f == L' ') { pid = p; exe = lower(trim(f + 1)); vezes = 2; } } fclose(m); } } // reiniciado no meio do jogo
+    if (jogo && g_frente_pid) {
+        if (pid != g_frente_pid) { pid = g_frente_pid; exe = g_frente_exe; desde = GetTickCount64(); vezes = 0; }
+        if (vezes >= 2 || (vezes && GetTickCount64() - desde > 120000)) return; // o programa da fabricante costuma trocar logo que o jogo abre: uma segunda vez e chega, sem briga
+        SYSTEM_POWER_STATUS e; if (GetSystemPowerStatus(&e) && e.ACLineStatus == 0) return;
+        GUID nosso, *a = nullptr; if (FAILED(CLSIDFromString(g_plano.c_str(), &nosso)) || PowerGetActiveScheme(nullptr, &a) || !a) return;
+        GUID at = *a; LocalFree(a); if (IsEqualGUID(at, nosso) || !plano_lento(at, nosso)) { if (!vezes) vezes = 1; return; }
+        vezes++; FILE* m = _wfopen(marca_plano().c_str(), L"w"); if (!m) return; fwprintf(m, L"%lu %ls\n%ls\n", pid, exe.c_str(), guid_txt(at).c_str()); fclose(m);
+        DWORD r = PowerSetActiveScheme(nullptr, &nosso); if (r) DeleteFileW(marca_plano().c_str()); // o plano do app foi apagado: o guardiao o traz de volta no logon
+        logf("%s na frente: plano de energia mais lento trocado pelo do app -> %s", narrow(exe).c_str(), r ? "FALHOU" : "OK");
+        return;
+    }
+    if (!pid) return;
+    auto r = procs.equal_range(exe); for (auto it = r.first; it != r.second; ++it) if (it->second == pid) return; // ainda aberto (Alt+Tab)
+    pid = 0; plano_volta();
+}
+#endif
+
 // Windows Update e busca rodam como SYSTEM: sem este privilegio (que o administrador ja tem, so vem desligado) o Windows recusa baixar a prioridade deles
 static void privilegio() {
     HANDLE t; if (!OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &t)) return;
@@ -724,7 +774,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     HANDLE sair = CreateEventW(nullptr, TRUE, FALSE, L"Global\\REI_GameTuner_Sair" SUF);
     if (sair) ResetEvent(sair);
     privilegio();
-    load_config(); if (g_rules.empty() && !g_freio.on && !g_wifi && !g_medir && !g_tela && g_pausa.quem.empty() && g_nvidia.empty()) return 1;
+    load_config(); if (g_rules.empty() && !g_freio.on && !g_wifi && !g_medir && !g_tela && g_pausa.quem.empty() && g_nvidia.empty() && g_plano.empty()) return 1;
     HMODULE nt = GetModuleHandleW(L"ntdll.dll");
     NtSIP ntset = (NtSIP)(void*)GetProcAddress(nt, "NtSetInformationProcess"); NtQIP ntget = (NtQIP)(void*)GetProcAddress(nt, "NtQueryInformationProcess"); g_ntset = ntset; g_ntget = ntget;
     if (HMODULE g = LoadLibraryExW(L"gdi32.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) { g_kpor = (KmtPor)(void*)GetProcAddress(g, "D3DKMTSetProcessSchedulingPriorityClass"); g_kler = (KmtLer)(void*)GetProcAddress(g, "D3DKMTGetProcessSchedulingPriorityClass"); }
@@ -740,9 +790,10 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
             CloseHandle(snap);
         }
         if (primeira && g_freio.on) recuperar(procs);
-        bool naFrente = (g_freio.on || g_wifi || g_medir || g_tela || !g_pausa.quem.empty()) && jogo_na_frente();
+        bool naFrente = (g_freio.on || g_wifi || g_medir || g_tela || !g_pausa.quem.empty() || !g_plano.empty()) && jogo_na_frente();
         if (!g_pausa.quem.empty()) pausar(naFrente, procs);
         if (!g_nvidia.empty()) nvidia();
+        if (!g_plano.empty()) plano(naFrente, procs);
         if (g_tela) tela(naFrente);
         if (g_wifi) wifi(naFrente);
         if (g_medir) medir(naFrente, procs);
@@ -804,7 +855,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
         primeira = false;
         // o app pede para sair por este evento: antes de fechar, devolve a prioridade de quem estava freado
         if (!sair) Sleep(2000);
-        else if (WaitForSingleObject(sair, 2000) == WAIT_OBJECT_0) { regra_soltar(); soltar(ntset); fila_soltar(); wifi_soltar(); tela_volta("ajustador encerrado"); ses_fechar(); logf("REI_GameTuner encerrado pelo app"); return 0; }
+        else if (WaitForSingleObject(sair, 2000) == WAIT_OBJECT_0) { regra_soltar(); soltar(ntset); fila_soltar(); wifi_soltar(); tela_volta("ajustador encerrado"); if (!g_plano.empty()) plano_volta(); ses_fechar(); logf("REI_GameTuner encerrado pelo app"); return 0; }
     }
 }
 #endif

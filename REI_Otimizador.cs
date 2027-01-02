@@ -1180,6 +1180,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
                 foreach (var x in new[] { new KeyValuePair<string, Action<string>>("freiofundo", PcFraco.FreioFundo), new KeyValuePair<string, Action<string>>("wifijogo", PcFraco.WifiJogo), new KeyValuePair<string, Action<string>>("medirjogo", PcFraco.MedirJogo), new KeyValuePair<string, Action<string>>("telaroblox", PcFraco.TelaRoblox) })
                     if (Est.Ativos.Contains(x.Key)) { Regras.Remove(x.Key); x.Value(x.Key); } // mesmo sem a regra: o arquivo pode ter se perdido
                 foreach (var m in Core.Backup.Where(x => x.Tipo == "drs" && x.Item != null && Est.Ativos.Contains(x.Item))) Regra(m.Item, "@nvidia"); // quem vem de versão anterior
+                foreach (var m in Core.Backup.Where(x => x.Tipo == "power_ativo" && x.Item != null && Est.Ativos.Contains(x.Item))) { Regras.Remove(m.Item); Regra(m.Item, "@plano=" + m.Depois); }
                 // até a 5.9.7 a tarefa que reabre o HWiNFO também disparava no logon, e aceitava o programa em qualquer pasta
                 foreach (var m in Core.Backup.Where(x => x.Tipo == "tarefa" && x.Alvo == "OtimizadorGabriel_HWiNFO" && File.Exists(x.Depois)).ToList())
                 {
@@ -1247,7 +1248,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             finally
             {
                 if (tinhaRegra || Regras.ContainsKey(it.Id))
-                    try { AtualizarTuner(Regras.ContainsKey(it.Id) ? it.Id : null); } catch (Exception e) { Core.Log("   ERRO: " + e.Message); semTuner = e.Message; }
+                    try { AtualizarTuner(Regras.ContainsKey(it.Id) ? it.Id : null); } catch (Exception e) { bool extra = Regras.ContainsKey(it.Id) && Regras[it.Id].All(r => r.StartsWith("@plano=", StringComparison.Ordinal)); Core.Log((extra ? "   aviso: " : "   ERRO: ") + e.Message); if (!extra) semTuner = e.Message; } // o plano de energia vale sem o ajustador: ele só vigia
             }
             if (semTuner != null && !it.Acao) { Regras.Remove(it.Id); GravarRegras(); if (Core.Backup.Any(m => m.Item == it.Id || (m.Tambem != null && m.Tambem.Contains(it.Id))) && !Est.Ativos.Contains(it.Id)) Est.Ativos.Add(it.Id); return Falhou(it, semTuner); }
             // o Windows recusou tudo que ela mudaria: não diz que está ativada sem estar
@@ -1372,6 +1373,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
             try { if (File.Exists(PlanoArq)) File.Delete(PlanoArq); } catch { }
             Core.Run("powercfg.exe", "-export \"" + PlanoArq + "\" " + guid, 15000); // se alguém apagar o plano, o guardião traz de volta daqui
             Core.Log("   plano 'Otimizador Gabriel - Maximo' ativo (" + guid + ")");
+            Regra(id, "@plano=" + guid); // programa da fabricante que troca o plano sozinho: com um jogo aberto vale o do app
         }
 
         public static void Vbs(string id)

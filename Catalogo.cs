@@ -77,7 +77,7 @@ namespace REIOtimizador
                 (an.Notebook ? "USB e Wi-Fi sem economia na tomada (na bateria, continuam economizando; os núcleos ficam com o Windows). " :
                  Otim.X3dDuplo(an.Cpu) ? "PCIe e USB sem economia (no X3D de dois CCDs, os núcleos ficam com o driver da AMD). " :
                  "núcleos sem estacionar, " + (System.Text.RegularExpressions.Regex.IsMatch(an.GpuNome ?? "", @"(?i)\bArc\b.*\b[AB]\d{3}") ? "USB sem economia (PCIe fica como a Intel pede para a Arc). " : "PCIe e USB sem economia. ")) +
-                "No CS2: +10% de FPS contra o Equilibrado; núcleos acordados deram +4%.", "Gemini+Claude", false, null, Otim.PlanoEnergia, null, ENE);
+                "Se outro programa trocar o plano por um mais lento, o do app volta durante o jogo. No CS2: +10% de FPS contra o Equilibrado; núcleos acordados deram +4%.", "Gemini+Claude", false, null, Otim.PlanoEnergia, null, ENE);
             Add("modoenergia", "Modo de energia: máximo", "Coloca o 'Modo de energia' do Windows em Melhor desempenho. No notebook é ele que libera o turbo do processador e da placa.", "Claude", false,
                 !an.Notebook ? "no PC de mesa o plano de energia máximo já faz isso" : null, id => Jogos.ModoEnergia(id, an), null, ENE);
             Add("prioridade", "Prioridade para o app em foco", "Garante o modo 'Programas': o Windows dá mais tempo de CPU para o programa que está na frente (o jogo). É o normal do Windows; serve para quem teve isso trocado por outro programa.", "Gemini", false,
