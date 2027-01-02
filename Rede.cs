@@ -127,7 +127,7 @@ namespace REIOtimizador
             new[] { "jogosconhecidos", "jogo" },
             new[] { "freiofundo", "medirjogo" },
             new[] { "radeonperfil", "nvidia", "nvidiaperfil" },
-            new[] { "cs2leve", "cs2cfg", "fpslivre", "configjogos" },
+            new[] { "cs2leve", "cs2cfg", "cs2hud", "fpslivre", "configjogos" },
             new[] { "energia", "modoenergia", "mmcss", "prioridade" } };
 
         // quem mexe no PC. Medir: null = a pessoa cancelou ou o app está fechando; vazio = o teste não rodou

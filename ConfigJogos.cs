@@ -588,6 +588,11 @@ namespace REIOtimizador
             return Kv(Kv(s, "setting.refreshrate_numerator", (max * 1000).ToString()), "setting.refreshrate_denominator", "1000");
         }
         static List<Jogo> Cs2Taxa(Analise an) { return Cs2(an).Select(j => new Jogo { Nome = j.Nome, Processos = j.Processos, Arquivos = j.Arquivos, Trocar = Cs2Hz }).ToList(); }
+        // A interface do CS2 custa caro: sem ela, a mesma partida gravada foi de 440 para 519 FPS. Medido em 02/01/2027 (Ryzen 7 5700X, 10 jogadores, 3 trechos):
+        // número no lugar das fotos 448,8 -> 464,4 FPS e 5,10 -> 4,71 ms, em duas sessões; o desfoque do radar fica perto de 1%.
+        internal static string PlacarLeve(string s) { return Kv(Kv(s, "cl_teamcounter_playercount_instead_of_avatars", "true"), "cl_hud_radar_blur_background", "false"); }
+        static List<Jogo> Cs2Hud(Analise an) { return Cs2(an).Select(j => new Jogo { Nome = "CS2 (placar)", Processos = j.Processos, Arquivos = () => j.Arquivos().Select(f => Path.Combine(Path.GetDirectoryName(f), "cs2_machine_convars.vcfg")).ToArray(), Trocar = PlacarLeve }).ToList(); }
+        public static void Cs2PlacarLeve(string id, Analise an) { Aplicar(id, an, Cs2Hud(an)); }
         public static void Cs2TaxaMaxima(string id, Analise an) { Aplicar(id, an, Cs2Taxa(an)); }
         public static void Cs2Resolucao(string id, Analise an)
         {
@@ -614,7 +619,7 @@ namespace REIOtimizador
             try { using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam")) a.SteamPath = k == null ? null : k.GetValue("SteamPath") as string; } catch { }
             return a;
         }
-        static List<Jogo> Da(string id) { var an = An(); return id == "configjogos" ? ListaAplicada(an) : id == "cs2leve" ? Cs2(an) : id == "gtafivem" ? GtaAplicado(an) : id == "cs2res" ? Cs2Res(an) : id == "cs2reflex" ? Cs2Reflex(an) : id == "cs2hz" ? Cs2Taxa(an) : id == "fpslivre" ? Destravar(an) : id == "unrealleve" ? UnrealAplicado() : new List<Jogo>(); }
+        static List<Jogo> Da(string id) { var an = An(); return id == "configjogos" ? ListaAplicada(an) : id == "cs2leve" ? Cs2(an) : id == "gtafivem" ? GtaAplicado(an) : id == "cs2res" ? Cs2Res(an) : id == "cs2reflex" ? Cs2Reflex(an) : id == "cs2hz" ? Cs2Taxa(an) : id == "cs2hud" ? Cs2Hud(an) : id == "fpslivre" ? Destravar(an) : id == "unrealleve" ? UnrealAplicado() : new List<Jogo>(); }
         // nível em que "Configs leves" foi ligada: desfazer e refazer usam o mesmo, mesmo depois de trocar uma peça
         static string ConfigArq { get { return Path.Combine(Core.Base, "jogos-original", "config-nivel.txt"); } }
         static List<Jogo> ListaAplicada(Analise an)
@@ -753,7 +758,7 @@ namespace REIOtimizador
             if (Core.DiscoAusente(m.Alvo)) { Core.Log("   " + m.Nome + ": o disco " + m.Alvo.Substring(0, 2) + " não está ligado agora; conecte e tente de novo"); return false; }
             if (!File.Exists(m.Alvo)) { Core.Log("   " + m.Nome + ": o arquivo não existe mais (jogo removido); nada para voltar"); return true; }
             if (string.IsNullOrEmpty(m.Antes) || !File.Exists(m.Antes)) { Core.Log("   aviso: a cópia do original de " + m.Alvo + " não existe mais; o arquivo ficou como está."); return true; }
-            var jogo = new[] { "fpslivre", "configjogos", "cs2leve", "gtafivem", "unrealleve" }.Select(id => DoArquivo(id, m.Alvo)).FirstOrDefault(x => x != null);
+            var jogo = new[] { "fpslivre", "configjogos", "cs2leve", "cs2hud", "gtafivem", "unrealleve" }.Select(id => DoArquivo(id, m.Alvo)).FirstOrDefault(x => x != null);
             if (jogo != null && jogo.Processos.Any(p => Process.GetProcessesByName(p).Length > 0)) { Core.Log("   " + jogo.Nome + " está aberto: feche o jogo e tente de novo (ele regrava o arquivo ao sair)"); return false; }
             if (jogo == null && m.Alvo.IndexOf(@"\VALORANT\", StringComparison.OrdinalIgnoreCase) >= 0 && Process.GetProcesses().Any(p => p.ProcessName.StartsWith("VALORANT", StringComparison.OrdinalIgnoreCase)))
             { Core.Log("   o Valorant está aberto: feche e tente de novo"); return false; } // mudado pela 5.2; a 5.3 não escreve mais nele
