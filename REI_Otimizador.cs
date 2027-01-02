@@ -1093,7 +1093,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
         // com "CS2: um núcleo por thread" ligado, os núcleos dele valem no lugar dos que os outros cartões pedem; o resto da regra (pausa do HWiNFO) continua
         internal static List<string> JuntarNucleos(List<string> todas, string cs2)
         {
-            if (cs2 == null) return todas; string aff = Regex.Match(cs2, ";sets=0x[0-9A-Fa-f]+").Value; var outras = todas.Where(r => r != cs2 && r.StartsWith("cs2.exe;", StringComparison.OrdinalIgnoreCase)).ToList(); if (outras.Count == 0 || aff == "") return todas;
+            if (cs2 == null) return todas; string aff = Regex.Match(cs2, ";sets=0x[0-9A-Fa-f]+(;boost=0)?").Value; var outras = todas.Where(r => r != cs2 && r.StartsWith("cs2.exe;", StringComparison.OrdinalIgnoreCase)).ToList(); if (outras.Count == 0 || aff == "") return todas;
             string cheia = outras.OrderByDescending(r => r.Length).First(), certa = Regex.Replace(cheia, ";affinity=0x[0-9A-Fa-f]+", ""); certa = certa.Contains(";priority=high") ? certa.Replace(";priority=high", ";priority=high" + aff) : certa + aff;
             return todas.Where(r => r != cs2 && !outras.Contains(r)).Concat(new[] { certa }).ToList();
         }
@@ -1104,7 +1104,8 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
         }
         internal static string MotivoNucleos(Analise an) { return !TemCS2() ? "o CS2 não está instalado" : !PodeAfinidade(an) ? "neste processador quem escolhe o núcleo do jogo é o Windows" : MascaraNucleos(an.Threads, an.Nucleos, -1) == 0 ? "só para processador com 8 núcleos ou mais e duas threads em cada um" : null; }
         // "sets" é preferência, não trava. Medido em 22/12/2026 no CS2 (Ryzen 7 5700X, 0x5545): o mesmo ganho de FPS da afinidade, com o 1% low melhor
-        static string RegraNucleos() { return string.Format("cs2.exe;priority=high;sets=0x{0:X}", MascaraNucleos(An.Threads, An.Nucleos, Est.GpuIrqCpu)); }
+        // "boost=0": sem o empurrão de prioridade do Windows. Medido em 02/01/2027 (partida gravada, 2 sessões): mesmo FPS, 99% dos quadros 6% mais rápidos, 4% menos atraso
+        static string RegraNucleos() { return string.Format("cs2.exe;priority=high;sets=0x{0:X};boost=0", MascaraNucleos(An.Threads, An.Nucleos, Est.GpuIrqCpu)); }
         public static void Cs2Nucleos(string id)
         {
             // com o núcleo da placa junto, o ganho medido não aparece e as quedas podem piorar
@@ -1114,7 +1115,7 @@ $v = T { $r = $false; foreach ($f in 'VirtualMachinePlatform', 'HypervisorPlatfo
         public static string TextoIni()
         {
             var todas = JuntarNucleos(Regras.Values.SelectMany(x => x).Distinct().ToList(), Regras.ContainsKey("cs2nucleos") ? Regras["cs2nucleos"].FirstOrDefault() : null);
-            var ini = new StringBuilder("# Gerado pelo Otimizador Gabriel. Formato: exe;priority=;affinity=;sets=;pause=;resume_task=\r\n");
+            var ini = new StringBuilder("# Gerado pelo Otimizador Gabriel. Formato: exe;priority=;affinity=;sets=;boost=;pause=;resume_task=\r\n");
             foreach (var r in todas.Where(x => x != "@nvidia")) ini.Append(r).Append("\r\n");
             // marca dos itens da NVIDIA: aqui viram os valores que estão mesmo valendo, um de cada
             var nv = todas.Contains("@nvidia") ? Core.Backup.Where(m => m.Tipo == "drs" && !m.DaPessoa && m.Kind != Reverter.GSYNC_FORA && (m.Item != "gsync" || NvidiaExtra.VrrLigado() != false)).GroupBy(m => m.Nome.ToLowerInvariant()).Select(g => g.Last().Nome + "=" + g.Last().Depois).ToList() : new List<string>();

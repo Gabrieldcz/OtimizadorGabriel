@@ -15,6 +15,8 @@
 //   e volta quando ele sai da frente. A troca e temporaria: nada fica gravado, e se o ajustador parar o Windows desfaz sozinho.
 // Linha especial "@pausa=HWiNFO64.exe;resume_task=TAREFA": fecha esses programas quando qualquer jogo fica na frente e reabre pela tarefa quando ele fecha
 //   (medido no CS2: HWiNFO fechado = 0,1% low +7%). Sair com Alt+Tab nao reabre; so o fim do jogo.
+// Na linha de um jogo, "boost=0" tira o empurrao de prioridade que o Windows da a cada thread que acorda. Medido no CS2 em 02/01/2027 (Ryzen 7 5700X,
+//   partida gravada, 2 sessoes): mesmo FPS, 99% dos quadros 6% mais rapidos e 4% menos atraso.
 // Na linha de um jogo, "abrir=ferramenta.exe" roda uma ferramenta desta mesma pasta, uma vez, quando ele abre (GTA V: REI_GtaAudio.exe).
 // Linha especial "@nvidia=ID=valor ID=valor": se o perfil da NVIDIA for apagado inteiro por outro programa (visto em 18/12/2026, com um jogo aberto), poe de volta.
 //   So olha a data do arquivo do driver; mudar uma opcao no painel da NVIDIA nao e desfeito.
@@ -44,7 +46,7 @@
 #ifndef SUF
 #define SUF L"" // a copia de teste usa outro nome, para rodar ao lado da de verdade
 #endif
-struct Rule { std::wstring exe; DWORD prio = 0; DWORD_PTR aff = 0; ULONGLONG sets = 0; std::vector<std::wstring> pause; std::wstring resumeTask, abrir; bool active = false; bool paused = false; };
+struct Rule { std::wstring exe; DWORD prio = 0; DWORD_PTR aff = 0; ULONGLONG sets = 0; std::vector<std::wstring> pause; std::wstring resumeTask, abrir; bool active = false; bool paused = false; bool semBoost = false; };
 static std::vector<Rule> g_rules;
 static std::wstring g_log = L"C:\\PC_Opt_Run\\LOGS\\REI_GameTuner" SUF L".log";
 
@@ -91,7 +93,7 @@ static void conj_inicia() {
 static ULONGLONG conj_le(HANDLE h) { ULONG v[256], n = 0; if (!g_cle || g_cpus.empty() || !g_cle(h, v, 256, &n)) return CONJ_ERRO; ULONGLONG m = 0; for (ULONG i = 0; i < n && i < 256; i++) { auto c = g_cpus.find(v[i]); if (c != g_cpus.end()) m |= 1ULL << c->second; } return m; }
 static bool conj_poe(HANDLE h, ULONGLONG m) { std::vector<ULONG> v; for (auto& c : g_cpus) if (m >> c.second & 1) v.push_back(c.first); return g_cpoe && g_cpoe(h, v.empty() ? nullptr : v.data(), (ULONG)v.size()); }
 
-struct Era { ULONGLONG nasc = 0, sets = 0, posSets = 0; DWORD_PTR aff = 0, pos = 0; DWORD classe = 0, prio = 0; }; // como o jogo estava antes de a regra mexer nele
+struct Era { ULONGLONG nasc = 0, sets = 0, posSets = 0; DWORD_PTR aff = 0, pos = 0; DWORD classe = 0, prio = 0; bool semBoost = false; }; // como o jogo estava antes de a regra mexer nele
 static std::map<DWORD, Era> g_era;
 static ULONGLONG nascimento(HANDLE h) { FILETIME a, b, c, d; if (!GetProcessTimes(h, &a, &b, &c, &d)) return 0; return ((ULONGLONG)a.dwHighDateTime << 32) | a.dwLowDateTime; }
 // regra desligada com o jogo aberto: os nucleos e a prioridade voltam ao que eram, se ninguem mexeu neles depois
@@ -101,6 +103,7 @@ static void regra_soltar() {
         if (nascimento(h) == e.nasc) {
             DWORD_PTR pm = 0, sm = 0; if (e.pos && e.aff && GetProcessAffinityMask(h, &pm, &sm) && pm == e.pos && pm != e.aff) SetProcessAffinityMask(h, e.aff);
             if (e.prio && e.classe && GetPriorityClass(h) == e.prio && e.prio != e.classe) SetPriorityClass(h, e.classe);
+            if (e.semBoost) SetProcessPriorityBoost(h, FALSE);
             if (e.posSets && e.posSets != e.sets && conj_le(h) == e.posSets) conj_poe(h, e.sets);
         }
         CloseHandle(h);
@@ -642,6 +645,7 @@ static void load_config() {
             if (first) { r.exe = tok; first = false; }
             else if (tok.rfind(L"priority=", 0) == 0) { std::wstring v = tok.substr(9); r.prio = v == L"high" ? HIGH_PRIORITY_CLASS : v == L"abovenormal" ? ABOVE_NORMAL_PRIORITY_CLASS : v == L"normal" ? NORMAL_PRIORITY_CLASS : v == L"belownormal" ? BELOW_NORMAL_PRIORITY_CLASS : v == L"idle" ? IDLE_PRIORITY_CLASS : 0; }
             else if (tok.rfind(L"affinity=", 0) == 0) r.aff = (DWORD_PTR)wcstoull(tok.substr(9).c_str(), nullptr, 0);
+            else if (tok == L"boost=0") r.semBoost = true;
             else if (tok.rfind(L"sets=", 0) == 0) r.sets = wcstoull(tok.substr(5).c_str(), nullptr, 0);
             else if (tok.rfind(L"pause=", 0) == 0) { std::wstring v = tok.substr(6); size_t a = 0; while (a <= v.size()) { size_t b = v.find(L',', a); std::wstring x = trim(v.substr(a, b == std::wstring::npos ? std::wstring::npos : b - a)); if (!x.empty()) r.pause.push_back(x); if (b == std::wstring::npos) break; a = b + 1; } }
             else if (tok.rfind(L"resume_task=", 0) == 0) r.resumeTask = tok.substr(12);
@@ -814,7 +818,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
                 DWORD pid = it->second; alive.insert(pid); if (!r.prio && !r.aff && !r.sets) continue; // linha que so abre ferramenta ou pausa: nem pede acesso ao jogo
                 HANDLE hp = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid); if (!hp) continue;
                 { DWORD_PTR pm = 0, sm = 0; DWORD pc = GetPriorityClass(hp); bool temAff = r.aff && GetProcessAffinityMask(hp, &pm, &sm); ULONGLONG cj = r.sets ? conj_le(hp) : CONJ_ERRO, quer = r.sets & conj_todos(); bool temConj = quer && cj != CONJ_ERRO;
-                  bool falta = (r.prio && pc != r.prio) || (temAff && pm != (r.aff & sm)) || (temConj && cj != quer); CloseHandle(hp); if (!falta) { tuned.insert(pid); continue; } // ja esta certo: nem pede acesso de mudanca
+                  bool falta = (r.prio && pc != r.prio) || (temAff && pm != (r.aff & sm)) || (temConj && cj != quer); BOOL sb = TRUE; if (r.semBoost && GetProcessPriorityBoost(hp, &sb) && !sb) falta = true; CloseHandle(hp); if (!falta) { tuned.insert(pid); continue; } // ja esta certo: nem pede acesso de mudanca
                   // ja ajustado e mudado por outro (Process Lasso, a pessoa): so volta se for o padrao do Windows (o CS2 zera a afinidade ~10 s depois de abrir); brigar a cada 2 s troca as threads de nucleo o tempo todo
                   if (tuned.count(pid) && (!r.prio || pc != NORMAL_PRIORITY_CLASS) && (!temAff || pm != sm) && (!temConj || cj != 0)) continue; }
                 if (recusas[pid] >= 3) continue;
@@ -824,6 +828,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
                 Era& era = g_era[pid]; { ULONGLONG n = nascimento(hp); if (era.nasc != n) { era = Era{}; era.nasc = n; DWORD_PTR pm = 0, sm = 0; if (GetProcessAffinityMask(hp, &pm, &sm)) era.aff = pm; era.classe = GetPriorityClass(hp); ULONGLONG cj = conj_le(hp); era.sets = cj == CONJ_ERRO ? 0 : cj; } if (r.prio) era.prio = r.prio; if (r.sets) era.posSets = r.sets & conj_todos(); if (r.aff) { DWORD_PTR pm = 0, sm = 0; if (GetProcessAffinityMask(hp, &pm, &sm)) era.pos = r.aff & sm; } }
                 if (r.prio && GetPriorityClass(hp) != r.prio) { BOOL ok = SetPriorityClass(hp, r.prio); if (!ok) recusas[pid]++; if (first || !ok) logf("%s pid=%lu prioridade -> %s", narrow(r.exe).c_str(), pid, ok ? "OK" : "FALHOU"); }
                 if (r.aff) { DWORD_PTR pm = 0, sm = 0; if (GetProcessAffinityMask(hp, &pm, &sm) && pm != (r.aff & sm)) { BOOL ok = SetProcessAffinityMask(hp, r.aff & sm); if (!ok) recusas[pid]++; logf("%s pid=%lu afinidade 0x%llX -> 0x%llX %s", narrow(r.exe).c_str(), pid, (unsigned long long)pm, (unsigned long long)(r.aff & sm), ok ? "OK" : "FALHOU"); } }
+                if (BOOL sb = TRUE; r.semBoost && GetProcessPriorityBoost(hp, &sb) && !sb) { BOOL ok = SetProcessPriorityBoost(hp, TRUE); if (ok) era.semBoost = true; else recusas[pid]++; logf("%s pid=%lu sem empurrao de prioridade -> %s", narrow(r.exe).c_str(), pid, ok ? "OK" : "FALHOU"); }
                 if (ULONGLONG quer = r.sets & conj_todos()) { ULONGLONG cj = conj_le(hp); if (cj != CONJ_ERRO && cj != quer) { bool ok = conj_poe(hp, quer); if (!ok) recusas[pid]++; logf("%s pid=%lu nucleos preferidos 0x%llX -> 0x%llX %s", narrow(r.exe).c_str(), pid, cj, quer, ok ? "OK" : "FALHOU"); } }
                 CloseHandle(hp);
             }
