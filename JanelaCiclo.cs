@@ -110,6 +110,7 @@ namespace REIOtimizador
             new[] { "Dica de CS2", "Granada explosiva abre um buraco na smoke por um instante. Dá tempo de ver quem está do outro lado." },
             new[] { "Dica de CS2", "Comprou errado? No tempo de compra dá para devolver a arma no mesmo menu." },
             new[] { "Dica de CS2", "Quer ver o FPS dentro do jogo? Configurações, Jogo, Telemetria." },
+            new[] { "Dica de CS2", "Teclado com Snap Tap ou SOCD? Desligue: os servidores da Valve podem tirar você da partida." },
             new[] { "Dica de CS2", "Vai levar uma flash? Vire de costas: a cegueira passa bem mais rápido." },
         };
         static readonly string[][] DICAS_FPS =
